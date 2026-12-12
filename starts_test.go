@@ -440,3 +440,122 @@ func TestStartsSharedAcrossRules(t *testing.T) {
 		t.Error(e)
 	}
 }
+
+// anchorGrammars are grammars whose matches start with ^, or seem to and
+// don't, with whether each does.
+var anchorGrammars = []struct {
+	src  string
+	want bool
+}{
+	{`grammar G { token TOP { ^ <-[\w]>* [ \d+ \s+ ]? <w> } token w { :i [ we | you ] >> } }`, true},
+	{`grammar G { token TOP { ^^ \w+ } }`, false},
+	{`grammar G { token TOP { << ^ \w+ } }`, true},
+	{`grammar G { token TOP { <?before \w> ^^ \w+ } }`, false},
+	{`grammar G { token TOP { <!{ no($/) }> ^ \w+ } }`, true},
+	{`grammar G { token TOP { [ ^ a | ^ b ] \w* } }`, true},
+	{`grammar G { token TOP { [ ^ a | ^^ b ] \w* } }`, false},
+	{`grammar G { token TOP { [ ^ a | b ] \w* } }`, false},
+	{`grammar G { token TOP { <start> \w+ } token start { ^^ } }`, false},
+	{`grammar G { token TOP { [ ^^ \w ]+ } }`, false},
+	{`grammar G { token TOP { [ ^^ \w ]* x } }`, false},
+	{`grammar G { token TOP { $<x>=[ :i ^ a ] } }`, true},
+	{`grammar G { token TOP { ^ \w+ && \w ** 2 } }`, true},
+	{`grammar G { token TOP { \w ** 2 && ^^ \w+ } }`, false},
+	{`grammar G { token TOP { a ^ } }`, false},
+	{`grammar G { token TOP { <?before ^> \w+ } }`, false},
+	{`grammar G { token TOP { <t> } token t { ^ a | x <t> } }`, false},
+	{`grammar G { token TOP { $ } }`, false},
+	{`grammar G { token TOP { '(' ~ ')' [ \w+ ] } }`, false},
+	{`grammar G { token TOP { <@starts> \w* } }`, false},
+}
+
+func anchorUses() []Use {
+	return []Use{MustPatternList("starts", `^ a`, `^^ b`), Assertion("no", func(*scalar.SV) bool { return false })}
+}
+
+// Whether every match of a grammar starts with ^, worked out as far as it
+// can tell; ^^ isn't.
+func TestAnchors(t *testing.T) {
+	for _, c := range anchorGrammars {
+		g, err := Compile(c.src, anchorUses()...)
+		if err != nil {
+			t.Fatalf("%s: %v", c.src, err)
+		}
+		if got := g.searchFor("TOP").anchored; got != c.want {
+			t.Errorf("%s: anchored %v, want %v", c.src, got, c.want)
+		}
+	}
+}
+
+// Trying an anchored grammar only where its anchor holds changes nothing:
+// each grammar above, searched in texts of a line or several.
+func TestAnchorsChangeNothing(t *testing.T) {
+	texts := []string{"", "a", "ab", " a", "we are", "- 3 you", "x\nab\nb c", "\nb", "a\n", "a\n\n", "b\na b\n\nbb",
+		"aa x", "ba", "(ab)", "x\n(a) b", "We want you", "\n", "\n\na"}
+	tried := 0
+	for _, c := range anchorGrammars {
+		g, err := Compile(c.src, anchorUses()...)
+		if err != nil {
+			t.Fatalf("%s: %v", c.src, err)
+		}
+		for _, text := range texts {
+			with, without := findBoth(g, text)
+			for i, name := range []string{"Find", "FindAll", "FindAll with Overlap", "FindAll with Outermost"} {
+				if d := with[i].Diff(without[i]); d != "" {
+					t.Errorf("%s.%s(%q): %s", c.src, name, text, d)
+				}
+			}
+			if with[1].AV().Length() > 0 {
+				tried++
+			}
+			for _, pos := range []int{1, 2} {
+				if w, wo := searchesFrom(g, text, pos); w != wo {
+					t.Errorf("%s.Find(%q, Pos(%d)): %s, without skipping %s", c.src, text, pos, w, wo)
+				}
+			}
+		}
+	}
+	if tried < 30 {
+		t.Fatalf("only %d searches found anything: too few to show anything", tried)
+	}
+}
+
+// searchesFrom returns what FindAll finds from pos, with and without
+// skipping, as text.
+func searchesFrom(g *Grammar, text string, pos int) (with, without string) {
+	defer func() { skipStarts = true }()
+	with = fmt.Sprint(scalar.Value(g.FindAll(text, Pos(pos))).Dump())
+	skipStarts = false
+	without = fmt.Sprint(scalar.Value(g.FindAll(text, Pos(pos))).Dump())
+	return with, without
+}
+
+// BenchmarkFindAnchored searches lines of prose for a grammar anchored at
+// the start, as jdc-lab reads each line's opening, which can start with
+// almost any character.
+func BenchmarkFindAnchored(b *testing.B) {
+	openings := NewWordList("openings", FoldCase(), LooseSpacing(), WholeWords(), MapOnly())
+	if err := openings.AddRules("we offer, what we offer, benefits include => benefits\nyou will, you'll be, the role => duties\napply today, to apply => apply"); err != nil {
+		b.Fatal(err)
+	}
+	g := MustCompile(`grammar Opening { token TOP { ^ <-[\w]>* $<phrase>=[ [ \d+ \s+ ]? $<open>=@openings ] } }`, openings)
+	lines := strings.Split(strings.Repeat(`We are looking for an experienced care assistant to join our friendly team.
+You will support residents with their daily needs and help them live well.
+- Previous experience is desirable but full training will be given.
+Salary: £24,500 - £26,000 per annum
+Benefits include a pension, free parking and generous holiday.
+Apply today with your CV and a short covering letter.
+`, 20), "\n")
+	b.ReportAllocs()
+	for b.Loop() {
+		found := 0
+		for _, line := range lines {
+			if g.Find(line).Defined() {
+				found++
+			}
+		}
+		if found != 60 {
+			b.Fatalf("found %d", found)
+		}
+	}
+}

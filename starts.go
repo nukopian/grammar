@@ -113,9 +113,10 @@ type startsEntry struct {
 
 // ruleStartsOf is what a search for a rule works out from the grammar.
 type ruleStartsOf struct {
-	s     *starts
-	empty bool
-	needs *starts // see needsOf; nil: none
+	s        *starts
+	empty    bool
+	needs    *starts // see needsOf; nil: none
+	anchored bool    // every match starts with ^; see anchorFinder
 }
 
 // startsOf returns what a match of rule can start with, and whether it can
@@ -142,7 +143,7 @@ func (g *Grammar) searchFor(rule string) ruleStartsOf {
 	s := &starts{runes: map[rune]bool{}}
 	empty := f.add(&call{name: rule}, false, s)
 	s.table()
-	r := ruleStartsOf{s, empty, g.needsOf(rule)}
+	r := ruleStartsOf{s, empty, g.needsOf(rule), (&anchorFinder{g: g, rules: map[string]bool{}}).rule(rule)}
 	rules := map[string]ruleStartsOf{rule: r}
 	if e != nil {
 		for k, r := range e.rules {
@@ -311,6 +312,9 @@ func (g *Grammar) scanner(rule string, in []rune) scan {
 	if skipNeeds && r.needs != nil {
 		c.last = lastNeeded(r.needs, in)
 	}
+	if skipStarts && r.anchored {
+		c.last = min(c.last, 0) // only the start of the text can start a match
+	}
 	if n := len(s.res); n > 0 {
 		c.from, c.next, c.stuck = make([]int, n), make([]int, n), make([]bool, n)
 		for i := range c.from {
@@ -359,6 +363,82 @@ func (c *scan) canRe(at int) bool {
 		if c.next[i] == at {
 			return true
 		}
+	}
+	return false
+}
+
+// Every match of some rules starts with ^, as one reading a line's
+// opening does: only the start of the text can start one, though its first
+// characters may be almost any. So a search works out, with the starts,
+// whether every match starts with ^, and tries only the start. As for
+// starts, where it can't tell, it says not.
+//
+// ^^ isn't worked out: trying only the start of each line cost a search
+// that skips most positions, such as BenchmarkFindAll, 5%, wherever the
+// check was made (roadmap 2026-0032's record).
+
+// anchorFinder works out whether every match of a node starts with ^,
+// each rule's once.
+type anchorFinder struct {
+	g     *Grammar
+	rules map[string]bool
+}
+
+// rule reports whether every match of the rule starts with ^. A rule
+// reached again while it's being worked out doesn't, as far as this knows.
+func (f *anchorFinder) rule(name string) bool {
+	if a, ok := f.rules[name]; ok {
+		return a
+	}
+	f.rules[name] = false
+	a := false
+	if rl := f.g.lookup(name); rl != nil {
+		a = f.anchored(rl.body)
+	}
+	f.rules[name] = a
+	return a
+}
+
+// matchesNoText reports whether n never matches text, so that what follows
+// it starts where it does: an anchor, a lookaround or a code assertion.
+func matchesNoText(n Node) bool {
+	switch n.(type) {
+	case anchor, *look, *code:
+		return true
+	}
+	return false
+}
+
+// anchored reports whether every match of n starts where ^ holds.
+func (f *anchorFinder) anchored(n Node) bool {
+	switch n := n.(type) {
+	case anchor:
+		return n == aStart
+	case seq:
+		// The first item that matches text decides, unless an anchor
+		// before it, matching none, already has.
+		for _, c := range n {
+			if f.anchored(c) {
+				return true
+			}
+			if !matchesNoText(c) {
+				return false
+			}
+		}
+	case *goal:
+		return f.anchored(n.seq())
+	case *alt, first, patterns:
+		cs := children(n)
+		return len(cs) > 0 && !slices.ContainsFunc(cs, func(c Node) bool { return !f.anchored(c) })
+	case conj:
+		// Every branch matches the same text, so one anchored will do.
+		return slices.ContainsFunc(n, f.anchored)
+	case *Quant:
+		return n.min >= 1 && f.anchored(n.item)
+	case *call:
+		return f.rule(n.name)
+	case *mode, *group, *named, commit:
+		return f.anchored(children(n)[0])
 	}
 	return false
 }
