@@ -60,7 +60,7 @@ costs in grammar, found by profiling it.
    lab's measurements of both together were taken from it.
 3. `go test -race ./...`, and `FuzzMatch` for a few minutes, on the
    merge; push `develop`, and check CI.
-4. Release, as docs/MAINTAINING.md's Making a release has it: a minor
+4. Release, as docs/MAINTAINING.md's Making a release has it: a
    patch release, v0.5.6, as neither breaks anything (needs, roadmap
    2026-0023, came in v0.5.5 the same way); ask Iain before tagging. Each
    record's status becomes "shipped in" the version.
