@@ -32,7 +32,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0031.
+commits is 2026-0007. Last id: 2026-0032.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -52,40 +52,34 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
-
-## Next
-
 ### 2026-0026. Phrase needs
 
 **Serves:** speed
 
 **Size:** M (3)
 
-**What:** needs as strings as well as characters, so that `Find` and
-the rest reject a text with none of the phrases every match needs: a
-word list needs one of its phrases' first words, a literal itself, in
-any case under `:i` or `FoldCase`, and an alternation the union of its
-branches'. The text is checked for them before it's read into runes, as
-needs of characters are (roadmap 2026-0023).
+Needs as strings as well as characters, so that `Find` and `FindAll`
+reject a text holding none of the words every match needs. jdc-lab's
+sieve asks each line about its cues, word lists and patterns, 718,049
+times over 3,000 ads, and 98% of the searches find nothing: they're 39%
+of the sieve's time. Worked on in `experiment/2026-0026-phrase-needs`;
+the plan is in its [record](docs/changes/2026-0026-phrase-needs.md).
 
-**Why:** a word list's needs are only its phrases' first letters,
-which most lines of prose hold, so jdc-lab still checks by hand for a
-phrase's first word, or a day's first letters, before its pattern and
-schedule grammars; those checks save about 30% of its time (2026-11-08).
-Schedule's check may not be matched: it passes a line only if it has a
-digit, a day's first three letters, or "M", "F" and "-" all present,
-for "M - F", and an alternation needs the union of its branches', so
-that branch could weaken Schedule's needs to a single common letter or
-"-". Pattern's word list should gain fully.
+### 2026-0032. A search anchored at the start tries only there
 
-**Done when** jdc-lab's `MayHold` check for its pattern grammar can go,
-and its check for its schedule grammar only if that grammar's needs stay
-as sharp as the check (an "M - F" branch's needs kept sharp, or the
-check kept, and why), each measured with jdc-lab's
-`BenchmarkFindSamples`, with its output unchanged, not assumed; behind
-a switch with a differential test and a planted bug; and the
-reference's gap is gone.
+**Serves:** speed
+
+**Size:** XS (1)
+
+**Dogfooding:** suggested by jdc-lab's session, to remove friction met
+in real use, not a known gap. `Find` on a grammar whose every match
+starts with `^` tries every position the starts allow, and fails at
+`^` at each but the first: jdc-lab's openings grammar took 465 ms in
+`Find` against 126 ms in `Subparse`, with the same results, over 3,000
+ads. Worked on in `experiment/2026-0032-anchored-search`; the plan is
+in its [record](docs/changes/2026-0032-anchored-search.md).
+
+## Next
 
 ### 2026-0027. A rejected search allocates nothing
 
