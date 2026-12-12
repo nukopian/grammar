@@ -80,9 +80,9 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [A search anchored at the start tries only there](2026-0032-anchored-search.md)
-  (roadmap 2026-0032), unreleased
+  (roadmap 2026-0032), shipped in v0.5.6
 - [Phrase needs](2026-0026-phrase-needs.md)
-  (roadmap 2026-0026), unreleased
+  (roadmap 2026-0026), shipped in v0.5.6
 - [Rejecting a text that can't hold a match](2026-0023-rejecting-a-text-that-cant-hold-a-match.md)
   (roadmap 2026-0023), shipped in v0.5.5
 - [Keep each rule's starts, not only the last one searched for](2026-0030-keep-each-rules-starts.md),

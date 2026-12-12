@@ -11,6 +11,12 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.5.6 (2026-12-12)
+
+A search skips a line holding none of the words a match needs, and tries an anchored grammar only at the start
+
 - A search for a grammar whose every match starts with `^` tries only
   the start of the text, rather than every position its first
   characters allow, failing at `^` at each but the first: searching

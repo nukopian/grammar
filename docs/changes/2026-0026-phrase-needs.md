@@ -1,6 +1,6 @@
 # 2026-0026. Phrase needs
 
-**Status:** unreleased
+**Status:** shipped in v0.5.6
 
 **Decisions:** None.
 

@@ -1,6 +1,6 @@
 # 2026-0032. A search anchored at the start tries only there
 
-**Status:** unreleased
+**Status:** shipped in v0.5.6
 
 **Decisions:** None.
 
