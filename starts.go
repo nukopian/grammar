@@ -115,8 +115,9 @@ type startsEntry struct {
 type ruleStartsOf struct {
 	s        *starts
 	empty    bool
-	needs    *starts // see needsOf; nil: none
-	anchored bool    // every match starts with ^; see anchorFinder
+	needs    *starts      // see needsOf; nil: none
+	phrases  *phraseNeeds // see phrasesOf; nil: none
+	anchored bool         // every match starts with ^; see anchorFinder
 }
 
 // startsOf returns what a match of rule can start with, and whether it can
@@ -143,7 +144,8 @@ func (g *Grammar) searchFor(rule string) ruleStartsOf {
 	s := &starts{runes: map[rune]bool{}}
 	empty := f.add(&call{name: rule}, false, s)
 	s.table()
-	r := ruleStartsOf{s, empty, g.needsOf(rule), (&anchorFinder{g: g, rules: map[string]bool{}}).rule(rule)}
+	r := ruleStartsOf{s: s, empty: empty, needs: g.needsOf(rule), phrases: g.phrasesOf(rule),
+		anchored: (&anchorFinder{g: g, rules: map[string]bool{}}).rule(rule)}
 	rules := map[string]ruleStartsOf{rule: r}
 	if e != nil {
 		for k, r := range e.rules {

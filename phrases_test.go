@@ -1,0 +1,187 @@
+package grammar
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/nukopian/scalar"
+)
+
+// phraseLists are word lists with each option that changes how a phrase
+// can be written in the text, for the tests below.
+func phraseLists() []Use {
+	cues := NewWordList("cues", FoldCase(), WholeWords(), MapOnly())
+	if err := cues.AddRules("apply now, to find out more, get in touch => applying\nwe'd love to hear from you => applying"); err != nil {
+		panic(err)
+	}
+	return []Use{
+		cues,
+		NewWordList("loose", FoldCase(), LooseSpacing()).Add("full time").Add("part-time"),
+		NewWordList("joined", JoinedSpacing()).Add("front end").Add("on site"),
+		NewWordList("plural", FoldCase(), Plurals(), WholeWords()).Add("care assistant").Add("company").Add("box"),
+		NewWordList("acro", FoldCase(), WholeWords(), Plurals(), ExactAcronyms()).Add("IT").Add("NHS trust"),
+		NewWordList("exact").Add("Lead").Add("lead nurse"),
+		NewWordList("accents", FoldCase()).Add("café").Add("cafe bar").Add("naïve"),
+		NewWordList("dash", JoinedSpacing()).Add("x–ray"),
+		MustPatternList("pats", `:i << click ' ' apply >>`, `:i [ send | email ] ' ' your ' ' cv`),
+	}
+}
+
+// What a grammar's phrase needs are, as sorted strings, a phrase in any
+// case marked with "i:"; nil, none.
+func TestPhrases(t *testing.T) {
+	cases := []struct {
+		src  string
+		want []string
+	}{
+		{`grammar G { token TOP { 'apply' } }`, []string{"apply"}},
+		{`grammar G { token TOP { :i 'Apply' } }`, []string{"i:apply"}},
+		{`grammar G { token TOP { :i 'K' } }`, []string{"i:k"}},
+		{`grammar G { token TOP { :i 'ſ' } }`, nil}, // the long s, "s" under :i
+		{`grammar G { token TOP { '£' \d+ } }`, nil},
+		{`grammar G { token TOP { 'to' \s+ 'apply' } }`, []string{"apply"}},
+		{`grammar G { token TOP { 'apply' | 'email' } }`, []string{"apply", "email"}},
+		{`grammar G { token TOP { 'apply' | \d } }`, nil},
+		{`grammar G { token TOP { 'apply'? } }`, nil},
+		{`grammar G { token TOP { [ 'ab' ]+ } }`, []string{"ab"}},
+		{`grammar G { token TOP { <a> } token a { :i 'Xy' } }`, []string{"i:xy"}},
+		{`grammar G { token TOP { 'leads' | 'lead' | :i 'LEADER' } }`, []string{"i:leader", "lead"}},
+		{`grammar G { token TOP { @cues } }`, []string{"i:apply", "i:find", "i:touch", "i:we'd"}},
+		{`grammar G { token TOP { @loose } }`, []string{"i:full", "i:part"}},
+		{`grammar G { token TOP { @joined } }`, []string{"front", "site"}},
+		{`grammar G { token TOP { @plural } }`, []string{"i:assistant", "i:box", "i:companies", "i:company"}},
+		{`grammar G { token TOP { @acro } }`, []string{"i:it", "i:trust"}},
+		{`grammar G { token TOP { @exact } }`, []string{"Lead", "nurse"}},
+		{`grammar G { token TOP { :i @exact } }`, []string{"i:lead", "i:nurse"}},
+		{`grammar G { token TOP { @accents } }`, []string{"i:cafe"}},
+		{`grammar G { token TOP { @dash } }`, []string{"ray"}},
+		{`grammar G { token TOP { <@pats> } }`, []string{"i:click", "i:your"}},
+		{`grammar G { token TOP { 'ab' && 'abc' } }`, []string{"abc"}},
+	}
+	for _, c := range cases {
+		src := c.src
+		g, err := Compile(src, phraseLists()...)
+		if err != nil {
+			t.Fatalf("%s: %v", src, err)
+		}
+		got := phraseStrings(g.searchFor("TOP").phrases)
+		want := slices.Clone(c.want)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: phrases %q, want %q", src, got, want)
+		}
+	}
+}
+
+// phraseStrings returns p's phrases, sorted, those in any case marked
+// "i:", or nil for none.
+func phraseStrings(p *phraseNeeds) []string {
+	if p == nil {
+		return nil
+	}
+	var out []string
+	for _, ns := range p.byFirst {
+		for _, n := range ns {
+			if n.fold {
+				out = append(out, "i:"+n.s)
+			} else {
+				out = append(out, n.s)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// withoutPhrases runs f with skipPhrases off, restoring it even on a panic.
+func withoutPhrases(f func()) {
+	defer func() { skipPhrases = true }()
+	skipPhrases = false
+	f()
+}
+
+// Rejecting by phrase needs changes no search: each grammar over each
+// list above, searched in texts holding its phrases, written each way the
+// list allows, and texts holding none.
+func TestPhrasesChangeNothing(t *testing.T) {
+	srcs := []string{
+		`grammar G { token TOP { @cues } }`,
+		`grammar G { token TOP { @loose } }`,
+		`grammar G { token TOP { @joined } }`,
+		`grammar G { token TOP { @plural } }`,
+		`grammar G { token TOP { @acro } }`,
+		`grammar G { token TOP { @exact } }`,
+		`grammar G { token TOP { :i @exact } }`,
+		`grammar G { token TOP { @accents } }`,
+		`grammar G { token TOP { @dash } }`,
+		`grammar G { token TOP { <@pats> } }`,
+		`grammar G { token TOP { @cues | <@pats> } }`,
+		`grammar G { token TOP { :i 'k' \d } }`,
+		`grammar G { token TOP { :i 'ſ' \d } }`,
+		`grammar G { token TOP { :i 'apply' \s+ [ 'now' | 'today' ] } }`,
+		`grammar G { token TOP { [ 'front' | 'back' ] '-'? 'end' } }`,
+	}
+	texts := []string{
+		"", "Apply now", "APPLY NOW!", "please apply  now", "To find out more, get in touch.",
+		"We'd love to hear from you", "we’d love to hear from you", "full time", "Full-Time", "full _ time",
+		"part time", "parttime", "frontend developer", "front end", "front-end", "on site", "onsite",
+		"Care Assistants", "care assistant", "two companies", "a company", "boxes", "IT and it", "ITs",
+		"an NHS Trust", "nhs trust", "Lead", "lead nurse", "LEAD", "Café", "CAFÉ", "cafe bar", "café",
+		"naïve", "naive", "x-ray", "xray", "x–ray", "click apply", "Click Apply", "email your CV",
+		"send your cv", "K9", "k9", "K9", "kelvin 9", "ſ9", "s9", "nothing to see here", "the role offers a pension",
+	}
+	for _, in := range slices.Clone(texts) {
+		texts = append(texts, "xx "+in+" ;"+in, strings.ToUpper(in), strings.ToLower(in))
+	}
+	rejected := 0
+	for _, src := range srcs {
+		g, err := Compile(src, phraseLists()...)
+		if err != nil {
+			t.Fatalf("%s: %v", src, err)
+		}
+		p := g.searchFor("TOP").phrases
+		for _, text := range texts {
+			with := searches(g, text, false)
+			var without []*scalar.SV
+			withoutPhrases(func() { without = searches(g, text, false) })
+			for i, name := range searchNames[:len(with)] {
+				if d := with[i].Diff(without[i]); d != "" {
+					t.Errorf("%s.%s(%q): %s", src, name, text, d)
+				}
+			}
+			if p != nil && p.rejects(text) {
+				rejected++
+			}
+		}
+	}
+	if rejected < 500 {
+		t.Fatalf("only %d texts rejected by their phrase needs: too few to show anything", rejected)
+	}
+}
+
+// BenchmarkFindPhrases searches lines of prose for a word list of phrases
+// and a pattern list, as jdc-lab's sieve asks each line about its cues,
+// most lines holding none.
+func BenchmarkFindPhrases(b *testing.B) {
+	g := MustCompile(`grammar Cue { token TOP { @cues | <@pats> } }`, phraseLists()...)
+	lines := strings.Split(strings.Repeat(`We are looking for an experienced care assistant to join our friendly team.
+You will support residents with their daily needs and help them live well.
+Previous experience is desirable but full training will be given.
+Salary: £24,500 - £26,000 per annum
+Benefits include a pension, free parking and generous holiday.
+Apply now with your CV and a short covering letter.
+`, 20), "\n")
+	b.ReportAllocs()
+	for b.Loop() {
+		found := 0
+		for _, line := range lines {
+			if g.Find(line).Defined() {
+				found++
+			}
+		}
+		if found != 20 {
+			b.Fatalf("found %d", found)
+		}
+	}
+}

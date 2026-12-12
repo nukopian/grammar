@@ -167,16 +167,26 @@ func lastNeeded(needs *starts, in []rune) int {
 // a needed character from others, so other text is left to the search. It
 // reads from the end, as lastNeeded does, so that where the text holds a
 // needed character, the two stop at the same place.
+//
+// A text that holds a needed character is checked for the phrase needs
+// too, if there are any (see phrases.go).
 func (g *Grammar) rejects(rule, text string) bool {
-	needs := g.searchFor(rule).needs
-	if !skipNeeds || needs == nil || !needs.tabled {
+	if !skipNeeds {
 		return false
 	}
-	for i := len(text) - 1; i >= 0; i-- {
-		b := text[i]
-		if b >= 128 || needs.ascii[b>>6]&(1<<(b&63)) != 0 {
-			return false
+	r := g.searchFor(rule)
+	if needs := r.needs; needs != nil && needs.tabled {
+		found := false
+		for i := len(text) - 1; i >= 0 && !found; i-- {
+			b := text[i]
+			if b >= 128 {
+				return false
+			}
+			found = needs.ascii[b>>6]&(1<<(b&63)) != 0
+		}
+		if !found {
+			return true
 		}
 	}
-	return true
+	return skipPhrases && r.phrases != nil && r.phrases.rejects(text)
 }
