@@ -103,6 +103,23 @@ jobs:
   # Secrets in any commit, not only the latest: gitleaks over the whole
   # history, since all of it is published with the repository. Its release
   # is checked against its published SHA-256 before it's used.
+  history:
+    # main refuses a merge commit, so one on develop would block the next
+    # release (docs/MAINTAINING.md's Branches): rebase, don't merge.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the whole history
+      - name: no merge commits since main
+        run: |
+          git fetch -q origin main
+          merges=$(git log --merges --format='%H %s' origin/main..HEAD)
+          if [ -n "$merges" ]; then
+            echo "merge commits main would refuse; rebase instead:"
+            echo "$merges"
+            exit 1
+          fi
   secrets:
     runs-on: ubuntu-24.04
     steps:

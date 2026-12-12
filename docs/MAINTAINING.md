@@ -31,7 +31,15 @@ grammar v0.3.0, so a release no longer bumps it:
   release is made, by a fast-forward to `develop`, and the release's tag
   is on it. Visitors to GitHub see `main`, so its README and docs describe
   what `go get` installs.
-- There are no feature branches, for now: changes are made one at a time.
+- There are no feature branches, for now, but a speculative change may
+  be tried on an experiment branch, such as
+  `experiment/2026-0026-phrase-needs`. One that pays is rebased onto
+  `develop` and fast-forwarded in (`git rebase develop` on the branch,
+  then `git merge --ff-only` on `develop`), never merged: `main`'s
+  protection refuses a merge commit, so one on `develop` blocks the next
+  release. v0.5.6's first try was refused for two, and `develop` was
+  rewritten to drop them. CI's `history` job fails a push to `develop`
+  that brings one.
 - [ROADMAP.md](../ROADMAP.md) holds what grammar means to do: features
   and outcomes, in Now, Next and Later, each saying what it serves, and
   Ideas, kept so they aren't lost. It's public, on both branches, and
