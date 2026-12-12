@@ -80,7 +80,7 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [A search anchored at the start tries only there](2026-0032-anchored-search.md)
-  (roadmap 2026-0032), in progress
+  (roadmap 2026-0032), unreleased
 - [Phrase needs](2026-0026-phrase-needs.md)
   (roadmap 2026-0026), in progress
 - [Rejecting a text that can't hold a match](2026-0023-rejecting-a-text-that-cant-hold-a-match.md)

@@ -959,6 +959,18 @@ skipping off (`skipBranches`); `TestBranchSkipsChangeNothing` checks
 that every result and failure report is the same either way, and that
 the steps are never more.
 
+A grammar whose every match starts with `^`, as one reading a line's
+opening past any bullet does, can start with almost any character, so
+its starts skip little. `Find`, `FindAll` and `Split` work out, with the
+starts, whether every match starts with `^`, and if so try only the
+start of the text: searching lines of prose for such a grammar
+(`BenchmarkFindAnchored`) takes 27% less time. `^^` isn't worked out, as
+trying only the start of each line cost searches that skip most
+positions 5%, wherever the check was made ([roadmap 2026-0032's
+record](changes/2026-0032-anchored-search.md)).
+`TestAnchorsChangeNothing` checks that the results are the same either
+way.
+
 A lookbehind, `<?after …>`, matches its pattern ending where it is, so it
 tries starts before that, latest first. It narrows them the same way:
 only as far back as its pattern can reach, when that's bounded (`'£'`,

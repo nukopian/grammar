@@ -65,20 +65,6 @@ times over 3,000 ads, and 98% of the searches find nothing: they're 39%
 of the sieve's time. Worked on in `experiment/2026-0026-phrase-needs`;
 the plan is in its [record](docs/changes/2026-0026-phrase-needs.md).
 
-### 2026-0032. A search anchored at the start tries only there
-
-**Serves:** speed
-
-**Size:** XS (1)
-
-**Dogfooding:** suggested by jdc-lab's session, to remove friction met
-in real use, not a known gap. `Find` on a grammar whose every match
-starts with `^` tries every position the starts allow, and fails at
-`^` at each but the first: jdc-lab's openings grammar took 465 ms in
-`Find` against 126 ms in `Subparse`, with the same results, over 3,000
-ads. Worked on in `experiment/2026-0032-anchored-search`; the plan is
-in its [record](docs/changes/2026-0032-anchored-search.md).
-
 ## Next
 
 ### 2026-0027. A rejected search allocates nothing

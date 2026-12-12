@@ -11,6 +11,12 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+- A search for a grammar whose every match starts with `^` tries only
+  the start of the text, rather than every position its first
+  characters allow, failing at `^` at each but the first: searching
+  lines of prose for one takes 27% less time, and jdc-lab's sieve,
+  which reads each line's opening so, 7.5% less (roadmap 2026-0032;
+  [record](docs/changes/2026-0032-anchored-search.md)).
 - `scripts/readme-pdf.sh` refuses an output that isn't a `.pdf`: a
   document named there by mistake, as in `readme-pdf.sh ROADMAP.md
   docs/REFERENCE.md`, was written over with a PDF.
