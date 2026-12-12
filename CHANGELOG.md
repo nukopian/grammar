@@ -17,6 +17,15 @@ release's entry when `main` is moved to it and tagged
   lines of prose for one takes 27% less time, and jdc-lab's sieve,
   which reads each line's opening so, 7.5% less (roadmap 2026-0032;
   [record](docs/changes/2026-0032-anchored-search.md)).
+- `Find` and `FindAll` reject a text that holds none of the words every
+  match needs, as well as none of the characters: a literal itself, a
+  word list each of its phrases' longest words. A word list's needs of
+  characters, its phrases' first letters, are in almost every line of
+  prose, so a search for one tried almost every position of almost
+  every line. Searching lines of prose for a list of phrases takes 84%
+  less time, and jdc-lab's sieve, which asks each line about its cues
+  so, 22% less (roadmap 2026-0026;
+  [record](docs/changes/2026-0026-phrase-needs.md)).
 - `scripts/readme-pdf.sh` refuses an output that isn't a `.pdf`: a
   document named there by mistake, as in `readme-pdf.sh ROADMAP.md
   docs/REFERENCE.md`, was written over with a PDF.

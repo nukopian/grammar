@@ -1,12 +1,14 @@
 # 2026-0026. Phrase needs
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** None.
 
 **Origin:** roadmap 2026-0026
 
 **Started:** 2026-12-12, in `experiment/2026-0026-phrase-needs`
+
+**Finished:** 2026-12-12, on its branch, for merging into `develop`
 
 ## The plan
 
@@ -80,3 +82,65 @@ like the first, every match of it holds.
    checks for the pattern and schedule grammars, and without.
 
 ## What happened
+
+- **Outcome:** a search rejects a text holding none of its phrase
+  needs, with results unchanged: `BenchmarkFindPhrases` took 84% less
+  time, and jdc-lab's sieve 21.6% less, its output the same byte for
+  byte. Of Done when: jdc-lab's `MayHold` check for its pattern grammar
+  can go, as phrase needs beat it; its check for its schedule grammar
+  can't, as the roadmap foresaw (below).
+- **Changes from the plan:** none.
+- **Measurements,** grammar's benchmarks, 10 runs each, interleaved,
+  `develop` against the branch: `FindPhrases` 258.0 to 42.5 µs
+  (−83.5%), 136.1 to 34.8 KiB (−74%), 1,542 to 462 allocations (−70%);
+  `FindRules` −2.9%; `Parse` and `FindProse` +0.5% and +0.6%;
+  `FindAll` and `FindLines` unchanged.
+
+  jdc-lab's `facts.BenchmarkFindSamples`, 8 runs each, interleaved,
+  with this branch: with `MayHold`'s checks, 606 ms; without its
+  pattern grammar's check, 571 ms (−6.0%, 1.7% more allocations), as
+  the check by hand lowercases each line; without that and its schedule
+  grammar's, 645 ms (+6.5%, 10% more allocations), as Schedule's "M - F"
+  branch leaves it needing one of "M", "-" or a digit. Without both
+  checks, `develop` took 1,002 ms: phrase needs took 36% off that.
+
+In jdc-lab, through its `go.work`, with a `go.work` for each grammar
+(`develop` at 012bff8, each branch, and both merged), on an Apple M2:
+
+| jdc-lab, 2026-12-12 | `develop` | 2026-0032 | 2026-0026 | both |
+|---|---|---|---|---|
+| sieve over 3,000 ads, best of 3, mean of 2 | 5.79 s | 5.36 s (−7.5%) | 4.54 s (−21.6%) | 4.25 s (−26.7%) |
+| full run, `pipeline run -serial`, wall, mean of 2 | 43.1 s | 42.6 s (−1.3%) | 39.6 s (−8.1%) | 39.2 s (−9.1%) |
+| full run, CPU, mean of 2 | 81.5 s | 81.2 s (−0.4%) | 74.8 s (−8.2%) | 74.3 s (−8.9%) |
+
+The full runs' stages, wall time, mean of 2 serial runs, 29,597 ads:
+
+| stage | `develop` | 2026-0032 | 2026-0026 | both |
+|---|---|---|---|---|
+| blocks | 5.66 s | 6.16 s | 5.05 s | 5.08 s |
+| heading-counts | 7.17 s | 6.87 s | 5.72 s | 5.76 s |
+| sections | 11.00 s | 10.93 s | 9.94 s | 9.91 s |
+| boilerplate | 8.64 s | 8.29 s | 8.46 s | 8.15 s |
+| view | 10.66 s | 10.32 s | 10.46 s | 10.29 s |
+
+Every output was the same, byte for byte: the sieve's chunks for the
+3,000 ads, and every run's files but the run's name in its summaries.
+The view's wall time moves little as its classifier, running beside
+the sieve, dominates it; the sieve alone is the first table's first
+row. 2026-0032's blocks stage was slower in both its runs (6.49 and
+5.82 s, against 5.74 and 5.59), unexplained, as both merged isn't.
+
+- **Tests:** `TestPhrases` says what each form needs;
+  `TestPhrasesChangeNothing` searches lists with each option that
+  changes how a phrase is written (`FoldCase`, `LooseSpacing`,
+  `JoinedSpacing`, `Plurals`, `ExactAcronyms`, phrases with accents, a
+  dash as spacing), a pattern list and literals under `:i`, in texts
+  written each way, both ways. A case-sensitive comparison planted in
+  the check failed it 1,232 times, and an alternation ignoring a branch
+  needing nothing failed `TestNeedsChangeNothing`. The Kelvin sign
+  can't be tested as a literal, as a grammar's source is read in NFC,
+  which makes it a K; the long s is tested instead. `FuzzMatch` ran a
+  minute and `FuzzWords` half a minute.
+- **What's left:** jdc-lab takes up the release and drops `MayHold`'s
+  check for its pattern grammar; its schedule grammar's check stays.
+  A rejected search still allocates (roadmap 2026-0027).

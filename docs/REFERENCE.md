@@ -940,13 +940,33 @@ and checks by hand first for a digit, before its pay, hours, postcode
 and figure grammars: with needs, those checks still save 2% of its time
 (466 against 477 ms) and 17% of its allocations (1.92 against 2.30
 million, 2026-11-09), as a rejected search still allocates (see
-[the gaps](#gaps-and-possible-additions)). A word list's needs are weak, the first letters of its phrases, in every
-case under `FoldCase`, so a check by hand for a phrase's first word is
-still sharper (see [the gaps](#gaps-and-possible-additions)). The needs
+[the gaps](#gaps-and-possible-additions)). The needs
 are kept with the starts, and the results are the same either way
 (`skipNeeds`): `TestNeedsChangeNothing` checks every search, and
 `FindErr`'s report, on every Raku case, each also with its digits, its
 letters, its punctuation or its spaces taken out.
+
+A word list's needs of characters are weak, the first letters of its
+phrases, in every case under `FoldCase`, which most lines of prose
+hold. So `Find` and `FindAll` also work out phrase needs: strings every
+match holds one of. A literal needs itself; a word list, for each of
+its phrases, plurals included, the phrase's longest word, which every
+way of writing it holds, however its spacing is written; a sequence
+needs its best item's, guessed by its shortest string; an alternation
+and a pattern list all their branches'. A text that holds a needed
+character is checked for them too, in one pass, before it's read into
+runes; as only ASCII text is answered for, a phrase with a character
+that isn't ASCII adds nothing, and a literal that isn't, under `:i`,
+needs nothing, as `ſ` matches "s". Searching lines of prose for a list
+of phrases and a pattern list, most lines holding neither
+(`BenchmarkFindPhrases`), takes 84% less time, with 70% fewer
+allocations, and jdc-lab's sieve, which asks each line about its cues
+so, 22% less, where 98% of those searches found nothing
+([roadmap 2026-0026's record](changes/2026-0026-phrase-needs.md)).
+`TestPhrasesChangeNothing` checks lists with each option that changes
+how a phrase is written, and `TestNeedsChangeNothing`, which turns both
+kinds of needs off, every Raku case (`skipPhrases` turns off these
+alone).
 
 An alternation, `|`, skips the same way: a branch that can't start with
 the next character isn't tried. For `token TOP { <pay> | <hours> |
@@ -1420,7 +1440,6 @@ Before changing anything, it helps to know how the package is put together:
 
 | Gap | When you'd need it | What it would take | Fixable | Effort |
 |---|---|---|---|---|
-| **A word list's needs are weak.** `Find` and the rest reject a text with none of the characters every match needs (see [Speed](#speed)), but a word list needs only one of its phrases' first letters, in every case under `FoldCase`, which most lines of prose hold. | Searching many short texts for a word list's phrases, most texts holding none, as jdc-lab does line by line: its checks by hand for a phrase's first word, before its pattern and schedule grammars, still save about 30% of its time (477 against 673 ms, 2026-11-08). | Needs as strings as well as characters: a word list needs one of its phrases' first words, a literal itself, under `:i` or `FoldCase` in any case, an alternation the union of its branches'; check the text for any of them before reading it into runes, as an Aho–Corasick search or a loop over a short list. Roadmap 2026-0026. | yes | 2–3 |
 | **A rejected search still allocates.** `Find` and `FindAll` reject a text that can't hold a match before reading it (see [Speed](#speed)), but still allocate: `FindAll` its empty array, and a call with options, such as `Outermost`, those. Text that isn't ASCII isn't rejected at all. | Searching many short texts, most holding no match, as jdc-lab does line by line: without its checks by hand for a digit, before four of its grammars, it makes 20% more allocations, 25% more bytes, and takes 2.4% longer (2.30 against 1.92 million allocations, 478 against 466 ms, 2026-11-09). | Profile a rejected search's allocations first. Then, perhaps, a shared empty result, if scalar can make one that can't be changed; options prepared without allocating; and, for text that isn't ASCII, a check of its needs that NFC can't defeat. Roadmap 2026-0027. | yes | 1–2 |
 | **`Find` can't skip positions for some grammars.** It skips positions where no match can start, but only when it can work that out: not for a grammar that can match empty text, or that starts with an `Re` pattern that can, or that uses `\G`, as those could start anywhere. Such grammars search at about the old speed. | Searching long texts with grammars like those. | A grammar that can match empty text matches everywhere, so there's nothing to skip. An `Re` pattern with `\G` could be asked position by position, as now. A grammar starting with any other `Re` skips by asking regexp2 where the pattern next matches ([roadmap 2026-0010's record](changes/2026-0010-find-skipping-positions-for-regex-terminals.md)), which is exact; working out the pattern's first characters, or taking them as a hint, was considered and rejected, as either could be wrong and silently drop matches. That costs `BenchmarkFindAll`, whose grammar has no `Re`, about 3% (1.4 µs on 4 KB), for the check at each position. | partly | 1 |
 | **The matcher still makes closures for some steps.** Fast paths, behind `fastPaths`, took most away (see [Speed](#speed)): a pay parse went from 12.5 µs and 532 allocations to 9.3 µs and 359 (2026-10-19), to 8.3 µs and 225, with `once` keeping its results in slots on the state and `seq` stepping over atoms in a loop (2026-10-31; roadmap 2026-0009's [record](changes/2026-0009-fewer-closures-in-the-matcher.md)), then to 5.5 µs and 126, with sequences and repeats under ratchet stepping over whatever they commit to, states kept between searches, and more (2026-11-02; roadmap 2026-0025's [record](changes/2026-0025-a-faster-matcher.md)). What's left: outside a token, each step of a sequence over anything but an atom still makes a continuation, as does a repeat of anything but a class or a literal, and a rule call makes its match node and capture as it matches, even where backtracking then throws them away. | Parse speed at high volumes, with `regex` rules. | Making match nodes only for the match that's kept would need captures held some other way until then; not yet looked into. A sequence's continuations can't be made once, as `once`'s are, as each carries the continuation for what follows the sequence, which differs at every call. The fast paths' trade-offs hold for any more: they duplicate what the general engine does, so a later change to an atom (case folding, failure reports) must be made in both; they must step aside for frugal, possessive or separated repeats and items that can match nothing; and they must leave failure reports alone, as the repeat loops do by running only when failures aren't being tracked. `TestFastPathsChangeNothing` and `TestFastPathsKeepLimits` compare both paths, and must cover a new one, with a planted bug to show they'd notice. A lexer was considered instead and rejected: it would make matching cheaper, but cost precise errors, word lists that span spaces, `Find` anywhere in text, and Raku compatibility. | yes | 2 |

@@ -52,18 +52,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0026. Phrase needs
-
-**Serves:** speed
-
-**Size:** M (3)
-
-Needs as strings as well as characters, so that `Find` and `FindAll`
-reject a text holding none of the words every match needs. jdc-lab's
-sieve asks each line about its cues, word lists and patterns, 718,049
-times over 3,000 ads, and 98% of the searches find nothing: they're 39%
-of the sieve's time. Worked on in `experiment/2026-0026-phrase-needs`;
-the plan is in its [record](docs/changes/2026-0026-phrase-needs.md).
+Nothing yet.
 
 ## Next
 
