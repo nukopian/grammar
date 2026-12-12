@@ -1,9 +1,11 @@
 package grammar
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nukopian/scalar"
 )
@@ -183,5 +185,29 @@ Apply now with your CV and a short covering letter.
 		if found != 20 {
 			b.Fatalf("found %d", found)
 		}
+	}
+}
+
+// A list with many phrases, each needing a word of its own, has more than
+// maxPhrases needs, and is given up on as soon as it's seen to: comparing
+// each phrase with every other first took v0.5.6's development build 5.4s
+// for 20,000 phrases, where v0.5.5's first search took 38µs (found at the
+// wash-up). Compared with every one kept, up to maxPhrases, it takes well
+// under a second, even with the race detector.
+func TestPhrasesGiveUpEarly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds a list of 50,000 phrases")
+	}
+	l := NewWordList("titles", FoldCase())
+	for i := range 50000 {
+		l.Add(fmt.Sprintf("job%dtitle%d", i, i*7))
+	}
+	g := MustCompile("grammar G { token TOP { @titles } }", l)
+	start := time.Now()
+	if p := g.phrasesOf("TOP"); p != nil {
+		t.Errorf("phrasesOf = %v, want nil: more than %d needs", phraseStrings(p), maxPhrases)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("phrasesOf took %v for 50,000 phrases", d)
 	}
 }

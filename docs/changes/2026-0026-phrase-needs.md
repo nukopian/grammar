@@ -141,6 +141,13 @@ row. 2026-0032's blocks stage was slower in both its runs (6.49 and
   can't be tested as a literal, as a grammar's source is read in NFC,
   which makes it a K; the long s is tested instead. `FuzzMatch` ran a
   minute and `FuzzWords` half a minute.
+- **Wash-up, 2026-12-12:** finding a set's least phrases compared each
+  phrase with every other kept before giving up past 512, so a list of
+  20,000 phrases, each with a word of its own, took 5.4 s to work out,
+  on the first search, where v0.5.5's first search took 38 µs. It now
+  gives up as soon as it has kept 513, so each phrase is compared with
+  at most 512: 50,000 phrases take 0.23 s, against 34 s.
+  `TestPhrasesGiveUpEarly` checks it.
 - **What's left:** jdc-lab takes up the release and drops `MayHold`'s
   check for its pattern grammar; its schedule grammar's check stays.
   A rejected search still allocates (roadmap 2026-0027).

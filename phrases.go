@@ -214,17 +214,18 @@ func shortest(s phraseSet) int {
 // minimal returns s without the phrases a text can't hold without holding
 // another of s too: "managers" beside "manager", or "Lead" beside "lead"
 // in any case. Past maxPhrases, it returns nil, as checking for so many
-// isn't worth it.
+// isn't worth it, and it gives up as soon as it's past, so that each phrase
+// is compared with at most maxPhrases others, not every other: a list of
+// 20,000 phrases took 5.4s otherwise (TestPhrasesGiveUpEarly).
 func minimal(s phraseSet) phraseSet {
 	slices.SortFunc(s, func(a, b phrase) int { return len(a.s) - len(b.s) })
 	out := phraseSet{}
 	for _, p := range s {
 		if !slices.ContainsFunc(out, func(q phrase) bool { return implies(p, q) }) {
-			out = append(out, p)
+			if out = append(out, p); len(out) > maxPhrases {
+				return nil
+			}
 		}
-	}
-	if len(out) > maxPhrases {
-		return nil
 	}
 	return out
 }

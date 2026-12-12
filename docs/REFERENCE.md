@@ -957,7 +957,9 @@ and a pattern list all their branches'. A text that holds a needed
 character is checked for them too, in one pass, before it's read into
 runes; as only ASCII text is answered for, a phrase with a character
 that isn't ASCII adds nothing, and a literal that isn't, under `:i`,
-needs nothing, as `ſ` matches "s". Searching lines of prose for a list
+needs nothing, as `ſ` matches "s". A rule with more than 512 phrase
+needs, as a list of that many phrases each with a word of its own has,
+has none, as checking a text for so many isn't worth it. Searching lines of prose for a list
 of phrases and a pattern list, most lines holding neither
 (`BenchmarkFindPhrases`), takes 84% less time, with 70% fewer
 allocations, and jdc-lab's sieve, which asks each line about its cues
