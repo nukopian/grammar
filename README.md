@@ -177,8 +177,10 @@ they're read as Markdown.
 
 **Experimental.** It works and is well tested, against Rakudo itself and
 by fuzzing, and a pay grammar agreed with a language model's extraction
-on all 16 postings tried so far, but it hasn't yet met real volumes, and
-the API may still change before 1.0. What's planned is in the
+on all 16 postings tried so far. It has since been run over thousands of
+real postings, hundreds of thousands of searches at a time, in my own
+projects, and was made faster where that showed it was slow. The API may
+still change before 1.0. What's planned is in the
 [roadmap](ROADMAP.md). What it doesn't do yet is listed, with what each
 would take, in
 [Gaps and possible additions](docs/REFERENCE.md#gaps-and-possible-additions).
