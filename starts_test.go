@@ -447,7 +447,7 @@ var anchorGrammars = []struct {
 	src  string
 	want bool
 }{
-	{`grammar G { token TOP { ^ <-[\w]>* [ \d+ \s+ ]? <w> } token w { :i [ we | you ] >> } }`, true},
+	{`grammar G { token TOP { ^ <-[\w]>* [ \d+ \s+ ]? <w> }; token w { :i [ we | you ] >> } }`, true},
 	{`grammar G { token TOP { ^^ \w+ } }`, false},
 	{`grammar G { token TOP { << ^ \w+ } }`, true},
 	{`grammar G { token TOP { <?before \w> ^^ \w+ } }`, false},
@@ -455,7 +455,7 @@ var anchorGrammars = []struct {
 	{`grammar G { token TOP { [ ^ a | ^ b ] \w* } }`, true},
 	{`grammar G { token TOP { [ ^ a | ^^ b ] \w* } }`, false},
 	{`grammar G { token TOP { [ ^ a | b ] \w* } }`, false},
-	{`grammar G { token TOP { <start> \w+ } token start { ^^ } }`, false},
+	{`grammar G { token TOP { <start> \w+ }; token start { ^^ } }`, false},
 	{`grammar G { token TOP { [ ^^ \w ]+ } }`, false},
 	{`grammar G { token TOP { [ ^^ \w ]* x } }`, false},
 	{`grammar G { token TOP { $<x>=[ :i ^ a ] } }`, true},
@@ -463,7 +463,7 @@ var anchorGrammars = []struct {
 	{`grammar G { token TOP { \w ** 2 && ^^ \w+ } }`, false},
 	{`grammar G { token TOP { a ^ } }`, false},
 	{`grammar G { token TOP { <?before ^> \w+ } }`, false},
-	{`grammar G { token TOP { <t> } token t { ^ a | x <t> } }`, false},
+	{`grammar G { token TOP { <t> }; token t { ^ a | x <t> } }`, false},
 	{`grammar G { token TOP { $ } }`, false},
 	{`grammar G { token TOP { '(' ~ ')' [ \w+ ] } }`, false},
 	{`grammar G { token TOP { <@starts> \w* } }`, false},

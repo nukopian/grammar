@@ -332,7 +332,11 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
   `regex TOP { … } token num { … }` on one line, wanting a newline or
   `;` after a rule's closing brace, while grammar accepts it. The table
   was first written on one line, which Raku refused. It isn't in the
-  reference's differences. Raised with Iain.
+  reference's differences. Raised with Iain, who chose to reject it, as
+  Raku does: grammar now wants a new line, `;` or `}` after the `}` that
+  ends a rule, proto, grammar or role, and `TestLayoutsMatchRaku`
+  checks it takes and refuses the same 17 layouts as Raku. 15 braces in
+  the package's own tests needed a `;`; jdc-lab and job-meta had none.
 - **A claim checked before it was made:** the draft said Raku would
   recurse "until it ran out of stack" on a left-recursive rule. Rakudo
   was still running a minute later, with no error, so the guide says

@@ -101,7 +101,7 @@ func TestNeeds(t *testing.T) {
 	}{
 		{`grammar G { token TOP { '£' \s? \d+ } }`, "£", "1a "},
 		{`grammar G { token TOP { '£'? \s? \d+ [ :i k ]? } }`, "0123456789", "£ka "},
-		{`grammar G { token TOP { <cur>? \s? <num> } token cur { '£' | '$' } token num { \d+ } }`, "05", "£$ "},
+		{`grammar G { token TOP { <cur>? \s? <num> }; token cur { '£' | '$' }; token num { \d+ } }`, "05", "£$ "},
 		{`grammar G { token TOP { :i 'p.a.' } }`, ".", "pPaA"},
 		{`grammar G { token TOP { :i pa } }`, "pP", "x."}, // a tie: the first
 		{`grammar G { token TOP { [ mon | tue ] } }`, "mt", "MTx"},
@@ -123,7 +123,7 @@ func TestNeeds(t *testing.T) {
 		{`grammar G { token TOP { <?before \d> } }`, "", ""},
 		{`grammar G { token TOP { <?after \d> } }`, "", ""},
 		{`grammar G { token TOP { a | \d? } }`, "", ""},
-		{`grammar G { token TOP { <x>? } token x { a } }`, "", ""},
+		{`grammar G { token TOP { <x>? }; token x { a } }`, "", ""},
 		{`grammar G { token TOP { $<x>=[ a? ] $<x> } }`, "", ""},
 	}
 	for _, c := range cases {

@@ -97,7 +97,7 @@ func TestAssertActionsOnce(t *testing.T) {
 		calls++
 		return m.At("~").Int() * 10
 	}}
-	g := MustCompile(`grammar G { token TOP { <num> <?{ a($/) }> <?{ a($/) }> '-' <?{ a($/) }> } token num { \d+ } }`,
+	g := MustCompile(`grammar G { token TOP { <num> <?{ a($/) }> <?{ a($/) }> '-' <?{ a($/) }> }; token num { \d+ } }`,
 		Assertion("a", func(m *scalar.SV) bool { return m.At("num.made").Int() == 120 }))
 	m := g.Parse("12-", Actions(acts))
 	if !m.Defined() || m.At("num.made").Int() != 120 || calls != 1 {

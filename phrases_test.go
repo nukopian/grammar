@@ -47,7 +47,7 @@ func TestPhrases(t *testing.T) {
 		{`grammar G { token TOP { 'apply' | \d } }`, nil},
 		{`grammar G { token TOP { 'apply'? } }`, nil},
 		{`grammar G { token TOP { [ 'ab' ]+ } }`, []string{"ab"}},
-		{`grammar G { token TOP { <a> } token a { :i 'Xy' } }`, []string{"i:xy"}},
+		{`grammar G { token TOP { <a> }; token a { :i 'Xy' } }`, []string{"i:xy"}},
 		{`grammar G { token TOP { 'leads' | 'lead' | :i 'LEADER' } }`, []string{"i:leader", "lead"}},
 		{`grammar G { token TOP { @cues } }`, []string{"i:apply", "i:find", "i:touch", "i:we'd"}},
 		{`grammar G { token TOP { @loose } }`, []string{"i:full", "i:part"}},

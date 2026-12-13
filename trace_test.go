@@ -215,7 +215,7 @@ func TestTraceDepth(t *testing.T) {
 
 // Find traces each position it tries, and none it can rule out.
 func TestTraceFind(t *testing.T) {
-	g := MustCompile(`grammar F { token TOP { <num> 'h' } token num { \d+ } }`)
+	g := MustCompile(`grammar F { token TOP { <num> 'h' }; token num { \d+ } }`)
 	var b strings.Builder
 	g.Find("a 12h", Trace(&b))
 	want := `TOP
@@ -245,7 +245,7 @@ TOP
 // ParseErr traces too, and tracing changes neither its result nor its
 // error.
 func TestTraceParseErr(t *testing.T) {
-	g := MustCompile(`grammar E { token TOP { <num> 'h' } token num { \d+ } }`)
+	g := MustCompile(`grammar E { token TOP { <num> 'h' }; token num { \d+ } }`)
 	var b strings.Builder
 	m, err := g.ParseErr("12x", Trace(&b))
 	m2, err2 := g.ParseErr("12x")

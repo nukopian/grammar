@@ -184,12 +184,12 @@ func TestCompileErrors(t *testing.T) {
 		{`grammar G is H { token TOP { a } }`, `no grammar or role H: declare it earlier`},
 		{`grammar G { token TOP { @nope } }`, `no word list @nope: pass it to Compile`},
 		{`grammar G { token TOP { <@nope> } }`, `no pattern list @nope`},
-		{`grammar G { token TOP { a } } grammar G2 is G is G { token TOP { b } }`, `already has parent G`},
-		{`role R { token x { a } } grammar G is R { token TOP { b } }`, `R is a role: use does`},
-		{`grammar R { token x { a } } grammar G does R { token TOP { b } }`, `R is a grammar, not a role`},
-		{`role R1 { token x { a } } role R2 { token x { b } } grammar G does R1 does R2 { token TOP { <x> } }`,
+		{`grammar G { token TOP { a } }; grammar G2 is G is G { token TOP { b } }`, `already has parent G`},
+		{`role R { token x { a } }; grammar G is R { token TOP { b } }`, `R is a role: use does`},
+		{`grammar R { token x { a } }; grammar G does R { token TOP { b } }`, `R is a grammar, not a role`},
+		{`role R1 { token x { a } }; role R2 { token x { b } }; grammar G does R1 does R2 { token TOP { <x> } }`,
 			`rule x is in both R1 and R2; define it in G to choose`},
-		{`grammar G { token TOP { a } } stray`, `expected grammar or role`},
+		{"grammar G { token TOP { a } }\nstray", `expected grammar or role`},
 		{`grammar G {
 		    token TOP { <[a..z }
 		}`, `line 3`},

@@ -61,6 +61,11 @@ regexes, read [What you might assume](#what-you-might-assume) first.
 Parsing starts at the rule `TOP`, or the rule named with
 `grammar.Rule("name")`.
 
+As in Raku, the `}` that ends a rule, a grammar or a role ends a line, or
+has a `;` or another `}` after it: `token a { x } token b { y }` on one
+line doesn't compile, and `token a { x }; token b { y }` does. Anything
+else after it, but spaces and a `#` comment, is an error.
+
 One source can declare several roles and grammars; `Compile` returns the
 last. The source can refer by name to anything declared earlier in it, and
 to the grammars, roles and word lists passed to `Compile`:
@@ -1286,7 +1291,9 @@ A program that raises Go's limit with `debug.SetMaxStack` can raise
 
 ### Mistakes in grammars
 
-`Compile` returns an error for bad syntax, with the line and column, for a
+`Compile` returns an error for bad syntax, with the line and column,
+including a rule or declaration that doesn't end its line (see
+[Rules](#rules)), for a
 call to a rule that doesn't exist, for a name it can't find (a grammar or
 role after `is` or `does`, or a word list after `@`), and for a
 left-recursive rule: one that can call itself again before matching any

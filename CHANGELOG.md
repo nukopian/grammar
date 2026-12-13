@@ -11,6 +11,13 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+- **Changed:** a rule, proto, grammar or role must end its line, or be
+  followed by `;` or `}`, as in Raku: `token a { x } token b { y }` on
+  one line was accepted and is now a compile error, "put a new line or ;
+  after the } that ends rule a". Raku refuses it, so a grammar written
+  that way wouldn't run there. Add a `;` or a new line.
+  `TestLayoutsMatchRaku` checks grammar takes and refuses the same
+  layouts as Raku.
 - A `#` inside a character class is the character, as in Raku, rather
   than the start of a comment: `<[+#]>` matches a plus or a hash, where
   it was an error ("unterminated character class"), and `<[ a # b ]>`

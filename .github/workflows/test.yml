@@ -73,6 +73,7 @@ jobs:
           grep -q -- '--- PASS: TestTourMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestRecipesMatchRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestSyntaxInGoMatchesRaku' "$RUNNER_TEMP/raku.txt"
+          grep -q -- '--- PASS: TestLayoutsMatchRaku' "$RUNNER_TEMP/raku.txt"
           if grep -- 'Raku not compared' "$RUNNER_TEMP/raku.txt"; then exit 1; fi
 
   # The other systems, without Rakudo: the Raku differential tests skip

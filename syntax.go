@@ -326,6 +326,7 @@ func (p *parser) rules(g *Grammar) {
 				p.fail("a proto's body is {*}: its variants are rules named %s:sym<…>", pname)
 			}
 			p.protect(pname, func() { g.Proto(pname) })
+			p.statementEnd("proto " + pname)
 			p.ws()
 			p.eat(";")
 			continue
@@ -349,11 +350,35 @@ func (p *parser) rules(g *Grammar) {
 		p.sig = false
 		p.expect("}")
 		p.add(g, rname, body, ratchet)
+		p.statementEnd("rule " + rname)
 		p.ws()
 		p.eat(";")
 	}
+	kind := "grammar"
+	if g.role {
+		kind = "role"
+	}
+	p.statementEnd(kind + " " + g.name)
 	p.ws()
 	p.eat(";")
+}
+
+// statementEnd checks what follows the } that ends a rule, a proto or a
+// declaration, named by what: as in Raku, the line must end there, or a
+// ; or } come next, with only spaces and a # comment between.
+func (p *parser) statementEnd(what string) {
+	for i := p.i; i < len(p.src); i++ {
+		switch r := p.src[i]; {
+		case r == '\n' || r == '\r' || r == '\v' || r == '\f' || r == 0x85 || r == 0x2028 || r == 0x2029:
+			return
+		case r == ';' || r == '}' || r == '#': // a # comment runs to the end of the line
+			return
+		case unicode.IsSpace(r):
+		default:
+			p.i = i
+			p.fail("put a new line or ; after the } that ends %s, as Raku needs", what)
+		}
+	}
 }
 
 // add adds a rule to g, turning a mistake that add panics on, such as a
