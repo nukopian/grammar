@@ -61,8 +61,8 @@ deleted, and the commit that drops it names its id.
 **Size:** M (3)
 
 The guide's layers 4 to 6, one a session: recipes for real postings
-(hours, titles, sections and shared rules), for when a grammar won't
-match, and for speed and limits, each tested and run in Raku where Raku
+(hours, titles, sections and shared rules), for building a grammar in
+Go and when a grammar won't match, and for speed and limits, each tested and run in Raku where Raku
 can, taking what they show off the lists of what's not yet covered.
 See the [record](docs/changes/2026-0033-a-tested-tour.md).
 

@@ -8,7 +8,8 @@ examples. D3 settled: a list in the test enforces syntax coverage. D4
 settled: Raku beside the tour and recipes; plain Go only in "A regex or
 a grammar?". D5 settled: nine layers, pay as the tour's thread. D6
 settled: "you", present tense, contractions. D7 settled: scalar waits.
-D8 settled: one layer a session, old documents retired last.
+D8 settled: one layer a session, old documents retired last. D9
+settled: building grammars in Go goes in layer 5.
 
 **Origin:** roadmap 2026-0033, which carries this record for the
 guide's four items: 2026-0033, 2026-0034, 2026-0035 and 2026-0036. The
@@ -96,6 +97,13 @@ All settled on 2026-12-13, in discussion.
   documents retired. The guide stays `docs/HOWTO.md`, so links to it
   keep working. Why: the work is too large for one item or one session,
   and each stage leaves the repository whole.
+- [x] **D9.** Where are grammars built in Go shown? In layer 5, beside
+  when a grammar won't match, settled 2026-12-13, after layer 4 left
+  most of the uncovered names (`New`, `Seq`, `Lit`, `Proto`, `Sym`,
+  `Does` and the rest) with no layer of their own. Why: a grammar built
+  in Go is checked only when first used, unless `Check` checks it
+  sooner, so building one and finding its mistakes belong together; and
+  2026-0036 can't retire the examples until every name is in a recipe.
 
 [voice]: https://github.com/nukopian/claude-practice/blob/main/VOICE.md
 
@@ -280,8 +288,8 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
   `does`, several parents, protos and their variants, and `<!name>`
   came in this layer. The API's coverage went from 18 of 91 names to
   33. What's left is mostly building grammars in Go (`New`, `Seq`,
-  `Lit` and the rest), which no layer in D5 covers yet; it needs a home
-  before 2026-0036 retires the examples.
+  `Lit` and the rest), which no layer in D5 covered; D9 puts it in
+  layer 5.
 - **The Raku check learned roles:** it reads a recipe's roles as well as
   its grammars, compiles them, and doesn't search with them. Raku ran
   the roles, `does` and `is … is` as grammar did.
