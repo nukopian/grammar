@@ -11,7 +11,9 @@ Each item in Now, Next and Later names what it serves:
 - **Raku:** doing more of what Raku's grammars do, as Raku does it;
 - **word lists:** matching synonym data as it's written;
 - **speed:** parsing and searching at high volumes;
-- **handing on:** taking a grammar that has settled to other tools.
+- **handing on:** taking a grammar that has settled to other tools;
+- **learning:** picking grammar up from scratch, with every example
+  tested, so that the documents can be trusted.
 
 Items come in four groups, the most useful first in each:
 
@@ -32,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0032.
+commits is 2026-0007. Last id: 2026-0037.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -55,6 +57,107 @@ deleted, and the commit that drops it names its id.
 Nothing yet.
 
 ## Next
+
+### 2026-0033. A tested tour: the harness and the pay tour
+
+**Serves:** learning
+
+**Size:** L (5)
+
+**What:** the first of four items that turn the how-to, the examples
+and the phrasebook into one guide, `docs/HOWTO.md`, whose every example
+runs in CI. This one builds the tests: the tour's steps run in order,
+in grammar and in Rakudo, their output compared; recipe code blocks
+checked against Example functions, with coverage counted by use; and a
+list of syntax features that the guide must show. Then it writes the
+guide's opening and its tour, which builds a pay grammar step by step.
+The [record](docs/changes/2026-0033-a-tested-tour.md) has the settled
+decisions and the plan for all four.
+
+**Why:** grammar is taught in three places, and the how-to's code is
+checked only by hand. One guide, tested throughout, teaches grammar
+from scratch and shows that it works as described.
+
+**Done when** the tour's test, the recipe checks and the syntax list
+run in CI, `docref`'s change is copied to scalar, and the guide has its
+opening and tour.
+
+### 2026-0034. A tested tour: building blocks and values
+
+**Serves:** learning
+
+**Size:** L (5)
+
+**Depends on:** 2026-0033
+
+**What:** the guide's standalone recipes for the grammar syntax, and
+for getting values out with actions and scalar's `At`, `Or` and `To`,
+as Example functions that replace the per-function examples they
+cover. See the [record](docs/changes/2026-0033-a-tested-tour.md).
+
+**Why:** these are most of what EXAMPLES shows now, and most of the
+syntax list.
+
+**Done when** the two layers are written, and the features they show
+are off the syntax list's skip list.
+
+### 2026-0035. A tested tour: postings, failures and speed
+
+**Serves:** learning
+
+**Size:** M (3)
+
+**Depends on:** 2026-0033
+
+**What:** the guide's recipes for real postings (hours, titles,
+sections, shared rules), for when a grammar won't match, and for speed
+and limits. See the [record](docs/changes/2026-0033-a-tested-tour.md).
+
+**Why:** these take a reader from knowing the features to using them
+on real text, and to fixing a grammar that fails.
+
+**Done when** the three layers are written, and the features they show
+are off the skip list.
+
+### 2026-0036. A tested tour: Raku, regexes, and the old documents retired
+
+**Serves:** learning, Raku
+
+**Size:** M (3)
+
+**Depends on:** 2026-0034, 2026-0035
+
+**What:** the guide's parallels with Raku, tested in Rakudo and linked
+to the reference's differences, and "A regex or a grammar?" with plain
+Go. Then EXAMPLES.md, RAKU.md and any example no recipe replaced go,
+with the rules about them and every link to them. See the
+[record](docs/changes/2026-0033-a-tested-tour.md).
+
+**Why:** once the guide does what the examples and phrasebook did,
+keeping them would be two copies to drift.
+
+**Done when** the guide is the only one, every exported name and syntax
+feature is shown but those decided against, and no link points to the
+old documents.
+
+### 2026-0037. The reference as the map
+
+**Serves:** learning
+
+**Size:** L (5)
+
+**Depends on:** 2026-0036
+
+**What:** rewrite the reference to sit beside the guide: the guide is
+the tour, and the reference the map, each feature in depth, linking to
+the recipes that show it. Its register, and whether the syntax list
+checks its coverage too, are settled when its record is opened. It may
+need splitting then.
+
+**Why:** the reference was written beside the how-to and the examples;
+once the guide replaces both, its role changes.
+
+**Done when** its record's plan is met.
 
 ### 2026-0027. A rejected search allocates nothing
 

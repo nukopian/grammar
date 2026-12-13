@@ -1,0 +1,160 @@
+# 2026-0033. A tested tour: one guide in place of the how-to, the examples and the phrasebook
+
+**Status:** open
+
+**Decisions:** D1 settled: the tour runs from the Markdown, recipes are
+Example functions. D2 settled: recipes replace the per-function
+examples. D3 settled: a list in the test enforces syntax coverage. D4
+settled: Raku beside the tour and recipes; plain Go only in "A regex or
+a grammar?". D5 settled: nine layers, pay as the tour's thread. D6
+settled: "you", present tense, contractions. D7 settled: scalar waits.
+D8 settled: one layer a session, old documents retired last.
+
+**Origin:** roadmap 2026-0033, which carries this record for the
+guide's four items: 2026-0033, 2026-0034, 2026-0035 and 2026-0036. The
+reference's rewrite, roadmap 2026-0037, follows them.
+
+**Started:** not yet
+
+## Decisions
+
+All settled on 2026-12-13, in discussion.
+
+- [x] **D1.** How is each recipe tied to a test? Both ways, each where
+  it suits. The tour builds one grammar step by step, so it runs from
+  the Markdown: each step shows the whole grammar, the Go around it is
+  shown once, and an output block follows each step. A test reads the
+  steps in order, runs each grammar through that Go, and compares the
+  output; `-update` fills the output blocks in. The standalone recipes
+  are Go `Example` functions, and `docref` checks that each code block
+  in the guide matches its function, as it checks
+  [EXAMPLES](../EXAMPLES.md) now. Why: a tour that builds step by step
+  can't be split into Example functions, which each stand alone, without
+  hiding the earlier steps from the reader; standalone recipes gain from
+  being Examples, which `go test` runs and pkg.go.dev shows.
+- [x] **D2.** What happens to the 109 per-function examples? The recipes
+  replace them, each named for the function it's filed under, such as
+  `ExampleGrammar_FindAll_pay`, with its heading in the guide matching.
+  `TestEveryFeatureHasExample` becomes "every exported name is called
+  in some recipe", a stronger promise than "every name has an example
+  named for it". Why: EXAMPLES.md's 11,000 words exist to show every
+  function off, and recipes do that better; a function no sensible
+  recipe uses is worth questioning. The change to `docref` is copied to
+  scalar's, which must stay identical.
+- [x] **D3.** Is the grammar syntax's coverage enforced, as well as the
+  Go API's? Yes: a list in the test, one entry per syntax feature, each
+  with a name and a pattern that finds it in a grammar (`<?after` for
+  lookbehind, say). The test scans every tour step's and recipe's
+  grammar, and fails for a feature that none shows, unless it's on a
+  skip list. Its first draft comes from the reference's headings. Why:
+  the guide is to act as a guarantor that grammar works as described,
+  so that a reader's time is safe to spend; a feature it doesn't show is
+  a feature it can't vouch for. The same list can check the reference's
+  coverage when it's rewritten (roadmap 2026-0037).
+- [x] **D4.** What becomes of the phrasebook's Raku and plain Go
+  columns? Raku stays, and grows: the tour's steps and the Raku section
+  are run in Rakudo as well, as `TestMappingMatchesRaku` runs the
+  phrasebook now, and the section links each difference to the
+  reference's "Differences from Raku". Plain Go appears only in "A regex
+  or a grammar?", which keeps the phrasebook's most telling plain Go
+  versions, tested, and the rest go. Why: checking against Raku is what
+  lets the guide promise Raku's grammar language, faithfully; plain Go
+  beside every row was a third version of each task to keep, and says
+  most where the question is whether a grammar is worth it.
+- [x] **D5.** How is the guide laid out? In layers, from someone new to
+  grammars to someone who knows Raku:
+  0. Why a grammar: a posting, the result, and the promise that every
+     example in the guide is tested.
+  1. The tour: one grammar built step by step on pay, from a number to
+     the full result, checked against Raku at each step.
+  2. Building blocks: standalone recipes for the syntax.
+  3. Getting values out: actions, and scalar's `At`, `Or` and `To` into
+     typed Go.
+  4. Real postings: hours, titles, sections and shared rules.
+  5. When it won't match: failures, traces and error messages.
+  6. Speed and limits.
+  7. Coming from Raku: the parallels, tested, with links to the
+     differences.
+  8. A regex or a grammar?: with plain Go, honest both ways.
+
+  Why pay: it's grammar's home ground and visibly beyond a regex ("£30k",
+  "30,000–35,000 per annum", "up to £40k plus bonus", "£15.50/hr"), so
+  each step adds a shape worth adding.
+- [x] **D6.** What voice? [VOICE.md][voice]'s, addressed to the reader
+  as "you", in the present tense, with contractions used freely: warm,
+  accessible and engaging, in plain English. Why: the guide is for
+  someone learning from scratch, and should read as an invitation, not
+  a specification. The reference's register is settled when it's
+  rewritten.
+- [x] **D7.** Does scalar follow? Not yet: once this guide has landed
+  and its author is happy with it. scalar's roadmap keeps an idea
+  pointing here. Only the `docref` change lands in both now, as it must.
+- [x] **D8.** How is the work staged? One layer a session, each
+  committed with its tests passing, as its own roadmap item's work:
+  2026-0033 the harness, layer 0 and the tour; 2026-0034 layers 2 and
+  3; 2026-0035 layers 4 to 6; 2026-0036 layers 7 and 8, then the old
+  documents retired. The guide stays `docs/HOWTO.md`, so links to it
+  keep working. Why: the work is too large for one item or one session,
+  and each stage leaves the repository whole.
+
+[voice]: https://github.com/nukopian/claude-practice/blob/main/VOICE.md
+
+## The plan
+
+**Serves:** learning
+
+**What:** one guide, `docs/HOWTO.md`, that tours what grammar can do in
+recipes that are all tested: a tour that builds a pay grammar step by
+step for someone new to grammars, then standalone recipes for every
+feature, then the parallels with Raku, then when to use a regex
+instead. It does what [EXAMPLES](../EXAMPLES.md) and the
+[phrasebook](../RAKU.md) do now, and they go. The guide is the tour;
+the [reference](../REFERENCE.md) is the map, and is rewritten after
+(roadmap 2026-0037).
+
+**Why:** the how-to, the examples and the phrasebook each teach part of
+grammar, in three places, and only two of them are tested: the how-to's
+code is compiled by hand. A single guide, every example in it run on
+every push, tells a reader how to use grammar and shows that it works
+as described, so their time is well spent. Recipes that cover every
+feature reinforce the package's tests as well as its documents.
+
+**What's known:**
+
+- The how-to is 2,300 words, its code checked by hand. EXAMPLES is
+  11,000 words, generated from 109 Example functions in
+  `example_*_test.go` by `docref`, which `TestReference` and
+  `TestEveryFeatureHasExample` check. The phrasebook is 1,400 words,
+  each row run by `TestMappingMatchesRaku` in Raku, grammar and plain
+  Go.
+- `internal/docref` is a copy of scalar's, kept identical byte for
+  byte.
+- Every example has to earn its place: one a regex would do as well
+  goes, or moves to "A regex or a grammar?" to make exactly that point.
+  The tour opens by showing where it's going, so its early, simple
+  steps read as foundations.
+- A claim in the guide's prose, such as "this one is faster" or "this
+  fails on X", comes with output the test checks, or stays out.
+
+**Steps:**
+
+1. 2026-0033: the tour's test (steps in order, run through the shown
+   Go and through Rakudo, output compared, `-update` to fill in);
+   `docref` checking recipe code blocks against Example functions, and
+   coverage by use, copied to scalar; the syntax list, with every
+   feature on the skip list. Then layer 0 and the tour.
+2. 2026-0034: layers 2 and 3, taking features off the skip list.
+3. 2026-0035: layers 4 to 6.
+4. 2026-0036: layers 7 and 8; then, with nothing left on the skip list
+   but what's been decided against, EXAMPLES.md, RAKU.md and the
+   per-function examples no recipe replaced are deleted, the CLAUDE.md
+   and README rules about them rewritten, and every link updated.
+
+**Done when:** `docs/HOWTO.md` is the only guide; every exported name is
+called in a recipe and every syntax feature shown, but those decided
+against; every tour step, recipe and Raku comparison runs in CI;
+EXAMPLES.md and RAKU.md are gone, and no link points to them.
+
+## What happened
+
+Nothing yet.
