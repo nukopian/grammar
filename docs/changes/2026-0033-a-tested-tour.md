@@ -266,3 +266,32 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
   has the same shape. The recipe uses `[]string`, and says why.
 - **The old recipes' `PayActions`** went from their shared setup, as no
   old recipe uses it now.
+
+### 2026-0035: real postings, the same day
+
+- **Layer 4 is written;** layers 5 and 6 aren't yet, so 2026-0035 stays
+  in Now. "Real postings" has seven recipes: job titles, checking a
+  word list, rates from a synonym store, working hours with a proto,
+  cutting a description into sections, sections with their headings,
+  and rules shared between grammars. Three replace the old hand-checked
+  recipes on synonym stores, sections and roles; the one left, for when
+  a grammar won't match, is layer 5's.
+- **Every piece of syntax on the list is now shown,** 50 of 50: roles,
+  `does`, several parents, protos and their variants, and `<!name>`
+  came in this layer. The API's coverage went from 18 of 91 names to
+  33. What's left is mostly building grammars in Go (`New`, `Seq`,
+  `Lit` and the rest), which no layer in D5 covers yet; it needs a home
+  before 2026-0036 retires the examples.
+- **The Raku check learned roles:** it reads a recipe's roles as well as
+  its grammars, compiles them, and doesn't search with them. Raku ran
+  the roles, `does` and `is … is` as grammar did.
+- **Each word-list option in the titles recipe earns its place:** taking
+  out `WholeWords` or `ExactAcronyms` changes the output, and the
+  first draft, with "Java Developer" alone in the list, would have
+  claimed a difference `WholeWords` didn't make. "Java" went into the
+  list so it does. `LooseSpacing` turned out to be what matches
+  "Front-End"; `JoinedSpacing` alone matches "frontend" but not a
+  hyphen.
+- **Two recipes aren't run in Raku,** saying why in the guide: the
+  titles and the rates, whose lists' options and canonical values go
+  beyond Raku's arrays.

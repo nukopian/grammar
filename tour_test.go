@@ -295,7 +295,7 @@ for @(Rakudo::Internals::JSON.from-json($*IN.slurp)) -> $s {
     my $prelude = ($s<lists> // {}).pairs.map(-> $p {
         "my \@{$p.key} = " ~ ($p.value.elems ?? $p.value.map({ "'" ~ .subst("\\", "\\\\", :g).subst("'", "\\'", :g) ~ "'" }).join(", ") !! "()") ~ ";\n"
     }).join ~ ($s<raku> // '') ~ "\n";
-    my $src = $s<src>.subst(/^^ \h* grammar >>/, 'my grammar', :g);
+    my $src = $s<src>.subst(/^^ \h* (grammar | role) >>/, { "my $0" }, :g);
     my $g = EVAL $prelude ~ $src ~ ($s<name> ?? "\n;" ~ $s<name> !! '');
     my $text = $s<text>;
     my @found;

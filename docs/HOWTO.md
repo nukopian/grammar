@@ -13,12 +13,13 @@ you can see what each piece adds. Recipes follow, for
 the jobs you'll meet once you start, then a word on when a regex would
 serve you better.
 
-Every program and grammar in the tour, the building blocks and getting
-values out, and every line of output under them, runs as a test each time grammar changes,
-and each grammar is run in Raku too, to check it matches as Raku does.
-If the guide says a grammar prints something, it does. The older
-recipes after those are being brought up to the same
-standard; until then they're checked by hand.
+Every program and grammar in the tour and the recipes, and every line
+of output under them, runs as a test each time grammar changes. Each
+grammar is run in Raku too, to check it matches as Raku does, unless
+it uses a word list's options that go beyond Raku, as a few say. If the
+guide says a grammar prints something, it does. The last recipe, for
+when a grammar won't match, is being brought up to the same standard;
+until then it's checked by hand.
 
 - [Why a grammar?](#why-a-grammar)
 - [Your first program](#your-first-program)
@@ -60,10 +61,15 @@ standard; until then they're checked by hand.
   - [Plain data, and structs](#plain-data-and-structs)
   - [Every match into a slice](#every-match-into-a-slice)
   - [Captures in order](#captures-in-order)
-- [Recipes](#recipes)
-  - [Word lists from a synonym store](#word-lists-from-a-synonym-store)
-  - [The sections of a description](#the-sections-of-a-description)
+- [Real postings](#real-postings)
+  - [Job titles](#job-titles)
+  - [Checking a word list](#checking-a-word-list)
+  - [Rates from a synonym store](#rates-from-a-synonym-store)
+  - [Working hours](#working-hours)
+  - [Cutting a description into sections](#cutting-a-description-into-sections)
+  - [Sections with their headings](#sections-with-their-headings)
   - [Sharing rules between grammars](#sharing-rules-between-grammars)
+- [Recipes](#recipes)
   - [When a grammar won't match](#when-a-grammar-wont-match)
 - [A regex or a grammar?](#a-regex-or-a-grammar)
 
@@ -1433,12 +1439,317 @@ seniority="Senior" role="Data Engineer" contract="Contract" arrangement="Remote"
 <seniority>Senior</seniority> <role>Data Engineer</role> (<contract>Contract</contract>, <arrangement>Remote</arrangement>)
 ```
 
+## Real postings
+
+Postings don't hold still. They write the same title a dozen ways, put
+hours in several shapes, and wrap what you want in headings and
+boilerplate. These recipes take grammar to that text: word lists for
+titles and units, a proto for hours, sections, and rules shared
+between grammars.
+
+### Job titles
+
+Postings write the same title a dozen ways: "Front End Developer",
+"Front-End Developers", "frontend developer". A word list with the
+right options matches them all, and gives back the one way you chose to
+write it, its canonical value. Each line of `AddRules` is a set of
+synonyms, and the first on the line is what they all mean.
+
+<!-- recipe: ExampleNewWordList_titles -->
+```go
+titles := grammar.NewWordList("titles",
+	grammar.FoldCase(), grammar.Plurals(), grammar.LooseSpacing(),
+	grammar.JoinedSpacing(), grammar.ExactAcronyms(), grammar.WholeWords())
+if err := titles.AddRules(`
+Front End Developer, Front End Engineer, UI Developer
+IT Support, Helpdesk Analyst
+Java Developer, Java Engineer, Java
+`); err != nil {
+	fmt.Println(err)
+	return
+}
+g := grammar.MustCompile(`grammar Titles { token TOP { @titles } }`, titles)
+
+text := "Hiring Front-End Developers and a frontend engineer. " +
+	"Not a JavaScript Developer, and it support is someone else's job: " +
+	"ask our IT Support team, or a Java developer."
+found, err := grammar.ToAll[string](g.FindAll(text))
+fmt.Printf("%q %v\n", found, err)
+```
+
+```
+["Front End Developer" "Front End Developer" "IT Support" "Java Developer"] <nil>
+```
+
+Each option is there for something real postings do:
+
+- `FoldCase` ignores case, so "frontend engineer" counts.
+- `Plurals` matches "Developers" for "Developer".
+- `LooseSpacing` lets a hyphen stand for a space, as in "Front-End",
+  and `JoinedSpacing` lets the space go, as in "frontend".
+- `ExactAcronyms` keeps "IT" in capitals even under `FoldCase`, so "it
+  support" isn't IT Support.
+- `WholeWords` stops "Java" matching the start of "JavaScript", which
+  is why the JavaScript role isn't in the output.
+
+`ToAll[string]` turns each match into its canonical value, so the
+result is plain Go strings. Raku's arrays have none of these options, so
+this recipe isn't run in Raku.
+
+### Checking a word list
+
+A word list that comes from a file or a synonym store can be wrong in
+ways a grammar won't tell you about. The list can tell you itself:
+how many phrases it holds, what they are, what each means, and which
+phrases mean more than one thing. That's worth a test.
+
+<!-- recipe: ExampleWordList_Ambiguous_checks -->
+```go
+roles := grammar.NewWordList("roles", grammar.FoldCase())
+if err := roles.AddRules(`
+# one rule a line, as a synonym store keeps them
+Product Manager, Product Owner
+Project Manager, Delivery Manager
+PM => Product Manager, Project Manager
+`); err != nil {
+	fmt.Println(err)
+	return
+}
+fmt.Println(roles.Name(), roles.Len())
+fmt.Printf("%q\n", roles.Phrases())
+fmt.Printf("%q\n", roles.Canonicals())
+fmt.Printf("%q\n", roles.Canonical("delivery manager"))
+fmt.Println(roles.Ambiguous())
+```
+
+```
+roles 5
+["delivery manager" "pm" "product manager" "product owner" "project manager"]
+["Product Manager" "Project Manager"]
+["Project Manager"]
+map[pm:[Product Manager Project Manager]]
+```
+
+`=>` maps a phrase to what it means without it being one of them, so
+"pm" means both kinds of manager; `Ambiguous` finds such phrases, and a
+match of one has the first meaning as its made value. With `FoldCase`
+the phrases come back in lower case, as that's how the list compares
+them.
+
+### Rates from a synonym store
+
+When you keep synonyms in a store, such as Elasticsearch's or Solr's,
+`WordLists` makes a list of each set of rules, ready to hand to
+`Compile`. Here the units of a rate come from the store, and the
+grammar refers to them as `@units`.
+
+<!-- recipe: ExampleWordLists_rates -->
+```go
+// as they might come from a synonym store, one set of rules per list
+stored := map[string]string{
+	"units":     "Year, annum, pa, p.a.\nWeek, wk, pw\nHour, hr, ph",
+	"seniority": "Senior, Snr, Sr\nJunior, Jnr, Jr",
+}
+uses, err := grammar.WordLists(stored, grammar.FoldCase())
+if err != nil {
+	fmt.Println(err)
+	return
+}
+g, err := grammar.Compile(`
+grammar Rate {
+    token TOP  { '£' $<amount>=[ \d+ ] \s* [ per | a | '/' ]? \s* <unit> }
+    token unit { @units }
+}`, uses...)
+if err != nil {
+	fmt.Println(err)
+	return
+}
+for _, text := range []string{"£450 per WK", "£18/hr", "£40000 p.a."} {
+	m := g.Parse(text)
+	fmt.Println(m.At("amount.~"), m.At("unit.made"))
+}
+```
+
+```
+450 Week
+18 Hour
+40000 Year
+```
+
+A list the grammar doesn't use, `seniority` here, is simply not
+called. `Compile` and `WordLists` return errors rather than panicking,
+for grammars and lists that arrive at run time; `MustCompile` is for
+grammars written in your code, where a mistake is a bug. As the lists
+fold case and make canonical values, this recipe isn't run in Raku.
+
+### Working hours
+
+Hours come in several shapes: "37.5 hours per week", "9am – 5:30pm",
+"12-hour shifts". A proto is a family of rules for one thing, a variant
+for each shape, named `hours:sym<…>`. A call to `<hours>` tries every
+variant and keeps the longest match.
+
+<!-- recipe: ExampleGrammar_FindAll_workingHours -->
+```go
+g := grammar.MustCompile(`
+grammar Hours {
+    token TOP { <hours> }
+    proto token hours {*}
+    token hours:sym<weekly> { <n> \s* [ hours | hrs ] \s+ [ per \s+ week | a \s+ week | pw ] }
+    token hours:sym<daily>  { <start=time> \s* [ '-' | '–' | to ] \s* <end=time> }
+    token hours:sym<shifts> { <n> '-'? \s* hour \s+ <sym> }
+    token n    { \d+ [ '.' \d+ ]? }
+    token time { \d ** 1..2 [ ':' \d\d ]? [ am | pm ] }
+}`)
+acts := grammar.Actions(map[string]func(*scalar.SV) any{
+	"hours:sym<weekly>": func(m *scalar.SV) any { return "weekly: " + m.At("n.~").Str() },
+	"hours:sym<daily>": func(m *scalar.SV) any {
+		return "daily: " + m.At("start.~").Str() + " to " + m.At("end.~").Str()
+	},
+	"hours:sym<shifts>": func(m *scalar.SV) any { return "shifts: " + m.At("n.~").Str() + " hours" },
+})
+text := "37.5 hours per week, 9am – 5:30pm, or 12-hour shifts."
+for _, m := range g.FindAll(text, acts).All() {
+	fmt.Printf("%-18s %q\n", m.At("hours.made"), m.At("~"))
+}
+```
+
+```
+weekly: 37.5       "37.5 hours per week"
+daily: 9am to 5:30pm "9am – 5:30pm"
+shifts: 12 hours   "12-hour shifts"
+```
+
+Inside a variant, `<sym>` matches the name in its angle brackets, so
+`hours:sym<shifts>` matches the word "shifts". Each variant has its own
+action, named after it in full. A grammar that extends this one can add
+a variant, such as `hours:sym<rota>`, without touching the others.
+
+### Cutting a description into sections
+
+`Split` gives the text between a grammar's matches, with each match's
+text in place between them, so a grammar of headings cuts a
+description into sections:
+
+<!-- recipe: ExampleGrammar_Split_sections -->
+```go
+headings := grammar.MustCompile(`
+grammar Headings {
+    token TOP     { <?after [ ^ | '.' \s+ ]> <heading> ':' }
+    token heading { :i [ 'What you will do' | 'About you' | 'How to apply' ] }
+}`)
+text := "We're hiring. What you will do: lead a team. About you: you like Go. How to apply: email us."
+pieces := headings.Split(text).StrSlice()
+fmt.Printf("%q\n", pieces[0]) // before the first heading
+for i := 1; i+1 < len(pieces); i += 2 {
+	fmt.Printf("%-17s %q\n", pieces[i], strings.TrimSpace(pieces[i+1]))
+}
+```
+
+```
+"We're hiring. "
+What you will do: "lead a team."
+About you:        "you like Go."
+How to apply:     "email us."
+```
+
+The pieces alternate, text then heading, and there's always text
+before the first heading and after the last, even if it's empty. The
+lookbehind, `<?after …>`, means a heading counts only at the start of
+the text or after a sentence.
+
+### Sections with their headings
+
+A grammar can capture each section whole instead, its heading and
+its body. The body runs on until the next heading, which
+`<!heading>` checks for before each character: it calls the rule to
+look ahead, without matching anything.
+
+<!-- recipe: ExampleGrammar_FindAll_sections -->
+```go
+g := grammar.MustCompile(`
+grammar Sections {
+    token TOP     { <heading> \s* $<body>=[ [ <!heading> . ]+ ] }
+    token heading { :i [ 'What you will do' | 'About you' | 'How to apply' ] ':' }
+}`)
+text := "We're hiring. What you will do: lead a team. About you: you like Go. How to apply: email us."
+for _, m := range g.FindAll(text).All() {
+	fmt.Printf("%-17s %q\n", m.At("heading.~"), strings.TrimSpace(m.At("body.~").Str()))
+}
+```
+
+```
+What you will do: "lead a team."
+About you:        "you like Go."
+How to apply:     "email us."
+```
+
+`<?heading>` is the opposite, succeeding only where a heading starts.
+Both are lookarounds, like `<?before …>`, written as a call to a rule
+you've named.
+
+### Sharing rules between grammars
+
+Salary, bonus and pay all need money. A role is a library of rules,
+here `Money`, that a grammar takes in with `does`. A grammar can also
+inherit from others with `is`, one parent or several, and replace any
+rule it inherits by defining its own, as `Pay` replaces `TOP`.
+
+<!-- recipe: ExampleGrammar_FindAll_sharedRules -->
+```go
+money := grammar.MustCompile(`
+role Money {
+    token money  { '£' \s? <amount> }
+    token amount { <num> $<k>=[:i k]? }
+    token num    { \d+ [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+}`)
+salary := grammar.MustCompile(`
+grammar Salary does Money {
+    token TOP   { <range> }
+    token range { <min=money> \s* [ '-' | '–' | to ] \s* <max=money> }
+}`, money)
+bonus := grammar.MustCompile(`
+grammar Bonus does Money {
+    token TOP { :i bonus \s+ [ of | 'up to' ] \s+ <money> }
+}`, money)
+period := grammar.MustCompile(`
+grammar Period {
+    token TOP    { <period> }
+    token period { :i per \s+ [ annum | year | hour ] }
+}`)
+pay := grammar.MustCompile(`
+grammar Pay is Salary is Period {
+    token TOP { <range> \s+ <period> }
+}`, salary, period)
+
+text := "Pay: £45k - £55,000 per annum, plus a bonus of £5k."
+for _, g := range []*grammar.Grammar{salary, bonus, period, pay} {
+	for _, m := range g.FindAll(text).All() {
+		fmt.Printf("%-6s %q\n", g.Name(), m.At("~"))
+	}
+}
+fmt.Println(pay.Find(text).At("range.max.amount.num.~"))
+```
+
+```
+Salary "£45k - £55,000"
+Bonus  "bonus of £5k"
+Period "per annum"
+Pay    "£45k - £55,000 per annum"
+55,000
+```
+
+Each grammar is compiled once, and passed to `MustCompile` for the
+grammars that use it, so money is written once. `Pay` reads
+`range.max.amount.num`: the capture names go down through the rules,
+from `Pay` to `Salary` to `Money`, wherever each was defined.
+
 ## Recipes
 
-These recipes were written before the tour, and are being rewritten as
-tested ones. They're checked by hand until then, and each prints what
-its comments say. Those that use the tour's pay grammar call it `Pay`,
-declared outside `main`:
+This recipe was written before the tour, and is being rewritten as a
+tested one, in the guide's next layer. It's checked by hand until then,
+and prints what its comments say. It uses the tour's pay grammar,
+called `Pay` and declared outside `main`:
 
 ```go
 var Pay = grammar.MustCompile(`
@@ -1451,101 +1762,6 @@ grammar Pay {
     token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
 }`)
 ```
-
-### Word lists from a synonym store
-
-`WordLists` makes a word list of each set of synonym rules, in the format
-Elasticsearch and Solr use, so the lists can come from wherever synonyms
-are kept, rather than from code:
-
-```go
-// as they might come from a synonym store, one set of rules per list
-stored := map[string]string{
-	"units":     "Year, annum, pa, p.a.\nWeek, wk, pw\nHour, hr, ph",
-	"seniority": "Senior, Snr, Sr\nJunior, Jnr, Jr",
-}
-uses, err := grammar.WordLists(stored, grammar.FoldCase())
-if err != nil {
-	return err
-}
-g, err := grammar.Compile(`
-grammar Rate {
-    token TOP  { '£' $<amount>=[ \d+ ] \s* [ per | a | '/' ]? \s* <unit> }
-    token unit { @units }
-}`, uses...)
-if err != nil {
-	return err
-}
-for _, text := range []string{"£450 per WK", "£18/hr", "£40000 p.a."} {
-	m := g.Parse(text)
-	fmt.Println(m.At("amount.~"), m.At("unit.made")) // made: the canonical value
-}
-// 450 Week
-// 18 Hour
-// 40000 Year
-```
-
-A list the grammar doesn't use, `seniority` here, is simply not called.
-For titles, the same way, see [Titles](EXAMPLES.md#titles) in the
-examples.
-
-### The sections of a description
-
-`Split` gives the text between a grammar's matches, with each match's
-text in place between them, so a grammar of headings cuts a description
-into sections:
-
-```go
-headings := grammar.MustCompile(`
-grammar Headings {
-    token TOP { <?after [ ^ | '.' \s+ ]> <heading> ':' }
-    token heading { :i [ 'What you will do' | 'About you' | 'How to apply' ] }
-}`)
-text := "We're hiring. What you will do: lead a team. About you: you like Go. How to apply: email us."
-pieces := headings.Split(text).StrSlice()
-fmt.Printf("%q\n", pieces[0]) // before the first heading
-for i := 1; i+1 < len(pieces); i += 2 {
-	fmt.Printf("%-20s %q\n", strings.TrimSuffix(pieces[i], ":"), strings.TrimSpace(pieces[i+1]))
-}
-// "We're hiring. "
-// What you will do     "lead a team."
-// About you            "you like Go."
-// How to apply         "email us."
-```
-
-The pieces alternate, text then heading, and there's always text before
-the first heading and after the last, even if it's empty. The lookbehind,
-`<?after …>`, means a heading counts only at the start of the text or
-after a sentence. For a match's captures, rather than its text, use
-`FindAll`.
-
-### Sharing rules between grammars
-
-A role is a library of rules. Compile it once, and pass it to each
-grammar that uses it, so money is written once for both salary and bonus:
-
-```go
-money := grammar.MustCompile(`
-role Money {
-    token money  { '£' \s? <amount> }
-    token amount { \d+ [ ',' \d ** 3 ]* $<k>=[:i k]? }
-}`)
-salary := grammar.MustCompile(`
-grammar Salary does Money {
-    token TOP { <min=money> \s* [ '-' | to ] \s* <max=money> }
-}`, money)
-bonus := grammar.MustCompile(`
-grammar Bonus does Money {
-    token TOP { :i bonus \s+ [ of | 'up to' ] \s+ <money> }
-}`, money)
-
-fmt.Println(salary.Find("Pay: £45k - £55,000 a year").At("max.~")) // £55,000
-fmt.Println(bonus.Find("plus a bonus of £5k").At("money.~"))       // £5k
-fmt.Println(bonus.Find("and a bonus up to £8k").At("money.~"))     // £8k
-```
-
-A grammar can also override a role's rule, by defining its own, and
-inherit from another grammar with `is`. See [Roles](REFERENCE.md#roles).
 
 ### When a grammar won't match
 

@@ -54,25 +54,19 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
-
-## Next
-
 ### 2026-0035. A tested tour: postings, failures and speed
 
 **Serves:** learning
 
 **Size:** M (3)
 
-**What:** the guide's recipes for real postings (hours, titles,
-sections, shared rules), for when a grammar won't match, and for speed
-and limits. See the [record](docs/changes/2026-0033-a-tested-tour.md).
+The guide's layers 4 to 6, one a session: recipes for real postings
+(hours, titles, sections and shared rules), for when a grammar won't
+match, and for speed and limits, each tested and run in Raku where Raku
+can, taking what they show off the lists of what's not yet covered.
+See the [record](docs/changes/2026-0033-a-tested-tour.md).
 
-**Why:** these take a reader from knowing the features to using them
-on real text, and to fixing a grammar that fails.
-
-**Done when** the three layers are written, and the features they show
-are off the skip list.
+## Next
 
 ### 2026-0036. A tested tour: Raku, regexes, and the old documents retired
 

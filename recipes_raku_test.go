@@ -64,9 +64,19 @@ var recipeTexts = map[string]recipeRaku{
 	"ExampleTo_title": {texts: []string{
 		"Senior Data Engineer (Contract, Remote)", "Data Engineer", "data engineer wanted!",
 	}},
-	"ExampleToAll_bands":              {texts: []string{"Roles at Band 5, Band 6 and band 8a."}},
-	"ExampleCaps_title":               {texts: []string{"Senior Data Engineer (Contract, Remote)"}},
-	"ExampleGrammar_Subparse_reading": {texts: []string{"Skills: Go, Raku and SQL. Nice to have: Rust."}},
+	"ExampleToAll_bands":                  {texts: []string{"Roles at Band 5, Band 6 and band 8a."}},
+	"ExampleCaps_title":                   {texts: []string{"Senior Data Engineer (Contract, Remote)"}},
+	"ExampleGrammar_Subparse_reading":     {texts: []string{"Skills: Go, Raku and SQL. Nice to have: Rust."}},
+	"ExampleWordLists_rates":              {skip: "its word lists fold case and make canonical values, which Raku's arrays don't"},
+	"ExampleNewWordList_titles":           {skip: "its word list's options, such as Plurals and JoinedSpacing, go beyond Raku"},
+	"ExampleGrammar_FindAll_workingHours": {texts: []string{"37.5 hours per week, 9am – 5:30pm, or 12-hour shifts."}},
+	"ExampleGrammar_Split_sections": {texts: []string{
+		"We're hiring. What you will do: lead a team. About you: you like Go. How to apply: email us.",
+	}},
+	"ExampleGrammar_FindAll_sections": {texts: []string{
+		"We're hiring. What you will do: lead a team. About you: you like Go. How to apply: email us.",
+	}},
+	"ExampleGrammar_FindAll_sharedRules": {texts: []string{"Pay: £45k - £55,000 per annum, plus a bonus of £5k."}},
 	"ExampleNewWordList_workplace": {skip: "its word list folds case and maps phrases to canonical values, " +
 		"which Raku's arrays don't; TestMatchesRaku checks word lists that Raku can"},
 	"ExampleMustPatternList_hours": {
@@ -131,6 +141,9 @@ func TestRecipesMatchRaku(t *testing.T) {
 				continue
 			}
 			uses = append(uses, g) // a later grammar may extend it
+			if g.IsRole() {
+				continue // a role is only rules for grammars to take in
+			}
 			for _, text := range entry.texts {
 				searches = append(searches, search{example, g.Name(), g, text})
 				raku = append(raku, rakuSearch{Src: all, Name: g.Name(), Text: text, Lists: lists, Raku: entry.raku})
@@ -162,10 +175,10 @@ func TestRecipesMatchRaku(t *testing.T) {
 
 // recipeGrammarsByExample is the grammars in each Example function in
 // the recipe files, in the order they're written: its raw strings
-// that declare one.
+// that declare one, or a role.
 func recipeGrammarsByExample(t *testing.T) map[string][]string {
 	t.Helper()
-	declares := regexp.MustCompile(`(?m)^\s*grammar\s+\w+`)
+	declares := regexp.MustCompile(`(?m)^\s*(grammar|role)\s+\w+`)
 	out := map[string][]string{}
 	var decls []ast.Decl
 	for _, file := range recipeFiles {

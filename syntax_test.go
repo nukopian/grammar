@@ -83,10 +83,7 @@ var syntaxFeatures = []struct{ name, pattern, sample string }{
 }
 
 // syntaxNotYet is the syntax no recipe shows yet.
-var syntaxNotYet = []string{
-	"several parents (is … is)", "proto", "proto variant (:sym<…>)", "role",
-	"does", "lookahead call (<?name> <!name>)",
-}
+var syntaxNotYet = []string{} // every feature is shown: keep it so
 
 // Each feature's pattern finds it in its sample, so a pattern that finds
 // nothing can't make a feature look unshown, and in no other sample but

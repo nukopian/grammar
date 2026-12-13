@@ -562,3 +562,205 @@ grammar Skills {
 	// Go SQL (no sixth)
 	// false
 }
+
+// WordLists makes a word list of each set of synonym rules, in the format
+// Elasticsearch and Solr use, so the lists can live wherever your
+// synonyms are kept rather than in code.
+func ExampleWordLists_rates() {
+	// as they might come from a synonym store, one set of rules per list
+	stored := map[string]string{
+		"units":     "Year, annum, pa, p.a.\nWeek, wk, pw\nHour, hr, ph",
+		"seniority": "Senior, Snr, Sr\nJunior, Jnr, Jr",
+	}
+	uses, err := grammar.WordLists(stored, grammar.FoldCase())
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	g, err := grammar.Compile(`
+grammar Rate {
+    token TOP  { '£' $<amount>=[ \d+ ] \s* [ per | a | '/' ]? \s* <unit> }
+    token unit { @units }
+}`, uses...)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	for _, text := range []string{"£450 per WK", "£18/hr", "£40000 p.a."} {
+		m := g.Parse(text)
+		fmt.Println(m.At("amount.~"), m.At("unit.made"))
+	}
+	// Output:
+	// 450 Week
+	// 18 Hour
+	// 40000 Year
+}
+
+// A list of job titles, with the options postings need: Plurals for
+// "Developers", LooseSpacing for "Front-End" and JoinedSpacing for
+// "frontend", ExactAcronyms so "it" isn't "IT", and WholeWords so "Java"
+// isn't the start of "JavaScript".
+func ExampleNewWordList_titles() {
+	titles := grammar.NewWordList("titles",
+		grammar.FoldCase(), grammar.Plurals(), grammar.LooseSpacing(),
+		grammar.JoinedSpacing(), grammar.ExactAcronyms(), grammar.WholeWords())
+	if err := titles.AddRules(`
+Front End Developer, Front End Engineer, UI Developer
+IT Support, Helpdesk Analyst
+Java Developer, Java Engineer, Java
+`); err != nil {
+		fmt.Println(err)
+		return
+	}
+	g := grammar.MustCompile(`grammar Titles { token TOP { @titles } }`, titles)
+
+	text := "Hiring Front-End Developers and a frontend engineer. " +
+		"Not a JavaScript Developer, and it support is someone else's job: " +
+		"ask our IT Support team, or a Java developer."
+	found, err := grammar.ToAll[string](g.FindAll(text))
+	fmt.Printf("%q %v\n", found, err)
+	// Output:
+	// ["Front End Developer" "Front End Developer" "IT Support" "Java Developer"] <nil>
+}
+
+// A word list can say what it holds, so a test can check a list that
+// comes from a file or a synonym store before a grammar relies on it.
+func ExampleWordList_Ambiguous_checks() {
+	roles := grammar.NewWordList("roles", grammar.FoldCase())
+	if err := roles.AddRules(`
+# one rule a line, as a synonym store keeps them
+Product Manager, Product Owner
+Project Manager, Delivery Manager
+PM => Product Manager, Project Manager
+`); err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(roles.Name(), roles.Len())
+	fmt.Printf("%q\n", roles.Phrases())
+	fmt.Printf("%q\n", roles.Canonicals())
+	fmt.Printf("%q\n", roles.Canonical("delivery manager"))
+	fmt.Println(roles.Ambiguous())
+	// Output:
+	// roles 5
+	// ["delivery manager" "pm" "product manager" "product owner" "project manager"]
+	// ["Product Manager" "Project Manager"]
+	// ["Project Manager"]
+	// map[pm:[Product Manager Project Manager]]
+}
+
+// A proto is a family of rules, one for each way a posting puts the
+// same thing; <hours> matches whichever variant fits, and each
+// variant can have its own action.
+func ExampleGrammar_FindAll_workingHours() {
+	g := grammar.MustCompile(`
+grammar Hours {
+    token TOP { <hours> }
+    proto token hours {*}
+    token hours:sym<weekly> { <n> \s* [ hours | hrs ] \s+ [ per \s+ week | a \s+ week | pw ] }
+    token hours:sym<daily>  { <start=time> \s* [ '-' | '–' | to ] \s* <end=time> }
+    token hours:sym<shifts> { <n> '-'? \s* hour \s+ <sym> }
+    token n    { \d+ [ '.' \d+ ]? }
+    token time { \d ** 1..2 [ ':' \d\d ]? [ am | pm ] }
+}`)
+	acts := grammar.Actions(map[string]func(*scalar.SV) any{
+		"hours:sym<weekly>": func(m *scalar.SV) any { return "weekly: " + m.At("n.~").Str() },
+		"hours:sym<daily>": func(m *scalar.SV) any {
+			return "daily: " + m.At("start.~").Str() + " to " + m.At("end.~").Str()
+		},
+		"hours:sym<shifts>": func(m *scalar.SV) any { return "shifts: " + m.At("n.~").Str() + " hours" },
+	})
+	text := "37.5 hours per week, 9am – 5:30pm, or 12-hour shifts."
+	for _, m := range g.FindAll(text, acts).All() {
+		fmt.Printf("%-18s %q\n", m.At("hours.made"), m.At("~"))
+	}
+	// Output:
+	// weekly: 37.5       "37.5 hours per week"
+	// daily: 9am to 5:30pm "9am – 5:30pm"
+	// shifts: 12 hours   "12-hour shifts"
+}
+
+// Split cuts a text at a grammar's matches, keeping each match's text
+// in place between the pieces, so a grammar of headings cuts a
+// description into sections.
+func ExampleGrammar_Split_sections() {
+	headings := grammar.MustCompile(`
+grammar Headings {
+    token TOP     { <?after [ ^ | '.' \s+ ]> <heading> ':' }
+    token heading { :i [ 'What you will do' | 'About you' | 'How to apply' ] }
+}`)
+	text := "We're hiring. What you will do: lead a team. About you: you like Go. How to apply: email us."
+	pieces := headings.Split(text).StrSlice()
+	fmt.Printf("%q\n", pieces[0]) // before the first heading
+	for i := 1; i+1 < len(pieces); i += 2 {
+		fmt.Printf("%-17s %q\n", pieces[i], strings.TrimSpace(pieces[i+1]))
+	}
+	// Output:
+	// "We're hiring. "
+	// What you will do: "lead a team."
+	// About you:        "you like Go."
+	// How to apply:     "email us."
+}
+
+// A section is a heading and what follows it, up to the next heading:
+// <!heading> stops the body where another heading starts.
+func ExampleGrammar_FindAll_sections() {
+	g := grammar.MustCompile(`
+grammar Sections {
+    token TOP     { <heading> \s* $<body>=[ [ <!heading> . ]+ ] }
+    token heading { :i [ 'What you will do' | 'About you' | 'How to apply' ] ':' }
+}`)
+	text := "We're hiring. What you will do: lead a team. About you: you like Go. How to apply: email us."
+	for _, m := range g.FindAll(text).All() {
+		fmt.Printf("%-17s %q\n", m.At("heading.~"), strings.TrimSpace(m.At("body.~").Str()))
+	}
+	// Output:
+	// What you will do: "lead a team."
+	// About you:        "you like Go."
+	// How to apply:     "email us."
+}
+
+// A role is a library of rules that grammars take in with does; a
+// grammar inherits from one or more others with is, and overrides a
+// rule by defining its own. Compile each once, and pass it to the
+// grammars that use it.
+func ExampleGrammar_FindAll_sharedRules() {
+	money := grammar.MustCompile(`
+role Money {
+    token money  { '£' \s? <amount> }
+    token amount { <num> $<k>=[:i k]? }
+    token num    { \d+ [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+}`)
+	salary := grammar.MustCompile(`
+grammar Salary does Money {
+    token TOP   { <range> }
+    token range { <min=money> \s* [ '-' | '–' | to ] \s* <max=money> }
+}`, money)
+	bonus := grammar.MustCompile(`
+grammar Bonus does Money {
+    token TOP { :i bonus \s+ [ of | 'up to' ] \s+ <money> }
+}`, money)
+	period := grammar.MustCompile(`
+grammar Period {
+    token TOP    { <period> }
+    token period { :i per \s+ [ annum | year | hour ] }
+}`)
+	pay := grammar.MustCompile(`
+grammar Pay is Salary is Period {
+    token TOP { <range> \s+ <period> }
+}`, salary, period)
+
+	text := "Pay: £45k - £55,000 per annum, plus a bonus of £5k."
+	for _, g := range []*grammar.Grammar{salary, bonus, period, pay} {
+		for _, m := range g.FindAll(text).All() {
+			fmt.Printf("%-6s %q\n", g.Name(), m.At("~"))
+		}
+	}
+	fmt.Println(pay.Find(text).At("range.max.amount.num.~"))
+	// Output:
+	// Salary "£45k - £55,000"
+	// Bonus  "bonus of £5k"
+	// Period "per annum"
+	// Pay    "£45k - £55,000 per annum"
+	// 55,000
+}

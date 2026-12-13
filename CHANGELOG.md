@@ -25,7 +25,12 @@ release's entry when `main` is moved to it and tagged
   five recipes for reading a match with `At` and `Or`, actions as
   methods, `Values`, `To` and `ToAll` into structs, and `Caps` and
   `Chunks` for captures in order (roadmap 2026-0034;
-  [record](docs/changes/2026-0033-a-tested-tour.md)).
+  [record](docs/changes/2026-0033-a-tested-tour.md)). "Real postings"
+  follows, seven recipes for job titles, checking a word list, rates
+  from a synonym store, working hours with a proto, sections, and rules
+  shared between grammars with roles and `is`. They replace three of
+  the old hand-checked recipes, and with them the guide shows every
+  piece of the grammar syntax (roadmap 2026-0035).
 - Docs: the how-to opens with a first program, set up from scratch with
   its Go explained, then a guided tour that builds a pay grammar a step
   at a time, for readers new to Raku's grammars, or to Go, as well as to
