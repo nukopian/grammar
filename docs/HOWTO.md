@@ -13,11 +13,11 @@ you can see what each piece adds. Recipes follow, for
 the jobs you'll meet once you start, then a word on when a regex would
 serve you better.
 
-Every program and grammar in the tour and the building blocks, and every
-line of output under them, runs as a test each time grammar changes,
+Every program and grammar in the tour, the building blocks and getting
+values out, and every line of output under them, runs as a test each time grammar changes,
 and each grammar is run in Raku too, to check it matches as Raku does.
 If the guide says a grammar prints something, it does. The older
-recipes after the building blocks are being brought up to the same
+recipes after those are being brought up to the same
 standard; until then they're checked by hand.
 
 - [Why a grammar?](#why-a-grammar)
@@ -54,6 +54,12 @@ standard; until then they're checked by hand.
   - [Word lists](#word-lists)
   - [Pattern lists](#pattern-lists)
   - [Checks only code can make](#checks-only-code-can-make)
+- [Getting values out](#getting-values-out)
+  - [Reading a match](#reading-a-match)
+  - [Actions as methods](#actions-as-methods)
+  - [Plain data, and structs](#plain-data-and-structs)
+  - [Every match into a slice](#every-match-into-a-slice)
+  - [Captures in order](#captures-in-order)
 - [Recipes](#recipes)
   - [Word lists from a synonym store](#word-lists-from-a-synonym-store)
   - [The sections of a description](#the-sections-of-a-description)
@@ -1218,13 +1224,221 @@ captures it reads, `min` and `max`, so only those are built for it.
 The function reads text, so this recipe runs in Raku too, with the same
 check written as a Raku sub.
 
+## Getting values out
+
+A grammar finds where things are. What you want in Go is values: numbers,
+strings and structs. These recipes show the ways to get them, from
+reading one capture to filling a slice of structs from every match.
+
+### Reading a match
+
+A match is ordinary [scalar](https://github.com/nukopian/scalar) data,
+so you read it with scalar's methods. `At` takes a path of names
+separated by dots, and a number picks one match from a list: `skill.0`
+is the first skill. Reading something that isn't there gives undef,
+never a crash, and `Or` gives a value to use instead.
+
+<!-- recipe: ExampleGrammar_Subparse_reading -->
+```go
+g := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ \s* [ ',' | and ] \s* ] }
+    token skill { <:L>+ <[+#]>* }
+}`)
+text := "Skills: Go, Raku and SQL. Nice to have: Rust."
+m := g.Subparse(text)
+fmt.Println(m.At("~"))
+fmt.Println(m.At("skill.0.~"), m.At("skill.2.~"), m.At("skill.5.~").Or("(no sixth)"))
+fmt.Println(g.Parse(text).Defined()) // Parse must match the whole text
+```
+
+```
+Skills: Go, Raku and SQL
+Go SQL (no sixth)
+false
+```
+
+`Subparse` matches from the start of the text, and stops where the
+grammar does; `Parse` must reach the end, so the same grammar fails on
+the same text. `Find` searches for a match anywhere.
+
+### Actions as methods
+
+Step 7 gave its actions as a map. When a grammar has several, or you
+want them tested on their own, write them as methods of a type: each is
+named after its rule, `amount`'s as `Amount`, takes the rule's match,
+and returns its made value. Actions run from the innermost rule out, so
+`Money` can read the made value `Amount` returned.
+
+<!-- recipe: ExampleActions_methods -->
+```go
+// RangeActions turns a pay range into numbers. Each method is an action,
+// named after the rule it's for, and what it returns is that rule's made
+// value.
+type RangeActions struct{}
+
+// Amount is called for each <amount>: "55,000" is 55000, and "45k" is
+// 45000.
+func (RangeActions) Amount(m *scalar.SV) any {
+	n := m.At("num.~").S(`,`, "", "gr").Num()
+	if m.At("k").Defined() {
+		n *= 1000
+	}
+	return n
+}
+
+// Money is called for each <money>, after Amount, as actions run from the
+// innermost rule out, so it can read the amount's made value.
+func (RangeActions) Money(m *scalar.SV) any {
+	return m.At("amount.made")
+}
+
+func ExampleActions_methods() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ \s* '–' \s* <max=money> ]? }
+    token money  { '£' <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+}`)
+	m := pay.Find("Salary: £45k – £55,000, plus a bonus.", grammar.Actions(RangeActions{}))
+	fmt.Println(m.At("min.made"), m.At("max.made"))
+}
+```
+
+```
+45000 55000
+```
+
+This recipe is a whole file, as a type and its methods sit outside any
+function. In your program, the example function is your `main`.
+`grammar.Actions(RangeActions{})` hands the methods to the parse.
+
+### Plain data, and structs
+
+`Values` reduces a match to plain data: each capture becomes its made
+value if an action made one, or else a hash of its own captures, or
+else its text. `To` does the same, then fills a struct from it,
+matching fields to captures by name, ignoring case.
+
+<!-- recipe: ExampleTo_title -->
+```go
+g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { <seniority>? \s* <role> [ \s* '(' ~ ')' [ [ <arrangement> | <contract> ]+ % [ ',' \s* ] ] ]? }
+    token seniority   { :i [ senior | junior | lead | principal ] }
+    token role        { <:Lu> \w* [ \s+ <:Lu> \w* ]* }
+    token arrangement { :i [ remote | hybrid | 'on-site' ] }
+    token contract    { :i [ contract | permanent | 'fixed-term' ] }
+}`)
+m := g.Parse("Senior Data Engineer (Contract, Remote)")
+fmt.Println(grammar.Values(m).Dump())
+
+type Title struct {
+	Seniority, Role       string
+	Arrangement, Contract []string // inside a repeat, so lists
+}
+for _, text := range []string{"Senior Data Engineer (Contract, Remote)", "Data Engineer", "data engineer wanted!"} {
+	t, err := grammar.To[Title](g.Parse(text))
+	fmt.Printf("%+v %v %v\n", t, err, errors.Is(err, grammar.ErrNoMatch))
+}
+```
+
+```
+{
+  arrangement => [
+    "Remote",
+  ],
+  contract => [
+    "Contract",
+  ],
+  role => "Data Engineer",
+  seniority => "Senior",
+}
+{Seniority:Senior Role:Data Engineer Arrangement:[Remote] Contract:[Contract]} <nil> false
+{Seniority: Role:Data Engineer Arrangement:[] Contract:[]} <nil> false
+{Seniority: Role: Arrangement:[] Contract:[]} grammar: no match true
+```
+
+A capture inside a repeat, as `arrangement` and `contract` are here,
+is a list, even when it matched once, so its field is a slice. A
+capture that didn't match leaves its field empty. When there's no match
+at all, `To` returns `grammar.ErrNoMatch`, so a failed parse isn't
+mistaken for an empty title; `errors.Is` checks for it.
+
+### Every match into a slice
+
+`ToAll` is `To` for every match `FindAll` found, in order. A capture
+by position has a number for its name, so a struct field takes it by a
+`json` tag naming the number. `To` turns the text "5" into the `int` 5
+for a field that wants a number.
+
+<!-- recipe: ExampleToAll_bands -->
+```go
+g := grammar.MustCompile(`
+grammar Band {
+    token TOP { :i band \s* (\d) [ $<half>=[ <[ab]> ] ]? }
+}`)
+type Band struct {
+	Number int `json:"0"`
+	Half   string
+}
+bands, err := grammar.ToAll[Band](g.FindAll("Roles at Band 5, Band 6 and band 8a."))
+fmt.Printf("%+v %v\n", bands, err)
+```
+
+```
+[{Number:5 Half:} {Number:6 Half:} {Number:8 Half:a}] <nil>
+```
+
+### Captures in order
+
+A match keeps each name's matches in the order they came, but not the
+order of different names: it can't tell you whether the posting said
+"(Contract, Remote)" or "(Remote, Contract)". `Caps` gives the captures
+in the order the text has them, as Raku's `.caps` does. `Chunks` gives
+the text between them as well, under `~`, so the chunks put the whole
+text back together: here, marked up.
+
+<!-- recipe: ExampleCaps_title -->
+```go
+g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { <seniority>? \s* <role> [ \s* '(' ~ ')' [ [ <arrangement> | <contract> ]+ % [ ',' \s* ] ] ]? }
+    token seniority   { :i [ senior | junior | lead | principal ] }
+    token role        { <:Lu> \w* [ \s+ <:Lu> \w* ]* }
+    token arrangement { :i [ remote | hybrid | 'on-site' ] }
+    token contract    { :i [ contract | permanent | 'fixed-term' ] }
+}`)
+m := g.Parse("Senior Data Engineer (Contract, Remote)")
+var caps []string
+for name, c := range grammar.Caps(m) {
+	caps = append(caps, fmt.Sprintf("%s=%q", name, c.At("~").Str()))
+}
+fmt.Println(strings.Join(caps, " "))
+
+var marked strings.Builder
+for name, c := range grammar.Chunks(m) {
+	if name == "~" { // the text between captures
+		marked.WriteString(c.Str())
+		continue
+	}
+	fmt.Fprintf(&marked, "<%s>%s</%s>", name, c.At("~").Str(), name)
+}
+fmt.Println(marked.String())
+```
+
+```
+seniority="Senior" role="Data Engineer" contract="Contract" arrangement="Remote"
+<seniority>Senior</seniority> <role>Data Engineer</role> (<contract>Contract</contract>, <arrangement>Remote</arrangement>)
+```
+
 ## Recipes
 
 These recipes were written before the tour, and are being rewritten as
 tested ones. They're checked by hand until then, and each prints what
 its comments say. Those that use the tour's pay grammar call it `Pay`,
-with its `amount` action as a method, which go in your program outside
-`main`:
+declared outside `main`:
 
 ```go
 var Pay = grammar.MustCompile(`
@@ -1236,17 +1450,6 @@ grammar Pay {
     token sep    { \s* [ '-' | '–' | to ] \s* }
     token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
 }`)
-
-type PayActions struct{}
-
-// Amount is called for each <amount>: "45,000" is 45000, and "45k" is too.
-func (PayActions) Amount(m *scalar.SV) any {
-	n := m.At("num.~").S(`,`, "", "gr").Num()
-	if m.At("k").Defined() {
-		n *= 1000
-	}
-	return n
-}
 ```
 
 ### Word lists from a synonym store

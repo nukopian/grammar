@@ -21,7 +21,10 @@ release's entry when `main` is moved to it and tagged
   taking the longest alternative to code assertions. Each runs as a
   test, and its grammars run in Raku too, by `TestRecipesMatchRaku`,
   but for one word list that goes beyond Raku. They replace the old
-  "Checks only code can make" recipe (roadmap 2026-0034;
+  "Checks only code can make" recipe. "Getting values out" follows,
+  five recipes for reading a match with `At` and `Or`, actions as
+  methods, `Values`, `To` and `ToAll` into structs, and `Caps` and
+  `Chunks` for captures in order (roadmap 2026-0034;
   [record](docs/changes/2026-0033-a-tested-tour.md)).
 - Docs: the how-to opens with a first program, set up from scratch with
   its Go explained, then a guided tour that builds a pay grammar a step

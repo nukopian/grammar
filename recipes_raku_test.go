@@ -1,7 +1,7 @@
 package grammar_test
 
 // TestRecipesMatchRaku runs the grammars of each recipe in
-// example_howto_test.go in Raku, on the texts the recipe searches, and
+// the recipe files in Raku, on the texts the recipe searches, and
 // checks that grammar finds the same matches, captures and positions
 // included. The grammars come from the recipe's own source, so the two
 // can't drift; recipeTexts gives each recipe's texts, and anything Raku
@@ -60,6 +60,13 @@ var recipeTexts = map[string]recipeRaku{
 	"ExampleGrammar_FindAll_frugal":          {texts: []string{"<b>Salary</b>: £40k. <b>Hours</b>: 37.5"}},
 	"ExampleGrammar_FindAll_conjunction":     {texts: []string{"Quote ref JR104523 when you apply, ASAP, before 2027."}},
 	"ExampleGrammar_FindAll_emptyCapture":    {texts: []string{"£18 per hour, £150 a shift, £400 per day"}},
+	"ExampleActions_methods":                 {texts: []string{"Salary: £45k – £55,000, plus a bonus."}},
+	"ExampleTo_title": {texts: []string{
+		"Senior Data Engineer (Contract, Remote)", "Data Engineer", "data engineer wanted!",
+	}},
+	"ExampleToAll_bands":              {texts: []string{"Roles at Band 5, Band 6 and band 8a."}},
+	"ExampleCaps_title":               {texts: []string{"Senior Data Engineer (Contract, Remote)"}},
+	"ExampleGrammar_Subparse_reading": {texts: []string{"Skills: Go, Raku and SQL. Nice to have: Rust."}},
 	"ExampleNewWordList_workplace": {skip: "its word list folds case and maps phrases to canonical values, " +
 		"which Raku's arrays don't; TestMatchesRaku checks word lists that Raku can"},
 	"ExampleMustPatternList_hours": {
@@ -154,17 +161,21 @@ func TestRecipesMatchRaku(t *testing.T) {
 }
 
 // recipeGrammarsByExample is the grammars in each Example function in
-// example_howto_test.go, in the order they're written: its raw strings
+// the recipe files, in the order they're written: its raw strings
 // that declare one.
 func recipeGrammarsByExample(t *testing.T) map[string][]string {
 	t.Helper()
-	f, err := parser.ParseFile(token.NewFileSet(), "example_howto_test.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
 	declares := regexp.MustCompile(`(?m)^\s*grammar\s+\w+`)
 	out := map[string][]string{}
-	for _, d := range f.Decls {
+	var decls []ast.Decl
+	for _, file := range recipeFiles {
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decls = append(decls, f.Decls...)
+	}
+	for _, d := range decls {
 		fn, ok := d.(*ast.FuncDecl)
 		if !ok || !strings.HasPrefix(fn.Name.Name, "Example") {
 			continue

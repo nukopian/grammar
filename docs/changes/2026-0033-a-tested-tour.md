@@ -246,3 +246,23 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
   other's.
 - **Each new check was shown to notice a difference:** a `|` changed to
   `||` in Go only made `TestRecipesMatchRaku` fail.
+
+### 2026-0034: values, the same day
+
+- **Outcome:** done when "the two layers are written, and the features
+  they show are off the skip list": both are. "Getting values out" has
+  five recipes: reading a match with `At` and `Or`, actions as methods,
+  `Values` and `To` into a struct, `ToAll` into a slice, and `Caps` and
+  `Chunks`. Each runs in Raku too. The API's coverage went from 13 of
+  91 names to 18; the syntax's stayed at 44 of 50.
+- **Actions as methods need a type,** which an Example function can't
+  hold, so that recipe is a file of its own, `example_actions_test.go`,
+  shown whole, as pkg.go.dev shows a whole-file example. docref's
+  `CheckRecipes` learned to show one, with a test; copied to scalar.
+  The checks now read a list of recipe files rather than one.
+- **A reader's surprise, kept in the recipe:** a capture inside a
+  repeat, such as `<arrangement>` in `[ … ]+`, is a list even when it
+  matched once, so `To` refuses a `string` field for it. Raku's match
+  has the same shape. The recipe uses `[]string`, and says why.
+- **The old recipes' `PayActions`** went from their shared setup, as no
+  old recipe uses it now.

@@ -3,7 +3,7 @@ package grammar_test
 // The guide in docs/HOWTO.md is to show every piece of grammar syntax in
 // use. syntaxFeatures lists them, each with a pattern that finds it in a
 // grammar's text, and TestEverySyntaxShown checks that each is found in a
-// tour step or in a grammar in example_howto_test.go, unless it's in
+// tour step or in a grammar in a recipe, unless it's in
 // syntaxNotYet. A recipe that shows one takes it off that list, which
 // only shrinks (roadmap 2026-0033 to 2026-0036).
 
@@ -165,15 +165,11 @@ func tourGrammars(t *testing.T) []string {
 	return out
 }
 
-// recipeGrammars are the grammar text in example_howto_test.go: the raw
+// recipeGrammars are the grammar text in the recipe files: the raw
 // strings that declare a grammar or a role, and those given to a pattern
 // list, whose patterns are written as a rule's body is.
 func recipeGrammars(t *testing.T) []string {
 	t.Helper()
-	f, err := parser.ParseFile(token.NewFileSet(), "example_howto_test.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
 	declares := regexp.MustCompile(`\b(grammar|role)\s+\w+`)
 	raw := func(e ast.Expr) (string, bool) {
 		lit, ok := e.(*ast.BasicLit)
@@ -184,7 +180,7 @@ func recipeGrammars(t *testing.T) []string {
 		return s, err == nil
 	}
 	var out []string
-	ast.Inspect(f, func(n ast.Node) bool {
+	inspect := func(n ast.Node) bool {
 		if call, ok := n.(*ast.CallExpr); ok {
 			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && strings.HasSuffix(sel.Sel.Name, "PatternList") {
 				for _, arg := range call.Args {
@@ -198,6 +194,17 @@ func recipeGrammars(t *testing.T) []string {
 			out = append(out, s)
 		}
 		return true
-	})
+	}
+	for _, file := range recipeFiles {
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, inspect)
+	}
 	return out
 }
+
+// recipeFiles hold the recipes in docs/HOWTO.md, as howtoRecipeFiles in
+// reference_test.go does for the package's own tests.
+var recipeFiles = []string{"example_howto_test.go", "example_actions_test.go"}

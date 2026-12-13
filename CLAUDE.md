@@ -108,13 +108,16 @@ make it honest for everyone else.
   the guide's. Its tour runs from the Markdown: `TestTourMatchesRaku`
   runs each step with the tour's program, whose `run` and `show` are
   `tour_test.go`'s, compares the output, and runs the step in Raku. Its
-  recipes are Example functions in `example_howto_test.go`, which
-  `TestHowtoRecipes` keeps in step with the guide, and whose grammars
-  `TestRecipesMatchRaku` runs in Raku on the texts `recipeTexts` gives:
-  a new recipe needs an entry there. `TestEveryNameInARecipe` and
-  `TestEverySyntaxShown` count what the recipes cover, against lists of
-  what's not yet covered that only shrink. Run the tests with `-update`
-  to rewrite the guide from the code. Recipes not yet rewritten are compiled and run by hand, with
+  recipes are Example functions in `example_howto_test.go`, or a file
+  of their own when one needs a type, as `example_actions_test.go` does,
+  shown whole as pkg.go.dev shows it; each file is in `howtoRecipeFiles`
+  and `recipeFiles`. `TestHowtoRecipes` keeps them in step with the
+  guide, and `TestRecipesMatchRaku` runs their grammars in Raku on the
+  texts `recipeTexts` gives: a new recipe needs an entry there.
+  `TestEveryNameInARecipe` and `TestEverySyntaxShown` count what the
+  recipes cover, against lists of what's not yet covered that only
+  shrink. Run the tests with `-update` to rewrite the guide from the
+  code. Recipes not yet rewritten are compiled and run by hand, with
   their output compared, whenever they change.
 - Every exported function and method has an example in the right
   `example_*_test.go` file, which `TestEveryFeatureHasExample` enforces.

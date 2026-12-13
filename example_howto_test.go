@@ -5,6 +5,7 @@ package grammar_test
 // with them, and go test runs each and checks what it prints.
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -450,4 +451,114 @@ grammar Band {
 	fmt.Printf("%q\n", found)
 	// Output:
 	// ["£28,407 – £34,581" "£43,742" "£35,392"]
+}
+
+// Values reduces a match to plain data: each capture to its made value,
+// if it has one, or else to its captures, or else to its text. To fills a
+// struct from the same, and says ErrNoMatch when there was no match.
+func ExampleTo_title() {
+	g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { <seniority>? \s* <role> [ \s* '(' ~ ')' [ [ <arrangement> | <contract> ]+ % [ ',' \s* ] ] ]? }
+    token seniority   { :i [ senior | junior | lead | principal ] }
+    token role        { <:Lu> \w* [ \s+ <:Lu> \w* ]* }
+    token arrangement { :i [ remote | hybrid | 'on-site' ] }
+    token contract    { :i [ contract | permanent | 'fixed-term' ] }
+}`)
+	m := g.Parse("Senior Data Engineer (Contract, Remote)")
+	fmt.Println(grammar.Values(m).Dump())
+
+	type Title struct {
+		Seniority, Role       string
+		Arrangement, Contract []string // inside a repeat, so lists
+	}
+	for _, text := range []string{"Senior Data Engineer (Contract, Remote)", "Data Engineer", "data engineer wanted!"} {
+		t, err := grammar.To[Title](g.Parse(text))
+		fmt.Printf("%+v %v %v\n", t, err, errors.Is(err, grammar.ErrNoMatch))
+	}
+	// Output:
+	// {
+	//   arrangement => [
+	//     "Remote",
+	//   ],
+	//   contract => [
+	//     "Contract",
+	//   ],
+	//   role => "Data Engineer",
+	//   seniority => "Senior",
+	// }
+	// {Seniority:Senior Role:Data Engineer Arrangement:[Remote] Contract:[Contract]} <nil> false
+	// {Seniority: Role:Data Engineer Arrangement:[] Contract:[]} <nil> false
+	// {Seniority: Role: Arrangement:[] Contract:[]} grammar: no match true
+}
+
+// ToAll is To for every match FindAll found. A capture by position, such
+// as ( … )'s 0, fills the field whose json tag names it.
+func ExampleToAll_bands() {
+	g := grammar.MustCompile(`
+grammar Band {
+    token TOP { :i band \s* (\d) [ $<half>=[ <[ab]> ] ]? }
+}`)
+	type Band struct {
+		Number int `json:"0"`
+		Half   string
+	}
+	bands, err := grammar.ToAll[Band](g.FindAll("Roles at Band 5, Band 6 and band 8a."))
+	fmt.Printf("%+v %v\n", bands, err)
+	// Output:
+	// [{Number:5 Half:} {Number:6 Half:} {Number:8 Half:a}] <nil>
+}
+
+// A match is a hash, which keeps each name's matches in order, but not
+// the order of different names. Caps gives the captures in the order the
+// text has them, and Chunks the text between them too, so the chunks
+// rebuild the text.
+func ExampleCaps_title() {
+	g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { <seniority>? \s* <role> [ \s* '(' ~ ')' [ [ <arrangement> | <contract> ]+ % [ ',' \s* ] ] ]? }
+    token seniority   { :i [ senior | junior | lead | principal ] }
+    token role        { <:Lu> \w* [ \s+ <:Lu> \w* ]* }
+    token arrangement { :i [ remote | hybrid | 'on-site' ] }
+    token contract    { :i [ contract | permanent | 'fixed-term' ] }
+}`)
+	m := g.Parse("Senior Data Engineer (Contract, Remote)")
+	var caps []string
+	for name, c := range grammar.Caps(m) {
+		caps = append(caps, fmt.Sprintf("%s=%q", name, c.At("~").Str()))
+	}
+	fmt.Println(strings.Join(caps, " "))
+
+	var marked strings.Builder
+	for name, c := range grammar.Chunks(m) {
+		if name == "~" { // the text between captures
+			marked.WriteString(c.Str())
+			continue
+		}
+		fmt.Fprintf(&marked, "<%s>%s</%s>", name, c.At("~").Str(), name)
+	}
+	fmt.Println(marked.String())
+	// Output:
+	// seniority="Senior" role="Data Engineer" contract="Contract" arrangement="Remote"
+	// <seniority>Senior</seniority> <role>Data Engineer</role> (<contract>Contract</contract>, <arrangement>Remote</arrangement>)
+}
+
+// At reads a match by a path of names, with a number for one match of a
+// list; Or gives a value in place of one that's missing. Subparse
+// matches from the start of the text, without having to reach the end.
+func ExampleGrammar_Subparse_reading() {
+	g := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ \s* [ ',' | and ] \s* ] }
+    token skill { <:L>+ <[+#]>* }
+}`)
+	text := "Skills: Go, Raku and SQL. Nice to have: Rust."
+	m := g.Subparse(text)
+	fmt.Println(m.At("~"))
+	fmt.Println(m.At("skill.0.~"), m.At("skill.2.~"), m.At("skill.5.~").Or("(no sixth)"))
+	fmt.Println(g.Parse(text).Defined()) // Parse must match the whole text
+	// Output:
+	// Skills: Go, Raku and SQL
+	// Go SQL (no sixth)
+	// false
 }

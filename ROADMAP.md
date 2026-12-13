@@ -54,14 +54,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0034. A tested tour: building blocks and values
-
-**Serves:** learning
-
-The guide's standalone recipes for the grammar syntax, and for getting
-values out with actions and scalar's `At`, `Or` and `To`, as Example
-functions, each grammar checked against Raku. The
-[record](docs/changes/2026-0033-a-tested-tour.md) has the plan.
+Nothing yet.
 
 ## Next
 
