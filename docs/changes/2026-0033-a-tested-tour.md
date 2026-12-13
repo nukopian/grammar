@@ -384,6 +384,21 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
   the other. Two layer-6 recipes and the syntax table did that; nothing
   showed, as they print what matched, not what it means. Each now adds
   its phrases one at a time.
+
+### 2026-0036: a regex or a grammar, the same day
+
+- **Layer 8 is written,** so every layer of D5 is. "A regex or a
+  grammar?" does six jobs with Go's `regexp` and with a grammar, each
+  printing both: a job reference, where the regex wins and the guide
+  says so; pay; `|` taking the longest alternative, where a regex takes
+  the first; lists; synonyms and a map; and phrases that overlap. Its
+  hand-checked table went with the old section.
+- **Honest both ways, with output:** on the pay texts the two agree
+  number for number; on "£45k – 55,000 pa", missing a `£`, the regex
+  matches "£45k" without a word, and `ParseErr` says where the text
+  stopped making sense.
+- **Left for 2026-0036:** retiring EXAMPLES.md, RAKU.md and their tests
+  and rules, and the per-function examples no recipe replaced.
 - **A claim checked before it was made:** the draft said Raku would
   recurse "until it ran out of stack" on a left-recursive rule. Rakudo
   was still running a minute later, with no error, so the guide says

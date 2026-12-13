@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -1289,4 +1291,174 @@ grammar Rota {
 	// 17:30
 	// Sat 10:00 - 14:00
 	// 23
+}
+
+// For one pattern, a regex is shorter, and does the job as well.
+func ExampleGrammar_FindAll_regexRefs() {
+	text := "Ref: JOB-20417. Also see JOB-20533."
+
+	refRe := regexp.MustCompile(`JOB-\d+`)
+	fmt.Printf("%q\n", refRe.FindAllString(text, -1))
+
+	ref := grammar.MustCompile(`grammar Ref { token TOP { 'JOB-' \d+ } }`)
+	var refs []string
+	for _, m := range ref.FindAll(text).All() {
+		refs = append(refs, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", refs)
+	// Output:
+	// ["JOB-20417" "JOB-20533"]
+	// ["JOB-20417" "JOB-20533"]
+}
+
+// Pay with a regex and with the tour's grammar: the same answers, from
+// numbered groups or from named parts.
+func ExampleGrammar_Find_regexPay() {
+	payRe := regexp.MustCompile(`£\s?(\d{1,3}(?:,\d{3})*(?:\.\d+)?)([kK])?(?:\s*(?:-|–|to)\s*£\s?(\d{1,3}(?:,\d{3})*(?:\.\d+)?)([kK])?)?(?:\s*((?i:p\.a\.|pa|per\s+(?:annum|year|hour|day))))?`)
+	amount := func(num, k string) float64 {
+		n, _ := strconv.ParseFloat(strings.ReplaceAll(num, ",", ""), 64)
+		if k != "" {
+			n *= 1000
+		}
+		return n
+	}
+
+	pay := grammar.MustCompile(payGrammar)
+	acts := grammar.Actions(map[string]func(*scalar.SV) any{
+		"amount": func(m *scalar.SV) any {
+			n := m.At("num.~").S(`,`, "", "gr").Num()
+			if m.At("k").Defined() {
+				n *= 1000
+			}
+			return n
+		},
+	})
+
+	for _, text := range []string{"£45k – £55,000 per annum", "£18.50 per hour", "£30,000 to £35,000 pa", "from £21k"} {
+		sm := payRe.FindStringSubmatch(text)
+		var max float64
+		if sm[3] != "" {
+			max = amount(sm[3], sm[4])
+		}
+		fmt.Printf("regex:   %v %v %q\n", amount(sm[1], sm[2]), max, sm[5])
+
+		m := pay.Find(text, acts)
+		fmt.Printf("grammar: %v %v %q\n", m.At("min.amount.made"), m.At("max.amount.made").Or(0), strings.TrimSpace(m.At("period.~").Str()))
+	}
+
+	// A £ missing from the second figure: the regex matches what it can,
+	// and Parse, which must match it all, says where it stopped.
+	broken := "£45k – 55,000 pa"
+	fmt.Printf("regex:   %q\n", payRe.FindString(broken))
+	_, err := pay.ParseErr(broken)
+	fmt.Println("grammar:", err)
+	// Output:
+	// regex:   45000 55000 "per annum"
+	// grammar: 45000 55000 "per annum"
+	// regex:   18.5 0 "per hour"
+	// grammar: 18.5 0 "per hour"
+	// regex:   30000 35000 "pa"
+	// grammar: 30000 35000 "pa"
+	// regex:   21000 0 ""
+	// grammar: 21000 0 ""
+	// regex:   "£45k"
+	// grammar: grammar Pay: line 1, column 8: expected <money>, found "55,000 pa"
+}
+
+// A grammar's | takes the longest alternative; a regex's takes the first
+// that matches, so a shorter title can hide a longer one.
+func ExampleGrammar_Find_regexLongest() {
+	text := "Engineering Manager, London"
+
+	titleRe := regexp.MustCompile(`Engineer|Engineering Manager`)
+	fmt.Printf("%q\n", titleRe.FindString(text))
+
+	title := grammar.MustCompile(`grammar Title { token TOP { Engineer | 'Engineering Manager' } }`)
+	fmt.Printf("%q\n", title.Find(text).At("~").Str())
+	// Output:
+	// "Engineer"
+	// "Engineering Manager"
+}
+
+// A regex captures a list as one string, to split again; a grammar's
+// repeated capture is a list.
+func ExampleGrammar_Find_regexLists() {
+	text := "Skills: Go, Raku, SQL."
+
+	skillsRe := regexp.MustCompile(`Skills:\s*(\w+(?:,\s*\w+)*)`)
+	var fromRe []string
+	for _, s := range strings.Split(skillsRe.FindStringSubmatch(text)[1], ",") {
+		fromRe = append(fromRe, strings.TrimSpace(s))
+	}
+	fmt.Printf("%q\n", fromRe)
+
+	skills := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ ',' \s* ] }
+    token skill { \w+ }
+}`)
+	var fromGrammar []string
+	for _, s := range skills.Find(text).At("skill").AV().All() {
+		fromGrammar = append(fromGrammar, s.At("~").Str())
+	}
+	fmt.Printf("%q\n", fromGrammar)
+	// Output:
+	// ["Go" "Raku" "SQL"]
+	// ["Go" "Raku" "SQL"]
+}
+
+// Synonyms with a regex need a map beside it, kept in step by hand; a
+// word list holds both.
+func ExampleNewWordList_regexSynonyms() {
+	text := "Pay: £45k per annum, or £18.50 per hour; £350 pw."
+
+	canonical := map[string]string{"per annum": "Year", "pa": "Year", "per hour": "Hour", "pw": "Week"}
+	periodRe := regexp.MustCompile(`(?i)\b(?:per annum|pa|per hour|pw)\b`)
+	var fromRe []string
+	for _, p := range periodRe.FindAllString(text, -1) {
+		fromRe = append(fromRe, canonical[strings.ToLower(p)])
+	}
+	fmt.Printf("%q\n", fromRe)
+
+	periods := grammar.NewWordList("periods", grammar.FoldCase(), grammar.WholeWords())
+	if err := periods.AddRules("Year, per annum, pa\nHour, per hour\nWeek, pw"); err != nil {
+		fmt.Println(err)
+		return
+	}
+	period := grammar.MustCompile(`grammar Period { token TOP { @periods } }`, periods)
+	fromGrammar, err := grammar.ToAll[string](period.FindAll(text))
+	fmt.Printf("%q %v\n", fromGrammar, err)
+	// Output:
+	// ["Year" "Hour" "Week"]
+	// ["Year" "Hour" "Week"] <nil>
+}
+
+// A regex's FindAll never overlaps, so finding phrases that start inside
+// one another takes a loop of your own; a grammar has Overlap.
+func ExampleOverlap_regex() {
+	text := "in this role you will need"
+
+	phraseRe := regexp.MustCompile(`^(?:in this role you will|you will need)\b`)
+	var fromRe []string
+	for i := range text {
+		if i > 0 && text[i-1] != ' ' {
+			continue // a phrase starts a word
+		}
+		if p := phraseRe.FindString(text[i:]); p != "" {
+			fromRe = append(fromRe, p)
+		}
+	}
+	fmt.Printf("%q\n", fromRe)
+
+	cues := grammar.NewWordList("cues", grammar.WholeWords())
+	cues.Add("in this role you will").Add("you will need")
+	cue := grammar.MustCompile(`grammar Cue { token TOP { @cues } }`, cues)
+	var fromGrammar []string
+	for _, m := range cue.FindAll(text, grammar.Overlap()).All() {
+		fromGrammar = append(fromGrammar, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", fromGrammar)
+	// Output:
+	// ["in this role you will" "you will need"]
+	// ["in this role you will" "you will need"]
 }

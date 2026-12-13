@@ -53,7 +53,11 @@ release's entry when `main` is moved to it and tagged
   synonyms, caps, split, overlaps, `:rule` and `:pos`, each a Raku
   program beside the Go that does the same, run in Rakudo by
   `TestRakuParallels`, which checks the two print the same; and where
-  grammar differs, linked to the reference (roadmap 2026-0036).
+  grammar differs, linked to the reference. "A regex or a grammar?"
+  ends the guide, now tested: six jobs done with Go's `regexp` and with a
+  grammar, printing both, from a job reference, where the regex is the
+  better tool, to pay, where the regex quietly matches half a range that
+  `ParseErr` explains (roadmap 2026-0036).
 - Docs: the how-to opens with a first program, set up from scratch with
   its Go explained, then a guided tour that builds a pay grammar a step
   at a time, for readers new to Raku's grammars, or to Go, as well as to

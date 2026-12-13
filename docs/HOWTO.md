@@ -93,6 +93,13 @@ guide says a grammar prints something, it does.
   - [Overlaps](#overlaps)
   - [Another rule, another place](#another-rule-another-place)
 - [A regex or a grammar?](#a-regex-or-a-grammar)
+  - [One pattern](#one-pattern)
+  - [Pay, both ways](#pay-both-ways)
+  - [The longest alternative](#the-longest-alternative)
+  - [Lists](#lists)
+  - [Synonyms and a map](#synonyms-and-a-map)
+  - [Phrases that overlap](#phrases-that-overlap)
+  - [Which to use](#which-to-use)
 
 ## Why a grammar?
 
@@ -2659,12 +2666,47 @@ rule is an error.
 
 ## A regex or a grammar?
 
-The same job, pay from a short text, with a regex and with the `Pay`
-grammar. Both give the same answers on these inputs:
+grammar has to earn its place against Go's `regexp`, which every Go
+programmer already knows. So here are jobs done both ways, with the
+output of each, including the one where the regex is simply better.
 
+### One pattern
+
+A job reference is one pattern, and a regex says it in one line. The
+grammar finds the same, and adds nothing but words.
+
+<!-- recipe: ExampleGrammar_FindAll_regexRefs -->
 ```go
-var payRe = regexp.MustCompile(`£\s?(\d{1,3}(?:,\d{3})*(?:\.\d+)?)([kK])?(?:\s*(?:-|–|to)\s*£\s?(\d{1,3}(?:,\d{3})*(?:\.\d+)?)([kK])?)?(?:\s*((?i:p\.a\.|pa|per\s+(?:annum|year|hour|day))))?`)
+text := "Ref: JOB-20417. Also see JOB-20533."
 
+refRe := regexp.MustCompile(`JOB-\d+`)
+fmt.Printf("%q\n", refRe.FindAllString(text, -1))
+
+ref := grammar.MustCompile(`grammar Ref { token TOP { 'JOB-' \d+ } }`)
+var refs []string
+for _, m := range ref.FindAll(text).All() {
+	refs = append(refs, m.At("~").Str())
+}
+fmt.Printf("%q\n", refs)
+```
+
+```
+["JOB-20417" "JOB-20533"]
+["JOB-20417" "JOB-20533"]
+```
+
+For a job like this, use the regex. grammar earns its keep when a text
+has parts that follow rules of their own.
+
+### Pay, both ways
+
+Pay has parts: two amounts, each perhaps in thousands, a separator,
+and a period. Here's the regex beside the tour's grammar. On these
+texts they agree, number for number.
+
+<!-- recipe: ExampleGrammar_Find_regexPay -->
+```go
+payRe := regexp.MustCompile(`£\s?(\d{1,3}(?:,\d{3})*(?:\.\d+)?)([kK])?(?:\s*(?:-|–|to)\s*£\s?(\d{1,3}(?:,\d{3})*(?:\.\d+)?)([kK])?)?(?:\s*((?i:p\.a\.|pa|per\s+(?:annum|year|hour|day))))?`)
 amount := func(num, k string) float64 {
 	n, _ := strconv.ParseFloat(strings.ReplaceAll(num, ",", ""), 64)
 	if k != "" {
@@ -2672,23 +2714,200 @@ amount := func(num, k string) float64 {
 	}
 	return n
 }
-sm := payRe.FindStringSubmatch("£45k – £55,000 per annum")
-fmt.Println(amount(sm[1], sm[2]), amount(sm[3], sm[4]), sm[5]) // 45000 55000 per annum
+
+pay := grammar.MustCompile(payGrammar)
+acts := grammar.Actions(map[string]func(*scalar.SV) any{
+	"amount": func(m *scalar.SV) any {
+		n := m.At("num.~").S(`,`, "", "gr").Num()
+		if m.At("k").Defined() {
+			n *= 1000
+		}
+		return n
+	},
+})
+
+for _, text := range []string{"£45k – £55,000 per annum", "£18.50 per hour", "£30,000 to £35,000 pa", "from £21k"} {
+	sm := payRe.FindStringSubmatch(text)
+	var max float64
+	if sm[3] != "" {
+		max = amount(sm[3], sm[4])
+	}
+	fmt.Printf("regex:   %v %v %q\n", amount(sm[1], sm[2]), max, sm[5])
+
+	m := pay.Find(text, acts)
+	fmt.Printf("grammar: %v %v %q\n", m.At("min.amount.made"), m.At("max.amount.made").Or(0), strings.TrimSpace(m.At("period.~").Str()))
+}
+
+// A £ missing from the second figure: the regex matches what it can,
+// and Parse, which must match it all, says where it stopped.
+broken := "£45k – 55,000 pa"
+fmt.Printf("regex:   %q\n", payRe.FindString(broken))
+_, err := pay.ParseErr(broken)
+fmt.Println("grammar:", err)
 ```
 
-| Text | Regex | Grammar |
-|---|---|---|
-| `£45k – £55,000 per annum` | 45000–55000, per annum | 45000–55000, per annum |
-| `£18.50 per hour` | 18.5, per hour | 18.5, per hour |
-| `£30,000 to £35,000 pa` | 30000–35000, pa | 30000–35000, pa |
-| `from £21k` | 21000 | 21000 |
+```
+regex:   45000 55000 "per annum"
+grammar: 45000 55000 "per annum"
+regex:   18.5 0 "per hour"
+grammar: 18.5 0 "per hour"
+regex:   30000 35000 "pa"
+grammar: 30000 35000 "pa"
+regex:   21000 0 ""
+grammar: 21000 0 ""
+regex:   "£45k"
+grammar: grammar Pay: line 1, column 8: expected <money>, found "55,000 pa"
+```
 
-The regex is shorter, and for one pattern that's what to use. The grammar
-names each part, `<money>`, `<amount>`, `<period>`, so a change is made to
-one readable rule, and a part is used again rather than copied, as the
-regex repeats the amount pattern for the second figure. The captures come
-back as a tree, `min.amount.~`, not numbered groups, and actions and `To`
-turn them into values. When a text doesn't match, `ParseErr` says where
-and why; the regex just doesn't match. See
-[When not to use it](../README.md#when-not-to-use-it) for when the regex
-is the better choice.
+The regex is shorter to write once, and harder to change: its groups
+are numbered, so adding one renumbers the rest, and the amount pattern
+is written twice, once for each figure. The grammar names each part,
+writes the amount once, and gives back a tree to read by name.
+
+The last lines are where they part company. With the `£` missing from
+the second figure, the regex quietly matches the first, and you'd never
+know the range was there. `ParseErr` says where the text stopped making
+sense.
+
+### The longest alternative
+
+A regex's `|` takes the first alternative that matches; a grammar's
+takes the longest. With titles in a list, a short one can hide a longer
+one in a regex.
+
+<!-- recipe: ExampleGrammar_Find_regexLongest -->
+```go
+text := "Engineering Manager, London"
+
+titleRe := regexp.MustCompile(`Engineer|Engineering Manager`)
+fmt.Printf("%q\n", titleRe.FindString(text))
+
+title := grammar.MustCompile(`grammar Title { token TOP { Engineer | 'Engineering Manager' } }`)
+fmt.Printf("%q\n", title.Find(text).At("~").Str())
+```
+
+```
+"Engineer"
+"Engineering Manager"
+```
+
+Go's regexp can take the longest too, with `Longest()`, for the whole
+regex. In a grammar, `|` is longest wherever it's used, and `||` takes
+the first, as a regex's `|` does. See
+[Longest or first](#longest-or-first).
+
+### Lists
+
+A regex can match a list, but captures it as one string, which you
+then split and trim, repeating what the regex already knew. A grammar's
+repeated capture is a list.
+
+<!-- recipe: ExampleGrammar_Find_regexLists -->
+```go
+text := "Skills: Go, Raku, SQL."
+
+skillsRe := regexp.MustCompile(`Skills:\s*(\w+(?:,\s*\w+)*)`)
+var fromRe []string
+for _, s := range strings.Split(skillsRe.FindStringSubmatch(text)[1], ",") {
+	fromRe = append(fromRe, strings.TrimSpace(s))
+}
+fmt.Printf("%q\n", fromRe)
+
+skills := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ ',' \s* ] }
+    token skill { \w+ }
+}`)
+var fromGrammar []string
+for _, s := range skills.Find(text).At("skill").AV().All() {
+	fromGrammar = append(fromGrammar, s.At("~").Str())
+}
+fmt.Printf("%q\n", fromGrammar)
+```
+
+```
+["Go" "Raku" "SQL"]
+["Go" "Raku" "SQL"]
+```
+
+### Synonyms and a map
+
+With a regex, synonyms are an alternation and a map beside it, and
+the two have to be kept in step by hand: a phrase added to one and not
+the other is a bug that waits. A word list holds the phrases and what
+they mean together, and can come from a synonym store.
+
+<!-- recipe: ExampleNewWordList_regexSynonyms -->
+```go
+text := "Pay: £45k per annum, or £18.50 per hour; £350 pw."
+
+canonical := map[string]string{"per annum": "Year", "pa": "Year", "per hour": "Hour", "pw": "Week"}
+periodRe := regexp.MustCompile(`(?i)\b(?:per annum|pa|per hour|pw)\b`)
+var fromRe []string
+for _, p := range periodRe.FindAllString(text, -1) {
+	fromRe = append(fromRe, canonical[strings.ToLower(p)])
+}
+fmt.Printf("%q\n", fromRe)
+
+periods := grammar.NewWordList("periods", grammar.FoldCase(), grammar.WholeWords())
+if err := periods.AddRules("Year, per annum, pa\nHour, per hour\nWeek, pw"); err != nil {
+	fmt.Println(err)
+	return
+}
+period := grammar.MustCompile(`grammar Period { token TOP { @periods } }`, periods)
+fromGrammar, err := grammar.ToAll[string](period.FindAll(text))
+fmt.Printf("%q %v\n", fromGrammar, err)
+```
+
+```
+["Year" "Hour" "Week"]
+["Year" "Hour" "Week"] <nil>
+```
+
+As the list folds case and makes canonical values, this recipe isn't
+run in Raku.
+
+### Phrases that overlap
+
+A regex search goes on from the end of each match, and Go's has no
+way to ask it otherwise, so phrases that start inside one another take
+a loop of your own. A grammar has `Overlap`.
+
+<!-- recipe: ExampleOverlap_regex -->
+```go
+text := "in this role you will need"
+
+phraseRe := regexp.MustCompile(`^(?:in this role you will|you will need)\b`)
+var fromRe []string
+for i := range text {
+	if i > 0 && text[i-1] != ' ' {
+		continue // a phrase starts a word
+	}
+	if p := phraseRe.FindString(text[i:]); p != "" {
+		fromRe = append(fromRe, p)
+	}
+}
+fmt.Printf("%q\n", fromRe)
+
+cues := grammar.NewWordList("cues", grammar.WholeWords())
+cues.Add("in this role you will").Add("you will need")
+cue := grammar.MustCompile(`grammar Cue { token TOP { @cues } }`, cues)
+var fromGrammar []string
+for _, m := range cue.FindAll(text, grammar.Overlap()).All() {
+	fromGrammar = append(fromGrammar, m.At("~").Str())
+}
+fmt.Printf("%q\n", fromGrammar)
+```
+
+```
+["in this role you will" "you will need"]
+["in this role you will" "you will need"]
+```
+
+### Which to use
+
+For one pattern, use a regex. Reach for a grammar when a text has
+parts, and the parts have rules: when you'd otherwise number groups,
+split captures again, keep a map in step with an alternation, or wonder
+why a match came back short. The README says when grammar isn't the
+right tool at all: [When not to use it](../README.md#when-not-to-use-it).
