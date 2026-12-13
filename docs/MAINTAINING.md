@@ -67,7 +67,7 @@ grammar v0.3.0, so a release no longer bumps it:
   such as the concrete steps of a roadmap item being worked on. Its
   tasks come before the roadmap's items. It's committed on `develop` and
   gone before a release, so it never reaches `main`
-  ([CLAUDE.md](../CLAUDE.md#planned-work) has the rules). Sessions in scalar and jdc-lab add tasks to it too, so pull and re-read
+  (the [practice](https://github.com/nukopian/claude-practice/blob/main/PRACTICE.md#planned-work) has the rules). Sessions in scalar and jdc-lab add tasks to it too, so pull and re-read
   it before each commit. Each task opens with **From** (the session that
   added it, the date, and the commit that prompted it, or the last
   commit and "work uncommitted") and **Waiting on** (what it needs first,
@@ -128,8 +128,9 @@ go vet ./...
 go test ./...
 ```
 
-The Raku differential tests (`TestMatchesRaku`, `TestCapsMatchRaku` and
-`TestMappingMatchesRaku`) skip without `raku` on the PATH, and CI fails
+The Raku differential tests (`TestMatchesRaku`, `TestCapsMatchRaku`, the
+how-to's, and the others with Raku in their names) skip, or compare
+nothing, without `raku` on the PATH, and CI fails
 if they skip. To see that they ran here, with Rakudo 2025.11, the
 reference build:
 

@@ -60,7 +60,7 @@ jobs:
         if: matrix.go == 'stable'
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 
-      # Fail unless the Raku differential tests, the phrasebook and the tour ran and
+      # Fail unless the Raku differential tests and the how-to's ran and
       # passed, with Raku compared, so a missing or broken Rakudo can't
       # quietly turn the comparison off.
       - name: Raku tests ran
@@ -69,7 +69,6 @@ jobs:
           if grep -E -- '--- SKIP' "$RUNNER_TEMP/raku.txt"; then exit 1; fi
           grep -q -- '--- PASS: TestMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestCapsMatchRaku' "$RUNNER_TEMP/raku.txt"
-          grep -q -- '--- PASS: TestMappingMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestTourMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestRecipesMatchRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestSyntaxInGoMatchesRaku' "$RUNNER_TEMP/raku.txt"

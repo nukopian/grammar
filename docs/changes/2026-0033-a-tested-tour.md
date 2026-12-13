@@ -1,6 +1,6 @@
 # 2026-0033. A tested tour: one guide in place of the how-to, the examples and the phrasebook
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: the tour runs from the Markdown, recipes are
 Example functions. D2 settled: recipes replace the per-function
@@ -403,3 +403,25 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
   recurse "until it ran out of stack" on a left-recursive rule. Rakudo
   was still running a minute later, with no error, so the guide says
   that instead.
+
+### 2026-0036: the old documents retired, the same day
+
+- **Done when is met:** the guide is the one guide. `docs/EXAMPLES.md`,
+  `docs/RAKU.md`, the five per-function example files (112 examples),
+  `raku_mapping_test.go` and its `TestMappingMatchesRaku`,
+  `TestEveryFeatureHasExample` and `TestReference` are gone. Nothing was
+  lost: `TestEveryNameInARecipe` already showed every exported name
+  called in a recipe, and the phrasebook's tasks are in "Coming from
+  Raku" and "A regex or a grammar?", tested as it was.
+- **One example moved rather than went:** the README's synopsis is the
+  title example, which was tested as `Example_titles`. It's now the
+  recipe "A title, part by part", in Real postings, and the README links
+  there.
+- **"Pay, both ways" shows `payGrammar`,** at Iain's suggestion, so the
+  grammar sits above the regex it's compared with, kept in step with the
+  constant by `TestHowtoRecipes`.
+- The rules in `CLAUDE.md`, the README's and reference's links,
+  `MAINTAINING.md`, CI's Raku check, `.gitattributes` and the PDF script
+  no longer name the old documents. `internal/docref` keeps its
+  `CheckExamples` and `CheckDoc`, as scalar's copy uses them and the two
+  stay identical.

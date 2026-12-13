@@ -49,8 +49,7 @@ make it honest for everyone else.
 
 - `TestMatchesRaku` and `TestCapsMatchRaku` run the same cases through
   Rakudo and compare: the match trees, and the captures in order.
-  `TestMappingMatchesRaku` runs the phrasebook's tasks in Raku, grammar
-  and plain Go, and `TestTourMatchesRaku` and `TestRecipesMatchRaku` run
+  `TestTourMatchesRaku` and `TestRecipesMatchRaku` run
   the how-to's tour and recipes in Raku and grammar, and
   `TestSyntaxInGoMatchesRaku` its table of the syntax in Go.
   `TestLayoutsMatchRaku` checks grammar compiles the same layouts of
@@ -96,17 +95,13 @@ make it honest for everyone else.
 - The documents: `README.md` (what grammar is, a synopsis, why it exists,
   what's in it and when not to use it), `docs/HOWTO.md` (a guided tour
   that builds a pay grammar step by step, recipes, and a regex beside a
-  grammar), `docs/REFERENCE.md` (each
-  feature in depth, what you might assume, testing against Raku, and the
-  gaps), `docs/EXAMPLES.md` (one generated example per function) and
-  `docs/RAKU.md` (a Raku → grammar → plain Go phrasebook, whose every row
-  `TestMappingMatchesRaku` runs in all three and compares), as scalar's
-  are laid out, with `CHANGELOG.md` (what each release changed),
+  grammar) and `docs/REFERENCE.md` (each feature in depth, what you
+  might assume, testing against Raku, and the gaps), with `CHANGELOG.md` (what each release changed),
   `ROADMAP.md` (what grammar means to do next, and why),
   `docs/changes/` (a record of each planned change: the plan, and what
   happened) and `docs/MAINTAINING.md` (branches, releases, and the git
   and GitHub work done by hand) beside them.
-- The how-to is becoming the one guide, in place of the examples and the
+- The how-to is the one guide, which replaced the examples and the
   phrasebook (roadmap 2026-0033 to 2026-0036; the
   [record](docs/changes/2026-0033-a-tested-tour.md) has the decisions).
   Its whole programs are files in `testdata/howto/`, which
@@ -122,13 +117,9 @@ make it honest for everyone else.
   texts `recipeTexts` gives: a new recipe needs an entry there.
   `TestEveryNameInARecipe` and `TestEverySyntaxShown` count what the
   recipes cover, against lists of what's not yet covered that only
-  shrink. Run the tests with `-update` to rewrite the guide from the
-  code. Recipes not yet rewritten are compiled and run by hand, with
-  their output compared, whenever they change.
-- Every exported function and method has an example in the right
-  `example_*_test.go` file, which `TestEveryFeatureHasExample` enforces.
-  `docs/EXAMPLES.md` is generated from those examples: edit the
-  examples, then run `go test -run TestReference -update`.
+  shrink, and are empty: a new exported name or piece of syntax needs a
+  recipe. Run the tests with `-update` to rewrite the guide from the
+  code. The recipes are the package's examples on pkg.go.dev too.
 - Examples use job-posting text, such as pay, hours and titles, as the
   postings put it, unless an example needs something neutral.
 - "Gaps and possible additions" in the reference lists what grammar doesn't

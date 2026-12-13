@@ -57,7 +57,12 @@ release's entry when `main` is moved to it and tagged
   ends the guide, now tested: six jobs done with Go's `regexp` and with a
   grammar, printing both, from a job reference, where the regex is the
   better tool, to pay, where the regex quietly matches half a range that
-  `ParseErr` explains (roadmap 2026-0036).
+  `ParseErr` explains. The guide replaces the examples document,
+  `docs/EXAMPLES.md`, and the phrasebook, `docs/RAKU.md`, which are
+  gone: every function and method is called in a recipe, each recipe is
+  a package example on pkg.go.dev, and the README's title example is
+  [A title, part by part](docs/HOWTO.md#a-title-part-by-part)
+  (roadmap 2026-0036; [record](docs/changes/2026-0033-a-tested-tour.md)).
 - Docs: the how-to opens with a first program, set up from scratch with
   its Go explained, then a guided tour that builds a pay grammar a step
   at a time, for readers new to Raku's grammars, or to Go, as well as to

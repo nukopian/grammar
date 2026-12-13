@@ -36,7 +36,8 @@ t, err := grammar.To[Title](g.Parse("Snr SWE – Payments (WFH)"))
 ```
 
 The whole example, with all three lists, is
-[Titles](docs/EXAMPLES.md#titles) in the examples, and runs as a test.
+[A title, part by part](docs/HOWTO.md#a-title-part-by-part) in the
+how-to guide, and runs as a test.
 
 ## Install
 
@@ -126,8 +127,8 @@ Two more things set it apart:
 | When text doesn't match | `ParseErr` and `SubparseErr`, saying where the parse got furthest and what it expected; `FindErr` and `FindAllErr`, saying why a search found nothing; `Trace` to watch each rule tried, and what it matched; `Check` for mistakes in a grammar; `StepLimit` and `DepthLimit` for runaway matches | `Grammar::Tracer` |
 
 For how each feature behaves, see the [reference](docs/REFERENCE.md); for
-a working example of every function and method, see the
-[examples](docs/EXAMPLES.md).
+recipes that use every function and method, each run as a test, see the
+[how-to guide](docs/HOWTO.md).
 
 ## When not to use it
 
@@ -149,17 +150,15 @@ a working example of every function and method, see the
 ## Documentation
 
 - [How-to guide](docs/HOWTO.md): a guided tour that builds a pay grammar
-  step by step, every step tested, then recipes for common tasks, and the
-  same job done with a regex and with a grammar.
+  step by step, then recipes for every piece of the syntax and every
+  function, real postings, failures, speed, Raku beside Go, and the same
+  jobs done with a regex and with a grammar. Every recipe runs as a
+  test, and in Raku where Raku can.
 - [Reference](docs/REFERENCE.md): each feature in depth: writing grammars,
   word lists, roles, matches, parsing, errors, testing against Raku, and
   what's not done yet. If you know regexes, start with
   [What you might assume](docs/REFERENCE.md#what-you-might-assume): a
   grammar looks like a regex, but doesn't always behave like one.
-- [Examples](docs/EXAMPLES.md): one working example for every function
-  and method, with the output it prints.
-- [From Raku to Go](docs/RAKU.md): a phrasebook of tasks in Raku, with
-  `grammar` and in plain Go, all three checked against each other.
 - [The process](https://github.com/nukopian/claude-practice/blob/main/thoughts/PROCESS.md): how `grammar` and
   [`scalar`](https://github.com/nukopian/scalar) were made, as a
   partnership with Claude in which judgement stayed with Iain.

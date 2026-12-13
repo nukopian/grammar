@@ -54,18 +54,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0036. A tested tour: Raku, regexes, and the old documents retired
-
-**Serves:** learning, Raku
-
-**Size:** M (3)
-
-The guide's last layers, one a session: coming from Raku, each parallel
-run in Rakudo and in grammar with the same output, linked to the
-reference's differences; and "A regex or a grammar?", with plain Go.
-Then EXAMPLES.md, RAKU.md and any example no recipe replaced go, with
-the rules about them and every link to them. See the
-[record](docs/changes/2026-0033-a-tested-tour.md).
+Nothing yet.
 
 ## Next
 

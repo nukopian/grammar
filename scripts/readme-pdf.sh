@@ -51,7 +51,7 @@ build() {
 }
 
 if [ $# -eq 0 ]; then
-	for doc in README.md ROADMAP.md docs/HOWTO.md docs/REFERENCE.md docs/EXAMPLES.md docs/RAKU.md docs/MAINTAINING.md; do
+	for doc in README.md ROADMAP.md docs/HOWTO.md docs/REFERENCE.md docs/MAINTAINING.md; do
 		build "$root/$doc" "$root/${doc%.md}.pdf"
 	done
 else

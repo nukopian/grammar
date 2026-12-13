@@ -1462,3 +1462,51 @@ func ExampleOverlap_regex() {
 	// ["in this role you will" "you will need"]
 	// ["in this role you will" "you will need"]
 }
+
+// The workflow grammar is for: synonym lists, such as you'd pull from a
+// synonym store, a grammar that says where each kind of word goes, and
+// grammar.To to hand back typed Go. Every spelling of a title, a seniority
+// or a working arrangement comes out as its canonical value.
+func ExampleTo_titleParts() {
+	seniority := grammar.NewWordList("seniority", grammar.FoldCase())
+	titles := grammar.NewWordList("titles", grammar.FoldCase(), grammar.LooseSpacing())
+	arrangements := grammar.NewWordList("arrangements", grammar.FoldCase(), grammar.LooseSpacing())
+	for l, rules := range map[*grammar.WordList]string{
+		seniority:    "Senior, Snr, Sr\nLead\nJunior, Jnr, Jr",
+		titles:       "Software Engineer, Software Developer, SWE, Developer\nProduct Manager, PM",
+		arrangements: "Remote, WFH, home based\nHybrid\nOnsite, on-site, office based",
+	} {
+		if err := l.AddRules(rules); err != nil {
+			fmt.Println(err)
+			return
+		}
+	}
+
+	g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { [ <seniority> \s+ ]? <title> [ \s* <.dash> \s* <team> ]? [ \s* '(' <arrangement> ')' ]? }
+    token seniority   { @seniority }
+    token title       { @titles }
+    token arrangement { @arrangements }
+    token dash        { '-' | '–' | '|' }
+    token team        { \w+ [ ' ' \w+ ]* }
+}`, seniority, titles, arrangements)
+
+	// Capture names fill the fields of the same names, ignoring case: each
+	// word list's rule gives its canonical value, and team its text.
+	type Title struct {
+		Seniority, Title, Team, Arrangement string
+	}
+	for _, text := range []string{
+		"Snr SWE – Payments (WFH)",
+		"product manager | Growth (office based)",
+		"Lead Software Developer",
+	} {
+		t, err := grammar.To[Title](g.Parse(text))
+		fmt.Printf("%+v %v\n", t, err)
+	}
+	// Output:
+	// {Seniority:Senior Title:Software Engineer Team:Payments Arrangement:Remote} <nil>
+	// {Seniority: Title:Product Manager Team:Growth Arrangement:Onsite} <nil>
+	// {Seniority:Lead Title:Software Engineer Team: Arrangement:} <nil>
+}

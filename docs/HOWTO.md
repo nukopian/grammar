@@ -61,6 +61,7 @@ guide says a grammar prints something, it does.
   - [Captures in order](#captures-in-order)
 - [Real postings](#real-postings)
   - [Job titles](#job-titles)
+  - [A title, part by part](#a-title-part-by-part)
   - [Checking a word list](#checking-a-word-list)
   - [Headings that name something else](#headings-that-name-something-else)
   - [Rates from a synonym store](#rates-from-a-synonym-store)
@@ -1524,6 +1525,65 @@ Each option is there for something real postings do:
 result is plain Go strings. Raku's arrays have none of these options, so
 this recipe isn't run in Raku.
 
+### A title, part by part
+
+A whole title has parts: a seniority, the title, perhaps a team after a
+dash, and perhaps where you'll work, in brackets. A word list for each
+kind of word, a grammar that says where each goes, and `To` hands back
+a struct, every spelling turned into its canonical value. This is the
+example the README opens with, whole.
+
+<!-- recipe: ExampleTo_titleParts -->
+```go
+seniority := grammar.NewWordList("seniority", grammar.FoldCase())
+titles := grammar.NewWordList("titles", grammar.FoldCase(), grammar.LooseSpacing())
+arrangements := grammar.NewWordList("arrangements", grammar.FoldCase(), grammar.LooseSpacing())
+for l, rules := range map[*grammar.WordList]string{
+	seniority:    "Senior, Snr, Sr\nLead\nJunior, Jnr, Jr",
+	titles:       "Software Engineer, Software Developer, SWE, Developer\nProduct Manager, PM",
+	arrangements: "Remote, WFH, home based\nHybrid\nOnsite, on-site, office based",
+} {
+	if err := l.AddRules(rules); err != nil {
+		fmt.Println(err)
+		return
+	}
+}
+
+g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { [ <seniority> \s+ ]? <title> [ \s* <.dash> \s* <team> ]? [ \s* '(' <arrangement> ')' ]? }
+    token seniority   { @seniority }
+    token title       { @titles }
+    token arrangement { @arrangements }
+    token dash        { '-' | '–' | '|' }
+    token team        { \w+ [ ' ' \w+ ]* }
+}`, seniority, titles, arrangements)
+
+// Capture names fill the fields of the same names, ignoring case: each
+// word list's rule gives its canonical value, and team its text.
+type Title struct {
+	Seniority, Title, Team, Arrangement string
+}
+for _, text := range []string{
+	"Snr SWE – Payments (WFH)",
+	"product manager | Growth (office based)",
+	"Lead Software Developer",
+} {
+	t, err := grammar.To[Title](g.Parse(text))
+	fmt.Printf("%+v %v\n", t, err)
+}
+```
+
+```
+{Seniority:Senior Title:Software Engineer Team:Payments Arrangement:Remote} <nil>
+{Seniority: Title:Product Manager Team:Growth Arrangement:Onsite} <nil>
+{Seniority:Lead Title:Software Engineer Team: Arrangement:} <nil>
+```
+
+A capture that isn't there, such as the team in the last title, leaves
+its field empty. As the lists fold case and make canonical values, this
+recipe isn't run in Raku.
+
 ### Checking a word list
 
 A word list that comes from a file or a synonym store can be wrong in
@@ -2701,8 +2761,24 @@ has parts that follow rules of their own.
 ### Pay, both ways
 
 Pay has parts: two amounts, each perhaps in thousands, a separator,
-and a period. Here's the regex beside the tour's grammar. On these
-texts they agree, number for number.
+and a period. Here's the tour's grammar, which the recipe below
+compiles from the constant `payGrammar`:
+
+<!-- recipe: payGrammar -->
+```go
+const payGrammar = `
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`
+```
+
+And here's a regex beside it. On these texts they agree, number for
+number.
 
 <!-- recipe: ExampleGrammar_Find_regexPay -->
 ```go
