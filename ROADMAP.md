@@ -208,55 +208,6 @@ An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
 
-### 2026-0005. A picture of a grammar
-
-**Added:** 2026-10-26; parked from Next 2026-11-02. **Size:** S (2)
-
-Print a grammar as EBNF, noting where a Raku feature has no EBNF form, and draw
-railroad diagrams from it with an existing tool, for documenting,
-reviewing and learning a grammar.
-
-### 2026-0018. A Participle dialect
-
-**Added:** 2026-10-31. **Size:** M (3). **Split from:** 2026-0006
-(handing a settled grammar to Participle, added 2026-10-25)
-
-A Raku-like syntax
-that accepts only what Participle can express, failing at compile
-time, saying why, on anything else.
-
-### 2026-0019. A generator for Participle
-
-**Added:** 2026-10-31. **Size:** M (3). **Split from:** 2026-0006.
-**Depends on:** 2026-0018
-
-Write Participle structs and a lexer from a dialect grammar (2026-0018)
-with `go generate`, checked by running both on the same inputs.
-
-### 2026-0031. A compact match, built into values only when read
-
-**Added:** 2026-11-09. **Size:** L (5)
-
-Record a match as rule ids and start and end positions in one flat
-slice, as Go's `regexp` returns submatch indexes, and build scalar
-values from it only when asked: `Parse` building them at the edge as
-now, `To` filling a struct straight from the positions, and a code
-assertion given a cheap view rather than a built match. Behind a switch,
-as `fastPaths` is.
-
-Why: building a match's scalar data, a hash, a map, value scalars and a
-holder for every match, took about two thirds of `BenchmarkParse`'s
-time and nine tenths of its allocations (2026-11-02; the reference's gap
-"Building a match's scalar data takes most of a parse"). It came from
-asking, on 2026-11-09, whether a fork of grammar without scalar would be
-faster: little, where it matters most, as a rejected line in `Find`
-builds nothing and matching never touches scalar. The cost is the
-result's shape, built eagerly, not the dependency, and changing the
-shape inside grammar keeps `At`, `Or`, `To` and Raku's reading of a
-match as a tree. Lazy scalar values were rejected before, as `To` reads
-every field, so this is a guess: first profile `BenchmarkParse` and a
-jdc-lab `Parse` to split matching from building, then prototype `To`
-from positions, and measure. A scalar-free core with a thin scalar layer
-would follow from it, if a lighter dependency were ever wanted.
+Nothing yet.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions
