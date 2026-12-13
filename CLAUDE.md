@@ -51,7 +51,8 @@ make it honest for everyone else.
   Rakudo and compare: the match trees, and the captures in order.
   `TestMappingMatchesRaku` runs the phrasebook's tasks in Raku, grammar
   and plain Go, and `TestTourMatchesRaku` and `TestRecipesMatchRaku` run
-  the how-to's tour and recipes in Raku and grammar. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
+  the how-to's tour and recipes in Raku and grammar, and
+  `TestSyntaxInGoMatchesRaku` its table of the syntax in Go. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
   PATH; say so when you're relying on one that skipped. Any change to how
   matching behaves starts with a case there, and Raku saying what's right.
 - Fuzz targets: `FuzzCompile`, `FuzzMatch` and `FuzzWords`. Run the

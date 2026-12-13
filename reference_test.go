@@ -44,15 +44,7 @@ func TestEveryNameInARecipe(t *testing.T) {
 }
 
 var recipesNotYet = []string{
-	"After", "Alias", "AliasOnly", "Alt", "Assert", "AssertNot", "Backref",
-	"Before", "Call", "Capture", "Class", "Conj", "DepthLimitError_Error",
-	"First", "Goal", "Grammar_Check", "Grammar_CheckPath", "Grammar_Does",
-	"Grammar_Extend", "Grammar_FindAllErr", "Grammar_FindErr",
-	"Grammar_IsRole", "Grammar_ParseErr", "Grammar_Proto", "Grammar_Regex",
-	"Grammar_SubparseErr", "Grammar_Token", "IgnoreCase", "Lit", "MapOnly",
-	"Named", "New", "NewPatternList", "NewRole", "NotAfter", "NotBefore",
-	"Opt", "Outermost", "Overlap", "ParseError_Error", "PatternList_Name",
-	"Plus", "Pos", "Quant_Frugal", "Quant_Sep", "Quant_SepTrailing",
-	"Ratchet", "Re", "Repeat", "Rule", "Seq", "Silent", "Star",
-	"StepLimitError_Error", "Sym", "Trace", "WordList_AddRule", "Words",
+	"DepthLimitError_Error", "MapOnly", "NewPatternList", "Outermost",
+	"Overlap", "PatternList_Name", "Pos", "Re", "Rule",
+	"StepLimitError_Error", "WordList_AddRule",
 }

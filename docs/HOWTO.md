@@ -17,9 +17,7 @@ Every program and grammar in the tour and the recipes, and every line
 of output under them, runs as a test each time grammar changes. Each
 grammar is run in Raku too, to check it matches as Raku does, unless
 it uses a word list's options that go beyond Raku, as a few say. If the
-guide says a grammar prints something, it does. The last recipe, for
-when a grammar won't match, is being brought up to the same standard;
-until then it's checked by hand.
+guide says a grammar prints something, it does.
 
 - [Why a grammar?](#why-a-grammar)
 - [Your first program](#your-first-program)
@@ -69,8 +67,16 @@ until then it's checked by hand.
   - [Cutting a description into sections](#cutting-a-description-into-sections)
   - [Sections with their headings](#sections-with-their-headings)
   - [Sharing rules between grammars](#sharing-rules-between-grammars)
-- [Recipes](#recipes)
-  - [When a grammar won't match](#when-a-grammar-wont-match)
+- [When a grammar won't match](#when-a-grammar-wont-match)
+  - [Where it failed](#where-it-failed)
+  - [When a search finds nothing](#when-a-search-finds-nothing)
+  - [Paths that can't match](#paths-that-cant-match)
+  - [Watching a parse](#watching-a-parse)
+- [Grammars built in Go](#grammars-built-in-go)
+  - [A grammar in Go](#a-grammar-in-go)
+  - [Finding mistakes sooner](#finding-mistakes-sooner)
+  - [Roles, protos and extensions in Go](#roles-protos-and-extensions-in-go)
+  - [Every piece of the syntax in Go](#every-piece-of-the-syntax-in-go)
 - [A regex or a grammar?](#a-regex-or-a-grammar)
 
 ## Why a grammar?
@@ -1744,15 +1750,16 @@ grammars that use it, so money is written once. `Pay` reads
 `range.max.amount.num`: the capture names go down through the rules,
 from `Pay` to `Salary` to `Money`, wherever each was defined.
 
-## Recipes
+## When a grammar won't match
 
-This recipe was written before the tour, and is being rewritten as a
-tested one, in the guide's next layer. It's checked by hand until then,
-and prints what its comments say. It uses the tour's pay grammar,
-called `Pay` and declared outside `main`:
+Sooner or later a grammar won't match text you think it should. grammar
+can tell you where it gave up and what it expected, check your paths
+before they fail quietly, and show you the parse as it happens. These
+recipes use the tour's pay grammar, kept in a constant:
 
+<!-- recipe: payGrammar -->
 ```go
-var Pay = grammar.MustCompile(`
+const payGrammar = `
 grammar Pay {
     token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
     token money  { '£' \s? <amount> }
@@ -1760,87 +1767,382 @@ grammar Pay {
     token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
     token sep    { \s* [ '-' | '–' | to ] \s* }
     token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
-}`)
+}`
 ```
 
-### When a grammar won't match
+Two other checks help. A grammar here is Raku's syntax, so Rakudo can
+say whether it would match: if Raku agrees with grammar, the grammar
+needs changing; if not, it may be one of the
+[differences from Raku](REFERENCE.md#differences-from-raku). And most
+surprises are a token not giving back, or a space that means nothing:
+see [What you might assume](REFERENCE.md#what-you-might-assume).
 
-`ParseErr` says where the parse got furthest, and what it expected
-there, which is usually where the grammar and the text part company:
+### Where it failed
 
+`ParseErr` is `Parse` with a reason when it fails: where the parse got
+furthest, and what the grammar expected there. Everything before that
+point matched something, so it's usually where the grammar and the text
+part company.
+
+<!-- recipe: ExampleGrammar_ParseErr_whereItFailed -->
 ```go
+pay := grammar.MustCompile(payGrammar)
 for _, text := range []string{"£45k - 55,000", "£45k - £55,00", "£45k - £55k pa, DOE"} {
-	_, err := Pay.ParseErr(text)
+	_, err := pay.ParseErr(text)
 	fmt.Println(err)
 }
-// grammar Pay: line 1, column 8: expected <money>, found "55,000"
-// grammar Pay: line 1, column 14: expected \d, found end of text
-// grammar Pay: line 1, column 15: expected end of text, found ", DOE"
+
+// The same, as fields, for a program to act on
+_, err := pay.ParseErr("£45k - 55,000")
+var pe *grammar.ParseError
+if errors.As(err, &pe) {
+	fmt.Printf("column %d, expected %q, found %q\n", pe.Column, pe.Expected, pe.Found)
+}
 ```
 
-Then:
+```
+grammar Pay: line 1, column 8: expected <money>, found "55,000"
+grammar Pay: line 1, column 14: expected \d, found end of text
+grammar Pay: line 1, column 15: expected end of text, found ", DOE"
+column 8, expected ["<money>"], found "55,000"
+```
 
-- **Check what Raku does.** A grammar here is Raku's syntax, so Rakudo
-  can say whether it would match:
-  `raku -e 'grammar Pay { … }; say Pay.parse("£45k - 55,000")'`.
-  If Raku agrees, the grammar needs changing; if it doesn't, it may be a
-  difference listed in [Differences from Raku](REFERENCE.md#differences-from-raku).
-- **Check the assumptions.** Most surprises are a token not
-  backtracking, or a space that means nothing: see
-  [What you might assume](REFERENCE.md#what-you-might-assume).
-- **Check a grammar built in Go.** `Compile` checks a grammar for
-  mistakes, but one built in Go is only checked when first used. `Check`
-  finds them sooner:
-  ```go
-  g := grammar.New("G").Token("TOP", grammar.Call("money"))
-  fmt.Println(g.Check()) // grammar G: rule TOP calls <money>, which doesn't exist
-  ```
-- **Check the paths.** A misspelt capture reads undef, as one that
-  didn't match does. `CheckPath` says whether a path can ever be
-  defined, and if not, why; a test can check every path the program
-  reads:
-  ```go
-  for _, path := range []string{"min.amount.num.~", "max.amount.num.~", "period.~"} {
-      if err := Pay.CheckPath(path); err != nil {
-          t.Error(err)
-      }
-  }
-  fmt.Println(Pay.CheckPath("min.amont")) // grammar Pay: path "min.amont": rule money has no capture "amont" (it has: amount)
-  ```
-- **When a search finds nothing,** `FindErr` says why: of its attempts
-  at each position, the one that got furthest past where it started, and
-  what it expected there. See
-  [Why nothing was found](REFERENCE.md#why-nothing-was-found-finderr-and-findallerr).
-  ```go
-  _, err := Pay.FindErr("Salary: £ TBC. Hours: 37.5 per week")
-  fmt.Println(err)
-  // grammar Pay: line 1, column 11: expected <amount>, found "TBC. Hours: 37.5 per" (trying from line 1, column 9)
-  ```
-- **A match that runs away** stops at `StepLimit` or `DepthLimit`, which
-  `ParseErr` and `FindErr` return as an error. See
-  [Runaway matches](REFERENCE.md#runaway-matches).
+The first says a `£` was missing before 55,000. The second ran out of
+text inside `\d ** 3`. The third matched, but left text over, which
+`Parse` doesn't allow. The error is a `*grammar.ParseError`, whose fields
+a program can act on, as the last line does.
 
-- **Watch it.** `Trace` prints each rule as it's tried, indented by
-  depth, with what it matched or `* FAIL`, as Raku's `Grammar::Tracer`
-  does:
-  ```go
-  Pay.Parse("£45k per annum", grammar.Trace(os.Stdout))
-  ```
-  ```
-  TOP
-  |  money
-  |  |  amount
-  |  |  |  num
-  |  |  |  * MATCH "45"
-  |  |  * MATCH "45k"
-  |  * MATCH "£45k"
-  |  sep
-  |  * FAIL
-  |  period
-  |  * MATCH " per annum"
-  * MATCH "£45k per annum"
-  ```
-  See [Watching a parse](REFERENCE.md#watching-a-parse-trace).
+### When a search finds nothing
+
+A search tries every position, so "it failed" could mean anywhere.
+`FindErr` reports the attempt that got furthest past where it started,
+and where that was. `FindAllErr` is `FindAll` with the same error when
+there are no matches at all, and `SubparseErr` is `Subparse` with
+`ParseErr`'s.
+
+<!-- recipe: ExampleGrammar_FindErr_nothingFound -->
+```go
+pay := grammar.MustCompile(payGrammar)
+text := "Salary: £ TBC. Hours: 37.5 per week"
+_, err := pay.FindErr(text)
+fmt.Println(err)
+all, err := pay.FindAllErr(text)
+fmt.Println(all.Length(), err != nil)
+_, err = pay.SubparseErr("Up to £45k") // Subparse must match from the start
+fmt.Println(err)
+```
+
+```
+grammar Pay: line 1, column 11: expected <amount>, found "TBC. Hours: 37.5 per" (trying from line 1, column 9)
+0 true
+grammar Pay: line 1, column 1: expected <money>, found "Up to £45k"
+```
+
+Here the attempt from the `£` at column 9 got furthest: it expected an
+amount and found "TBC".
+
+### Paths that can't match
+
+`At` gives undef for a capture that didn't match, and also for one
+that can't exist, so a typo such as `min.amont` fails quietly.
+`CheckPath` says whether a path can ever be defined, and if not, why.
+A test that checks every path your program reads catches the typo, and
+catches a grammar that changed under the program.
+
+<!-- recipe: ExampleGrammar_CheckPath_typos -->
+```go
+pay := grammar.MustCompile(payGrammar)
+for _, path := range []string{"min.amount.num.~", "max.amount.k.~", "period.~", "min.amont", "per.~"} {
+	fmt.Println(path, pay.CheckPath(path))
+}
+```
+
+```
+min.amount.num.~ <nil>
+max.amount.k.~ <nil>
+period.~ <nil>
+min.amont grammar Pay: path "min.amont": rule money has no capture "amont" (it has: amount)
+per.~ grammar Pay: path "per.~": rule TOP has no capture "per" (it has: max, min, money, period)
+```
+
+A capture that's in the grammar but optional, such as `max.amount.k`,
+passes: some text could define it.
+
+### Watching a parse
+
+When the reason still isn't clear, watch the grammar work. `Trace`
+prints each rule as it's tried, indented by how deep it is, with what it
+matched or `FAIL`, as Raku's `Grammar::Tracer` does.
+
+<!-- recipe: ExampleTrace_pay -->
+```go
+pay := grammar.MustCompile(payGrammar)
+pay.Parse("£45k per annum", grammar.Trace(os.Stdout))
+```
+
+```
+TOP
+|  money
+|  |  amount
+|  |  |  num
+|  |  |  * MATCH "45"
+|  |  * MATCH "45k"
+|  * MATCH "£45k"
+|  sep
+|  * FAIL
+|  period
+|  * MATCH " per annum"
+* MATCH "£45k per annum"
+```
+
+`sep` failed, as the text has no range, and the parse went on to
+`period`, which matched " per annum".
+
+## Grammars built in Go
+
+Every grammar so far was written as text. Each can also be built in Go,
+rule by rule, node by node, which is how a program makes a grammar it
+can't write in advance. Each recipe here builds a grammar both ways and
+checks they agree.
+
+### A grammar in Go
+
+Writing a grammar as text is usually clearer, but sometimes a program
+needs to build one: from configuration, say, or from parts chosen at
+run time. `New` starts a grammar, `Token` and `Regex` add rules, and
+each piece of the syntax is a node: `Lit` for `'£'`, `Call` for
+`<amount>`, `Seq` for one thing after another, `Opt` for `?`, and so on.
+This is part of the tour's pay grammar, built in Go and written as
+text, and the two find the same matches.
+
+<!-- recipe: ExampleNew_pay -->
+```go
+digit := grammar.Class(unicode.IsDigit) // \d
+space := grammar.Class(unicode.IsSpace) // \s
+built := grammar.New("Pay").
+	Token("TOP", grammar.Seq(
+		grammar.Alias("min", "money"),
+		grammar.Opt(grammar.Seq(grammar.Silent("sep"), grammar.Alias("max", "money"))))).
+	Token("money", grammar.Seq(grammar.Lit("£"), grammar.Opt(space), grammar.Call("amount"))).
+	Token("amount", grammar.Seq(
+		grammar.Call("num"),
+		grammar.Opt(grammar.Named("k", grammar.IgnoreCase(grammar.Lit("k")))))).
+	Token("num", grammar.Seq(
+		grammar.Repeat(digit, 1, 3),
+		grammar.Star(grammar.Seq(grammar.Lit(","), grammar.Repeat(digit, 3, 3))))).
+	Token("sep", grammar.Seq(
+		grammar.Star(space),
+		grammar.Alt(grammar.Lit("-"), grammar.Lit("–"), grammar.Lit("to")),
+		grammar.Star(space)))
+
+written := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+}`)
+
+text := "We pay £45k – £55,000 per annum, plus a £5K bonus."
+for _, m := range built.FindAll(text).All() {
+	fmt.Println(m.At("min.~"), m.At("max.~").Or("-"))
+}
+fmt.Println("the same as the text:", built.FindAll(text).Diff(written.FindAll(text)) == "")
+```
+
+```
+£45k £55,000
+£5K -
+the same as the text: true
+```
+
+`Class` takes any Go function from a character to a bool, so `\d` is
+`unicode.IsDigit` here. `Alias` is `<min=money>`, `Silent` is `<.sep>`,
+and `Named` is `$<k>=[ … ]`.
+
+### Finding mistakes sooner
+
+`Compile` reads a whole grammar, so it reports a call to a rule that
+doesn't exist before anything is matched. A grammar built in Go is only
+checked when it's first used, and then a mistake panics. `Check` finds
+the same mistakes when you ask it to, so call it as soon as the grammar
+is built, or in a test.
+
+<!-- recipe: ExampleGrammar_Check_mistakes -->
+```go
+typo := grammar.New("Pay").
+	Token("TOP", grammar.Seq(grammar.Lit("£"), grammar.Call("amout"))).
+	Token("amount", grammar.Plus(grammar.Class(unicode.IsDigit)))
+fmt.Println(typo.Check())
+
+loop := grammar.New("Skills").
+	Token("TOP", grammar.Seq(grammar.Call("TOP"), grammar.Lit(","), grammar.Call("skill"))).
+	Token("skill", grammar.Plus(grammar.Class(unicode.IsLetter)))
+fmt.Println(loop.Check())
+```
+
+```
+grammar Pay: rule TOP calls <amout>, which doesn't exist
+grammar Skills: rule TOP is left-recursive: TOP → TOP calls itself again before matching any text
+```
+
+The second mistake is subtler: `TOP` calls itself before matching any
+text, so it would never stop. Rakudo, given the same grammar and
+"Go,Raku", was still going a minute later, with nothing to say;
+`Check` tells you at once.
+
+### Roles, protos and extensions in Go
+
+Everything in [Sharing rules between grammars](#sharing-rules-between-grammars)
+and [Working hours](#working-hours) can be built in Go too. `NewRole`
+makes a role and `Does` takes it in; `Proto` declares a family of
+rules, whose variants are added with `Token` under names such as
+`hours:sym<daily>`; and `Extend` makes a grammar that inherits
+another's rules, as `is` does, here adding a variant for shifts.
+
+<!-- recipe: ExampleNewRole_hours -->
+```go
+digit := grammar.Class(unicode.IsDigit)
+space := grammar.Class(unicode.IsSpace)
+times := grammar.NewRole("Times").
+	Token("time", grammar.Seq(
+		grammar.Repeat(digit, 1, 2),
+		grammar.Opt(grammar.Seq(grammar.Lit(":"), grammar.Repeat(digit, 2, 2))),
+		grammar.Alt(grammar.Lit("am"), grammar.Lit("pm"))))
+hours := grammar.New("Hours").Does(times).
+	Token("TOP", grammar.Call("hours")).
+	Proto("hours").
+	Token("hours:sym<daily>", grammar.Seq(
+		grammar.Alias("start", "time"),
+		grammar.Star(space), grammar.Alt(grammar.Lit("–"), grammar.Lit("to")), grammar.Star(space),
+		grammar.Alias("end", "time")))
+rota := hours.Extend("Rota").
+	Token("hours:sym<shifts>", grammar.Seq(
+		grammar.Named("n", grammar.Plus(digit)), grammar.Opt(grammar.Lit("-")), grammar.Star(space),
+		grammar.Lit("hour"), grammar.Plus(space), grammar.Sym()))
+fmt.Println(times.IsRole(), hours.IsRole())
+
+text := "9am – 5:30pm, or 12-hour shifts."
+for _, g := range []*grammar.Grammar{hours, rota} {
+	for _, m := range g.FindAll(text).All() {
+		fmt.Printf("%-5s %q\n", g.Name(), m.At("~"))
+	}
+}
+
+// The same, written as text
+wTimes := grammar.MustCompile(`
+role Times {
+    token time { \d ** 1..2 [ ':' \d ** 2 ]? [ am | pm ] }
+}`)
+wHours := grammar.MustCompile(`
+grammar Hours does Times {
+    token TOP { <hours> }
+    proto token hours {*}
+    token hours:sym<daily> { <start=time> \s* [ '–' | to ] \s* <end=time> }
+}`, wTimes)
+wRota := grammar.MustCompile(`
+grammar Rota is Hours {
+    token hours:sym<shifts> { $<n>=[ \d+ ] '-'? \s* hour \s+ <sym> }
+}`, wHours)
+fmt.Println("the same as the text:",
+	hours.FindAll(text).Diff(wHours.FindAll(text)) == "" && rota.FindAll(text).Diff(wRota.FindAll(text)) == "")
+```
+
+```
+true false
+Hours "9am – 5:30pm"
+Rota  "9am – 5:30pm"
+Rota  "12-hour shifts"
+the same as the text: true
+```
+
+`Hours` knows only the daily variant, so it finds one match; `Rota`
+inherits that and adds shifts, so it finds both. `Sym` is `<sym>`, which
+matches "shifts", the name in the variant's angle brackets.
+
+### Every piece of the syntax in Go
+
+Each piece of the syntax has a node. This table writes each one both
+ways, builds a grammar of each, and checks the two find the same
+matches. Each row is run in Raku as well, so the table is a phrasebook
+you can trust, from the text to Go.
+
+<!-- recipe: ExampleGrammar_Regex_syntaxInGo -->
+```go
+digit := grammar.Class(unicode.IsDigit) // \d
+word := grammar.Class(unicode.IsLetter) // a letter, as <:L>
+upper := grammar.Class(unicode.IsUpper) // <:Lu>
+pound := grammar.Class(func(r rune) bool { return r == '£' || unicode.IsDigit(r) })
+big := func(m *scalar.SV) bool { return m.At("~").Num() >= 100 }
+langs := grammar.NewWordList("langs")
+langs.Add("Go", "Raku", "SQL")
+
+rows := []struct {
+	text string
+	node grammar.Node
+}{
+	{`'£' <?before \d>`, grammar.Seq(grammar.Lit("£"), grammar.Before(digit))},
+	{`'£' <!before \d>`, grammar.Seq(grammar.Lit("£"), grammar.NotBefore(digit))},
+	{`<?after '£'> \d+`, grammar.Seq(grammar.After(grammar.Lit("£")), grammar.Plus(digit))},
+	{`<!after <[£\d]>> \d+`, grammar.Seq(grammar.NotAfter(pound), grammar.Plus(digit))},
+	{`(\d) $0`, grammar.Seq(grammar.Capture(digit), grammar.Backref("0"))},
+	{`[\d+]+ % ','`, grammar.Plus(grammar.Plus(digit)).Sep(grammar.Lit(","))},
+	{`[\d+]+ %% ','`, grammar.Plus(grammar.Plus(digit)).SepTrailing(grammar.Lit(","))},
+	{`'(' ~ ')' \d+`, grammar.Goal(grammar.Lit("("), grammar.Lit(")"), grammar.Plus(digit))},
+	{`'£' \d+? 'k'`, grammar.Seq(grammar.Lit("£"), grammar.Plus(digit).Frugal(), grammar.Lit("k"))},
+	{`\d+ '5'`, grammar.Seq(grammar.Plus(digit), grammar.Lit("5"))},
+	{`[ :r \d+ ] '5'`, grammar.Seq(grammar.Ratchet(grammar.Plus(digit), true), grammar.Lit("5"))},
+	{`<n=.num> 'k'`, grammar.Seq(grammar.AliasOnly("n", "num"), grammar.Lit("k"))},
+	{`\d+ || <:L>+`, grammar.First(grammar.Plus(digit), grammar.Plus(word))},
+	{`<:L>+ & [ <:Lu> <:L>* ]`, grammar.Conj(grammar.Plus(word), grammar.Seq(upper, grammar.Star(word)))},
+	{`\d+ <?{ big($/) }>`, grammar.Seq(grammar.Plus(digit), grammar.Assert("big", big))},
+	{`\d+ <!{ big($/) }>`, grammar.Seq(grammar.Plus(digit), grammar.AssertNot("big", big))},
+	{`@langs`, grammar.Words(langs)},
+}
+text := "Pay £45k or £5k, (12) 455 shifts; Go, Raku and SQL, 1,2,3, £ TBC 11"
+for _, row := range rows {
+	built := grammar.New("G").
+		Regex("TOP", row.node).
+		Token("num", grammar.Plus(digit))
+	written := grammar.MustCompile(`grammar G {
+    regex TOP { `+row.text+` }
+    token num { \d+ }
+}`, grammar.Assertion("big", big), langs)
+	var found []string
+	for _, m := range built.FindAll(text).All() {
+		found = append(found, m.At("~").Str())
+	}
+	same := built.FindAll(text).Diff(written.FindAll(text)) == ""
+	fmt.Printf("%-24s %-5v %q\n", row.text, same, found)
+}
+```
+
+```
+'£' <?before \d>         true  ["£" "£"]
+'£' <!before \d>         true  ["£"]
+<?after '£'> \d+         true  ["45" "5"]
+<!after <[£\d]>> \d+     true  ["12" "455" "1" "2" "3" "11"]
+(\d) $0                  true  ["55" "11"]
+[\d+]+ % ','             true  ["45" "5" "12" "455" "1,2,3" "11"]
+[\d+]+ %% ','            true  ["45" "5" "12" "455" "1,2,3," "11"]
+'(' ~ ')' \d+            true  ["(12)"]
+'£' \d+? 'k'             true  ["£45k" "£5k"]
+\d+ '5'                  true  ["45" "455"]
+[ :r \d+ ] '5'           true  []
+<n=.num> 'k'             true  ["45k" "5k"]
+\d+ || <:L>+             true  ["Pay" "45" "k" "or" "5" "k" "12" "455" "shifts" "Go" "Raku" "and" "SQL" "1" "2" "3" "TBC" "11"]
+<:L>+ & [ <:Lu> <:L>* ]  true  ["Pay" "Go" "Raku" "SQL" "TBC"]
+\d+ <?{ big($/) }>       true  ["455"]
+\d+ <!{ big($/) }>       true  ["45" "5" "12" "45" "5" "1" "2" "3" "11"]
+@langs                   true  ["Go" "Raku" "SQL"]
+```
+
+Some rows are worth a second look. `\d+ '5'` finds "45" and "455",
+giving back a digit to make room for the 5; with `:r` it can't give
+back, so it finds nothing. In a regex, a code assertion that says no
+backtracks too: `\d+ <!{ big($/) }>` rejects "455" whole, then tries
+"45", and later "5" on its own.
 
 ## A regex or a grammar?
 

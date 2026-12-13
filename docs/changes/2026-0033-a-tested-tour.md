@@ -303,3 +303,37 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
 - **Two recipes aren't run in Raku,** saying why in the guide: the
   titles and the rates, whose lists' options and canonical values go
   beyond Raku's arrays.
+
+### 2026-0035: failures and grammars in Go, the same day
+
+- **Layer 5 is written,** as D9 set it: "When a grammar won't match",
+  with four recipes on the tour's pay grammar (`ParseErr` and its
+  fields, `FindErr` and the rest, `CheckPath`, `Trace`), and "Grammars
+  built in Go", with four more (the pay grammar built with `New`,
+  `Check`'s mistakes, roles, protos and `Extend`, and a table of the
+  syntax in Go). They replace the last of the old hand-checked recipes,
+  so every recipe in the guide is now tested. Layer 6, speed and
+  limits, is left, and with it the 11 names still uncalled: the
+  limits' errors, `Overlap`, `Outermost`, `Pos`, `Rule`, `Re`,
+  `MapOnly`, `NewPatternList`, `PatternList.Name` and
+  `WordList.AddRule`. The API's coverage went from 33 of 91 to 80.
+- **Each grammar built in Go is checked against the same grammar as
+  text,** in the recipe, with `Diff`, and the text is run in Raku. A
+  planted difference in each showed as "false". The table's rows are
+  run in Raku by a test of their own, `TestSyntaxInGoMatchesRaku`, as
+  they aren't whole grammars in the source; CI requires it.
+- **docref learned two things,** copied to scalar: a recipe marker may
+  name a shared constant, so the guide shows `payGrammar` once, checked
+  like the rest; and `CheckCalled` counts an error type's `Error` as
+  called when an example names the type, as printing the error calls
+  it. `TestPayGrammarIsTheTours` keeps the constant the tour's last
+  grammar, which the tour runs in Raku.
+- **A difference from Raku, found and not yet decided:** Raku won't take
+  `regex TOP { … } token num { … }` on one line, wanting a newline or
+  `;` after a rule's closing brace, while grammar accepts it. The table
+  was first written on one line, which Raku refused. It isn't in the
+  reference's differences. Raised with Iain.
+- **A claim checked before it was made:** the draft said Raku would
+  recurse "until it ran out of stack" on a left-recursive rule. Rakudo
+  was still running a minute later, with no error, so the guide says
+  that instead.

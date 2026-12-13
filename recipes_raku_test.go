@@ -12,6 +12,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -77,6 +78,9 @@ var recipeTexts = map[string]recipeRaku{
 		"We're hiring. What you will do: lead a team. About you: you like Go. How to apply: email us.",
 	}},
 	"ExampleGrammar_FindAll_sharedRules": {texts: []string{"Pay: £45k - £55,000 per annum, plus a bonus of £5k."}},
+	"ExampleGrammar_Regex_syntaxInGo":    {skip: "its grammars are made from the rows of its table, which TestSyntaxInGoMatchesRaku runs in Raku"},
+	"ExampleNewRole_hours":               {texts: []string{"9am – 5:30pm, or 12-hour shifts."}},
+	"ExampleNew_pay":                     {texts: []string{"We pay £45k – £55,000 per annum, plus a £5K bonus."}},
 	"ExampleNewWordList_workplace": {skip: "its word list folds case and maps phrases to canonical values, " +
 		"which Raku's arrays don't; TestMatchesRaku checks word lists that Raku can"},
 	"ExampleMustPatternList_hours": {
@@ -219,5 +223,93 @@ func stripMade(m *scalar.SV) {
 		for _, v := range m.AV().All() {
 			stripMade(v)
 		}
+	}
+}
+
+// TestSyntaxInGoMatchesRaku runs each row of the table in
+// ExampleGrammar_Regex_syntaxInGo in Raku, written as the recipe writes
+// it, on the recipe's text, and compares the matches with grammar's.
+func TestSyntaxInGoMatchesRaku(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "example_howto_test.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []string
+	var text string
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "ExampleGrammar_Regex_syntaxInGo" {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.CompositeLit: // a row: {`syntax`, node}
+				if len(n.Elts) == 2 {
+					if lit, ok := n.Elts[0].(*ast.BasicLit); ok && strings.HasPrefix(lit.Value, "`") {
+						rows = append(rows, lit.Value[1:len(lit.Value)-1])
+					}
+				}
+			case *ast.AssignStmt: // text := "…"
+				if id, ok := n.Lhs[0].(*ast.Ident); ok && id.Name == "text" {
+					text, _ = strconv.Unquote(n.Rhs[0].(*ast.BasicLit).Value)
+				}
+			}
+			return true
+		})
+	}
+	if len(rows) < 10 || text == "" {
+		t.Fatalf("found %d rows and text %q in ExampleGrammar_Regex_syntaxInGo", len(rows), text)
+	}
+	big := func(m *scalar.SV) bool { return m.At("~").Num() >= 100 }
+	langs := grammar.NewWordList("langs")
+	langs.Add("Go", "Raku", "SQL")
+	var searches []rakuSearch
+	var got []*scalar.AV
+	for _, row := range rows {
+		src := "grammar G {\n    regex TOP { " + row + " }\n    token num { \\d+ }\n}"
+		g, err := grammar.Compile(src, grammar.Assertion("big", big), langs)
+		if err != nil {
+			t.Fatalf("%s: %v", row, err)
+		}
+		found := g.FindAll(text)
+		for _, m := range found.All() {
+			stripMade(m) // Raku's lists make no canonical values
+		}
+		got = append(got, found)
+		searches = append(searches, rakuSearch{
+			Src: src, Text: text,
+			Lists: map[string][]string{"langs": {"Go", "Raku", "SQL"}},
+			Raku:  "sub big($m) { +$m.Str >= 100 }",
+		})
+	}
+	if _, err := exec.LookPath("raku"); err != nil {
+		t.Log("Raku not compared: raku isn't installed")
+		return
+	}
+	want := rakuFindAll(t, searches)
+	for i, row := range rows {
+		if d := got[i].Diff(want.Get(i)); d != "" {
+			t.Errorf("%s matches differently in Raku: %s", row, d)
+		}
+	}
+}
+
+// TestPayGrammarIsTheTours checks that payGrammar, which the recipes for
+// when a grammar won't match use, is the grammar the tour ends with, as
+// the guide says, and so is run in Raku by TestTourMatchesRaku.
+func TestPayGrammarIsTheTours(t *testing.T) {
+	doc, err := os.ReadFile(tourPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var steps []string
+	for _, m := range tourStep.FindAllStringSubmatch(string(doc), -1) {
+		steps = append(steps, m[1])
+	}
+	if len(steps) == 0 {
+		t.Fatal("no tour steps in the guide")
+	}
+	if last := strings.TrimSpace(steps[len(steps)-1]); last != strings.TrimSpace(payGrammar) {
+		t.Errorf("payGrammar isn't the tour's last grammar:\n%s\nthe tour's:\n%s", payGrammar, last)
 	}
 }
