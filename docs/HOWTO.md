@@ -3,21 +3,26 @@
 This guide teaches you to pull facts out of messy text with
 [grammar](../README.md), starting from nothing. You don't need to know
 Raku, whose grammars grammar brings to Go, or to have written a parser
-before. If you know Go and have met a regex or two, you have all you
-need.
+before. Nor do you need to know Go well: the guide explains its Go as it
+goes, so if you've written a little code in any language, you have all
+you need.
 
-It starts with a tour: one grammar, for the pay in a job posting, built a
-step at a time, so you can see what each piece adds. Recipes follow, for
+It starts with your first program, set up from scratch, then a tour:
+one grammar, for the pay in a job posting, built a step at a time, so
+you can see what each piece adds. Recipes follow, for
 the jobs you'll meet once you start, then a word on when a regex would
 serve you better.
 
-Every grammar in the tour, and every line of output under it, runs as a
-test each time grammar changes, and each step is run in Raku too, to
-check it matches as Raku does. If the guide says a grammar prints
+Every program and grammar in the tour, and every line of output under
+it, runs as a test each time grammar changes, and each step is run in
+Raku too, to check it matches as Raku does. If the guide says a grammar prints
 something, it does. The recipes after the tour are being brought up to
 the same standard; until then they're checked by hand.
 
 - [Why a grammar?](#why-a-grammar)
+- [Your first program](#your-first-program)
+  - [Setting up](#setting-up)
+  - [The program](#the-program)
 - [The tour](#the-tour)
   - [What you'll run](#what-youll-run)
   - [Step 1: the digits](#step-1-the-digits)
@@ -68,16 +73,137 @@ with each rule's text under the rule's name, so you never count brackets
 to find a capture. And grammar is faithful to Raku, so what you learn
 here works there too.
 
+## Your first program
+
+### Setting up
+
+You'll need Go, version 1.25 or later; `go version` tells you which you
+have. Make a folder for your program, make it a Go module, which is
+Go's name for a project, and fetch grammar into it:
+
+```bash
+mkdir pay && cd pay
+go mod init example.com/pay
+go get github.com/nukopian/grammar
+```
+
+`go mod init` names the module; any name will do for a program of your
+own. `go get` downloads grammar, and scalar, which it uses, and notes
+them in the module's `go.mod` file.
+
+### The program
+
+Save this as `main.go` in the folder:
+
+<!-- program: testdata/howto/first -->
+```go
+// Your first program with grammar: it finds every sum of money in a line
+// from a job posting, and prints each one, with the number in it.
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// pay is the grammar, written between backquotes: Go takes everything
+// between them as it stands, backslashes included, so the grammar reads
+// exactly as it would in Raku.
+const pay = `
+grammar Pay {
+    token TOP { '£' <num> }
+    token num { \d+ }
+}`
+
+func main() {
+	g := grammar.MustCompile(pay)
+
+	posting := "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
+	for _, m := range g.FindAll(posting).All() {
+		fmt.Println(m.At("~"), m.At("num.~"))
+	}
+}
+```
+
+Here's what each part does, if Go is new to you:
+
+- **`package main` and `func main()`:** a Go program starts at the
+  function `main`, in the package `main`.
+- **`import`:** the packages the program uses. `fmt` prints things, and
+  `grammar` is grammar.
+- **`const pay = …`:** the grammar itself, as text. Between backquotes,
+  Go takes everything as it stands, over several lines, with
+  backslashes left alone, so `\d` stays `\d`. Always write a grammar
+  between backquotes, and it reads exactly as it would in Raku.
+- **`grammar.MustCompile(pay)`:** reads the grammar and makes it ready
+  to use. If the grammar has a mistake in it, the program stops, with a
+  message saying where. That's right for a grammar written into the
+  program, which you'll fix before you ship; `grammar.Compile` returns
+  the mistake as an error instead, for a grammar that comes from
+  somewhere else.
+- **`posting := "…"`:** `:=` makes a new variable, here the text to
+  search.
+- **`for _, m := range g.FindAll(posting).All()`:** `FindAll` finds
+  every match in the text, left to right, and the loop takes them one
+  at a time, as `m`. (The `_` is each one's place in the list, which
+  this program doesn't need.)
+- **`m.At("~")` and `m.At("num.~")`:** `At` reads a match by a path of
+  names, separated by dots. `~` is the text a match matched, so the
+  first is the whole match, and the second the text of the `num` inside
+  it.
+
+Run it:
+
+```bash
+go run .
+```
+
+<!-- program: output -->
+```
+£45 45
+£55 55
+£5 5
+£18 18
+```
+
+It found the four sums of money, but not all of each one: "£55" should
+be "£55,000", and "£45" is really £45,000. That's what the tour is for.
+
 ## The tour
 
 ### What you'll run
 
-Each step of the tour is a grammar. You'll run every one of them with
-the same few lines of Go: compile the grammar, find every match in the
-posting, and show each one.
+Each step of the tour is a grammar. To see what each one finds, you'll
+run it with a program much like your first, but one that shows more of
+each match: every capture inside it, by name, indented beneath it.
+Replace your `main.go` with this:
 
-<!-- tour: harness -->
+<!-- program: testdata/howto/tour -->
 ```go
+// The program each step of the tour runs: it finds every match of the
+// grammar in a line from a job posting, and shows what each one holds.
+package main
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// pay is the grammar. For each step of the tour, put the step's grammar
+// here, between the backquotes, and run the program again.
+const pay = `
+grammar Pay {
+    token TOP { \d+ }
+}`
+
+func main() {
+	run(pay)
+}
+
 const posting = "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
 
 // run finds every match of the grammar in the posting, and shows each.
@@ -114,11 +240,16 @@ func show(m *scalar.SV, indent string) {
 }
 ```
 
-`run` takes the grammar as text. `FindAll` finds every match in the
-posting, left to right. `show` prints what each match matched, then each
-capture inside it, indented beneath. To try a step yourself, put these
-in a `main` package with `func main() { run(src) }`, where `src` is the
-step's grammar, and `go run` it.
+It's your first program with two functions added. `run` does what your
+`main` did: it compiles the grammar, finds every match, and hands each
+one to `show`. `show` prints the match's text, in quotes so you can see
+any spaces in it, then goes through its captures in alphabetical order,
+and calls itself for each, one level further in. A capture that matched
+more than once, which you'll meet at step 5, is a list, and `show`
+prints each match in it.
+
+For each step, put the step's grammar between the backquotes of `pay`,
+and `go run .` again. The output after each step is what you'll see.
 
 ### Step 1: the digits
 
@@ -427,14 +558,36 @@ for _, m := range pay.FindAll(posting, acts).All() {
 "£18.50 per hour"          {Min:18.5 Max:0 Period:per hour}
 ```
 
-The `amount` action does the arithmetic: it takes the commas out of
-`num`'s text and multiplies by a thousand when there's a `k`. `money` is
-worth its amount, and `period` is its text, trimmed. `To[Pay]` matches
-the struct's fields to the captures by name, ignoring case, so `Min`
-takes `min`'s `made` value. The bonus is there too: it's pay-shaped,
-and the grammar finds every figure that's pay-shaped. To tell a bonus
-from a salary, a grammar needs the words around the figure, which the
-recipes come to.
+This is the inside of a `main` function, as every recipe in this guide
+is. To run it, make it your program's `main`, and add `"strings"` and
+`"github.com/nukopian/scalar"` to the program's imports; `go run` names
+any import that's missing. Here's what may be new:
+
+- **`grammar.Actions(map[string]func(*scalar.SV) any{ … })`:** the
+  actions, as a map from each rule's name to its function. Each
+  function is written in place, `func(m *scalar.SV) any { … }`: it's
+  given a match, `m`, and returns a value of any type it likes. A match
+  is a `*scalar.SV`, one of scalar's values, which is where `At` comes
+  from.
+- **The `amount` action** does the arithmetic. `S` replaces every comma
+  in `num`'s text with nothing, as Perl's `s///` would, and `Num` reads
+  what's left as a number; then it multiplies by a thousand when
+  there's a `k`. `money` is worth its amount, and `period` is its text
+  with the space before it trimmed off.
+- **`type Pay struct { … }`:** the shape you want each figure in. A
+  struct is a record with named fields.
+- **`grammar.To[Pay](m)`:** fills a `Pay` from a match; the `[Pay]`
+  says which type to fill. It matches the struct's fields to the
+  captures by name, ignoring case, so `Min` takes `min`'s `made` value.
+  Like most Go functions that can fail, it returns an error as well,
+  which is `nil` when all went well: `if err != nil` checks for one.
+- **`fmt.Printf`:** prints to a format. `%-26q` is the text in quotes,
+  padded to 26 characters so the figures line up, and `%+v` is a struct
+  with its field names.
+
+The bonus is there too: it's pay-shaped, and the grammar finds every
+figure that's pay-shaped. To tell a bonus from a salary, a grammar
+needs the words around the figure, which the recipes come to.
 
 ### Where you've got to
 
@@ -450,7 +603,8 @@ every piece in its tables, when you want the detail, and
 These recipes were written before the tour, and are being rewritten as
 tested ones. They're checked by hand until then, and each prints what
 its comments say. Those that use the tour's pay grammar call it `Pay`,
-with its `amount` action as a method:
+with its `amount` action as a method, which go in your program outside
+`main`:
 
 ```go
 var Pay = grammar.MustCompile(`

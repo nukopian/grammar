@@ -3,10 +3,11 @@ package grammar_test
 // The tour in docs/HOWTO.md builds a pay grammar step by step. Each step
 // is a grammar in a ```raku block after <!-- tour: step -->, and what it
 // prints is the ``` block after the <!-- tour: output --> that follows.
-// TestTourMatchesRaku runs every step with the Go the guide shows, which
-// is the code between tour:start and tour:end below, and compares what it
-// prints with the guide; then runs it in Rakudo, where that's installed,
-// and compares the matches. To fill in the outputs after changing a step:
+// TestTourMatchesRaku runs every step with the code between tour:start and
+// tour:end below, which is the guide's program for the tour,
+// testdata/howto/tour/main.go, and compares what it prints with the
+// guide; then runs it in Rakudo, where that's installed, and compares the
+// matches. To fill in the outputs after changing a step:
 //
 //	go test -run TestTourMatchesRaku -update
 
@@ -65,12 +66,90 @@ func show(m *scalar.SV, indent string) {
 
 // tour:end
 
-const tourPath = "docs/HOWTO.md"
+const (
+	tourPath    = "docs/HOWTO.md"
+	tourProgram = "testdata/howto/tour/main.go"
+)
+
+// A whole program in the guide is <!-- program: dir --> before a ```go
+// block that's dir's main.go, and, if the guide shows what it prints,
+// <!-- program: output --> before a ``` block, ahead of the next program.
+var (
+	guideProgram = regexp.MustCompile("(?s)<!-- program: (\\S+) -->\n```go\n(.*?)```\n")
+	guideOutput  = regexp.MustCompile("(?s)<!-- program: output -->\n```\n(.*?)```\n")
+)
+
+// The guide's whole programs are the files in testdata, as written, and
+// each runs with go run, printing what the guide says where it shows
+// that. To copy a program and its output into the guide after changing
+// it:
+//
+//	go test -run TestHowtoPrograms -update
+func TestHowtoPrograms(t *testing.T) {
+	gobin, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal("the guide's programs are run with go run, and go isn't on the PATH")
+	}
+	doc, err := os.ReadFile(tourPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	programs := guideProgram.FindAllSubmatchIndex(doc, -1)
+	if n := bytes.Count(doc, []byte("<!-- program: ")) - bytes.Count(doc, []byte("<!-- program: output -->")); n != len(programs) {
+		t.Fatalf("%s has %d program markers, but %d are followed by a ```go block", tourPath, n, len(programs))
+	}
+	outputs := guideOutput.FindAllSubmatchIndex(doc, -1)
+	updated := slices.Clone(doc)
+	for i := len(programs) - 1; i >= 0; i-- { // from the end, so the offsets hold
+		p := programs[i]
+		dir := string(doc[p[2]:p[3]])
+		src, err := os.ReadFile(dir + "/main.go")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(gobin, "run", "./"+dir)
+		var stderr strings.Builder
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go run ./%s: %v\n%s", dir, err, stderr.String())
+		}
+		type part struct {
+			what       string
+			start, end int
+			want       []byte
+		}
+		parts := []part{{"code", p[4], p[5], src}}
+		next := len(doc)
+		if i+1 < len(programs) {
+			next = programs[i+1][0]
+		}
+		for _, o := range outputs {
+			if o[0] > p[1] && o[0] < next {
+				parts = append([]part{{"output", o[2], o[3], out}}, parts...) // the later first
+				break
+			}
+		}
+		for _, part := range parts {
+			if bytes.Equal(doc[part.start:part.end], part.want) {
+				continue
+			}
+			if !updating() {
+				t.Errorf("%s's %s for %s isn't what it should be:\n%s\nrun: go test -run TestHowtoPrograms -update", tourPath, part.what, dir, part.want)
+			}
+			updated = slices.Concat(updated[:part.start], part.want, updated[part.end:])
+		}
+	}
+	if updating() && !bytes.Equal(updated, doc) {
+		if err := os.WriteFile(tourPath, updated, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
 var (
-	tourStep    = regexp.MustCompile("(?s)<!-- tour: step -->\n```raku\n(.*?)```\n")
-	tourOutput  = regexp.MustCompile("(?s)<!-- tour: output -->\n```\n(.*?)```\n")
-	tourHarness = regexp.MustCompile("(?s)<!-- tour: harness -->\n```go\n(.*?)```\n")
+	tourStep   = regexp.MustCompile("(?s)<!-- tour: step -->\n```raku\n(.*?)```\n")
+	tourOutput = regexp.MustCompile("(?s)<!-- tour: output -->\n```\n(.*?)```\n")
 )
 
 func TestTourMatchesRaku(t *testing.T) {
@@ -87,13 +166,14 @@ func TestTourMatchesRaku(t *testing.T) {
 		t.Fatalf("%s has %d tour steps but %d outputs: each step needs one", tourPath, len(steps), len(outputs))
 	}
 
-	// The Go the guide shows is the Go that runs here.
-	harness := tourHarness.FindSubmatch(doc)
-	if harness == nil {
-		t.Fatalf("%s needs the tour's Go after <!-- tour: harness -->", tourPath)
+	// The program the guide shows for the tour, which TestHowtoPrograms
+	// runs, is the Go that runs here.
+	program, err := os.ReadFile(tourProgram)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if want := tourSource(t); string(harness[1]) != want {
-		t.Errorf("%s's tour Go isn't tour_test.go's, between tour:start and tour:end; copy it in:\n%s", tourPath, want)
+	if want := tourSource(t); !strings.Contains(string(program), want) {
+		t.Errorf("%s doesn't end with tour_test.go's code between tour:start and tour:end; copy it in:\n%s", tourProgram, want)
 	}
 
 	srcs := make([]string, len(steps))

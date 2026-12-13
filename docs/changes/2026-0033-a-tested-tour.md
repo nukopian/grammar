@@ -194,6 +194,21 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
   the skip list. Each syntax pattern is checked against a sample of its
   own, and against the others' samples, which caught the call pattern
   `<\w+>` finding the `<k>` of `$<k>`.
+- **After review, the same day:** the guide never showed a whole
+  program, with the grammar written into it, and took Go for granted.
+  It now opens with "Your first program": setting up a module, then a
+  complete program, each part explained for someone new to Go. The
+  tour's Go is a whole program too, imports and all. Both are files in
+  `testdata/howto/`, which `TestHowtoPrograms` runs with `go run`,
+  comparing their code and output with the guide's; the tour's program
+  must hold `tour_test.go`'s `run` and `show`, so the steps run with the
+  code a reader copies. Its first version passed with the tour's program
+  block left empty, as it looked only for a program followed by an
+  output; it now fails unless every program marker has its code. The
+  setup steps were followed by hand in an empty folder, against the
+  published v0.5.6, and the first program ran as the guide says. Step 7
+  explains its Go too: the map of actions, the functions written in
+  place, the struct, `To`'s type argument and its error.
 - **Found on the way:** grammar keeps an aliased capture,
   `<min=money>`, under `money` as well, as Raku does; the tour says so
   where it first shows, at step 5.

@@ -103,9 +103,11 @@ make it honest for everyone else.
 - The how-to is becoming the one guide, in place of the examples and the
   phrasebook (roadmap 2026-0033 to 2026-0036; the
   [record](docs/changes/2026-0033-a-tested-tour.md) has the decisions).
-  Its tour runs from the Markdown: `TestTourMatchesRaku` runs each step
-  with the Go it shows, which is `tour_test.go`'s, compares the output,
-  and runs the step in Raku. Its recipes are Example functions in
+  Its whole programs are files in `testdata/howto/`, which
+  `TestHowtoPrograms` runs with `go run`, comparing code and output with
+  the guide's. Its tour runs from the Markdown: `TestTourMatchesRaku`
+  runs each step with the tour's program, whose `run` and `show` are
+  `tour_test.go`'s, compares the output, and runs the step in Raku. Its recipes are Example functions in
   `example_howto_test.go`, which `TestHowtoRecipes` keeps in step with
   the guide. Run either with `-update` to rewrite the guide from the
   code. Recipes not yet rewritten are compiled and run by hand, with
