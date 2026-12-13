@@ -11,6 +11,12 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.6.1 (2026-12-13)
+
+The how-to shows Go's `Longest()` beside a grammar's `|`; no code changed
+
 - The how-to's "The longest alternative" shows Go's `Longest()` beside
   a grammar's `|`, and says why they differ: `Longest()` switches the
   whole regex, where a grammar chooses at each alternation.
