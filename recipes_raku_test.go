@@ -9,7 +9,9 @@ package grammar_test
 // when it's skipped.
 
 import (
+	"fmt"
 	"go/ast"
+	"go/doc"
 	"go/parser"
 	"go/token"
 	"os"
@@ -17,6 +19,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/nukopian/grammar"
@@ -87,7 +90,13 @@ var recipeTexts = map[string]recipeRaku{
 	"ExampleRule_rota": {texts: []string{"Shifts: Mon 09:00 - 17:00, Sat 10:00 - 14:00."}},
 	"ExampleRe_existing": {texts: []string{"Ref: JOB-20417. Apply by Friday, quoting ref AB123456."},
 		patterns: map[string][]string{"refs": {`'JOB-' \d ** 4..*`, `<[A..Z]> ** 2 \d ** 6`}}},
-	"ExampleMapOnly_headings": {skip: "its word list folds case and maps headings to values, which Raku's arrays don't"},
+	"ExampleMapOnly_headings":       {skip: "its word list folds case and maps headings to values, which Raku's arrays don't"},
+	"ExampleGrammar_Find_rakuLists": {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
+	"ExampleNewWordList_raku":       {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
+	"ExampleCaps_raku":              {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
+	"ExampleGrammar_Split_raku":     {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
+	"ExampleOverlap_raku":           {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
+	"ExampleRule_raku":              {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
 	"ExampleNewWordList_workplace": {skip: "its word list folds case and maps phrases to canonical values, " +
 		"which Raku's arrays don't; TestMatchesRaku checks word lists that Raku can"},
 	"ExampleMustPatternList_hours": {
@@ -269,7 +278,7 @@ func TestSyntaxInGoMatchesRaku(t *testing.T) {
 	}
 	big := func(m *scalar.SV) bool { return m.At("~").Num() >= 100 }
 	langs := grammar.NewWordList("langs")
-	langs.Add("Go", "Raku", "SQL")
+	langs.Add("Go").Add("Raku").Add("SQL")
 	var searches []rakuSearch
 	var got []*scalar.AV
 	for _, row := range rows {
@@ -318,5 +327,87 @@ func TestPayGrammarIsTheTours(t *testing.T) {
 	}
 	if last := strings.TrimSpace(steps[len(steps)-1]); last != strings.TrimSpace(payGrammar) {
 		t.Errorf("payGrammar isn't the tour's last grammar:\n%s\nthe tour's:\n%s", payGrammar, last)
+	}
+}
+
+// rakuParallel is a Raku program in docs/HOWTO.md, after the marker
+// <!-- raku: ExampleX -->, that must print what the Go recipe ExampleX
+// prints. The one marked prelude comes first in each of them.
+var rakuParallel = regexp.MustCompile("(?s)<!-- raku: (\\w+) -->\n```raku\n(.*?)```\n")
+
+// TestRakuParallels runs each Raku program in the guide's layer on Raku
+// in Rakudo, and checks it prints what its Go recipe prints. Each recipe
+// whose name ends _raku… needs one.
+func TestRakuParallels(t *testing.T) {
+	guide, err := os.ReadFile(tourPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs := map[string]string{}
+	for _, file := range recipeFiles {
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ex := range doc.Examples(f) {
+			name := "Example" + ex.Name // a lone file's examples keep their suffix in Name
+			outputs[name] = ex.Output
+			suffix := name[strings.LastIndex(name, "_")+1:]
+			if strings.HasPrefix(suffix, "raku") && !strings.Contains(string(guide), "<!-- raku: "+name+" -->") {
+				t.Errorf("%s has no Raku program in the guide: add <!-- raku: %s --> before a ```raku block", name, name)
+			}
+		}
+	}
+	var prelude string
+	type program struct{ name, src string }
+	var programs []program
+	for _, m := range rakuParallel.FindAllStringSubmatch(string(guide), -1) {
+		if m[1] == "prelude" {
+			prelude = m[2]
+			continue
+		}
+		if _, ok := outputs[m[1]]; !ok {
+			t.Errorf("a Raku program is marked %s, which isn't a recipe", m[1])
+			continue
+		}
+		programs = append(programs, program{m[1], m[2]})
+	}
+	if len(programs) == 0 {
+		t.Fatal("no Raku programs in the guide")
+	}
+	// The prelude is the posting and the pay grammar the Go recipes use.
+	if !strings.Contains(prelude, `"`+posting+`"`) || !strings.Contains(prelude, strings.TrimSpace(payGrammar)) {
+		t.Errorf("the Raku prelude isn't the tour's posting and payGrammar:\n%s", prelude)
+	}
+	if _, err := exec.LookPath("raku"); err != nil {
+		t.Log("Raku not compared: raku isn't installed")
+		return
+	}
+	got := make([]string, len(programs))
+	errs := make([]error, len(programs))
+	var wg sync.WaitGroup
+	for i, p := range programs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var stderr strings.Builder
+			cmd := exec.Command("raku", "-e", prelude+p.src)
+			cmd.Stderr = &stderr
+			out, err := cmd.Output()
+			if err != nil {
+				err = fmt.Errorf("%v: %s", err, stderr.String())
+			}
+			got[i], errs[i] = string(out), err
+		}()
+	}
+	wg.Wait()
+	for i, p := range programs {
+		if errs[i] != nil {
+			t.Errorf("%s's Raku: %v", p.name, errs[i])
+			continue
+		}
+		if g, w := strings.TrimSpace(got[i]), strings.TrimSpace(outputs[p.name]); g != w {
+			t.Errorf("%s's Raku prints\n%s\nwhere its Go recipe prints\n%s", p.name, g, w)
+		}
 	}
 }

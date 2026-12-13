@@ -362,6 +362,28 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
   and the headings, whose list maps phrases to values. The overlap
   recipe's grammar is compared without `Overlap`, as the harness searches
   as `FindAll` does by default.
+
+### 2026-0036: coming from Raku, the same day
+
+- **Layer 7 is written;** layer 8 and retiring the old documents are
+  left, so 2026-0036 stays in Now. "Coming from Raku" pairs a Raku
+  program with Go doing the same for eight tasks, from parse, subparse
+  and match to `:rule` and `:pos`, and ends on where grammar differs,
+  linked to the reference.
+- **The Raku is run, not only shown,** which the phrasebook's test did
+  in a table of its own: `TestRakuParallels` runs each Raku program in
+  the guide in Rakudo, after a shared prelude (the tour's posting and
+  pay grammar, which the test checks are the ones the Go uses), and
+  requires it to print exactly what its Go recipe prints. A recipe
+  whose name ends `_raku…` must have one. Dropping `:v` from the Raku
+  split made it fail. The actions parallel reuses layer 3's Go recipe.
+- **Plain Go is left out here,** as D4 says, for layer 8.
+- **A slip found in the recipes:** `WordList.Add`'s first argument is
+  the canonical value, and the rest are its synonyms, so
+  `Add("in this role you will", "you will need")` made one phrase mean
+  the other. Two layer-6 recipes and the syntax table did that; nothing
+  showed, as they print what matched, not what it means. Each now adds
+  its phrases one at a time.
 - **A claim checked before it was made:** the draft said Raku would
   recurse "until it ran out of stack" on a left-recursive rule. Rakudo
   was still running a minute later, with no error, so the guide says

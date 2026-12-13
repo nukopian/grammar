@@ -54,7 +54,10 @@ make it honest for everyone else.
   the how-to's tour and recipes in Raku and grammar, and
   `TestSyntaxInGoMatchesRaku` its table of the syntax in Go.
   `TestLayoutsMatchRaku` checks grammar compiles the same layouts of
-  rules on a line as Raku. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
+  rules on a line as Raku. `TestRakuParallels` runs each Raku program in
+  the how-to's "Coming from Raku" in Rakudo, and checks it prints what
+  its Go recipe, the one its `<!-- raku: ExampleX -->` marker names,
+  prints; a recipe whose name ends `_raku…` needs one. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
   PATH; say so when you're relying on one that skipped. Any change to how
   matching behaves starts with a case there, and Raku saying what's right.
 - Fuzz targets: `FuzzCompile`, `FuzzMatch` and `FuzzWords`. Run the

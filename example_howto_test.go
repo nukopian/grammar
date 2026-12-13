@@ -980,7 +980,7 @@ func ExampleGrammar_Regex_syntaxInGo() {
 	pound := grammar.Class(func(r rune) bool { return r == '£' || unicode.IsDigit(r) })
 	big := func(m *scalar.SV) bool { return m.At("~").Num() >= 100 }
 	langs := grammar.NewWordList("langs")
-	langs.Add("Go", "Raku", "SQL")
+	langs.Add("Go").Add("Raku").Add("SQL")
 
 	rows := []struct {
 		text string
@@ -1083,7 +1083,7 @@ grammar Shout {
 // Outermost keeps those not wholly inside another.
 func ExampleOverlap_phrases() {
 	cues := grammar.NewWordList("cues", grammar.FoldCase())
-	cues.Add("in this role you will", "you will need", "company profile", "profile")
+	cues.Add("in this role you will").Add("you will need").Add("company profile").Add("profile")
 	g := grammar.MustCompile(`grammar Cues { token TOP { @cues } }`, cues)
 	text := "In this role you will need Go. Company Profile: we make maps."
 	for _, opts := range [][]grammar.Option{nil, {grammar.Overlap()}, {grammar.Outermost()}} {
@@ -1176,4 +1176,117 @@ grammar Heading {
 	// "About the role" role
 	// "Legal notice"  legal
 	// []
+}
+
+// Raku's parse, subparse and match, as grammar's Parse, Subparse, Find
+// and FindAll, on the tour's posting and pay grammar.
+func ExampleGrammar_Find_raku() {
+	pay := grammar.MustCompile(payGrammar)
+	posting := "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
+	fmt.Println(pay.Find(posting).At("~"))
+	fmt.Println(pay.Find(posting).At("max.~"))
+	var all []string
+	for _, m := range pay.FindAll(posting).All() {
+		all = append(all, m.At("~").Str())
+	}
+	fmt.Println(strings.Join(all, "; "))
+	fmt.Println(pay.Parse("£30k pa").At("min.~"), pay.Subparse("£30k pa, DOE").At("~"))
+	// Output:
+	// £45k – £55,000 per annum
+	// £55,000
+	// £45k – £55,000 per annum; £5k; £18.50 per hour
+	// £30k £30k pa
+}
+
+// A list of captures, as Raku's: a capture that can repeat is a list.
+func ExampleGrammar_Find_rakuLists() {
+	skills := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ ',' \s* ] }
+    token skill { \w+ }
+}`)
+	m := skills.Find("Must have — Skills: Go, Raku, SQL.")
+	var names []string
+	for _, s := range m.At("skill").AV().All() {
+		names = append(names, s.At("~").Str())
+	}
+	fmt.Println(strings.Join(names, ","), len(names))
+	// Output:
+	// Go,Raku,SQL 3
+}
+
+// Synonyms with canonical values: a hash beside an array in Raku, a word
+// list in grammar.
+func ExampleNewWordList_raku() {
+	periods := grammar.NewWordList("periods", grammar.FoldCase(), grammar.WholeWords())
+	if err := periods.AddRules("Year, per annum, pa\nHour, per hour"); err != nil {
+		fmt.Println(err)
+		return
+	}
+	g := grammar.MustCompile(`grammar Period { token TOP { @periods } }`, periods)
+	posting := "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
+	found, _ := grammar.ToAll[string](g.FindAll(posting))
+	fmt.Println(strings.Join(found, ","))
+	// Output:
+	// Year,Hour
+}
+
+// Captures in the order the text has them, as Raku's .caps gives them.
+func ExampleCaps_raku() {
+	g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { <seniority>? \s* <role> [ \s* '(' ~ ')' [ [ <arrangement> | <contract> ]+ % [ ',' \s* ] ] ]? }
+    token seniority   { :i [ senior | junior | lead | principal ] }
+    token role        { <:Lu> \w* [ \s+ <:Lu> \w* ]* }
+    token arrangement { :i [ remote | hybrid | 'on-site' ] }
+    token contract    { :i [ contract | permanent | 'fixed-term' ] }
+}`)
+	var caps []string
+	for name, c := range grammar.Caps(g.Parse("Senior Data Engineer (Contract, Remote)")) {
+		caps = append(caps, name+"="+c.At("~").Str())
+	}
+	fmt.Println(strings.Join(caps, " "))
+	// Output:
+	// seniority=Senior role=Data Engineer contract=Contract arrangement=Remote
+}
+
+// Split, keeping what it split at, as Raku's split with :v.
+func ExampleGrammar_Split_raku() {
+	sep := grammar.MustCompile(`grammar Sep { token TOP { \s* <[;,]> \s* } }`)
+	fmt.Println(sep.Split("Go; Raku, SQL").Join("|"))
+	// Output:
+	// Go|; |Raku|, |SQL
+}
+
+// Overlapping matches, as Raku's :ov.
+func ExampleOverlap_raku() {
+	cues := grammar.NewWordList("cues", grammar.WholeWords())
+	cues.Add("in this role you will").Add("you will need")
+	g := grammar.MustCompile(`grammar Cue { token TOP { @cues } }`, cues)
+	var found []string
+	for _, m := range g.FindAll("in this role you will need", grammar.Overlap()).All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Println(strings.Join(found, "|"))
+	// Output:
+	// in this role you will|you will need
+}
+
+// Starting at another rule, or further into the text, as Raku's :rule
+// and :pos.
+func ExampleRule_raku() {
+	g := grammar.MustCompile(`
+grammar Rota {
+    token TOP  { <day> \s+ <time> \s* [ '-' | '–' ] \s* <time> }
+    token day  { Mon | Tue | Wed | Thu | Fri | Sat | Sun }
+    token time { \d ** 1..2 ':' \d\d }
+}`)
+	text := "Mon 09:00 - 17:00, Sat 10:00 - 14:00."
+	fmt.Println(g.Parse("17:30", grammar.Rule("time")).At("~"))
+	fmt.Println(g.Subparse(text, grammar.Pos(19)).At("~"))
+	fmt.Println(g.Subparse(text, grammar.Pos(19)).At("time.0.from"))
+	// Output:
+	// 17:30
+	// Sat 10:00 - 14:00
+	// 23
 }

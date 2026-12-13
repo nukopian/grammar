@@ -48,7 +48,12 @@ release's entry when `main` is moved to it and tagged
   regexes you already have; and "Headings that name something else"
   joins real postings, for `MapOnly`. Every exported name is now called
   in a recipe, and every piece of the syntax shown (roadmap 2026-0035;
-  [record](docs/changes/2026-0033-a-tested-tour.md)).
+  [record](docs/changes/2026-0033-a-tested-tour.md)). "Coming from
+  Raku" follows: Raku's parse, subparse and match, actions, lists,
+  synonyms, caps, split, overlaps, `:rule` and `:pos`, each a Raku
+  program beside the Go that does the same, run in Rakudo by
+  `TestRakuParallels`, which checks the two print the same; and where
+  grammar differs, linked to the reference (roadmap 2026-0036).
 - Docs: the how-to opens with a first program, set up from scratch with
   its Go explained, then a guided tour that builds a pay grammar a step
   at a time, for readers new to Raku's grammars, or to Go, as well as to

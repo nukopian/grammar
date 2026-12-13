@@ -83,6 +83,15 @@ guide says a grammar prints something, it does.
   - [Overlapping matches](#overlapping-matches)
   - [Starting somewhere else](#starting-somewhere-else)
   - [Regexes you already have](#regexes-you-already-have)
+- [Coming from Raku](#coming-from-raku)
+  - [Parse, subparse and match](#parse-subparse-and-match)
+  - [Actions](#actions)
+  - [Lists of captures](#lists-of-captures)
+  - [Synonyms](#synonyms)
+  - [Caps and chunks](#caps-and-chunks)
+  - [Split](#split)
+  - [Overlaps](#overlaps)
+  - [Another rule, another place](#another-rule-another-place)
 - [A regex or a grammar?](#a-regex-or-a-grammar)
 
 ## Why a grammar?
@@ -2125,7 +2134,7 @@ upper := grammar.Class(unicode.IsUpper) // <:Lu>
 pound := grammar.Class(func(r rune) bool { return r == '£' || unicode.IsDigit(r) })
 big := func(m *scalar.SV) bool { return m.At("~").Num() >= 100 }
 langs := grammar.NewWordList("langs")
-langs.Add("Go", "Raku", "SQL")
+langs.Add("Go").Add("Raku").Add("SQL")
 
 rows := []struct {
 	text string
@@ -2271,7 +2280,7 @@ another, so "Profile" doesn't count twice for "Company Profile".
 <!-- recipe: ExampleOverlap_phrases -->
 ```go
 cues := grammar.NewWordList("cues", grammar.FoldCase())
-cues.Add("in this role you will", "you will need", "company profile", "profile")
+cues.Add("in this role you will").Add("you will need").Add("company profile").Add("profile")
 g := grammar.MustCompile(`grammar Cues { token TOP { @cues } }`, cues)
 text := "In this role you will need Go. Company Profile: we make maps."
 for _, opts := range [][]grammar.Option{nil, {grammar.Overlap()}, {grammar.Outermost()}} {
@@ -2362,6 +2371,291 @@ refs AB123456
 `Re` is quick to search with, as a grammar that starts with one asks
 the regex where it can next match and skips everything before; the
 reference's [Speed](REFERENCE.md#speed) section has the measurements.
+
+## Coming from Raku
+
+If you know Raku, you know grammar's syntax already: a grammar is the
+same text in both. What changes is the code around it. Here each piece
+of that code is written both ways, Raku first, and both run as tests:
+each Raku program here runs in Rakudo, and must print exactly what the
+Go beside it prints.
+
+Each Raku program starts with the tour's posting and pay grammar:
+
+<!-- raku: prelude -->
+```raku
+my $posting = "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour.";
+
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}
+```
+
+### Parse, subparse and match
+
+Raku's `.parse` is `Parse`, and `.subparse` is `Subparse`: the first
+must match the whole text, the second only from the start. A search,
+Raku's `.match` with the grammar called inside a regex, is `Find`, and
+with `:g`, `FindAll`. A capture is read by a path of names, `max.~`,
+where Raku reads `<max>` and stringifies it.
+
+<!-- raku: ExampleGrammar_Find_raku -->
+```raku
+my $first = $posting.match(/ <pay=Pay::TOP> /)<pay>;
+say ~$first;
+say ~$first<max>;
+say $posting.match(/ <pay=Pay::TOP> /, :g).map({ ~.<pay> }).join("; ");
+say ~Pay.parse("£30k pa")<min>, " ", ~Pay.subparse("£30k pa, DOE");
+```
+
+<!-- recipe: ExampleGrammar_Find_raku -->
+```go
+pay := grammar.MustCompile(payGrammar)
+posting := "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
+fmt.Println(pay.Find(posting).At("~"))
+fmt.Println(pay.Find(posting).At("max.~"))
+var all []string
+for _, m := range pay.FindAll(posting).All() {
+	all = append(all, m.At("~").Str())
+}
+fmt.Println(strings.Join(all, "; "))
+fmt.Println(pay.Parse("£30k pa").At("min.~"), pay.Subparse("£30k pa, DOE").At("~"))
+```
+
+```
+£45k – £55,000 per annum
+£55,000
+£45k – £55,000 per annum; £5k; £18.50 per hour
+£30k £30k pa
+```
+
+### Actions
+
+An action class is a Go type with a method for each rule, as in
+[Actions as methods](#actions-as-methods), whose output this Raku
+matches, using the prelude's pay grammar.
+`make` is the method's return value, and `.made` is `made` in a path.
+A method is named in Go's style: `amount` is `Amount`.
+
+<!-- raku: ExampleActions_methods -->
+```raku
+class RangeActions {
+    method amount($/) { make $<num>.Str.subst(",", "", :g) * ($<k> ?? 1000 !! 1) }
+    method money($/)  { make $<amount>.made }
+}
+my $text = "Salary: £45k – £55,000, plus a bonus.";
+my $m = Pay.subparse($text, :pos($text.index("£")), :actions(RangeActions));
+say $m<min>.made, " ", $m<max>.made;
+```
+
+### Lists of captures
+
+A capture that can repeat is a list in both. Raku's `».Str` is a loop
+in Go over the list's items.
+
+<!-- raku: ExampleGrammar_Find_rakuLists -->
+```raku
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ ',' \s* ] }
+    token skill { \w+ }
+}
+my $m = "Must have — Skills: Go, Raku, SQL.".match(/ <skills=Skills::TOP> /)<skills>;
+say $m<skill>».Str.join(","), " ", $m<skill>.elems;
+```
+
+<!-- recipe: ExampleGrammar_Find_rakuLists -->
+```go
+skills := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ ',' \s* ] }
+    token skill { \w+ }
+}`)
+m := skills.Find("Must have — Skills: Go, Raku, SQL.")
+var names []string
+for _, s := range m.At("skill").AV().All() {
+	names = append(names, s.At("~").Str())
+}
+fmt.Println(strings.Join(names, ","), len(names))
+```
+
+```
+Go,Raku,SQL 3
+```
+
+### Synonyms
+
+Raku interpolates an array, `@phrases`, as alternatives, and keeps
+what each means in a hash beside it. A word list holds both: its
+phrases and their canonical values, which come back as each match's
+made value, and options, such as `WholeWords`, for what Raku writes as
+`<< … >>`.
+
+<!-- raku: ExampleNewWordList_raku -->
+```raku
+my %canonical = 'per annum' => 'Year', 'pa' => 'Year', 'per hour' => 'Hour';
+my @phrases = %canonical.keys;
+say $posting.match(/:i << @phrases >>/, :g).map({ %canonical{.lc} }).join(",");
+```
+
+<!-- recipe: ExampleNewWordList_raku -->
+```go
+periods := grammar.NewWordList("periods", grammar.FoldCase(), grammar.WholeWords())
+if err := periods.AddRules("Year, per annum, pa\nHour, per hour"); err != nil {
+	fmt.Println(err)
+	return
+}
+g := grammar.MustCompile(`grammar Period { token TOP { @periods } }`, periods)
+posting := "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
+found, _ := grammar.ToAll[string](g.FindAll(posting))
+fmt.Println(strings.Join(found, ","))
+```
+
+```
+Year,Hour
+```
+
+### Caps and chunks
+
+Raku's `.caps` is `Caps`, and `.chunks` is `Chunks`.
+
+<!-- raku: ExampleCaps_raku -->
+```raku
+grammar Title {
+    token TOP         { <seniority>? \s* <role> [ \s* '(' ~ ')' [ [ <arrangement> | <contract> ]+ % [ ',' \s* ] ] ]? }
+    token seniority   { :i [ senior | junior | lead | principal ] }
+    token role        { <:Lu> \w* [ \s+ <:Lu> \w* ]* }
+    token arrangement { :i [ remote | hybrid | 'on-site' ] }
+    token contract    { :i [ contract | permanent | 'fixed-term' ] }
+}
+say Title.parse("Senior Data Engineer (Contract, Remote)").caps.map({ .key ~ "=" ~ .value }).join(" ");
+```
+
+<!-- recipe: ExampleCaps_raku -->
+```go
+g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { <seniority>? \s* <role> [ \s* '(' ~ ')' [ [ <arrangement> | <contract> ]+ % [ ',' \s* ] ] ]? }
+    token seniority   { :i [ senior | junior | lead | principal ] }
+    token role        { <:Lu> \w* [ \s+ <:Lu> \w* ]* }
+    token arrangement { :i [ remote | hybrid | 'on-site' ] }
+    token contract    { :i [ contract | permanent | 'fixed-term' ] }
+}`)
+var caps []string
+for name, c := range grammar.Caps(g.Parse("Senior Data Engineer (Contract, Remote)")) {
+	caps = append(caps, name+"="+c.At("~").Str())
+}
+fmt.Println(strings.Join(caps, " "))
+```
+
+```
+seniority=Senior role=Data Engineer contract=Contract arrangement=Remote
+```
+
+### Split
+
+Raku's `split` with `:v` keeps what it split at; so does `Split`.
+
+<!-- raku: ExampleGrammar_Split_raku -->
+```raku
+say "Go; Raku, SQL".split(/ \s* <[;,]> \s* /, :v).join("|");
+```
+
+<!-- recipe: ExampleGrammar_Split_raku -->
+```go
+sep := grammar.MustCompile(`grammar Sep { token TOP { \s* <[;,]> \s* } }`)
+fmt.Println(sep.Split("Go; Raku, SQL").Join("|"))
+```
+
+```
+Go|; |Raku|, |SQL
+```
+
+### Overlaps
+
+Raku's `:ov` is the option `Overlap`.
+
+<!-- raku: ExampleOverlap_raku -->
+```raku
+my @cues = 'in this role you will', 'you will need';
+say "in this role you will need".match(/ << @cues >> /, :ov).join("|");
+```
+
+<!-- recipe: ExampleOverlap_raku -->
+```go
+cues := grammar.NewWordList("cues", grammar.WholeWords())
+cues.Add("in this role you will").Add("you will need")
+g := grammar.MustCompile(`grammar Cue { token TOP { @cues } }`, cues)
+var found []string
+for _, m := range g.FindAll("in this role you will need", grammar.Overlap()).All() {
+	found = append(found, m.At("~").Str())
+}
+fmt.Println(strings.Join(found, "|"))
+```
+
+```
+in this role you will|you will need
+```
+
+### Another rule, another place
+
+Raku's `:rule` and `:pos` are the options `Rule` and `Pos`. Positions
+count characters, as Raku's do.
+
+<!-- raku: ExampleRule_raku -->
+```raku
+grammar Rota {
+    token TOP  { <day> \s+ <time> \s* [ '-' | '–' ] \s* <time> }
+    token day  { Mon | Tue | Wed | Thu | Fri | Sat | Sun }
+    token time { \d ** 1..2 ':' \d\d }
+}
+my $text = "Mon 09:00 - 17:00, Sat 10:00 - 14:00.";
+say ~Rota.parse("17:30", :rule<time>);
+say ~Rota.subparse($text, :pos(19));
+say Rota.subparse($text, :pos(19))<time>[0].from;
+```
+
+<!-- recipe: ExampleRule_raku -->
+```go
+g := grammar.MustCompile(`
+grammar Rota {
+    token TOP  { <day> \s+ <time> \s* [ '-' | '–' ] \s* <time> }
+    token day  { Mon | Tue | Wed | Thu | Fri | Sat | Sun }
+    token time { \d ** 1..2 ':' \d\d }
+}`)
+text := "Mon 09:00 - 17:00, Sat 10:00 - 14:00."
+fmt.Println(g.Parse("17:30", grammar.Rule("time")).At("~"))
+fmt.Println(g.Subparse(text, grammar.Pos(19)).At("~"))
+fmt.Println(g.Subparse(text, grammar.Pos(19)).At("time.0.from"))
+```
+
+```
+17:30
+Sat 10:00 - 14:00
+23
+```
+
+### Where grammar differs
+
+Most differences are additions, things Raku has no word for: word
+lists' canonical values and options, `FindErr`'s reasons, `CheckPath`,
+`Outermost` and `Re`. A few are choices made on purpose: a call to a
+rule that doesn't exist, a bad pattern in a pattern list and an unknown
+Unicode property are errors when the grammar compiles, where Raku would
+fail later or not at all. And a few are behaviour you might meet: `|`
+picks the branch whose match is longest, where Raku picks by the longest
+declarative prefix, which rarely differs; and actions run once the
+match succeeds, rather than as each rule matches. The reference lists
+every one, with when it matters:
+[Differences from Raku](REFERENCE.md#differences-from-raku).
+
+What grammar doesn't do at all is run Raku code. A code assertion calls
+a Go function by name, `<?{ ordered($/) }>`, and a block of code in a
+rule is an error.
 
 ## A regex or a grammar?
 
