@@ -113,7 +113,9 @@ make it honest for everyone else.
   of their own when one needs a type, as `example_actions_test.go` does,
   shown whole as pkg.go.dev shows it; each file is in `howtoRecipeFiles`
   and `recipeFiles`. `TestHowtoRecipes` keeps them in step with the
-  guide, and `TestRecipesMatchRaku` runs their grammars in Raku on the
+  guide, each followed by its whole program, folded away, with the
+  imports and shared declarations it needs, which `TestRecipePrograms`
+  builds; a reader should never have to hunt for code a recipe uses, and `TestRecipesMatchRaku` runs their grammars in Raku on the
   texts `recipeTexts` gives: a new recipe needs an entry there.
   `TestEveryNameInARecipe` and `TestEverySyntaxShown` count what the
   recipes cover, against lists of what's not yet covered that only

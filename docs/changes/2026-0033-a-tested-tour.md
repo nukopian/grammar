@@ -29,7 +29,7 @@ All settled on 2026-12-13, in discussion.
   output; `-update` fills the output blocks in. The standalone recipes
   are Go `Example` functions, and `docref` checks that each code block
   in the guide matches its function, as it checks
-  [EXAMPLES](../EXAMPLES.md) now. Why: a tour that builds step by step
+  EXAMPLES.md (since retired) now. Why: a tour that builds step by step
   can't be split into Example functions, which each stand alone, without
   hiding the earlier steps from the reader; standalone recipes gain from
   being Examples, which `go test` runs and pkg.go.dev shows.
@@ -115,8 +115,8 @@ All settled on 2026-12-13, in discussion.
 recipes that are all tested: a tour that builds a pay grammar step by
 step for someone new to grammars, then standalone recipes for every
 feature, then the parallels with Raku, then when to use a regex
-instead. It does what [EXAMPLES](../EXAMPLES.md) and the
-[phrasebook](../RAKU.md) do now, and they go. The guide is the tour;
+instead. It does what EXAMPLES.md and the
+phrasebook, RAKU.md, do now, and they go. The guide is the tour;
 the [reference](../REFERENCE.md) is the map, and is rewritten after
 (roadmap 2026-0037).
 
@@ -425,3 +425,36 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
   no longer name the old documents. `internal/docref` keeps its
   `CheckExamples` and `CheckDoc`, as scalar's copy uses them and the two
   stay identical.
+
+### Wash-up, the same day
+
+Everything since v0.5.6 was audited, with the guide read from start to
+end as a newcomer would: someone who may be new to grammars, to Go, and
+to Raku and Perl. Nothing was found in the code; CI passed on every
+commit, the tests and both fuzz targets ran clean (a minute each of
+`FuzzCompile` and `FuzzMatch`), and the line rule's change to the
+parser read correctly. The findings were in the guide, most serious
+first:
+
+1. **A recipe couldn't be run as shown.** Each is the inside of `main`,
+   and the reader was told to work out the imports, which `go run` only
+   hints at, and some recipes used `payGrammar` or `RangeActions`,
+   declared hundreds of lines away. Each recipe now ends with its whole
+   program in a `<details>` block: `docref`'s `program` builds it from
+   the example, taking the imports its code uses and the declarations
+   of its file it needs, a type's methods with it; `CheckPrograms`, run
+   by `TestRecipePrograms`, vets every one, and an unused import planted
+   in the generator made it fail. "Actions" in "Coming from Raku" shows
+   its Go beside its Raku, rather than linking back.
+2. **Words a newcomer wouldn't know:** Raku itself was never said to be
+   a programming language; Perl's `s///`, "a Perl regex", Elasticsearch
+   and Solr were named as if known; `$/`, undef, "a hash", `S`'s `"gr"`,
+   struct tags and `defer` went unexplained, and `Defined` was used
+   before it was explained. Each is now explained where it first
+   appears.
+3. **Leftovers:** "a phrasebook" for the syntax table, after the
+   phrasebook was retired, and a doubled blank line.
+
+`internal/docref` was copied to scalar, which doesn't use recipes, so
+the two stay identical. 2026-0037 was brought up to date with how the
+guide was made, so a session can start it from the roadmap alone.

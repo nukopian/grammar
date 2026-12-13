@@ -769,8 +769,7 @@ grammar Pay is Salary is Period {
 	// 55,000
 }
 
-// payGrammar is the tour's pay grammar, as the recipes for when a
-// grammar won't match use it.
+// payGrammar is the tour's pay grammar, as several recipes use it.
 const payGrammar = `
 grammar Pay {
     token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }

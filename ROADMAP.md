@@ -64,18 +64,44 @@ Nothing yet.
 
 **Size:** L (5)
 
-**Depends on:** 2026-0036
+**What:** rewrite the reference to sit beside the how-to guide, as the
+guide was rewritten (roadmap 2026-0033 to 2026-0036; see that
+[record](docs/changes/2026-0033-a-tested-tour.md) for how). The guide is
+the tour, and the reference the map: each feature in depth, what it
+does at the edges, how it differs from Raku, and a link to the recipe
+that shows it. What carries over from the guide:
 
-**What:** rewrite the reference to sit beside the guide: the guide is
-the tour, and the reference the map, each feature in depth, linking to
-the recipes that show it. Its register, and whether the syntax list
-checks its coverage too, are settled when its record is opened. It may
-need splitting then.
+- **Every code block is tested,** as the guide's are. The reference has
+  19 Go blocks and 2 Raku blocks, none of them checked today. Go blocks
+  become Example functions shown with `<!-- recipe: … -->` markers and
+  checked by `docref.CheckRecipes`, or a link to the guide's recipe
+  where one already shows it; Raku blocks run in Rakudo, as
+  `TestRakuParallels` does.
+- **Coverage is enforced both ways:** every exported name and every
+  entry in the syntax list of `TestEverySyntaxShown` has a place in the
+  reference, and each feature's section links to a recipe in the guide,
+  checked by a test, so neither document can quietly fall behind.
+- **The same readers:** someone who may be new to grammars, to Go, and
+  to Raku and Perl. A term (token, rule, backtracking, a made value) is
+  explained where it's first used, or links to where the guide explains
+  it, and each section opens with a sentence a newcomer can follow
+  before the detail.
+- **Its register is settled first,** in the record: whether the reader
+  is "you", in the present tense, and how free contractions are, the
+  open questions 1 and 2 in the practice's VOICE.md. The guide settled
+  them for guides (D6).
+- **The differences from Raku keep their cases:** each row links to the
+  `rakuCases` entry, or test, that shows it.
 
-**Why:** the reference was written beside the how-to and the examples;
-once the guide replaces both, its role changes.
+**Why:** the reference was written beside the old how-to, the examples
+and the phrasebook. With the guide in their place, and every one of its
+examples run, the reference is the one document whose code isn't
+checked, and it repeats what the guide now shows.
 
-**Done when** its record's plan is met.
+**Done when** every code block in the reference runs as a test, the
+coverage test passes with empty not-yet lists, each feature links to a
+recipe, and its record's plan is met. If the plan is bigger than L once
+the record is opened, the tests and the rewrite become two items.
 
 ### 2026-0027. A rejected search allocates nothing
 

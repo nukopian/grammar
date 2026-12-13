@@ -18,6 +18,15 @@ func TestHowtoRecipes(t *testing.T) {
 	docref.CheckRecipes(t, "docs/HOWTO.md", howtoRecipeFiles...)
 }
 
+// Each recipe's whole program, as the guide shows it under the recipe,
+// builds: its imports and the declarations it needs are all there.
+func TestRecipePrograms(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds a program for every recipe")
+	}
+	docref.CheckPrograms(t, howtoRecipeFiles...)
+}
+
 // Every exported function and method is called in a recipe, but those
 // not yet: each recipe that calls one takes it off this list, which only
 // shrinks (roadmap 2026-0033 to 2026-0036).

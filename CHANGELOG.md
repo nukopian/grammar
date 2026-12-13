@@ -63,6 +63,14 @@ release's entry when `main` is moved to it and tagged
   a package example on pkg.go.dev, and the README's title example is
   [A title, part by part](docs/HOWTO.md#a-title-part-by-part)
   (roadmap 2026-0036; [record](docs/changes/2026-0033-a-tested-tour.md)).
+- Docs: each recipe in the how-to ends with its whole program, folded
+  away, ready to save as `main.go` and run: the imports it uses, and
+  any constant or type it shares with other recipes, built by a test.
+  Before, a reader new to Go had to work out the imports, and find
+  `payGrammar`'s or `RangeActions`' declaration hundreds of lines away.
+  The guide also no longer assumes you know Raku, Perl or Elasticsearch,
+  and explains undef, `$/`, `S`'s flags, struct tags and `defer` where
+  they first appear (found in the wash-up).
 - Docs: the how-to opens with a first program, set up from scratch with
   its Go explained, then a guided tour that builds a pay grammar a step
   at a time, for readers new to Raku's grammars, or to Go, as well as to

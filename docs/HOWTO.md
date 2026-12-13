@@ -2,8 +2,9 @@
 
 This guide teaches you to pull facts out of messy text with
 [grammar](../README.md), starting from nothing. You don't need to know
-Raku, whose grammars grammar brings to Go, or to have written a parser
-before. Nor do you need to know Go well: the guide explains its Go as it
+Raku, the programming language whose grammars grammar brings to Go (it
+began as Perl 6, and its grammars grew out of Perl's regexes), or to
+have written a parser before. Nor do you need to know Go well: the guide explains its Go as it
 goes, so if you've written a little code in any language, you have all
 you need.
 
@@ -15,6 +16,8 @@ serve you better.
 
 Every program and grammar in the tour and the recipes, and every line
 of output under them, runs as a test each time grammar changes. Each
+recipe ends with its whole program, folded away, to save and run as it
+stands. Each
 grammar is run in Raku too, to check it matches as Raku does, unless
 it uses a word list's options that go beyond Raku, as a few say. If the
 guide says a grammar prints something, it does.
@@ -619,10 +622,69 @@ for _, m := range pay.FindAll(posting, acts).All() {
 "£18.50 per hour"          {Min:18.5 Max:0 Period:per hour}
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// The tour's pay grammar, with actions that make numbers of its amounts,
+// and To filling a struct from each match.
+func main() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`)
+
+	// What each rule's match is worth: an action's result is the match's
+	// made value, which To reads in place of its text.
+	acts := grammar.Actions(map[string]func(*scalar.SV) any{
+		"amount": func(m *scalar.SV) any {
+			n := m.At("num.~").S(`,`, "", "gr").Num() // "55,000" is 55000
+			if m.At("k").Defined() {
+				n *= 1000 // and "45k" is 45000
+			}
+			return n
+		},
+		"money":  func(m *scalar.SV) any { return m.At("amount.made") },
+		"period": func(m *scalar.SV) any { return strings.TrimSpace(m.At("~").Str()) },
+	})
+
+	type Pay struct {
+		Min, Max float64
+		Period   string
+	}
+	posting := "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
+	for _, m := range pay.FindAll(posting, acts).All() {
+		p, err := grammar.To[Pay](m)
+		if err != nil {
+			fmt.Println(err)
+			continue
+		}
+		fmt.Printf("%-26q %+v\n", m.At("~").Str(), p)
+	}
+}
+```
+
+</details>
+
 This is the inside of a `main` function, as every recipe in this guide
-is. To run it, make it your program's `main`, and add `"strings"` and
-`"github.com/nukopian/scalar"` to the program's imports; `go run` names
-any import that's missing. Here's what may be new:
+is. To run it, open "The whole program" under it, and save that as your
+`main.go`: it has the `package` line, the imports the recipe needs, and
+anything it shares with other recipes. Here's what may be new:
 
 - **`grammar.Actions(map[string]func(*scalar.SV) any{ … })`:** the
   actions, as a map from each rule's name to its function. Each
@@ -630,9 +692,10 @@ any import that's missing. Here's what may be new:
   given a match, `m`, and returns a value of any type it likes. A match
   is a `*scalar.SV`, one of scalar's values, which is where `At` comes
   from.
-- **The `amount` action** does the arithmetic. `S` replaces every comma
-  in `num`'s text with nothing, as Perl's `s///` would, and `Num` reads
-  what's left as a number; then it multiplies by a thousand when
+- **The `amount` action** does the arithmetic. `S` is scalar's
+  search and replace: `S(`,`, "", "gr")` replaces each comma in `num`'s
+  text with nothing, every one (`g`) rather than the first, and returns
+  the result (`r`). `Num` reads what's left as a number; then it multiplies by a thousand when
   there's a `k`. `money` is worth its amount, and `period` is its text
   with the space before it trimmed off.
 - **`type Pay struct { … }`:** the shape you want each figure in. A
@@ -664,8 +727,9 @@ every piece in its tables, when you want the detail, and
 The tour used a handful of grammar's pieces. These recipes show the
 rest, one or two at a time, each on a job where it earns its place: most
 of them are things a regex does badly, or can't do at all. Each is the
-inside of a `main` function, as step 7 was, and each runs as a test, and
-in Raku too, but for one that goes beyond Raku, which says so.
+inside of a `main` function, as step 7 was, with its whole program
+folded away beneath it. Each runs as a test, and in Raku too, but for
+one that goes beyond Raku, which says so.
 
 ### Longest or first
 
@@ -700,6 +764,42 @@ Longest: ["Remote first" "hybrid" "on-site"]
 First: ["Remote" "hybrid" "on-site"]
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// | takes the longest alternative, wherever it is in the list; || takes
+// the first that matches, as a regex's | does.
+func main() {
+	longest := grammar.MustCompile(`
+grammar Longest {
+    token TOP { :i [ remote | 'remote first' | hybrid | 'on-site' ] }
+}`)
+	first := grammar.MustCompile(`
+grammar First {
+    token TOP { :i [ remote || 'remote first' || hybrid || 'on-site' ] }
+}`)
+	posting := "Remote first, with a hybrid option for on-site days."
+	for _, g := range []*grammar.Grammar{longest, first} {
+		var found []string
+		for _, m := range g.FindAll(posting).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%s: %q\n", g.Name(), found)
+	}
+}
+```
+
+</details>
+
 `Name` gives each grammar's name, as its source declares it.
 
 ### Sets of characters
@@ -726,6 +826,35 @@ fmt.Printf("%q\n", found)
 ```
 ["£450" "€500" "$520.50"]
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A character class matches one character from a set; a Unicode property
+// matches one of a kind, such as any currency symbol.
+func main() {
+	g := grammar.MustCompile(`
+grammar DayRate {
+    token TOP { <:Sc> \s? \d+ [ '.' \d ** 2 ]? }
+}`)
+	var found []string
+	for _, m := range g.FindAll("Day rate: £450, €500 or $520.50, depending on the client.").All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", found)
+}
+```
+
+</details>
 
 Pounds, euros and dollars, without naming one of them.
 
@@ -756,6 +885,37 @@ fmt.Printf("%q\n", skills)
 ["Go" "Raku" "C++" "C#" "SQL"]
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// x+ % sep matches one or more x with sep between them, so a list's
+// commas and "and"s need no special case for the first item or the last.
+func main() {
+	g := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ \s* [ ',' | and ] \s* ] }
+    token skill { <:L>+ <[+#]>* }
+}`)
+	m := g.Find("Senior SWE. Skills: Go, Raku, C++, C# and SQL. Nice to have: Rust.")
+	var skills []string
+	for _, skill := range m.At("skill").AV().All() {
+		skills = append(skills, skill.At("~").Str())
+	}
+	fmt.Printf("%q\n", skills)
+}
+```
+
+</details>
+
 `Find` finds the first match anywhere in the text. A rule captured
 more than once, as `skill` is, is a list, and `AV().All()` goes through
 it. In a class, `#` is just a character, so `<[+#]>*` lets C++ and C#
@@ -785,8 +945,39 @@ Strict: false []
 Loose: true ["go" "raku" "sql"]
 ```
 
-`Parse` matches the whole text or nothing, which is how you check that
-a field holds a list and nothing else: the strict grammar can't account
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// x+ %% ',' is x+ % ',' with a separator allowed at the end too, as a
+// list typed by hand often has.
+func main() {
+	strict := grammar.MustCompile(`grammar Strict { token TOP { <tag>+ % [ ',' \s* ] }; token tag { \w+ } }`)
+	loose := grammar.MustCompile(`grammar Loose { token TOP { <tag>+ %% [ ',' \s* ] }; token tag { \w+ } }`)
+	for _, g := range []*grammar.Grammar{strict, loose} {
+		m := g.Parse("go, raku, sql,") // Parse matches the whole text, or nothing
+		var tags []string
+		for _, tag := range m.At("tag").AV().All() {
+			tags = append(tags, tag.At("~").Str())
+		}
+		fmt.Printf("%s: %v %q\n", g.Name(), m.Defined(), tags)
+	}
+}
+```
+
+</details>
+
+`Parse` matches the whole text or nothing, and `Defined` says whether
+there was a match. That's how you check that a field holds a list and
+nothing else: the strict grammar can't account
 for the last comma, so it doesn't match at all.
 
 ### Repeats, and the start and end of the text
@@ -824,10 +1015,48 @@ for _, input := range []string{"EC1A 1BB", "EC1A 1BB (Old Street)"} {
 "EC1A 1BB (Old Street)" false
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// x ** 1..2 matches x once or twice; ^ and $ match only at the start and
+// end of the text, so the same rule both finds a postcode in a sentence
+// and checks that a form's field is one, and nothing else.
+func main() {
+	find := grammar.MustCompile(`
+grammar Postcode {
+    token TOP { <[A..Z]> ** 1..2 \d <[A..Z\d]>? \s \d <[A..Z]> ** 2 }
+}`)
+	var found []string
+	for _, m := range find.FindAll("Offices: EC1A 1BB (Old Street) and SW1A 2AA.").All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", found)
+
+	field := grammar.MustCompile(`
+grammar Field is Postcode {
+    token TOP { ^ <postcode> $ }
+    token postcode { <[A..Z]> ** 1..2 \d <[A..Z\d]>? \s \d <[A..Z]> ** 2 }
+}`, find)
+	for _, input := range []string{"EC1A 1BB", "EC1A 1BB (Old Street)"} {
+		fmt.Printf("%q %v\n", input, field.Find(input).Defined())
+	}
+}
+```
+
+</details>
+
 `grammar Field is Postcode` makes a grammar that extends another:
 `Field` has `Postcode`'s rules, and adds its own. Passing `find` to
-`MustCompile` is how the new grammar finds its parent. `Defined` says
-whether there was a match.
+`MustCompile` is how the new grammar finds its parent.
 
 ### Words and lines
 
@@ -858,6 +1087,40 @@ fmt.Printf("%q\n", headings)
 2
 ["About us" "Requirements" "Nice to have" "Benefits"]
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// << and >> match where a word starts and ends, so Java isn't found in
+// JavaScript; ^^ matches at the start of each line.
+func main() {
+	java := grammar.MustCompile(`grammar Java { token TOP { << Java >> } }`)
+	fmt.Println(java.FindAll("Java and JavaScript, not Javanese; Java.").Length())
+
+	heading := grammar.MustCompile(`
+grammar Heading {
+    token TOP     { ^^ \h* <heading> ':' }
+    token heading { <:Lu> <-[:\n]>* }
+}`)
+	description := "About us: we hire.\nRequirements: Go, SQL.\nNice to have: Raku: any.\n  Benefits: lots."
+	var headings []string
+	for _, m := range heading.FindAll(description).All() {
+		headings = append(headings, m.At("heading.~").Str())
+	}
+	fmt.Printf("%q\n", headings)
+}
+```
+
+</details>
 
 `\h` is a horizontal space, a space or a tab, so a heading may be
 indented. `Length` counts the matches.
@@ -901,6 +1164,48 @@ Pay: ["£45k" "£2k"]
 UpTo: ["£60k" "£5k"]
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// <!before …> fails when what follows matches, without matching it, so a
+// figure followed by "bonus" isn't pay; <?after …> succeeds only when
+// what comes just before matches.
+func main() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP { '£' \d+ <[kK]>? <!before \s* bonus> }
+}`)
+	upTo := grammar.MustCompile(`
+grammar UpTo {
+    token TOP { <?after :i 'up to ' > '£' \d+ k? }
+}`)
+	for _, c := range []struct {
+		g    *grammar.Grammar
+		text string
+	}{
+		{pay, "£45k basic, plus a £5k bonus, and £2k relocation."},
+		{upTo, "From £40k, up to £60k for the right person. Up to £5k bonus."},
+	} {
+		var found []string
+		for _, m := range c.g.FindAll(c.text).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%s: %q\n", c.g.Name(), found)
+	}
+}
+```
+
+</details>
+
 The tour's grammar found the bonus as pay; this is one way to leave it
 out.
 
@@ -928,6 +1233,36 @@ fmt.Printf("%q\n", modes)
 ```
 ["Hybrid" "on-site"]
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// '(' ~ ')' x matches x between brackets, the pair written together so it
+// reads as one.
+func main() {
+	g := grammar.MustCompile(`
+grammar Arrangement {
+    token TOP  { '(' ~ ')' <mode> }
+    token mode { :i [ remote | hybrid | 'on-site' ] }
+}`)
+	var modes []string
+	for _, m := range g.FindAll("Senior SWE (Hybrid) - London (on-site) (full-time)").All() {
+		modes = append(modes, m.At("mode.~").Str())
+	}
+	fmt.Printf("%q\n", modes)
+}
+```
+
+</details>
 
 The "(full-time)" isn't a workplace, so it isn't matched.
 
@@ -960,8 +1295,43 @@ for _, m := range g.FindAll("Hours: 9am - 5:30pm, Fridays 8:30am to 4pm.").All()
 8:30am to 4:00pm
 ```
 
-`Or` gives a value to use in place of one that's missing: the minutes
-are optional, and missing on "9am".
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// ( … ) captures by position, as 0, 1, 2 and on, and $<end>=( … ) by name,
+// each with captures of its own inside.
+func main() {
+	g := grammar.MustCompile(`
+grammar Hours {
+    token TOP { (\d+) [ ':' (\d\d) ]? \s* (<[ap]>m) \s* [ '-' | '–' | to ] \s*
+                $<end>=( (\d+) [ ':' (\d\d) ]? \s* (<[ap]>m) ) }
+}`)
+	// clock reads a time from its three captures, the minutes left out
+	// when they're "00", which reads as undef when it's missing.
+	clock := func(t *scalar.SV) string {
+		return t.At("0.~").Str() + ":" + t.At("1.~").Or("00").Str() + t.At("2.~").Str()
+	}
+	for _, m := range g.FindAll("Hours: 9am - 5:30pm, Fridays 8:30am to 4pm.").All() {
+		fmt.Println(clock(m), "to", clock(m.At("end")))
+	}
+}
+```
+
+</details>
+
+A capture that didn't match reads as undef, scalar's word for no value,
+and `Or` gives a value to use in its place: the minutes are optional,
+and missing on "9am".
 
 ### Matching the same text again
 
@@ -984,6 +1354,35 @@ fmt.Printf("%q\n", titles)
 ```
 ["Data Engineer"]
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// $<q> matches again exactly what the capture q matched, so a title
+// opened with one kind of quote must close with the same.
+func main() {
+	g := grammar.MustCompile(`
+grammar Quoted {
+    token TOP { $<q>=<['"]> $<title>=[ <-['"]>+ ] $<q> }
+}`)
+	var titles []string
+	for _, m := range g.FindAll(`Role: "Data Engineer", or 'Analyst" (quotes that don't pair).`).All() {
+		titles = append(titles, m.At("title.~").Str())
+	}
+	fmt.Printf("%q\n", titles)
+}
+```
+
+</details>
 
 'Analyst" opens with one kind of quote and closes with the other, so it
 isn't a title.
@@ -1018,6 +1417,41 @@ Both 30 40 true
 Only 30 40 false
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// <min=amount> captures the rule as min, and as amount too, as Raku does;
+// <min=.amount> captures it as min only, so the match holds what you
+// named and nothing else.
+func main() {
+	both := grammar.MustCompile(`
+grammar Both {
+    token TOP    { <min=amount> \s* '-' \s* <max=amount> }
+    token amount { \d+ }
+}`)
+	only := grammar.MustCompile(`
+grammar Only {
+    token TOP    { <min=.amount> \s* '-' \s* <max=.amount> }
+    token amount { \d+ }
+}`)
+	for _, g := range []*grammar.Grammar{both, only} {
+		m := g.Parse("30 - 40")
+		fmt.Println(g.Name(), m.At("min.~"), m.At("max.~"), m.At("amount").Defined())
+	}
+}
+```
+
+</details>
+
 ### A capture that's always there
 
 `<?>` always matches, matching no text, and `<!>` never does. After
@@ -1042,12 +1476,39 @@ for _, m := range g.FindAll("£18 per hour, £150 a shift, £400 per day").All()
 400 "per day"
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// <?> always matches, matching no text, so $<per>=[ <?> ] after || is a
+// capture that's always there, empty when the text gave none.
+func main() {
+	g := grammar.MustCompile(`
+grammar Rate {
+    token TOP { '£' $<amount>=[ \d+ ] [ \s* $<per>=[ :i per \s+ [ hour | day ] ] || $<per>=[ <?> ] ] }
+}`)
+	for _, m := range g.FindAll("£18 per hour, £150 a shift, £400 per day").All() {
+		fmt.Printf("%s %q\n", m.At("amount.~"), m.At("per.~").Str())
+	}
+}
+```
+
+</details>
+
 ### Giving back: tokens and regexes
 
 A `token` never gives back what one of its parts matched, so `\w+`
 takes the whole of "Engineering", and there's no "ing" left for
 `'ing'`. A `regex` gives back, a character at a time, until the rest
-can match, as a Perl regex does. Giving back costs time, and most rules
+can match, as regexes do in Perl, Python and most languages. Giving back costs time, and most rules
 don't need it, which is why the tour used tokens. Inside a regex, `:r`
 stops it giving back from there on, and `\w+:` stops it for that part
 alone.
@@ -1077,6 +1538,41 @@ Ratchet: []
 Keep: []
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A token never gives back what one of its parts matched; a regex does,
+// so \w+ can give back "ing" for 'ing' to match. :r, or a possessive
+// \w+:, stops a regex giving back, where you know it needn't.
+func main() {
+	text := "Engineering and testing"
+	for _, src := range []string{
+		`grammar Token   { token TOP { \w+ 'ing' } }`,
+		`grammar Regex   { regex TOP { \w+ 'ing' } }`,
+		`grammar Ratchet { regex TOP { :r \w+ 'ing' } }`,
+		`grammar Keep    { regex TOP { \w+: 'ing' } }`,
+	} {
+		g := grammar.MustCompile(src)
+		var found []string
+		for _, m := range g.FindAll(text).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%s: %q\n", g.Name(), found)
+	}
+}
+```
+
+</details>
+
 ### As few as possible
 
 `.` matches any character at all. `.*` matches as many as it can, and
@@ -1104,6 +1600,39 @@ for _, src := range []string{
 Greedy: ["<b>Salary</b>: £40k. <b>Hours</b>"]
 Frugal: ["<b>Salary</b>" "<b>Hours</b>"]
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// .* matches as much as it can, and gives back only what it must; .*?
+// matches as little as it can, so it stops at the first </b>, not the
+// last.
+func main() {
+	text := "<b>Salary</b>: £40k. <b>Hours</b>: 37.5"
+	for _, src := range []string{
+		`grammar Greedy { regex TOP { '<b>' .* '</b>' } }`,
+		`grammar Frugal { regex TOP { '<b>' .*? '</b>' } }`,
+	} {
+		g := grammar.MustCompile(src)
+		var found []string
+		for _, m := range g.FindAll(text).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%s: %q\n", g.Name(), found)
+	}
+}
+```
+
+</details>
 
 ### Spaces that matter
 
@@ -1133,6 +1662,38 @@ Rule: ["per   annum"]
 Token: ["per   annum" "PER ANNUM"]
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// In a rule, a space between two parts matches any spaces in the text, as
+// :s does in a token: spaces in the grammar mean spaces in the text.
+func main() {
+	text := "£40k per   annum, £30k perannum, £35k PER ANNUM"
+	for _, src := range []string{
+		`grammar Rule  { rule TOP { per annum } }`,
+		`grammar Token { token TOP { :i :s per annum } }`,
+	} {
+		g := grammar.MustCompile(src)
+		var found []string
+		for _, m := range g.FindAll(text).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%s: %q\n", g.Name(), found)
+	}
+}
+```
+
+</details>
+
 ### Two conditions at once
 
 `x && y` matches only text that `x` and `y` both match, all of it. Each
@@ -1156,6 +1717,36 @@ fmt.Printf("%q\n", found)
 ```
 ["JR104523"]
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// x && y matches only text that x and y both match, all of it, so each
+// condition is written on its own: here, capitals and digits, with at
+// least one digit and at least one capital.
+func main() {
+	g := grammar.MustCompile(`
+grammar Reference {
+    regex TOP { << [ <[A..Z0..9]>+ && .*? \d .* && .*? <[A..Z]> .* ] >> }
+}`)
+	var found []string
+	for _, m := range g.FindAll("Quote ref JR104523 when you apply, ASAP, before 2027.").All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", found)
+}
+```
+
+</details>
 
 ### Word lists
 
@@ -1186,6 +1777,41 @@ fmt.Printf("%q\n", found)
 ```
 ["Remote" "Remote" "Hybrid" "On-site"]
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A word list matches the longest of its phrases that the text holds, and
+// its rule's made value is the phrase's canonical value, so the many ways
+// a posting says where you'll work come back as three.
+func main() {
+	where := grammar.NewWordList("where", grammar.FoldCase()).
+		Add("Remote", "fully remote", "work from home", "WFH").
+		Add("Hybrid", "flexible working").
+		AddAs("On-site", "office-based", "in the office")
+	g := grammar.MustCompile(`
+grammar Workplace {
+    token TOP   { <where> }
+    token where { << @where >> }
+}`, where)
+	var found []string
+	for _, m := range g.FindAll("Fully remote or WFH; hybrid also fine. Office-based roles: none. On-site? No.").All() {
+		found = append(found, m.At("where.made").Str())
+	}
+	fmt.Printf("%q\n", found)
+}
+```
+
+</details>
 
 `Add` takes a canonical value and its synonyms, and matches the
 canonical value too, so "On-site?" would match if it were added that
@@ -1220,6 +1846,37 @@ fmt.Printf("%q\n", found)
 ["37.5 hours" "full-time" "4 hrs" "Part-time"]
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// <@name> matches the longest match of any of a pattern list's patterns,
+// so patterns kept outside the grammar, in a file or a table, can join
+// it.
+func main() {
+	hours := grammar.MustPatternList("hours",
+		`\d+ [ '.' \d+ ]? \s* :i [ hours? | hrs ]`,
+		`:i [ full | part ] \- time`,
+	)
+	g := grammar.MustCompile(`grammar Hours { token TOP { <@hours> } }`, hours)
+	var found []string
+	for _, m := range g.FindAll("37.5 hours a week, full-time; 4 hrs on call. Part-time considered.").All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", found)
+}
+```
+
+</details>
+
 `\-` is a hyphen: in a rule, a backslash before punctuation means the
 character itself.
 
@@ -1228,7 +1885,7 @@ character itself.
 A grammar says what text looks like, but not everything that makes it
 right: a pay range should run upwards, and "£43,742 – £35,392" doesn't.
 `<?{ name($/) }>` calls a Go function in the middle of the parse, with
-the match so far, and the parse goes on only if it says yes. Here it's
+the match so far (`$/` is Raku's name for it), and the parse goes on only if it says yes. Here it's
 inside the range's optional group, so a range that runs backwards isn't
 taken, and each figure stands alone.
 
@@ -1253,6 +1910,42 @@ fmt.Printf("%q\n", found)
 ```
 ["£28,407 – £34,581" "£43,742" "£35,392"]
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// <?{ name($/) }> calls a Go function in the middle of the parse, with
+// the match so far, and goes on only if it says yes: here, only if a
+// range runs upwards. A range that doesn't is left as two figures.
+func main() {
+	num := func(m *scalar.SV) float64 { return m.At("~").S(`,`, "", "gr").Num() }
+	ordered := grammar.Assertion("ordered", func(m *scalar.SV) bool {
+		return num(m.At("min")) <= num(m.At("max"))
+	}, "min", "max")
+	g := grammar.MustCompile(`
+grammar Band {
+    token TOP { '£' <min=num> [ \s* '–' \s* '£' <max=num> <?{ ordered($/) }> ]? }
+    token num { \d ** 1..3 [ ',' \d ** 3 ]* }
+}`, ordered)
+	var found []string
+	for _, m := range g.FindAll("Band 5: £28,407 – £34,581. Band 6 (a typo): £43,742 – £35,392.").All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", found)
+}
+```
+
+</details>
 
 `grammar.Assertion` names the function for the grammar, and says which
 captures it reads, `min` and `max`, so only those are built for it.
@@ -1292,6 +1985,37 @@ Skills: Go, Raku and SQL
 Go SQL (no sixth)
 false
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// At reads a match by a path of names, with a number for one match of a
+// list; Or gives a value in place of one that's missing. Subparse
+// matches from the start of the text, without having to reach the end.
+func main() {
+	g := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ \s* [ ',' | and ] \s* ] }
+    token skill { <:L>+ <[+#]>* }
+}`)
+	text := "Skills: Go, Raku and SQL. Nice to have: Rust."
+	m := g.Subparse(text)
+	fmt.Println(m.At("~"))
+	fmt.Println(m.At("skill.0.~"), m.At("skill.2.~"), m.At("skill.5.~").Or("(no sixth)"))
+	fmt.Println(g.Parse(text).Defined()) // Parse must match the whole text
+}
+```
+
+</details>
 
 `Subparse` matches from the start of the text, and stops where the
 grammar does; `Parse` must reach the end, so the same grammar fails on
@@ -1345,14 +2069,64 @@ grammar Pay {
 45000 55000
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// RangeActions turns a pay range into numbers. Each method is an action,
+// named after the rule it's for, and what it returns is that rule's made
+// value.
+type RangeActions struct{}
+
+// Amount is called for each <amount>: "55,000" is 55000, and "45k" is
+// 45000.
+func (RangeActions) Amount(m *scalar.SV) any {
+	n := m.At("num.~").S(`,`, "", "gr").Num()
+	if m.At("k").Defined() {
+		n *= 1000
+	}
+	return n
+}
+
+// Money is called for each <money>, after Amount, as actions run from the
+// innermost rule out, so it can read the amount's made value.
+func (RangeActions) Money(m *scalar.SV) any {
+	return m.At("amount.made")
+}
+
+func main() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ \s* '–' \s* <max=money> ]? }
+    token money  { '£' <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+}`)
+	m := pay.Find("Salary: £45k – £55,000, plus a bonus.", grammar.Actions(RangeActions{}))
+	fmt.Println(m.At("min.made"), m.At("max.made"))
+}
+```
+
+</details>
+
 This recipe is a whole file, as a type and its methods sit outside any
-function. In your program, the example function is your `main`.
+function. In the whole program, the example function is `main`.
 `grammar.Actions(RangeActions{})` hands the methods to the parse.
 
 ### Plain data, and structs
 
 `Values` reduces a match to plain data: each capture becomes its made
-value if an action made one, or else a hash of its own captures, or
+value if an action made one, or else a hash, scalar's map, of its own
+captures, or
 else its text. `To` does the same, then fills a struct from it,
 matching fields to captures by name, ignoring case.
 
@@ -1395,6 +2169,47 @@ for _, text := range []string{"Senior Data Engineer (Contract, Remote)", "Data E
 {Seniority: Role: Arrangement:[] Contract:[]} grammar: no match true
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// Values reduces a match to plain data: each capture to its made value,
+// if it has one, or else to its captures, or else to its text. To fills a
+// struct from the same, and says ErrNoMatch when there was no match.
+func main() {
+	g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { <seniority>? \s* <role> [ \s* '(' ~ ')' [ [ <arrangement> | <contract> ]+ % [ ',' \s* ] ] ]? }
+    token seniority   { :i [ senior | junior | lead | principal ] }
+    token role        { <:Lu> \w* [ \s+ <:Lu> \w* ]* }
+    token arrangement { :i [ remote | hybrid | 'on-site' ] }
+    token contract    { :i [ contract | permanent | 'fixed-term' ] }
+}`)
+	m := g.Parse("Senior Data Engineer (Contract, Remote)")
+	fmt.Println(grammar.Values(m).Dump())
+
+	type Title struct {
+		Seniority, Role       string
+		Arrangement, Contract []string // inside a repeat, so lists
+	}
+	for _, text := range []string{"Senior Data Engineer (Contract, Remote)", "Data Engineer", "data engineer wanted!"} {
+		t, err := grammar.To[Title](g.Parse(text))
+		fmt.Printf("%+v %v %v\n", t, err, errors.Is(err, grammar.ErrNoMatch))
+	}
+}
+```
+
+</details>
+
 A capture inside a repeat, as `arrangement` and `contract` are here,
 is a list, even when it matched once, so its field is a slice. A
 capture that didn't match leaves its field empty. When there's no match
@@ -1405,7 +2220,8 @@ mistaken for an empty title; `errors.Is` checks for it.
 
 `ToAll` is `To` for every match `FindAll` found, in order. A capture
 by position has a number for its name, so a struct field takes it by a
-`json` tag naming the number. `To` turns the text "5" into the `int` 5
+`json` tag naming the number: the text in backquotes after the field,
+which `To` reads as Go's `encoding/json` does. `To` turns the text "5" into the `int` 5
 for a field that wants a number.
 
 <!-- recipe: ExampleToAll_bands -->
@@ -1425,6 +2241,36 @@ fmt.Printf("%+v %v\n", bands, err)
 ```
 [{Number:5 Half:} {Number:6 Half:} {Number:8 Half:a}] <nil>
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// ToAll is To for every match FindAll found. A capture by position, such
+// as ( … )'s 0, fills the field whose json tag names it.
+func main() {
+	g := grammar.MustCompile(`
+grammar Band {
+    token TOP { :i band \s* (\d) [ $<half>=[ <[ab]> ] ]? }
+}`)
+	type Band struct {
+		Number int `json:"0"`
+		Half   string
+	}
+	bands, err := grammar.ToAll[Band](g.FindAll("Roles at Band 5, Band 6 and band 8a."))
+	fmt.Printf("%+v %v\n", bands, err)
+}
+```
+
+</details>
 
 ### Captures in order
 
@@ -1468,6 +2314,53 @@ seniority="Senior" role="Data Engineer" contract="Contract" arrangement="Remote"
 <seniority>Senior</seniority> <role>Data Engineer</role> (<contract>Contract</contract>, <arrangement>Remote</arrangement>)
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// A match is a hash, which keeps each name's matches in order, but not
+// the order of different names. Caps gives the captures in the order the
+// text has them, and Chunks the text between them too, so the chunks
+// rebuild the text.
+func main() {
+	g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { <seniority>? \s* <role> [ \s* '(' ~ ')' [ [ <arrangement> | <contract> ]+ % [ ',' \s* ] ] ]? }
+    token seniority   { :i [ senior | junior | lead | principal ] }
+    token role        { <:Lu> \w* [ \s+ <:Lu> \w* ]* }
+    token arrangement { :i [ remote | hybrid | 'on-site' ] }
+    token contract    { :i [ contract | permanent | 'fixed-term' ] }
+}`)
+	m := g.Parse("Senior Data Engineer (Contract, Remote)")
+	var caps []string
+	for name, c := range grammar.Caps(m) {
+		caps = append(caps, fmt.Sprintf("%s=%q", name, c.At("~").Str()))
+	}
+	fmt.Println(strings.Join(caps, " "))
+
+	var marked strings.Builder
+	for name, c := range grammar.Chunks(m) {
+		if name == "~" { // the text between captures
+			marked.WriteString(c.Str())
+			continue
+		}
+		fmt.Fprintf(&marked, "<%s>%s</%s>", name, c.At("~").Str(), name)
+	}
+	fmt.Println(marked.String())
+}
+```
+
+</details>
+
 ## Real postings
 
 Postings don't hold still. They write the same title a dozen ways, put
@@ -1509,6 +2402,46 @@ fmt.Printf("%q %v\n", found, err)
 ```
 ["Front End Developer" "Front End Developer" "IT Support" "Java Developer"] <nil>
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A list of job titles, with the options postings need: Plurals for
+// "Developers", LooseSpacing for "Front-End" and JoinedSpacing for
+// "frontend", ExactAcronyms so "it" isn't "IT", and WholeWords so "Java"
+// isn't the start of "JavaScript".
+func main() {
+	titles := grammar.NewWordList("titles",
+		grammar.FoldCase(), grammar.Plurals(), grammar.LooseSpacing(),
+		grammar.JoinedSpacing(), grammar.ExactAcronyms(), grammar.WholeWords())
+	if err := titles.AddRules(`
+Front End Developer, Front End Engineer, UI Developer
+IT Support, Helpdesk Analyst
+Java Developer, Java Engineer, Java
+`); err != nil {
+		fmt.Println(err)
+		return
+	}
+	g := grammar.MustCompile(`grammar Titles { token TOP { @titles } }`, titles)
+
+	text := "Hiring Front-End Developers and a frontend engineer. " +
+		"Not a JavaScript Developer, and it support is someone else's job: " +
+		"ask our IT Support team, or a Java developer."
+	found, err := grammar.ToAll[string](g.FindAll(text))
+	fmt.Printf("%q %v\n", found, err)
+}
+```
+
+</details>
 
 Each option is there for something real postings do:
 
@@ -1580,6 +2513,65 @@ for _, text := range []string{
 {Seniority:Lead Title:Software Engineer Team: Arrangement:} <nil>
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// The workflow grammar is for: synonym lists, such as you'd pull from a
+// synonym store, a grammar that says where each kind of word goes, and
+// grammar.To to hand back typed Go. Every spelling of a title, a seniority
+// or a working arrangement comes out as its canonical value.
+func main() {
+	seniority := grammar.NewWordList("seniority", grammar.FoldCase())
+	titles := grammar.NewWordList("titles", grammar.FoldCase(), grammar.LooseSpacing())
+	arrangements := grammar.NewWordList("arrangements", grammar.FoldCase(), grammar.LooseSpacing())
+	for l, rules := range map[*grammar.WordList]string{
+		seniority:    "Senior, Snr, Sr\nLead\nJunior, Jnr, Jr",
+		titles:       "Software Engineer, Software Developer, SWE, Developer\nProduct Manager, PM",
+		arrangements: "Remote, WFH, home based\nHybrid\nOnsite, on-site, office based",
+	} {
+		if err := l.AddRules(rules); err != nil {
+			fmt.Println(err)
+			return
+		}
+	}
+
+	g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { [ <seniority> \s+ ]? <title> [ \s* <.dash> \s* <team> ]? [ \s* '(' <arrangement> ')' ]? }
+    token seniority   { @seniority }
+    token title       { @titles }
+    token arrangement { @arrangements }
+    token dash        { '-' | '–' | '|' }
+    token team        { \w+ [ ' ' \w+ ]* }
+}`, seniority, titles, arrangements)
+
+	// Capture names fill the fields of the same names, ignoring case: each
+	// word list's rule gives its canonical value, and team its text.
+	type Title struct {
+		Seniority, Title, Team, Arrangement string
+	}
+	for _, text := range []string{
+		"Snr SWE – Payments (WFH)",
+		"product manager | Growth (office based)",
+		"Lead Software Developer",
+	} {
+		t, err := grammar.To[Title](g.Parse(text))
+		fmt.Printf("%+v %v\n", t, err)
+	}
+}
+```
+
+</details>
+
 A capture that isn't there, such as the team in the last title, leaves
 its field empty. As the lists fold case and make canonical values, this
 recipe isn't run in Raku.
@@ -1618,6 +2610,41 @@ roles 5
 map[pm:[Product Manager Project Manager]]
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A word list can say what it holds, so a test can check a list that
+// comes from a file or a synonym store before a grammar relies on it.
+func main() {
+	roles := grammar.NewWordList("roles", grammar.FoldCase())
+	if err := roles.AddRules(`
+# one rule a line, as a synonym store keeps them
+Product Manager, Product Owner
+Project Manager, Delivery Manager
+PM => Product Manager, Project Manager
+`); err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(roles.Name(), roles.Len())
+	fmt.Printf("%q\n", roles.Phrases())
+	fmt.Printf("%q\n", roles.Canonicals())
+	fmt.Printf("%q\n", roles.Canonical("delivery manager"))
+	fmt.Println(roles.Ambiguous())
+}
+```
+
+</details>
+
 `=>` maps a phrase to what it means without it being one of them, so
 "pm" means both kinds of manager; `Ambiguous` finds such phrases, and a
 match of one has the first meaning as its made value. With `FoldCase`
@@ -1628,8 +2655,8 @@ them.
 
 A heading such as "Legal notice" tells you what follows: the legal
 part. A rule written with `=>` says so, mapping each phrase on the left
-to the value on the right. Usually the value becomes a phrase too, as in
-Elasticsearch, so "legal" on its own would also match. `MapOnly` stops
+to the value on the right. Usually the value becomes a phrase too, as
+synonym stores such as Elasticsearch have it, so "legal" on its own would also match. `MapOnly` stops
 that: here, "Legal Secretary" isn't a heading, and `Canonical` finds no
 meaning for "legal".
 
@@ -1663,13 +2690,55 @@ fmt.Printf("%q\n", headings.Canonical("legal"))
 []
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// MapOnly maps a phrase to a value without making the value a phrase
+// too, so "legal" can be what a heading means without "legal" being a
+// heading.
+func main() {
+	headings := grammar.NewWordList("headings", grammar.FoldCase(), grammar.MapOnly())
+	for _, rule := range []string{
+		"legal notice, the legal bit => legal",
+		"about the role, the role, your role => role",
+	} {
+		if err := headings.AddRule(rule); err != nil {
+			fmt.Println(err)
+			return
+		}
+	}
+	g := grammar.MustCompile(`
+grammar Heading {
+    token TOP     { ^^ <heading> ':' }
+    token heading { @headings }
+}`, headings)
+	text := "About the role: building maps.\nLegal Secretary wanted.\nLegal notice: we are an equal opportunities employer."
+	for _, m := range g.FindAll(text).All() {
+		fmt.Printf("%-15q %s\n", m.At("heading.~").Str(), m.At("heading.made"))
+	}
+	fmt.Printf("%q\n", headings.Canonical("legal"))
+}
+```
+
+</details>
+
 `AddRule` adds one rule at a time, for rules that come from somewhere
 one by one; `AddRules` takes many, a line each. As the list folds case
 and maps phrases to values, this recipe isn't run in Raku.
 
 ### Rates from a synonym store
 
-When you keep synonyms in a store, such as Elasticsearch's or Solr's,
+When you keep synonyms in a store, such as those of the search engines
+Elasticsearch and Solr,
 `WordLists` makes a list of each set of rules, ready to hand to
 `Compile`. Here the units of a rate come from the store, and the
 grammar refers to them as `@units`.
@@ -1706,6 +2775,50 @@ for _, text := range []string{"£450 per WK", "£18/hr", "£40000 p.a."} {
 18 Hour
 40000 Year
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// WordLists makes a word list of each set of synonym rules, in the format
+// Elasticsearch and Solr use, so the lists can live wherever your
+// synonyms are kept rather than in code.
+func main() {
+	// as they might come from a synonym store, one set of rules per list
+	stored := map[string]string{
+		"units":     "Year, annum, pa, p.a.\nWeek, wk, pw\nHour, hr, ph",
+		"seniority": "Senior, Snr, Sr\nJunior, Jnr, Jr",
+	}
+	uses, err := grammar.WordLists(stored, grammar.FoldCase())
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	g, err := grammar.Compile(`
+grammar Rate {
+    token TOP  { '£' $<amount>=[ \d+ ] \s* [ per | a | '/' ]? \s* <unit> }
+    token unit { @units }
+}`, uses...)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	for _, text := range []string{"£450 per WK", "£18/hr", "£40000 p.a."} {
+		m := g.Parse(text)
+		fmt.Println(m.At("amount.~"), m.At("unit.made"))
+	}
+}
+```
+
+</details>
 
 A list the grammar doesn't use, `seniority` here, is simply not
 called. `Compile` and `WordLists` return errors rather than panicking,
@@ -1751,6 +2864,49 @@ daily: 9am to 5:30pm "9am – 5:30pm"
 shifts: 12 hours   "12-hour shifts"
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// A proto is a family of rules, one for each way a posting puts the
+// same thing; <hours> matches whichever variant fits, and each
+// variant can have its own action.
+func main() {
+	g := grammar.MustCompile(`
+grammar Hours {
+    token TOP { <hours> }
+    proto token hours {*}
+    token hours:sym<weekly> { <n> \s* [ hours | hrs ] \s+ [ per \s+ week | a \s+ week | pw ] }
+    token hours:sym<daily>  { <start=time> \s* [ '-' | '–' | to ] \s* <end=time> }
+    token hours:sym<shifts> { <n> '-'? \s* hour \s+ <sym> }
+    token n    { \d+ [ '.' \d+ ]? }
+    token time { \d ** 1..2 [ ':' \d\d ]? [ am | pm ] }
+}`)
+	acts := grammar.Actions(map[string]func(*scalar.SV) any{
+		"hours:sym<weekly>": func(m *scalar.SV) any { return "weekly: " + m.At("n.~").Str() },
+		"hours:sym<daily>": func(m *scalar.SV) any {
+			return "daily: " + m.At("start.~").Str() + " to " + m.At("end.~").Str()
+		},
+		"hours:sym<shifts>": func(m *scalar.SV) any { return "shifts: " + m.At("n.~").Str() + " hours" },
+	})
+	text := "37.5 hours per week, 9am – 5:30pm, or 12-hour shifts."
+	for _, m := range g.FindAll(text, acts).All() {
+		fmt.Printf("%-18s %q\n", m.At("hours.made"), m.At("~"))
+	}
+}
+```
+
+</details>
+
 Inside a variant, `<sym>` matches the name in its angle brackets, so
 `hours:sym<shifts>` matches the word "shifts". Each variant has its own
 action, named after it in full. A grammar that extends this one can add
@@ -1784,6 +2940,39 @@ About you:        "you like Go."
 How to apply:     "email us."
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// Split cuts a text at a grammar's matches, keeping each match's text
+// in place between the pieces, so a grammar of headings cuts a
+// description into sections.
+func main() {
+	headings := grammar.MustCompile(`
+grammar Headings {
+    token TOP     { <?after [ ^ | '.' \s+ ]> <heading> ':' }
+    token heading { :i [ 'What you will do' | 'About you' | 'How to apply' ] }
+}`)
+	text := "We're hiring. What you will do: lead a team. About you: you like Go. How to apply: email us."
+	pieces := headings.Split(text).StrSlice()
+	fmt.Printf("%q\n", pieces[0]) // before the first heading
+	for i := 1; i+1 < len(pieces); i += 2 {
+		fmt.Printf("%-17s %q\n", pieces[i], strings.TrimSpace(pieces[i+1]))
+	}
+}
+```
+
+</details>
+
 The pieces alternate, text then heading, and there's always text
 before the first heading and after the last, even if it's empty. The
 lookbehind, `<?after …>`, means a heading counts only at the start of
@@ -1814,6 +3003,36 @@ What you will do: "lead a team."
 About you:        "you like Go."
 How to apply:     "email us."
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// A section is a heading and what follows it, up to the next heading:
+// <!heading> stops the body where another heading starts.
+func main() {
+	g := grammar.MustCompile(`
+grammar Sections {
+    token TOP     { <heading> \s* $<body>=[ [ <!heading> . ]+ ] }
+    token heading { :i [ 'What you will do' | 'About you' | 'How to apply' ] ':' }
+}`)
+	text := "We're hiring. What you will do: lead a team. About you: you like Go. How to apply: email us."
+	for _, m := range g.FindAll(text).All() {
+		fmt.Printf("%-17s %q\n", m.At("heading.~"), strings.TrimSpace(m.At("body.~").Str()))
+	}
+}
+```
+
+</details>
 
 `<?heading>` is the opposite, succeeding only where a heading starts.
 Both are lookarounds, like `<?before …>`, written as a call to a rule
@@ -1870,6 +3089,60 @@ Pay    "£45k - £55,000 per annum"
 55,000
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A role is a library of rules that grammars take in with does; a
+// grammar inherits from one or more others with is, and overrides a
+// rule by defining its own. Compile each once, and pass it to the
+// grammars that use it.
+func main() {
+	money := grammar.MustCompile(`
+role Money {
+    token money  { '£' \s? <amount> }
+    token amount { <num> $<k>=[:i k]? }
+    token num    { \d+ [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+}`)
+	salary := grammar.MustCompile(`
+grammar Salary does Money {
+    token TOP   { <range> }
+    token range { <min=money> \s* [ '-' | '–' | to ] \s* <max=money> }
+}`, money)
+	bonus := grammar.MustCompile(`
+grammar Bonus does Money {
+    token TOP { :i bonus \s+ [ of | 'up to' ] \s+ <money> }
+}`, money)
+	period := grammar.MustCompile(`
+grammar Period {
+    token TOP    { <period> }
+    token period { :i per \s+ [ annum | year | hour ] }
+}`)
+	pay := grammar.MustCompile(`
+grammar Pay is Salary is Period {
+    token TOP { <range> \s+ <period> }
+}`, salary, period)
+
+	text := "Pay: £45k - £55,000 per annum, plus a bonus of £5k."
+	for _, g := range []*grammar.Grammar{salary, bonus, period, pay} {
+		for _, m := range g.FindAll(text).All() {
+			fmt.Printf("%-6s %q\n", g.Name(), m.At("~"))
+		}
+	}
+	fmt.Println(pay.Find(text).At("range.max.amount.num.~"))
+}
+```
+
+</details>
+
 Each grammar is compiled once, and passed to `MustCompile` for the
 grammars that use it, so money is written once. `Pay` reads
 `range.max.amount.num`: the capture names go down through the rules,
@@ -1880,7 +3153,8 @@ from `Pay` to `Salary` to `Money`, wherever each was defined.
 Sooner or later a grammar won't match text you think it should. grammar
 can tell you where it gave up and what it expected, check your paths
 before they fail quietly, and show you the parse as it happens. These
-recipes use the tour's pay grammar, kept in a constant:
+recipes use the tour's pay grammar, kept in a constant, which each
+one's whole program includes:
 
 <!-- recipe: payGrammar -->
 ```go
@@ -1932,6 +3206,50 @@ grammar Pay: line 1, column 15: expected end of text, found ", DOE"
 column 8, expected ["<money>"], found "55,000"
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// payGrammar is the tour's pay grammar, as several recipes use it.
+const payGrammar = `
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`
+
+// ParseErr says where a parse got furthest, and what it expected there,
+// which is usually where the grammar and the text part company.
+func main() {
+	pay := grammar.MustCompile(payGrammar)
+	for _, text := range []string{"£45k - 55,000", "£45k - £55,00", "£45k - £55k pa, DOE"} {
+		_, err := pay.ParseErr(text)
+		fmt.Println(err)
+	}
+
+	// The same, as fields, for a program to act on
+	_, err := pay.ParseErr("£45k - 55,000")
+	var pe *grammar.ParseError
+	if errors.As(err, &pe) {
+		fmt.Printf("column %d, expected %q, found %q\n", pe.Column, pe.Expected, pe.Found)
+	}
+}
+```
+
+</details>
+
 The first says a `£` was missing before 55,000. The second ran out of
 text inside `\d ** 3`. The third matched, but left text over, which
 `Parse` doesn't allow. The error is a `*grammar.ParseError`, whose fields
@@ -1963,6 +3281,45 @@ grammar Pay: line 1, column 11: expected <amount>, found "TBC. Hours: 37.5 per" 
 grammar Pay: line 1, column 1: expected <money>, found "Up to £45k"
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// payGrammar is the tour's pay grammar, as several recipes use it.
+const payGrammar = `
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`
+
+// FindErr says why a search found nothing: of its attempts at each
+// position, the one that got furthest past where it started.
+func main() {
+	pay := grammar.MustCompile(payGrammar)
+	text := "Salary: £ TBC. Hours: 37.5 per week"
+	_, err := pay.FindErr(text)
+	fmt.Println(err)
+	all, err := pay.FindAllErr(text)
+	fmt.Println(all.Length(), err != nil)
+	_, err = pay.SubparseErr("Up to £45k") // Subparse must match from the start
+	fmt.Println(err)
+}
+```
+
+</details>
+
 Here the attempt from the `£` at column 9 got furthest: it expected an
 amount and found "TBC".
 
@@ -1989,6 +3346,42 @@ period.~ <nil>
 min.amont grammar Pay: path "min.amont": rule money has no capture "amont" (it has: amount)
 per.~ grammar Pay: path "per.~": rule TOP has no capture "per" (it has: max, min, money, period)
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// payGrammar is the tour's pay grammar, as several recipes use it.
+const payGrammar = `
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`
+
+// A misspelt capture reads undef, as one that didn't match does, so a
+// typo fails quietly. CheckPath says whether a path can ever be defined,
+// and if not, why: a test can check every path a program reads.
+func main() {
+	pay := grammar.MustCompile(payGrammar)
+	for _, path := range []string{"min.amount.num.~", "max.amount.k.~", "period.~", "min.amont", "per.~"} {
+		fmt.Println(path, pay.CheckPath(path))
+	}
+}
+```
+
+</details>
 
 A capture that's in the grammar but optional, such as `max.amount.k`,
 passes: some text could define it.
@@ -2019,6 +3412,39 @@ TOP
 |  * MATCH " per annum"
 * MATCH "£45k per annum"
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"os"
+
+	"github.com/nukopian/grammar"
+)
+
+// payGrammar is the tour's pay grammar, as several recipes use it.
+const payGrammar = `
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`
+
+// Trace prints each rule as it's tried, indented by depth, with what it
+// matched or FAIL, as Raku's Grammar::Tracer does.
+func main() {
+	pay := grammar.MustCompile(payGrammar)
+	pay.Parse("£45k per annum", grammar.Trace(os.Stdout))
+}
+```
+
+</details>
 
 `sep` failed, as the text has no range, and the parse went on to
 `period`, which matched " per annum".
@@ -2082,6 +3508,60 @@ fmt.Println("the same as the text:", built.FindAll(text).Diff(written.FindAll(te
 the same as the text: true
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"unicode"
+
+	"github.com/nukopian/grammar"
+)
+
+// A grammar can be built in Go as well as written as text: New starts
+// one, and each rule's body is made of nodes, one for each piece of the
+// syntax. This is the tour's pay grammar, less its period, both ways.
+func main() {
+	digit := grammar.Class(unicode.IsDigit) // \d
+	space := grammar.Class(unicode.IsSpace) // \s
+	built := grammar.New("Pay").
+		Token("TOP", grammar.Seq(
+			grammar.Alias("min", "money"),
+			grammar.Opt(grammar.Seq(grammar.Silent("sep"), grammar.Alias("max", "money"))))).
+		Token("money", grammar.Seq(grammar.Lit("£"), grammar.Opt(space), grammar.Call("amount"))).
+		Token("amount", grammar.Seq(
+			grammar.Call("num"),
+			grammar.Opt(grammar.Named("k", grammar.IgnoreCase(grammar.Lit("k")))))).
+		Token("num", grammar.Seq(
+			grammar.Repeat(digit, 1, 3),
+			grammar.Star(grammar.Seq(grammar.Lit(","), grammar.Repeat(digit, 3, 3))))).
+		Token("sep", grammar.Seq(
+			grammar.Star(space),
+			grammar.Alt(grammar.Lit("-"), grammar.Lit("–"), grammar.Lit("to")),
+			grammar.Star(space)))
+
+	written := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+}`)
+
+	text := "We pay £45k – £55,000 per annum, plus a £5K bonus."
+	for _, m := range built.FindAll(text).All() {
+		fmt.Println(m.At("min.~"), m.At("max.~").Or("-"))
+	}
+	fmt.Println("the same as the text:", built.FindAll(text).Diff(written.FindAll(text)) == "")
+}
+```
+
+</details>
+
 `Class` takes any Go function from a character to a bool, so `\d` is
 `unicode.IsDigit` here. `Alias` is `<min=money>`, `Silent` is `<.sep>`,
 and `Named` is `$<k>=[ … ]`.
@@ -2111,6 +3591,37 @@ fmt.Println(loop.Check())
 grammar Pay: rule TOP calls <amout>, which doesn't exist
 grammar Skills: rule TOP is left-recursive: TOP → TOP calls itself again before matching any text
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"unicode"
+
+	"github.com/nukopian/grammar"
+)
+
+// A grammar built in Go is checked only when it's first used, as Compile
+// can't see it. Check finds its mistakes sooner: a call to a rule that
+// doesn't exist, and a rule that calls itself before matching anything.
+func main() {
+	typo := grammar.New("Pay").
+		Token("TOP", grammar.Seq(grammar.Lit("£"), grammar.Call("amout"))).
+		Token("amount", grammar.Plus(grammar.Class(unicode.IsDigit)))
+	fmt.Println(typo.Check())
+
+	loop := grammar.New("Skills").
+		Token("TOP", grammar.Seq(grammar.Call("TOP"), grammar.Lit(","), grammar.Call("skill"))).
+		Token("skill", grammar.Plus(grammar.Class(unicode.IsLetter)))
+	fmt.Println(loop.Check())
+}
+```
+
+</details>
 
 The second mistake is subtler: `TOP` calls itself before matching any
 text, so it would never stop. Rakudo, given the same grammar and
@@ -2182,6 +3693,72 @@ Rota  "12-hour shifts"
 the same as the text: true
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"unicode"
+
+	"github.com/nukopian/grammar"
+)
+
+// Roles, protos and extensions in Go: NewRole makes a role, Does takes
+// it in, Proto declares a family of rules, and Extend makes a grammar
+// that inherits another's rules and can add variants to its protos.
+func main() {
+	digit := grammar.Class(unicode.IsDigit)
+	space := grammar.Class(unicode.IsSpace)
+	times := grammar.NewRole("Times").
+		Token("time", grammar.Seq(
+			grammar.Repeat(digit, 1, 2),
+			grammar.Opt(grammar.Seq(grammar.Lit(":"), grammar.Repeat(digit, 2, 2))),
+			grammar.Alt(grammar.Lit("am"), grammar.Lit("pm"))))
+	hours := grammar.New("Hours").Does(times).
+		Token("TOP", grammar.Call("hours")).
+		Proto("hours").
+		Token("hours:sym<daily>", grammar.Seq(
+			grammar.Alias("start", "time"),
+			grammar.Star(space), grammar.Alt(grammar.Lit("–"), grammar.Lit("to")), grammar.Star(space),
+			grammar.Alias("end", "time")))
+	rota := hours.Extend("Rota").
+		Token("hours:sym<shifts>", grammar.Seq(
+			grammar.Named("n", grammar.Plus(digit)), grammar.Opt(grammar.Lit("-")), grammar.Star(space),
+			grammar.Lit("hour"), grammar.Plus(space), grammar.Sym()))
+	fmt.Println(times.IsRole(), hours.IsRole())
+
+	text := "9am – 5:30pm, or 12-hour shifts."
+	for _, g := range []*grammar.Grammar{hours, rota} {
+		for _, m := range g.FindAll(text).All() {
+			fmt.Printf("%-5s %q\n", g.Name(), m.At("~"))
+		}
+	}
+
+	// The same, written as text
+	wTimes := grammar.MustCompile(`
+role Times {
+    token time { \d ** 1..2 [ ':' \d ** 2 ]? [ am | pm ] }
+}`)
+	wHours := grammar.MustCompile(`
+grammar Hours does Times {
+    token TOP { <hours> }
+    proto token hours {*}
+    token hours:sym<daily> { <start=time> \s* [ '–' | to ] \s* <end=time> }
+}`, wTimes)
+	wRota := grammar.MustCompile(`
+grammar Rota is Hours {
+    token hours:sym<shifts> { $<n>=[ \d+ ] '-'? \s* hour \s+ <sym> }
+}`, wHours)
+	fmt.Println("the same as the text:",
+		hours.FindAll(text).Diff(wHours.FindAll(text)) == "" && rota.FindAll(text).Diff(wRota.FindAll(text)) == "")
+}
+```
+
+</details>
+
 `Hours` knows only the daily variant, so it finds one match; `Rota`
 inherits that and adds shifts, so it finds both. `Sym` is `<sym>`, which
 matches "shifts", the name in the variant's angle brackets.
@@ -2190,8 +3767,8 @@ matches "shifts", the name in the variant's angle brackets.
 
 Each piece of the syntax has a node. This table writes each one both
 ways, builds a grammar of each, and checks the two find the same
-matches. Each row is run in Raku as well, so the table is a phrasebook
-you can trust, from the text to Go.
+matches. Each row is run in Raku as well, so you can trust the table
+both ways, from the text to Go.
 
 <!-- recipe: ExampleGrammar_Regex_syntaxInGo -->
 ```go
@@ -2263,6 +3840,75 @@ for _, row := range rows {
 @langs                   true  ["Go" "Raku" "SQL"]
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"unicode"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// Every piece of the syntax has a node in Go. This table writes each
+// both ways, builds a grammar of each, and checks the two find the same
+// matches in a posting's text.
+func main() {
+	digit := grammar.Class(unicode.IsDigit) // \d
+	word := grammar.Class(unicode.IsLetter) // a letter, as <:L>
+	upper := grammar.Class(unicode.IsUpper) // <:Lu>
+	pound := grammar.Class(func(r rune) bool { return r == '£' || unicode.IsDigit(r) })
+	big := func(m *scalar.SV) bool { return m.At("~").Num() >= 100 }
+	langs := grammar.NewWordList("langs")
+	langs.Add("Go").Add("Raku").Add("SQL")
+
+	rows := []struct {
+		text string
+		node grammar.Node
+	}{
+		{`'£' <?before \d>`, grammar.Seq(grammar.Lit("£"), grammar.Before(digit))},
+		{`'£' <!before \d>`, grammar.Seq(grammar.Lit("£"), grammar.NotBefore(digit))},
+		{`<?after '£'> \d+`, grammar.Seq(grammar.After(grammar.Lit("£")), grammar.Plus(digit))},
+		{`<!after <[£\d]>> \d+`, grammar.Seq(grammar.NotAfter(pound), grammar.Plus(digit))},
+		{`(\d) $0`, grammar.Seq(grammar.Capture(digit), grammar.Backref("0"))},
+		{`[\d+]+ % ','`, grammar.Plus(grammar.Plus(digit)).Sep(grammar.Lit(","))},
+		{`[\d+]+ %% ','`, grammar.Plus(grammar.Plus(digit)).SepTrailing(grammar.Lit(","))},
+		{`'(' ~ ')' \d+`, grammar.Goal(grammar.Lit("("), grammar.Lit(")"), grammar.Plus(digit))},
+		{`'£' \d+? 'k'`, grammar.Seq(grammar.Lit("£"), grammar.Plus(digit).Frugal(), grammar.Lit("k"))},
+		{`\d+ '5'`, grammar.Seq(grammar.Plus(digit), grammar.Lit("5"))},
+		{`[ :r \d+ ] '5'`, grammar.Seq(grammar.Ratchet(grammar.Plus(digit), true), grammar.Lit("5"))},
+		{`<n=.num> 'k'`, grammar.Seq(grammar.AliasOnly("n", "num"), grammar.Lit("k"))},
+		{`\d+ || <:L>+`, grammar.First(grammar.Plus(digit), grammar.Plus(word))},
+		{`<:L>+ & [ <:Lu> <:L>* ]`, grammar.Conj(grammar.Plus(word), grammar.Seq(upper, grammar.Star(word)))},
+		{`\d+ <?{ big($/) }>`, grammar.Seq(grammar.Plus(digit), grammar.Assert("big", big))},
+		{`\d+ <!{ big($/) }>`, grammar.Seq(grammar.Plus(digit), grammar.AssertNot("big", big))},
+		{`@langs`, grammar.Words(langs)},
+	}
+	text := "Pay £45k or £5k, (12) 455 shifts; Go, Raku and SQL, 1,2,3, £ TBC 11"
+	for _, row := range rows {
+		built := grammar.New("G").
+			Regex("TOP", row.node).
+			Token("num", grammar.Plus(digit))
+		written := grammar.MustCompile(`grammar G {
+    regex TOP { `+row.text+` }
+    token num { \d+ }
+}`, grammar.Assertion("big", big), langs)
+		var found []string
+		for _, m := range built.FindAll(text).All() {
+			found = append(found, m.At("~").Str())
+		}
+		same := built.FindAll(text).Diff(written.FindAll(text)) == ""
+		fmt.Printf("%-24s %-5v %q\n", row.text, same, found)
+	}
+}
+```
+
+</details>
+
 Some rows are worth a second look. `\d+ '5'` finds "45" and "455",
 giving back a digit to make room for the 5; with `:r` it can't give
 back, so it finds nothing. In a regex, a code assertion that says no
@@ -2328,8 +3974,61 @@ grammar Shout: line 1, column 43: expected '!', found end of text
 true grammar Dots: match too deep: gave up after 1000 levels, in TOP from line 1, column 1 (see DepthLimit)
 ```
 
-The limits are lowered here so the example is quick; in a program you'd
-leave them, or set them once at startup. `Find`, `FindAll` and `Parse`
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// A regex rule that can try a text in too many ways runs away. StepLimit
+// caps the steps one call may take, and DepthLimit how deep it may
+// recurse; past either, ParseErr returns an error that says where.
+func main() {
+	defer func(steps, depth int) { grammar.StepLimit, grammar.DepthLimit = steps, depth }(grammar.StepLimit, grammar.DepthLimit)
+	grammar.StepLimit = 100_000 // lowered so the example is quick: the default is about a second's work
+	grammar.DepthLimit = 1_000
+
+	// Each word can be split into smaller words in many ways, and with no
+	// "!" at the end, the regex tries them all.
+	runaway := grammar.MustCompile(`
+grammar Shout {
+    regex TOP  { <word>* '!' }
+    regex word { \w+ \s? }
+}`)
+	_, err := runaway.ParseErr("we are looking for an experienced engineer")
+	var steps *grammar.StepLimitError
+	fmt.Println(errors.As(err, &steps), err)
+
+	// The same as tokens, which don't give back, fails at once.
+	calm := grammar.MustCompile(`
+grammar Shout {
+    token TOP  { <word>* '!' }
+    token word { \w+ \s? }
+}`)
+	_, err = calm.ParseErr("we are looking for an experienced engineer")
+	fmt.Println(err)
+
+	deep := grammar.MustCompile(`grammar Dots { token TOP { '.'* } }`)
+	_, err = deep.ParseErr(strings.Repeat(".", 5_000))
+	var depth *grammar.DepthLimitError
+	fmt.Println(errors.As(err, &depth), err)
+}
+```
+
+</details>
+
+The limits are lowered here so the example is quick, and the first line
+puts them back when it's done: `defer` runs a function as the one
+around it returns. In a program you'd leave them, or set them once at
+startup. `Find`, `FindAll` and `Parse`
 panic past a limit rather than return an error, as they have no error to
 return. The usual fix is a `token`, which doesn't give back, wherever
 the grammar doesn't need to: the same grammar written with tokens fails
@@ -2364,6 +4063,38 @@ for _, opts := range [][]grammar.Option{nil, {grammar.Overlap()}, {grammar.Outer
 ["In this role you will" "you will need" "Company Profile" "Profile"]
 ["In this role you will" "you will need" "Company Profile"]
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// FindAll goes on from the end of each match, so matches that overlap
+// are lost. Overlap finds a match from every place one starts, and
+// Outermost keeps those not wholly inside another.
+func main() {
+	cues := grammar.NewWordList("cues", grammar.FoldCase())
+	cues.Add("in this role you will").Add("you will need").Add("company profile").Add("profile")
+	g := grammar.MustCompile(`grammar Cues { token TOP { @cues } }`, cues)
+	text := "In this role you will need Go. Company Profile: we make maps."
+	for _, opts := range [][]grammar.Option{nil, {grammar.Overlap()}, {grammar.Outermost()}} {
+		var found []string
+		for _, m := range g.FindAll(text, opts...).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%q\n", found)
+	}
+}
+```
+
+</details>
 
 Raku has `:ov` but nothing like `Outermost`. The Raku check runs this
 grammar without either option.
@@ -2402,6 +4133,40 @@ Sat 10:00 - 14:00
 17:30
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// Rule starts a match at another rule than TOP, and Pos starts it part
+// of the way into the text.
+func main() {
+	g := grammar.MustCompile(`
+grammar Rota {
+    token TOP  { <day> \s+ <time> \s* [ '-' | '–' ] \s* <time> }
+    token day  { Mon | Tue | Wed | Thu | Fri | Sat | Sun }
+    token time { \d ** 1..2 ':' \d\d }
+}`)
+	text := "Shifts: Mon 09:00 - 17:00, Sat 10:00 - 14:00."
+	var times []string
+	for _, m := range g.FindAll(text, grammar.Rule("time")).All() {
+		times = append(times, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", times)
+	fmt.Println(g.Find(text).At("~"))
+	fmt.Println(g.Find(text, grammar.Pos(26)).At("~"))
+	fmt.Println(g.Parse("17:30", grammar.Rule("time")).At("~"))
+}
+```
+
+</details>
 
 ### Regexes you already have
 
@@ -2409,8 +4174,8 @@ If you have regexes already, you needn't rewrite them all at once. A
 pattern list holds patterns written as a rule's body is, made at run
 time, perhaps from configuration, and `<@refs>` matches the longest.
 `NewPatternList` returns an error for a pattern that won't compile, where
-Raku would find out only when it tried it. `Re` takes a Perl-style regex
-as it is, for a grammar built in Go.
+Raku would find out only when it tried it. `Re` takes a Perl-style regex,
+the kind most languages use, as it is, for a grammar built in Go.
 
 <!-- recipe: ExampleRe_existing -->
 ```go
@@ -2434,6 +4199,41 @@ refs JOB-20417
 refs AB123456
 £45k
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A pattern list holds patterns that come from outside the grammar,
+// written as a rule's body is, and <@name> matches the longest. Re takes
+// a Perl-style regex you already have, as it is, in a grammar built in
+// Go.
+func main() {
+	refs, err := grammar.NewPatternList("refs", `'JOB-' \d ** 4..*`, `<[A..Z]> ** 2 \d ** 6`)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	g := grammar.MustCompile(`grammar Ref { token TOP { :i ref \W* $<ref>=<@refs> } }`, refs)
+	text := "Ref: JOB-20417. Apply by Friday, quoting ref AB123456."
+	for _, m := range g.FindAll(text).All() {
+		fmt.Println(refs.Name(), m.At("ref.~"))
+	}
+
+	pay := grammar.New("Pay").Token("TOP", grammar.Re(`£\d[\d,]*(?:k\b)?`))
+	fmt.Println(pay.Find("Salary £45k, DOE").At("~"))
+}
+```
+
+</details>
 
 `Re` is quick to search with, as a grammar that starts with one asks
 the regex where it can next match and skips everything before; the
@@ -2501,13 +4301,55 @@ fmt.Println(pay.Parse("£30k pa").At("min.~"), pay.Subparse("£30k pa, DOE").At(
 £30k £30k pa
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// payGrammar is the tour's pay grammar, as several recipes use it.
+const payGrammar = `
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`
+
+// Raku's parse, subparse and match, as grammar's Parse, Subparse, Find
+// and FindAll, on the tour's posting and pay grammar.
+func main() {
+	pay := grammar.MustCompile(payGrammar)
+	posting := "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
+	fmt.Println(pay.Find(posting).At("~"))
+	fmt.Println(pay.Find(posting).At("max.~"))
+	var all []string
+	for _, m := range pay.FindAll(posting).All() {
+		all = append(all, m.At("~").Str())
+	}
+	fmt.Println(strings.Join(all, "; "))
+	fmt.Println(pay.Parse("£30k pa").At("min.~"), pay.Subparse("£30k pa, DOE").At("~"))
+}
+```
+
+</details>
+
 ### Actions
 
 An action class is a Go type with a method for each rule, as in
-[Actions as methods](#actions-as-methods), whose output this Raku
-matches, using the prelude's pay grammar.
-`make` is the method's return value, and `.made` is `made` in a path.
-A method is named in Go's style: `amount` is `Amount`.
+[Actions as methods](#actions-as-methods). `make` is the method's
+return value, and `.made` is `made` in a path. A method is named in
+Go's style: `amount` is `Amount`. The Raku uses the prelude's pay
+grammar, which parses this range as the Go's does.
 
 <!-- raku: ExampleActions_methods -->
 ```raku
@@ -2519,6 +4361,95 @@ my $text = "Salary: £45k – £55,000, plus a bonus.";
 my $m = Pay.subparse($text, :pos($text.index("£")), :actions(RangeActions));
 say $m<min>.made, " ", $m<max>.made;
 ```
+
+<!-- recipe: ExampleActions_methods -->
+```go
+// RangeActions turns a pay range into numbers. Each method is an action,
+// named after the rule it's for, and what it returns is that rule's made
+// value.
+type RangeActions struct{}
+
+// Amount is called for each <amount>: "55,000" is 55000, and "45k" is
+// 45000.
+func (RangeActions) Amount(m *scalar.SV) any {
+	n := m.At("num.~").S(`,`, "", "gr").Num()
+	if m.At("k").Defined() {
+		n *= 1000
+	}
+	return n
+}
+
+// Money is called for each <money>, after Amount, as actions run from the
+// innermost rule out, so it can read the amount's made value.
+func (RangeActions) Money(m *scalar.SV) any {
+	return m.At("amount.made")
+}
+
+func ExampleActions_methods() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ \s* '–' \s* <max=money> ]? }
+    token money  { '£' <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+}`)
+	m := pay.Find("Salary: £45k – £55,000, plus a bonus.", grammar.Actions(RangeActions{}))
+	fmt.Println(m.At("min.made"), m.At("max.made"))
+}
+```
+
+```
+45000 55000
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// RangeActions turns a pay range into numbers. Each method is an action,
+// named after the rule it's for, and what it returns is that rule's made
+// value.
+type RangeActions struct{}
+
+// Amount is called for each <amount>: "55,000" is 55000, and "45k" is
+// 45000.
+func (RangeActions) Amount(m *scalar.SV) any {
+	n := m.At("num.~").S(`,`, "", "gr").Num()
+	if m.At("k").Defined() {
+		n *= 1000
+	}
+	return n
+}
+
+// Money is called for each <money>, after Amount, as actions run from the
+// innermost rule out, so it can read the amount's made value.
+func (RangeActions) Money(m *scalar.SV) any {
+	return m.At("amount.made")
+}
+
+func main() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ \s* '–' \s* <max=money> ]? }
+    token money  { '£' <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+}`)
+	m := pay.Find("Salary: £45k – £55,000, plus a bonus.", grammar.Actions(RangeActions{}))
+	fmt.Println(m.At("min.made"), m.At("max.made"))
+}
+```
+
+</details>
 
 ### Lists of captures
 
@@ -2554,6 +4485,37 @@ fmt.Println(strings.Join(names, ","), len(names))
 Go,Raku,SQL 3
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// A list of captures, as Raku's: a capture that can repeat is a list.
+func main() {
+	skills := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ ',' \s* ] }
+    token skill { \w+ }
+}`)
+	m := skills.Find("Must have — Skills: Go, Raku, SQL.")
+	var names []string
+	for _, s := range m.At("skill").AV().All() {
+		names = append(names, s.At("~").Str())
+	}
+	fmt.Println(strings.Join(names, ","), len(names))
+}
+```
+
+</details>
+
 ### Synonyms
 
 Raku interpolates an array, `@phrases`, as alternatives, and keeps
@@ -2585,6 +4547,36 @@ fmt.Println(strings.Join(found, ","))
 ```
 Year,Hour
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// Synonyms with canonical values: a hash beside an array in Raku, a word
+// list in grammar.
+func main() {
+	periods := grammar.NewWordList("periods", grammar.FoldCase(), grammar.WholeWords())
+	if err := periods.AddRules("Year, per annum, pa\nHour, per hour"); err != nil {
+		fmt.Println(err)
+		return
+	}
+	g := grammar.MustCompile(`grammar Period { token TOP { @periods } }`, periods)
+	posting := "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
+	found, _ := grammar.ToAll[string](g.FindAll(posting))
+	fmt.Println(strings.Join(found, ","))
+}
+```
+
+</details>
 
 ### Caps and chunks
 
@@ -2623,6 +4615,39 @@ fmt.Println(strings.Join(caps, " "))
 seniority=Senior role=Data Engineer contract=Contract arrangement=Remote
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// Captures in the order the text has them, as Raku's .caps gives them.
+func main() {
+	g := grammar.MustCompile(`
+grammar Title {
+    token TOP         { <seniority>? \s* <role> [ \s* '(' ~ ')' [ [ <arrangement> | <contract> ]+ % [ ',' \s* ] ] ]? }
+    token seniority   { :i [ senior | junior | lead | principal ] }
+    token role        { <:Lu> \w* [ \s+ <:Lu> \w* ]* }
+    token arrangement { :i [ remote | hybrid | 'on-site' ] }
+    token contract    { :i [ contract | permanent | 'fixed-term' ] }
+}`)
+	var caps []string
+	for name, c := range grammar.Caps(g.Parse("Senior Data Engineer (Contract, Remote)")) {
+		caps = append(caps, name+"="+c.At("~").Str())
+	}
+	fmt.Println(strings.Join(caps, " "))
+}
+```
+
+</details>
+
 ### Split
 
 Raku's `split` with `:v` keeps what it split at; so does `Split`.
@@ -2641,6 +4666,27 @@ fmt.Println(sep.Split("Go; Raku, SQL").Join("|"))
 ```
 Go|; |Raku|, |SQL
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// Split, keeping what it split at, as Raku's split with :v.
+func main() {
+	sep := grammar.MustCompile(`grammar Sep { token TOP { \s* <[;,]> \s* } }`)
+	fmt.Println(sep.Split("Go; Raku, SQL").Join("|"))
+}
+```
+
+</details>
 
 ### Overlaps
 
@@ -2667,6 +4713,34 @@ fmt.Println(strings.Join(found, "|"))
 ```
 in this role you will|you will need
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// Overlapping matches, as Raku's :ov.
+func main() {
+	cues := grammar.NewWordList("cues", grammar.WholeWords())
+	cues.Add("in this role you will").Add("you will need")
+	g := grammar.MustCompile(`grammar Cue { token TOP { @cues } }`, cues)
+	var found []string
+	for _, m := range g.FindAll("in this role you will need", grammar.Overlap()).All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Println(strings.Join(found, "|"))
+}
+```
+
+</details>
 
 ### Another rule, another place
 
@@ -2705,6 +4779,36 @@ fmt.Println(g.Subparse(text, grammar.Pos(19)).At("time.0.from"))
 Sat 10:00 - 14:00
 23
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// Starting at another rule, or further into the text, as Raku's :rule
+// and :pos.
+func main() {
+	g := grammar.MustCompile(`
+grammar Rota {
+    token TOP  { <day> \s+ <time> \s* [ '-' | '–' ] \s* <time> }
+    token day  { Mon | Tue | Wed | Thu | Fri | Sat | Sun }
+    token time { \d ** 1..2 ':' \d\d }
+}`)
+	text := "Mon 09:00 - 17:00, Sat 10:00 - 14:00."
+	fmt.Println(g.Parse("17:30", grammar.Rule("time")).At("~"))
+	fmt.Println(g.Subparse(text, grammar.Pos(19)).At("~"))
+	fmt.Println(g.Subparse(text, grammar.Pos(19)).At("time.0.from"))
+}
+```
+
+</details>
 
 ### Where grammar differs
 
@@ -2754,6 +4858,37 @@ fmt.Printf("%q\n", refs)
 ["JOB-20417" "JOB-20533"]
 ["JOB-20417" "JOB-20533"]
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"regexp"
+
+	"github.com/nukopian/grammar"
+)
+
+// For one pattern, a regex is shorter, and does the job as well.
+func main() {
+	text := "Ref: JOB-20417. Also see JOB-20533."
+
+	refRe := regexp.MustCompile(`JOB-\d+`)
+	fmt.Printf("%q\n", refRe.FindAllString(text, -1))
+
+	ref := grammar.MustCompile(`grammar Ref { token TOP { 'JOB-' \d+ } }`)
+	var refs []string
+	for _, m := range ref.FindAll(text).All() {
+		refs = append(refs, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", refs)
+}
+```
+
+</details>
 
 For a job like this, use the regex. grammar earns its keep when a text
 has parts that follow rules of their own.
@@ -2835,6 +4970,79 @@ regex:   "£45k"
 grammar: grammar Pay: line 1, column 8: expected <money>, found "55,000 pa"
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// payGrammar is the tour's pay grammar, as several recipes use it.
+const payGrammar = `
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`
+
+// Pay with a regex and with the tour's grammar: the same answers, from
+// numbered groups or from named parts.
+func main() {
+	payRe := regexp.MustCompile(`£\s?(\d{1,3}(?:,\d{3})*(?:\.\d+)?)([kK])?(?:\s*(?:-|–|to)\s*£\s?(\d{1,3}(?:,\d{3})*(?:\.\d+)?)([kK])?)?(?:\s*((?i:p\.a\.|pa|per\s+(?:annum|year|hour|day))))?`)
+	amount := func(num, k string) float64 {
+		n, _ := strconv.ParseFloat(strings.ReplaceAll(num, ",", ""), 64)
+		if k != "" {
+			n *= 1000
+		}
+		return n
+	}
+
+	pay := grammar.MustCompile(payGrammar)
+	acts := grammar.Actions(map[string]func(*scalar.SV) any{
+		"amount": func(m *scalar.SV) any {
+			n := m.At("num.~").S(`,`, "", "gr").Num()
+			if m.At("k").Defined() {
+				n *= 1000
+			}
+			return n
+		},
+	})
+
+	for _, text := range []string{"£45k – £55,000 per annum", "£18.50 per hour", "£30,000 to £35,000 pa", "from £21k"} {
+		sm := payRe.FindStringSubmatch(text)
+		var max float64
+		if sm[3] != "" {
+			max = amount(sm[3], sm[4])
+		}
+		fmt.Printf("regex:   %v %v %q\n", amount(sm[1], sm[2]), max, sm[5])
+
+		m := pay.Find(text, acts)
+		fmt.Printf("grammar: %v %v %q\n", m.At("min.amount.made"), m.At("max.amount.made").Or(0), strings.TrimSpace(m.At("period.~").Str()))
+	}
+
+	// A £ missing from the second figure: the regex matches what it can,
+	// and Parse, which must match it all, says where it stopped.
+	broken := "£45k – 55,000 pa"
+	fmt.Printf("regex:   %q\n", payRe.FindString(broken))
+	_, err := pay.ParseErr(broken)
+	fmt.Println("grammar:", err)
+}
+```
+
+</details>
+
 The regex is shorter to write once, and harder to change: its groups
 are numbered, so adding one renumbers the rest, and the amount pattern
 is written twice, once for each figure. The grammar names each part,
@@ -2866,6 +5074,34 @@ fmt.Printf("%q\n", title.Find(text).At("~").Str())
 "Engineer"
 "Engineering Manager"
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"regexp"
+
+	"github.com/nukopian/grammar"
+)
+
+// A grammar's | takes the longest alternative; a regex's takes the first
+// that matches, so a shorter title can hide a longer one.
+func main() {
+	text := "Engineering Manager, London"
+
+	titleRe := regexp.MustCompile(`Engineer|Engineering Manager`)
+	fmt.Printf("%q\n", titleRe.FindString(text))
+
+	title := grammar.MustCompile(`grammar Title { token TOP { Engineer | 'Engineering Manager' } }`)
+	fmt.Printf("%q\n", title.Find(text).At("~").Str())
+}
+```
+
+</details>
 
 Go's regexp can take the longest too, with `Longest()`, for the whole
 regex. In a grammar, `|` is longest wherever it's used, and `||` takes
@@ -2906,6 +5142,47 @@ fmt.Printf("%q\n", fromGrammar)
 ["Go" "Raku" "SQL"]
 ```
 
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// A regex captures a list as one string, to split again; a grammar's
+// repeated capture is a list.
+func main() {
+	text := "Skills: Go, Raku, SQL."
+
+	skillsRe := regexp.MustCompile(`Skills:\s*(\w+(?:,\s*\w+)*)`)
+	var fromRe []string
+	for _, s := range strings.Split(skillsRe.FindStringSubmatch(text)[1], ",") {
+		fromRe = append(fromRe, strings.TrimSpace(s))
+	}
+	fmt.Printf("%q\n", fromRe)
+
+	skills := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ ',' \s* ] }
+    token skill { \w+ }
+}`)
+	var fromGrammar []string
+	for _, s := range skills.Find(text).At("skill").AV().All() {
+		fromGrammar = append(fromGrammar, s.At("~").Str())
+	}
+	fmt.Printf("%q\n", fromGrammar)
+}
+```
+
+</details>
+
 ### Synonyms and a map
 
 With a regex, synonyms are an alternation and a map beside it, and
@@ -2939,6 +5216,46 @@ fmt.Printf("%q %v\n", fromGrammar, err)
 ["Year" "Hour" "Week"]
 ["Year" "Hour" "Week"] <nil>
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// Synonyms with a regex need a map beside it, kept in step by hand; a
+// word list holds both.
+func main() {
+	text := "Pay: £45k per annum, or £18.50 per hour; £350 pw."
+
+	canonical := map[string]string{"per annum": "Year", "pa": "Year", "per hour": "Hour", "pw": "Week"}
+	periodRe := regexp.MustCompile(`(?i)\b(?:per annum|pa|per hour|pw)\b`)
+	var fromRe []string
+	for _, p := range periodRe.FindAllString(text, -1) {
+		fromRe = append(fromRe, canonical[strings.ToLower(p)])
+	}
+	fmt.Printf("%q\n", fromRe)
+
+	periods := grammar.NewWordList("periods", grammar.FoldCase(), grammar.WholeWords())
+	if err := periods.AddRules("Year, per annum, pa\nHour, per hour\nWeek, pw"); err != nil {
+		fmt.Println(err)
+		return
+	}
+	period := grammar.MustCompile(`grammar Period { token TOP { @periods } }`, periods)
+	fromGrammar, err := grammar.ToAll[string](period.FindAll(text))
+	fmt.Printf("%q %v\n", fromGrammar, err)
+}
+```
+
+</details>
 
 As the list folds case and makes canonical values, this recipe isn't
 run in Raku.
@@ -2979,6 +5296,49 @@ fmt.Printf("%q\n", fromGrammar)
 ["in this role you will" "you will need"]
 ["in this role you will" "you will need"]
 ```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"regexp"
+
+	"github.com/nukopian/grammar"
+)
+
+// A regex's FindAll never overlaps, so finding phrases that start inside
+// one another takes a loop of your own; a grammar has Overlap.
+func main() {
+	text := "in this role you will need"
+
+	phraseRe := regexp.MustCompile(`^(?:in this role you will|you will need)\b`)
+	var fromRe []string
+	for i := range text {
+		if i > 0 && text[i-1] != ' ' {
+			continue // a phrase starts a word
+		}
+		if p := phraseRe.FindString(text[i:]); p != "" {
+			fromRe = append(fromRe, p)
+		}
+	}
+	fmt.Printf("%q\n", fromRe)
+
+	cues := grammar.NewWordList("cues", grammar.WholeWords())
+	cues.Add("in this role you will").Add("you will need")
+	cue := grammar.MustCompile(`grammar Cue { token TOP { @cues } }`, cues)
+	var fromGrammar []string
+	for _, m := range cue.FindAll(text, grammar.Overlap()).All() {
+		fromGrammar = append(fromGrammar, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", fromGrammar)
+}
+```
+
+</details>
 
 ### Which to use
 
