@@ -148,9 +148,9 @@ a working example of every function and method, see the
 
 ## Documentation
 
-- [How-to guide](docs/HOWTO.md): a quick start, a first grammar for pay,
-  recipes for common tasks, and the same job done with a regex and with a
-  grammar.
+- [How-to guide](docs/HOWTO.md): a guided tour that builds a pay grammar
+  step by step, every step tested, then recipes for common tasks, and the
+  same job done with a regex and with a grammar.
 - [Reference](docs/REFERENCE.md): each feature in depth: writing grammars,
   word lists, roles, matches, parsing, errors, testing against Raku, and
   what's not done yet. If you know regexes, start with

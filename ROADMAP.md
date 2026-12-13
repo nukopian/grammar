@@ -58,37 +58,11 @@ Nothing yet.
 
 ## Next
 
-### 2026-0033. A tested tour: the harness and the pay tour
-
-**Serves:** learning
-
-**Size:** L (5)
-
-**What:** the first of four items that turn the how-to, the examples
-and the phrasebook into one guide, `docs/HOWTO.md`, whose every example
-runs in CI. This one builds the tests: the tour's steps run in order,
-in grammar and in Rakudo, their output compared; recipe code blocks
-checked against Example functions, with coverage counted by use; and a
-list of syntax features that the guide must show. Then it writes the
-guide's opening and its tour, which builds a pay grammar step by step.
-The [record](docs/changes/2026-0033-a-tested-tour.md) has the settled
-decisions and the plan for all four.
-
-**Why:** grammar is taught in three places, and the how-to's code is
-checked only by hand. One guide, tested throughout, teaches grammar
-from scratch and shows that it works as described.
-
-**Done when** the tour's test, the recipe checks and the syntax list
-run in CI, `docref`'s change is copied to scalar, and the guide has its
-opening and tour.
-
 ### 2026-0034. A tested tour: building blocks and values
 
 **Serves:** learning
 
 **Size:** L (5)
-
-**Depends on:** 2026-0033
 
 **What:** the guide's standalone recipes for the grammar syntax, and
 for getting values out with actions and scalar's `At`, `Or` and `To`,
@@ -106,8 +80,6 @@ are off the syntax list's skip list.
 **Serves:** learning
 
 **Size:** M (3)
-
-**Depends on:** 2026-0033
 
 **What:** the guide's recipes for real postings (hours, titles,
 sections, shared rules), for when a grammar won't match, and for speed

@@ -23,3 +23,39 @@ func TestEveryFeatureHasExample(t *testing.T) { docref.CheckExamples(t, referenc
 //
 //	go test -run TestReference -update
 func TestReference(t *testing.T) { docref.CheckDoc(t, "docs/EXAMPLES.md", referenceGroups) }
+
+// docs/HOWTO.md shows each recipe in example_howto_test.go as it's
+// written, with what it prints. To update the guide after changing one:
+//
+//	go test -run TestHowtoRecipes -update
+func TestHowtoRecipes(t *testing.T) {
+	docref.CheckRecipes(t, "docs/HOWTO.md", "example_howto_test.go")
+}
+
+// Every exported function and method is called in a recipe, but those
+// not yet: each recipe that calls one takes it off this list, which only
+// shrinks (roadmap 2026-0033 to 2026-0036).
+func TestEveryNameInARecipe(t *testing.T) {
+	docref.CheckCalled(t, recipesNotYet, "example_howto_test.go")
+}
+
+var recipesNotYet = []string{
+	"After", "Alias", "AliasOnly", "Alt", "Assert", "AssertNot", "Assertion",
+	"Backref", "Before", "Call", "Caps", "Capture", "Chunks", "Class",
+	"Compile", "Conj", "DepthLimitError_Error", "ExactAcronyms", "First",
+	"FoldCase", "Goal", "Grammar_Check", "Grammar_CheckPath", "Grammar_Does",
+	"Grammar_Extend", "Grammar_Find", "Grammar_FindAllErr", "Grammar_FindErr",
+	"Grammar_IsRole", "Grammar_Name", "Grammar_Parse", "Grammar_ParseErr",
+	"Grammar_Proto", "Grammar_Regex", "Grammar_Split", "Grammar_Subparse",
+	"Grammar_SubparseErr", "Grammar_Token", "IgnoreCase", "JoinedSpacing",
+	"Lit", "LooseSpacing", "MapOnly", "MustPatternList", "Named", "New",
+	"NewPatternList", "NewRole", "NewWordList", "NotAfter", "NotBefore",
+	"Opt", "Outermost", "Overlap", "ParseError_Error", "PatternList_Name",
+	"Plurals", "Plus", "Pos", "Quant_Frugal", "Quant_Sep",
+	"Quant_SepTrailing", "Ratchet", "Re", "Repeat", "Rule", "Seq", "Silent",
+	"Star", "StepLimitError_Error", "Sym", "ToAll", "Trace", "Values",
+	"WholeWords", "WordList_Add", "WordList_AddAs", "WordList_AddRule",
+	"WordList_AddRules", "WordList_Ambiguous", "WordList_Canonical",
+	"WordList_Canonicals", "WordList_Len", "WordList_Name",
+	"WordList_Phrases", "WordLists", "Words",
+}

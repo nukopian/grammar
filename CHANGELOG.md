@@ -11,7 +11,13 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
-Nothing yet.
+- Docs: the how-to opens with a guided tour that builds a pay grammar
+  from nothing, a step at a time, for readers new to Raku's grammars as
+  well as to grammar. Every step's grammar and output runs as a test,
+  in grammar and in Raku, so the guide can't say a grammar prints what
+  it doesn't. It's the first of four parts that make the how-to the one
+  guide, in place of the examples and the phrasebook (roadmap
+  2026-0033; [record](docs/changes/2026-0033-a-tested-tour.md)).
 
 ## v0.5.6 (2026-12-12)
 

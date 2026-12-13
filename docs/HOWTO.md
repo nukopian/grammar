@@ -1,27 +1,456 @@
-# grammar: how-to guide
+# grammar: a guided tour
 
-How to get things done with [grammar](../README.md): a quick start, then
-recipes for common tasks, then the same job done with a regex and with a
-grammar, side by side. For how each feature behaves, see the
-[reference](REFERENCE.md), starting with
-[what you might assume](REFERENCE.md#what-you-might-assume) if you know
-regexes; for one example of every function and method, see the
-[examples](EXAMPLES.md). Coming from Raku? The [phrasebook](RAKU.md) shows
-tasks in Raku, with grammar and in plain Go.
+This guide teaches you to pull facts out of messy text with
+[grammar](../README.md), starting from nothing. You don't need to know
+Raku, whose grammars grammar brings to Go, or to have written a parser
+before. If you know Go and have met a regex or two, you have all you
+need.
 
-- [Quick start](#quick-start)
+It starts with a tour: one grammar, for the pay in a job posting, built a
+step at a time, so you can see what each piece adds. Recipes follow, for
+the jobs you'll meet once you start, then a word on when a regex would
+serve you better.
+
+Every grammar in the tour, and every line of output under it, runs as a
+test each time grammar changes, and each step is run in Raku too, to
+check it matches as Raku does. If the guide says a grammar prints
+something, it does. The recipes after the tour are being brought up to
+the same standard; until then they're checked by hand.
+
+- [Why a grammar?](#why-a-grammar)
+- [The tour](#the-tour)
+  - [What you'll run](#what-youll-run)
+  - [Step 1: the digits](#step-1-the-digits)
+  - [Step 2: a pound sign, and a rule of its own](#step-2-a-pound-sign-and-a-rule-of-its-own)
+  - [Step 3: commas and pence](#step-3-commas-and-pence)
+  - [Step 4: thousands, written k](#step-4-thousands-written-k)
+  - [Step 5: ranges](#step-5-ranges)
+  - [Step 6: per annum, per hour](#step-6-per-annum-per-hour)
+  - [Step 7: from text to numbers](#step-7-from-text-to-numbers)
+  - [Where you've got to](#where-youve-got-to)
 - [Recipes](#recipes)
-  - [Every pay figure in a posting](#every-pay-figure-in-a-posting)
   - [Word lists from a synonym store](#word-lists-from-a-synonym-store)
   - [The sections of a description](#the-sections-of-a-description)
   - [Sharing rules between grammars](#sharing-rules-between-grammars)
+  - [Checks only code can make](#checks-only-code-can-make)
   - [When a grammar won't match](#when-a-grammar-wont-match)
 - [A regex or a grammar?](#a-regex-or-a-grammar)
 
-## Quick start
+## Why a grammar?
 
-A grammar is a set of named rules that call each other. Here's one for
-pay:
+Here's a line from a job posting:
+
+> We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts:
+> £18.50 per hour.
+
+You can read the pay at a glance. A program can't: it sees "£45k" and
+"£55,000" written two different ways, a range with a dash between, a
+period that's there for one figure and missing for another, and pence on
+the last. By the end of the tour, you'll have a grammar that turns that
+line into this:
+
+<!-- recipe output: ExampleTo_pay -->
+```
+"£45k – £55,000 per annum" {Min:45000 Max:55000 Period:per annum}
+"£5k"                      {Min:5000 Max:0 Period:}
+"£18.50 per hour"          {Min:18.5 Max:0 Period:per hour}
+```
+
+That's three figures, each with its minimum, its maximum if it's a
+range, and its period, ready for Go code to use.
+
+A regex could find some of it. But each new shape of pay you meet, such
+as "k" for thousands, a range, or "up to", makes the regex longer and
+harder to read, until nobody dares change it. A grammar breaks the job
+into small named rules, such as `money`, `num` and `period`, that you
+can read, test and reuse one at a time. Its matches come back as a tree,
+with each rule's text under the rule's name, so you never count brackets
+to find a capture. And grammar is faithful to Raku, so what you learn
+here works there too.
+
+## The tour
+
+### What you'll run
+
+Each step of the tour is a grammar. You'll run every one of them with
+the same few lines of Go: compile the grammar, find every match in the
+posting, and show each one.
+
+<!-- tour: harness -->
+```go
+const posting = "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
+
+// run finds every match of the grammar in the posting, and shows each.
+func run(src string) {
+	g := grammar.MustCompile(src)
+	for _, m := range g.FindAll(posting).All() {
+		show(m, "")
+	}
+}
+
+// show prints the text a match matched, then each capture inside it,
+// by name, indented beneath it.
+func show(m *scalar.SV, indent string) {
+	fmt.Printf("%q\n", m.At("~").Str())
+	var names []string
+	for name := range m.HV().All() {
+		if name != "~" && name != "from" && name != "to" {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		capture := m.HV().Get(name)
+		if capture.Kind() == scalar.ArrayRef { // captured more than once
+			for _, each := range capture.AV().All() {
+				fmt.Printf("%s  %s: ", indent, name)
+				show(each, indent+"  ")
+			}
+			continue
+		}
+		fmt.Printf("%s  %s: ", indent, name)
+		show(capture, indent+"  ")
+	}
+}
+```
+
+`run` takes the grammar as text. `FindAll` finds every match in the
+posting, left to right. `show` prints what each match matched, then each
+capture inside it, indented beneath. To try a step yourself, put these
+in a `main` package with `func main() { run(src) }`, where `src` is the
+step's grammar, and `go run` it.
+
+### Step 1: the digits
+
+Start as small as you can:
+
+<!-- tour: step -->
+```raku
+grammar Pay {
+    token TOP { \d+ }
+}
+```
+
+<!-- tour: output -->
+```
+"45"
+"55"
+"000"
+"5"
+"18"
+"50"
+```
+
+A grammar is a set of named rules. `token TOP { \d+ }` declares a rule
+called `TOP`, the one every match starts from, and its body, between the
+braces, says what it matches: `\d+`, one or more digits, as in a regex.
+So far, it's nothing a regex couldn't do, and you can see the trouble:
+"55,000" has come out as two numbers, and the pence of "18.50" as a
+number of their own. A grammar needs to know what a figure looks like.
+
+### Step 2: a pound sign, and a rule of its own
+
+Pay starts with a pound sign, so ask for one, and give the number a rule
+of its own:
+
+<!-- tour: step -->
+```raku
+grammar Pay {
+    token TOP { '£' <num> }
+    token num { \d+ }
+}
+```
+
+<!-- tour: output -->
+```
+"£45"
+  num: "45"
+"£55"
+  num: "55"
+"£5"
+  num: "5"
+"£18"
+  num: "18"
+```
+
+`'£'` matches a pound sign: in a grammar, text to match exactly goes in
+quotes. `<num>` calls the rule `num`, and does one more thing a regex
+won't: it captures what `num` matched, under the name `num`. That's the
+indented line under each match. You've lost the stray "000" and "50",
+as neither follows a pound sign, but "£55" and "£18" are wrong: `num`
+still stops at the comma and the decimal point.
+
+### Step 3: commas and pence
+
+Teach `num` what a figure looks like:
+
+<!-- tour: step -->
+```raku
+grammar Pay {
+    token TOP { '£' <num> }
+    token num { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+}
+```
+
+<!-- tour: output -->
+```
+"£45"
+  num: "45"
+"£55,000"
+  num: "55,000"
+"£5"
+  num: "5"
+"£18.50"
+  num: "18.50"
+```
+
+Read it from left to right: one to three digits (`\d ** 1..3`), then
+any number of groups of a comma and three digits (`[ ',' \d ** 3 ]*`),
+then, if it's there, a decimal point and more digits (`[ '.' \d+ ]?`).
+Square brackets group, as round ones do in a regex, but they capture
+nothing. Spaces inside a rule are only there to help you read it: to
+match a space, you say so, as you'll see next. Now every figure is
+whole.
+
+### Step 4: thousands, written k
+
+"£45" is really £45,000: the posting writes it "£45k". Add a rule for an
+amount, a number and perhaps a "k":
+
+<!-- tour: step -->
+```raku
+grammar Pay {
+    token TOP    { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+}
+```
+
+<!-- tour: output -->
+```
+"£45k"
+  amount: "45k"
+    k: "k"
+    num: "45"
+"£55,000"
+  amount: "55,000"
+    num: "55,000"
+"£5k"
+  amount: "5k"
+    k: "k"
+    num: "5"
+"£18.50"
+  amount: "18.50"
+    num: "18.50"
+```
+
+`$<k>=[:i k]` matches a "k", ignoring its case (`:i`), and captures it
+as `k`, and the `?` after its brackets makes it optional. When the "k"
+is there, the match has a `k` capture; when it isn't, it has none, which
+is how your code will tell the two apart. `\s?` allows a space after
+the pound sign, as some postings have. Notice how the captures nest:
+`num` is inside `amount`, because `amount` called it.
+
+### Step 5: ranges
+
+The first figure is really a range, £45k to £55,000. Give a sum of money
+a rule of its own, `money`, and let `TOP` match one, or two with a
+separator between:
+
+<!-- tour: step -->
+```raku
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+}
+```
+
+<!-- tour: output -->
+```
+"£45k – £55,000"
+  max: "£55,000"
+    amount: "55,000"
+      num: "55,000"
+  min: "£45k"
+    amount: "45k"
+      k: "k"
+      num: "45"
+  money: "£45k"
+    amount: "45k"
+      k: "k"
+      num: "45"
+  money: "£55,000"
+    amount: "55,000"
+      num: "55,000"
+"£5k"
+  min: "£5k"
+    amount: "5k"
+      k: "k"
+      num: "5"
+  money: "£5k"
+    amount: "5k"
+      k: "k"
+      num: "5"
+"£18.50"
+  min: "£18.50"
+    amount: "18.50"
+      num: "18.50"
+  money: "£18.50"
+    amount: "18.50"
+      num: "18.50"
+```
+
+`<min=money>` calls `money` and captures it as `min`, and `<max=money>`
+captures the second as `max`, so your code can ask for each by what it
+means. Raku keeps them under `money` too, as a list, which is why you
+see each twice; grammar does as Raku does. `<.sep>` calls `sep` without
+capturing it, as the dash between doesn't matter once you have both
+ends. And `sep` itself shows alternatives: a hyphen, an en dash or the
+word "to", with any space around them. The range is one match now, and
+the bonus and the hourly rate are still found on their own.
+
+### Step 6: per annum, per hour
+
+Last, the period. Add a `period` rule, and let `TOP` end with one if
+it's there:
+
+<!-- tour: step -->
+```raku
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}
+```
+
+<!-- tour: output -->
+```
+"£45k – £55,000 per annum"
+  max: "£55,000"
+    amount: "55,000"
+      num: "55,000"
+  min: "£45k"
+    amount: "45k"
+      k: "k"
+      num: "45"
+  money: "£45k"
+    amount: "45k"
+      k: "k"
+      num: "45"
+  money: "£55,000"
+    amount: "55,000"
+      num: "55,000"
+  period: " per annum"
+"£5k"
+  min: "£5k"
+    amount: "5k"
+      k: "k"
+      num: "5"
+  money: "£5k"
+    amount: "5k"
+      k: "k"
+      num: "5"
+"£18.50 per hour"
+  min: "£18.50"
+    amount: "18.50"
+      num: "18.50"
+  money: "£18.50"
+    amount: "18.50"
+      num: "18.50"
+  period: " per hour"
+```
+
+`period` matches "per annum", "per year", "pa" and the rest, in any
+case, with the space before it. Its text, " per annum", keeps that
+space, which is worth knowing: you'll trim it in the next step. This is
+the whole grammar. Six short rules, each doing one thing, and each of
+them something you could test on its own.
+
+### Step 7: from text to numbers
+
+A match tells you where each piece is, and what it says. What you want
+in Go is numbers. Actions turn one into the other: a Go function, named
+after a rule, that's called with each match of that rule, and whatever
+it returns is kept in the match as `made`. Then `To` fills a struct
+from the match, reading each capture's `made` value where it has one.
+
+<!-- recipe: ExampleTo_pay -->
+```go
+pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`)
+
+// What each rule's match is worth: an action's result is the match's
+// made value, which To reads in place of its text.
+acts := grammar.Actions(map[string]func(*scalar.SV) any{
+	"amount": func(m *scalar.SV) any {
+		n := m.At("num.~").S(`,`, "", "gr").Num() // "55,000" is 55000
+		if m.At("k").Defined() {
+			n *= 1000 // and "45k" is 45000
+		}
+		return n
+	},
+	"money":  func(m *scalar.SV) any { return m.At("amount.made") },
+	"period": func(m *scalar.SV) any { return strings.TrimSpace(m.At("~").Str()) },
+})
+
+type Pay struct {
+	Min, Max float64
+	Period   string
+}
+posting := "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
+for _, m := range pay.FindAll(posting, acts).All() {
+	p, err := grammar.To[Pay](m)
+	if err != nil {
+		fmt.Println(err)
+		continue
+	}
+	fmt.Printf("%-26q %+v\n", m.At("~").Str(), p)
+}
+```
+
+```
+"£45k – £55,000 per annum" {Min:45000 Max:55000 Period:per annum}
+"£5k"                      {Min:5000 Max:0 Period:}
+"£18.50 per hour"          {Min:18.5 Max:0 Period:per hour}
+```
+
+The `amount` action does the arithmetic: it takes the commas out of
+`num`'s text and multiplies by a thousand when there's a `k`. `money` is
+worth its amount, and `period` is its text, trimmed. `To[Pay]` matches
+the struct's fields to the captures by name, ignoring case, so `Min`
+takes `min`'s `made` value. The bonus is there too: it's pay-shaped,
+and the grammar finds every figure that's pay-shaped. To tell a bonus
+from a salary, a grammar needs the words around the figure, which the
+recipes come to.
+
+### Where you've got to
+
+You've written a grammar from scratch, and met most of what you'll use
+every day: rules that call each other, captures and their names, groups,
+quantifiers, alternatives, and actions that turn matches into values.
+The reference's [Writing a grammar](REFERENCE.md#writing-a-grammar) has
+every piece in its tables, when you want the detail, and
+[The match](REFERENCE.md#the-match) has the whole shape of a match.
+
+## Recipes
+
+These recipes were written before the tour, and are being rewritten as
+tested ones. They're checked by hand until then, and each prints what
+its comments say. Those that use the tour's pay grammar call it `Pay`,
+with its `amount` action as a method:
 
 ```go
 var Pay = grammar.MustCompile(`
@@ -33,111 +462,18 @@ grammar Pay {
     token sep    { \s* [ '-' | '–' | to ] \s* }
     token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
 }`)
-```
 
-Parsing starts at `TOP`, which reads: a `<money>`, captured as `min`; then
-optionally a separator and another `<money>`, captured as `max`; then
-optionally a `<period>`. Each rule is described in the same way, and the
-[tables in the reference](REFERENCE.md#writing-a-grammar) say what
-each piece means.
-
-An action is a Go method named after a rule. It's called with that rule's
-match, and what it returns is stored in the match as `made`:
-
-```go
 type PayActions struct{}
 
 // Amount is called for each <amount>: "45,000" is 45000, and "45k" is too.
 func (PayActions) Amount(m *scalar.SV) any {
-	n := m.At("num.~").S(`,`, "", "gr").Num() // num.~ is the text <num> matched
+	n := m.At("num.~").S(`,`, "", "gr").Num()
 	if m.At("k").Defined() {
 		n *= 1000
 	}
 	return n
 }
-
-m := Pay.Find("Salary: £45k – £55,000 per annum, plus bonus.", grammar.Actions(PayActions{}))
-m.At("~")                // "£45k – £55,000 per annum": the text matched
-m.At("min.amount.made")  // 45000
-m.At("max.amount.made")  // 55000
-m.At("period.~")         // " per annum"
 ```
-
-### What a match looks like
-
-A match is a tree that follows the grammar: each rule that matched is a
-match of its own, under the name it was captured as. Every match has its
-text under `~`, and each also has `from` and `to`, its position, left out
-here:
-
-```yaml
-"~": £45k – £55,000 per annum   # the text TOP matched
-min:                            # <min=money>
-  "~": £45k
-  amount:                       # <amount>, inside money
-    "~": 45k
-    num: { "~": "45" }
-    k:   { "~": k }             # $<k>=[ k ]: only there when it matched
-    made: 45000                 # what the Amount action returned
-max:                            # <max=money>
-  "~": £55,000
-  amount:
-    "~": 55,000
-    num: { "~": "55,000" }
-    made: 55000
-money: [ …, … ]                 # the same two matches: money is captured twice, so it's an array
-period:
-  "~": " per annum"
-```
-
-So `m.At("min.amount.made")` walks down the tree to a value, and
-`m.At("period.~")` reads "the text of the period capture". A capture that
-didn't match is missing, and reads as undef, so `Or` and `Defined` work on
-it. The match is ordinary `scalar` data, so `At`, `Or`, `To` and the rest
-all work on it. [The match](REFERENCE.md#the-match), in the
-reference, has the details, and the examples'
-[Match tree](EXAMPLES.md#match-tree) prints a real one.
-
-## Recipes
-
-Each recipe runs as written, with the `Pay` grammar from the quick start
-where it's used, and prints what its comments say.
-
-### Every pay figure in a posting
-
-`FindAll` finds every match in a text, left to right, and actions turn
-each one into numbers, so `To` can fill a struct from it:
-
-```go
-type Range struct {
-	Min, Max float64
-	Period   string
-}
-acts := grammar.Actions(map[string]func(*scalar.SV) any{
-	"amount": func(m *scalar.SV) any {
-		n := m.At("num.~").S(`,`, "", "gr").Num()
-		if m.At("k").Defined() {
-			n *= 1000
-		}
-		return n
-	},
-	"money":  func(m *scalar.SV) any { return m.At("amount.made") }, // a money is its amount
-	"period": func(m *scalar.SV) any { return strings.TrimSpace(m.At("~").Str()) },
-})
-
-posting := "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
-for _, m := range Pay.FindAll(posting, acts).All() {
-	p, err := grammar.To[Range](m)
-	fmt.Printf("%-26q %+v %v\n", m.At("~").Str(), p, err)
-}
-// "£45k – £55,000 per annum" {Min:45000 Max:55000 Period:per annum} <nil>
-// "£5k"                      {Min:5000 Max:0 Period:} <nil>
-// "£18.50 per hour"          {Min:18.5 Max:0 Period:per hour} <nil>
-```
-
-The bonus is found too: it's pay-shaped, and `FindAll` finds every match.
-To tell a bonus from a salary, give the grammar the words around it, as
-the role recipe below does.
 
 ### Word lists from a synonym store
 

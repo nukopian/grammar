@@ -1,6 +1,6 @@
 # 2026-0033. A tested tour: one guide in place of the how-to, the examples and the phrasebook
 
-**Status:** open
+**Status:** in progress
 
 **Decisions:** D1 settled: the tour runs from the Markdown, recipes are
 Example functions. D2 settled: recipes replace the per-function
@@ -14,7 +14,7 @@ D8 settled: one layer a session, old documents retired last.
 guide's four items: 2026-0033, 2026-0034, 2026-0035 and 2026-0036. The
 reference's rewrite, roadmap 2026-0037, follows them.
 
-**Started:** not yet
+**Started:** 2026-12-13, on `develop`, from a066925
 
 ## Decisions
 
@@ -157,4 +157,43 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
 
 ## What happened
 
-Nothing yet.
+### 2026-0033: the harness and the pay tour, 2026-12-13
+
+- **Outcome:** done, against its Done when. `TestTourMatchesRaku` runs
+  the tour's six steps with the guide's Go, compares their output, and
+  runs each in Rakudo, where every match tree, positions included,
+  matched grammar's; CI requires it to pass with Raku compared.
+  `docref` gained `CheckRecipes`, which keeps a recipe's code and
+  output in the guide in step with its Example function, and
+  `CheckCalled`, which counts an exported name covered once a recipe
+  calls it; both copied to scalar. `TestEverySyntaxShown` checks 50
+  pieces of syntax against the tour and the recipes. The guide opens
+  with why a grammar, showing the finished result first, then the tour,
+  whose last step, from text to numbers, is the first recipe,
+  `ExampleTo_pay`.
+- **Coverage now:** 4 of 91 exported names are called in a recipe
+  (`MustCompile`, `Actions`, `Grammar.FindAll` and `To`), and 14 of the
+  50 pieces of syntax are shown. The rest are on `recipesNotYet` and
+  `syntaxNotYet`, for 2026-0034 to 2026-0036 to clear.
+- **Changes from the plan:** the tour ends at the how-to's existing
+  `Pay` grammar, rule for rule, so the recipes not yet rewritten, which
+  use it, still work; the guide defines `Pay` and `PayActions` for them
+  before the recipes, checked by hand like them, until they're
+  rewritten. The old "Every pay figure in a posting" recipe is the
+  tour's last step now, and went. The guide says plainly that the
+  recipes after the tour are checked by hand for now, so its promise
+  that everything runs as a test claims no more than is true.
+- **The tour's Go** is `tour_test.go`'s, between `// tour:start` and
+  `// tour:end`, and the test fails if the guide's copy differs, so the
+  code a reader copies is the code that ran. Its `show` prints each
+  capture by name, indented, leaving out positions.
+- **Each check was shown to notice a difference,** with a fault planted
+  and then removed: a wrong output in a step, a Raku search that
+  overlapped its matches, the guide's Go differing from the test's, a
+  recipe changed without the guide, and a feature shown but still on
+  the skip list. Each syntax pattern is checked against a sample of its
+  own, and against the others' samples, which caught the call pattern
+  `<\w+>` finding the `<k>` of `$<k>`.
+- **Found on the way:** grammar keeps an aliased capture,
+  `<min=money>`, under `money` as well, as Raku does; the tour says so
+  where it first shows, at step 5.

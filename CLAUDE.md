@@ -50,7 +50,8 @@ make it honest for everyone else.
 - `TestMatchesRaku` and `TestCapsMatchRaku` run the same cases through
   Rakudo and compare: the match trees, and the captures in order.
   `TestMappingMatchesRaku` runs the phrasebook's tasks in Raku, grammar
-  and plain Go. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
+  and plain Go, and `TestTourMatchesRaku` runs the how-to's tour in Raku
+  and grammar. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
   PATH; say so when you're relying on one that skipped. Any change to how
   matching behaves starts with a case there, and Raku saying what's right.
 - Fuzz targets: `FuzzCompile`, `FuzzMatch` and `FuzzWords`. Run the
@@ -87,8 +88,9 @@ make it honest for everyone else.
 ## Documents
 
 - The documents: `README.md` (what grammar is, a synopsis, why it exists,
-  what's in it and when not to use it), `docs/HOWTO.md` (a quick start,
-  recipes, and a regex beside a grammar), `docs/REFERENCE.md` (each
+  what's in it and when not to use it), `docs/HOWTO.md` (a guided tour
+  that builds a pay grammar step by step, recipes, and a regex beside a
+  grammar), `docs/REFERENCE.md` (each
   feature in depth, what you might assume, testing against Raku, and the
   gaps), `docs/EXAMPLES.md` (one generated example per function) and
   `docs/RAKU.md` (a Raku → grammar → plain Go phrasebook, whose every row
@@ -97,8 +99,17 @@ make it honest for everyone else.
   `ROADMAP.md` (what grammar means to do next, and why),
   `docs/changes/` (a record of each planned change: the plan, and what
   happened) and `docs/MAINTAINING.md` (branches, releases, and the git
-  and GitHub work done by hand) beside them. The how-to's code is compiled and run, with its
-  output compared, whenever it changes.
+  and GitHub work done by hand) beside them.
+- The how-to is becoming the one guide, in place of the examples and the
+  phrasebook (roadmap 2026-0033 to 2026-0036; the
+  [record](docs/changes/2026-0033-a-tested-tour.md) has the decisions).
+  Its tour runs from the Markdown: `TestTourMatchesRaku` runs each step
+  with the Go it shows, which is `tour_test.go`'s, compares the output,
+  and runs the step in Raku. Its recipes are Example functions in
+  `example_howto_test.go`, which `TestHowtoRecipes` keeps in step with
+  the guide. Run either with `-update` to rewrite the guide from the
+  code. Recipes not yet rewritten are compiled and run by hand, with
+  their output compared, whenever they change.
 - Every exported function and method has an example in the right
   `example_*_test.go` file, which `TestEveryFeatureHasExample` enforces.
   `docs/EXAMPLES.md` is generated from those examples: edit the
