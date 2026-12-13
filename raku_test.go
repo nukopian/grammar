@@ -473,6 +473,11 @@ var rakuCases = []rakuCase{
 		Checks: map[string]func(*scalar.SV) bool{"five": func(m *scalar.SV) bool {
 			return m.At("from").Int() == 1 && m.At("d.~").Str() == "5" && !m.At("a").Defined()
 		}}},
+	// # is a character inside a class, not a comment, even with spaces
+	// around it: C# is a skill.
+	{Src: `grammar HashInClass {
+	    token TOP { <:L>+ <[+#]>+ | <[ a # b ]> }
+	}`, Sub: true, Inputs: []string{"C#", "C++", "F#!", "#", "b", "x"}},
 }
 
 var units = map[string][]string{"units": {"year", "yr", "years", "wk", "a.b"}}

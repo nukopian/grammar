@@ -181,6 +181,14 @@ func (p *parser) ws() {
 	}
 }
 
+// spaces skips whitespace only, where a # is a character rather than a
+// comment, as inside a character class.
+func (p *parser) spaces() {
+	for !p.eof() && unicode.IsSpace(p.src[p.i]) {
+		p.i++
+	}
+}
+
 func (p *parser) ident() string {
 	p.ws()
 	start := p.i
@@ -1118,11 +1126,12 @@ func (p *parser) property() func(rune) bool {
 }
 
 // set reads the inside of [ ... ]: characters, ranges such as a..z, and
-// escapes, with whitespace ignored.
+// escapes, with whitespace ignored. A # is a character here, as in Raku,
+// not the start of a comment: <[+#]> matches either.
 func (p *parser) set() func(rune) bool {
 	var parts []func(rune) bool
 	for {
-		p.ws()
+		p.spaces()
 		if p.eof() {
 			p.fail("unterminated character class")
 		}
@@ -1137,9 +1146,9 @@ func (p *parser) set() func(rune) bool {
 		}
 		lo = p.src[p.i]
 		p.i++
-		p.ws()
+		p.spaces()
 		if p.eat("..") {
-			p.ws()
+			p.spaces()
 			p.eat(`\`)
 			if p.eof() {
 				p.fail("unterminated character class")

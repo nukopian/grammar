@@ -11,6 +11,11 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+- A `#` inside a character class is the character, as in Raku, rather
+  than the start of a comment: `<[+#]>` matches a plus or a hash, where
+  it was an error ("unterminated character class"), and `<[ a # b ]>`
+  matches a, b or a hash, where it matched only a. A grammar for skills
+  couldn't match "C#". Found writing the guide's recipes.
 - Docs: the how-to opens with a first program, set up from scratch with
   its Go explained, then a guided tour that builds a pay grammar a step
   at a time, for readers new to Raku's grammars, or to Go, as well as to
