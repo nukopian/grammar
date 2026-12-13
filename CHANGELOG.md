@@ -37,13 +37,18 @@ release's entry when `main` is moved to it and tagged
   from a synonym store, working hours with a proto, sections, and rules
   shared between grammars with roles and `is`. They replace three of
   the old hand-checked recipes, and with them the guide shows every
-  piece of the grammar syntax (roadmap 2026-0035). "When a grammar
+  piece of the grammar syntax. "When a grammar
   won't match" and "Grammars built in Go" follow, replacing the last of
   the old recipes: `ParseErr`, `FindErr`, `CheckPath` and `Trace` on the
   tour's pay grammar, then grammars built with `New`, checked with
   `Check`, with roles, protos and `Extend`, and a table of every piece
   of the syntax in Go, each row checked against its text in grammar and
-  in Raku.
+  in Raku. "Speed and limits" ends it, with runaway matches and their
+  limits, overlapping matches, starting at another rule or place, and
+  regexes you already have; and "Headings that name something else"
+  joins real postings, for `MapOnly`. Every exported name is now called
+  in a recipe, and every piece of the syntax shown (roadmap 2026-0035;
+  [record](docs/changes/2026-0033-a-tested-tour.md)).
 - Docs: the how-to opens with a first program, set up from scratch with
   its Go explained, then a guided tour that builds a pay grammar a step
   at a time, for readers new to Raku's grammars, or to Go, as well as to

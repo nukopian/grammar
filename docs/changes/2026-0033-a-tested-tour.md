@@ -337,6 +337,31 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
   ends a rule, proto, grammar or role, and `TestLayoutsMatchRaku`
   checks it takes and refuses the same 17 layouts as Raku. 15 braces in
   the package's own tests needed a `;`; jdc-lab and job-meta had none.
+
+### 2026-0035: speed and limits, the same day
+
+- **Outcome:** done when "the three layers are written, and the features
+  they show are off the skip list": they are, and both lists are empty.
+  Every exported name is called in a recipe, 91 of 91, and every piece
+  of syntax on the list is shown, 50 of 50. The guide's last layers,
+  Raku and "A regex or a grammar?", and retiring the old documents, are
+  2026-0036.
+- **Layer 6** has four recipes: runaway matches with `StepLimit` and
+  `DepthLimit`, overlapping matches with `Overlap` and `Outermost`,
+  `Rule` and `Pos`, and regexes you already have, in a pattern list or
+  `Re`. A fifth, `MapOnly` with `AddRule`, went into real postings, as
+  it's about headings rather than speed.
+- **Speed is claimed only with the reference's measurements,** linked,
+  as a recipe's output can't show time. The runaway recipe shows its fix
+  instead: the same grammar written with tokens fails at once, with an
+  ordinary reason, which the draft's prose had only asserted.
+- **Pattern lists take Raku's syntax, not Perl's:** the first draft gave
+  `NewPatternList` Perl-style patterns, which it refused, rightly. Only
+  `Re` takes Perl's. The guide's prose says which is which.
+- **Not compared with Raku:** the runaway recipe, as Raku has no limits,
+  and the headings, whose list maps phrases to values. The overlap
+  recipe's grammar is compared without `Overlap`, as the harness searches
+  as `FindAll` does by default.
 - **A claim checked before it was made:** the draft said Raku would
   recurse "until it ran out of stack" on a left-recursive rule. Rakudo
   was still running a minute later, with no error, so the guide says

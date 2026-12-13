@@ -1039,3 +1039,141 @@ func ExampleGrammar_Regex_syntaxInGo() {
 	// \d+ <!{ big($/) }>       true  ["45" "5" "12" "45" "5" "1" "2" "3" "11"]
 	// @langs                   true  ["Go" "Raku" "SQL"]
 }
+
+// A regex rule that can try a text in too many ways runs away. StepLimit
+// caps the steps one call may take, and DepthLimit how deep it may
+// recurse; past either, ParseErr returns an error that says where.
+func ExampleStepLimit_runaway() {
+	defer func(steps, depth int) { grammar.StepLimit, grammar.DepthLimit = steps, depth }(grammar.StepLimit, grammar.DepthLimit)
+	grammar.StepLimit = 100_000 // lowered so the example is quick: the default is about a second's work
+	grammar.DepthLimit = 1_000
+
+	// Each word can be split into smaller words in many ways, and with no
+	// "!" at the end, the regex tries them all.
+	runaway := grammar.MustCompile(`
+grammar Shout {
+    regex TOP  { <word>* '!' }
+    regex word { \w+ \s? }
+}`)
+	_, err := runaway.ParseErr("we are looking for an experienced engineer")
+	var steps *grammar.StepLimitError
+	fmt.Println(errors.As(err, &steps), err)
+
+	// The same as tokens, which don't give back, fails at once.
+	calm := grammar.MustCompile(`
+grammar Shout {
+    token TOP  { <word>* '!' }
+    token word { \w+ \s? }
+}`)
+	_, err = calm.ParseErr("we are looking for an experienced engineer")
+	fmt.Println(err)
+
+	deep := grammar.MustCompile(`grammar Dots { token TOP { '.'* } }`)
+	_, err = deep.ParseErr(strings.Repeat(".", 5_000))
+	var depth *grammar.DepthLimitError
+	fmt.Println(errors.As(err, &depth), err)
+	// Output:
+	// true grammar Shout: match too long: gave up after 100000 steps, in word from line 1, column 43 (see StepLimit)
+	// grammar Shout: line 1, column 43: expected '!', found end of text
+	// true grammar Dots: match too deep: gave up after 1000 levels, in TOP from line 1, column 1 (see DepthLimit)
+}
+
+// FindAll goes on from the end of each match, so matches that overlap
+// are lost. Overlap finds a match from every place one starts, and
+// Outermost keeps those not wholly inside another.
+func ExampleOverlap_phrases() {
+	cues := grammar.NewWordList("cues", grammar.FoldCase())
+	cues.Add("in this role you will", "you will need", "company profile", "profile")
+	g := grammar.MustCompile(`grammar Cues { token TOP { @cues } }`, cues)
+	text := "In this role you will need Go. Company Profile: we make maps."
+	for _, opts := range [][]grammar.Option{nil, {grammar.Overlap()}, {grammar.Outermost()}} {
+		var found []string
+		for _, m := range g.FindAll(text, opts...).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%q\n", found)
+	}
+	// Output:
+	// ["In this role you will" "Company Profile"]
+	// ["In this role you will" "you will need" "Company Profile" "Profile"]
+	// ["In this role you will" "you will need" "Company Profile"]
+}
+
+// Rule starts a match at another rule than TOP, and Pos starts it part
+// of the way into the text.
+func ExampleRule_rota() {
+	g := grammar.MustCompile(`
+grammar Rota {
+    token TOP  { <day> \s+ <time> \s* [ '-' | '–' ] \s* <time> }
+    token day  { Mon | Tue | Wed | Thu | Fri | Sat | Sun }
+    token time { \d ** 1..2 ':' \d\d }
+}`)
+	text := "Shifts: Mon 09:00 - 17:00, Sat 10:00 - 14:00."
+	var times []string
+	for _, m := range g.FindAll(text, grammar.Rule("time")).All() {
+		times = append(times, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", times)
+	fmt.Println(g.Find(text).At("~"))
+	fmt.Println(g.Find(text, grammar.Pos(26)).At("~"))
+	fmt.Println(g.Parse("17:30", grammar.Rule("time")).At("~"))
+	// Output:
+	// ["09:00" "17:00" "10:00" "14:00"]
+	// Mon 09:00 - 17:00
+	// Sat 10:00 - 14:00
+	// 17:30
+}
+
+// A pattern list holds patterns that come from outside the grammar,
+// written as a rule's body is, and <@name> matches the longest. Re takes
+// a Perl-style regex you already have, as it is, in a grammar built in
+// Go.
+func ExampleRe_existing() {
+	refs, err := grammar.NewPatternList("refs", `'JOB-' \d ** 4..*`, `<[A..Z]> ** 2 \d ** 6`)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	g := grammar.MustCompile(`grammar Ref { token TOP { :i ref \W* $<ref>=<@refs> } }`, refs)
+	text := "Ref: JOB-20417. Apply by Friday, quoting ref AB123456."
+	for _, m := range g.FindAll(text).All() {
+		fmt.Println(refs.Name(), m.At("ref.~"))
+	}
+
+	pay := grammar.New("Pay").Token("TOP", grammar.Re(`£\d[\d,]*(?:k\b)?`))
+	fmt.Println(pay.Find("Salary £45k, DOE").At("~"))
+	// Output:
+	// refs JOB-20417
+	// refs AB123456
+	// £45k
+}
+
+// MapOnly maps a phrase to a value without making the value a phrase
+// too, so "legal" can be what a heading means without "legal" being a
+// heading.
+func ExampleMapOnly_headings() {
+	headings := grammar.NewWordList("headings", grammar.FoldCase(), grammar.MapOnly())
+	for _, rule := range []string{
+		"legal notice, the legal bit => legal",
+		"about the role, the role, your role => role",
+	} {
+		if err := headings.AddRule(rule); err != nil {
+			fmt.Println(err)
+			return
+		}
+	}
+	g := grammar.MustCompile(`
+grammar Heading {
+    token TOP     { ^^ <heading> ':' }
+    token heading { @headings }
+}`, headings)
+	text := "About the role: building maps.\nLegal Secretary wanted.\nLegal notice: we are an equal opportunities employer."
+	for _, m := range g.FindAll(text).All() {
+		fmt.Printf("%-15q %s\n", m.At("heading.~").Str(), m.At("heading.made"))
+	}
+	fmt.Printf("%q\n", headings.Canonical("legal"))
+	// Output:
+	// "About the role" role
+	// "Legal notice"  legal
+	// []
+}

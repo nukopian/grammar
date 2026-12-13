@@ -43,8 +43,4 @@ func TestEveryNameInARecipe(t *testing.T) {
 	docref.CheckCalled(t, recipesNotYet, howtoRecipeFiles...)
 }
 
-var recipesNotYet = []string{
-	"DepthLimitError_Error", "MapOnly", "NewPatternList", "Outermost",
-	"Overlap", "PatternList_Name", "Pos", "Re", "Rule",
-	"StepLimitError_Error", "WordList_AddRule",
-}
+var recipesNotYet = []string{} // every name is called in a recipe: keep it so

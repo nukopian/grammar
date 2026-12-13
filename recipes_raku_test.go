@@ -81,6 +81,13 @@ var recipeTexts = map[string]recipeRaku{
 	"ExampleGrammar_Regex_syntaxInGo":    {skip: "its grammars are made from the rows of its table, which TestSyntaxInGoMatchesRaku runs in Raku"},
 	"ExampleNewRole_hours":               {texts: []string{"9am – 5:30pm, or 12-hour shifts."}},
 	"ExampleNew_pay":                     {texts: []string{"We pay £45k – £55,000 per annum, plus a £5K bonus."}},
+	"ExampleStepLimit_runaway":           {skip: "its grammars are built to run past grammar's limits, which Raku hasn't got"},
+	"ExampleOverlap_phrases": {texts: []string{"In this role you will need Go. Company Profile: we make maps."},
+		lists: map[string][]string{"cues": {"In this role you will", "you will need", "Company Profile", "Profile"}}},
+	"ExampleRule_rota": {texts: []string{"Shifts: Mon 09:00 - 17:00, Sat 10:00 - 14:00."}},
+	"ExampleRe_existing": {texts: []string{"Ref: JOB-20417. Apply by Friday, quoting ref AB123456."},
+		patterns: map[string][]string{"refs": {`'JOB-' \d ** 4..*`, `<[A..Z]> ** 2 \d ** 6`}}},
+	"ExampleMapOnly_headings": {skip: "its word list folds case and maps headings to values, which Raku's arrays don't"},
 	"ExampleNewWordList_workplace": {skip: "its word list folds case and maps phrases to canonical values, " +
 		"which Raku's arrays don't; TestMatchesRaku checks word lists that Raku can"},
 	"ExampleMustPatternList_hours": {

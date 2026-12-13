@@ -62,6 +62,7 @@ guide says a grammar prints something, it does.
 - [Real postings](#real-postings)
   - [Job titles](#job-titles)
   - [Checking a word list](#checking-a-word-list)
+  - [Headings that name something else](#headings-that-name-something-else)
   - [Rates from a synonym store](#rates-from-a-synonym-store)
   - [Working hours](#working-hours)
   - [Cutting a description into sections](#cutting-a-description-into-sections)
@@ -77,6 +78,11 @@ guide says a grammar prints something, it does.
   - [Finding mistakes sooner](#finding-mistakes-sooner)
   - [Roles, protos and extensions in Go](#roles-protos-and-extensions-in-go)
   - [Every piece of the syntax in Go](#every-piece-of-the-syntax-in-go)
+- [Speed and limits](#speed-and-limits)
+  - [Runaway matches](#runaway-matches)
+  - [Overlapping matches](#overlapping-matches)
+  - [Starting somewhere else](#starting-somewhere-else)
+  - [Regexes you already have](#regexes-you-already-have)
 - [A regex or a grammar?](#a-regex-or-a-grammar)
 
 ## Why a grammar?
@@ -1542,6 +1548,49 @@ match of one has the first meaning as its made value. With `FoldCase`
 the phrases come back in lower case, as that's how the list compares
 them.
 
+### Headings that name something else
+
+A heading such as "Legal notice" tells you what follows: the legal
+part. A rule written with `=>` says so, mapping each phrase on the left
+to the value on the right. Usually the value becomes a phrase too, as in
+Elasticsearch, so "legal" on its own would also match. `MapOnly` stops
+that: here, "Legal Secretary" isn't a heading, and `Canonical` finds no
+meaning for "legal".
+
+<!-- recipe: ExampleMapOnly_headings -->
+```go
+headings := grammar.NewWordList("headings", grammar.FoldCase(), grammar.MapOnly())
+for _, rule := range []string{
+	"legal notice, the legal bit => legal",
+	"about the role, the role, your role => role",
+} {
+	if err := headings.AddRule(rule); err != nil {
+		fmt.Println(err)
+		return
+	}
+}
+g := grammar.MustCompile(`
+grammar Heading {
+    token TOP     { ^^ <heading> ':' }
+    token heading { @headings }
+}`, headings)
+text := "About the role: building maps.\nLegal Secretary wanted.\nLegal notice: we are an equal opportunities employer."
+for _, m := range g.FindAll(text).All() {
+	fmt.Printf("%-15q %s\n", m.At("heading.~").Str(), m.At("heading.made"))
+}
+fmt.Printf("%q\n", headings.Canonical("legal"))
+```
+
+```
+"About the role" role
+"Legal notice"  legal
+[]
+```
+
+`AddRule` adds one rule at a time, for rules that come from somewhere
+one by one; `AddRules` takes many, a line each. As the list folds case
+and maps phrases to values, this recipe isn't run in Raku.
+
 ### Rates from a synonym store
 
 When you keep synonyms in a store, such as Elasticsearch's or Solr's,
@@ -2143,6 +2192,176 @@ giving back a digit to make room for the 5; with `:r` it can't give
 back, so it finds nothing. In a regex, a code assertion that says no
 backtracks too: `\d+ <!{ big($/) }>` rejects "455" whole, then tries
 "45", and later "5" on its own.
+
+## Speed and limits
+
+A grammar that's compiled once and used many times is quick: compile it
+with `MustCompile` in a package-level variable, so it's checked as the
+program starts and never compiled again. A search skips every place a
+match can't start, so a grammar that starts with something distinctive,
+such as `£`, searches a posting much faster than one that could start
+anywhere; [Speed](REFERENCE.md#speed) in the reference has the
+measurements. These recipes are for the rest: matches that run away,
+matches that overlap, and starting somewhere other than the beginning.
+
+### Runaway matches
+
+A regex rule that can split a text in many ways, and then fails at the
+end, tries every way before giving up. On a long enough text that's
+longer than you'd wait. grammar counts the steps each call takes, and
+stops at `StepLimit`, about a second's work by default; it stops at
+`DepthLimit` too, before deep recursion runs out of stack, which Go
+can't recover from. `ParseErr` returns either as an error, saying which
+rule it was in.
+
+<!-- recipe: ExampleStepLimit_runaway -->
+```go
+defer func(steps, depth int) { grammar.StepLimit, grammar.DepthLimit = steps, depth }(grammar.StepLimit, grammar.DepthLimit)
+grammar.StepLimit = 100_000 // lowered so the example is quick: the default is about a second's work
+grammar.DepthLimit = 1_000
+
+// Each word can be split into smaller words in many ways, and with no
+// "!" at the end, the regex tries them all.
+runaway := grammar.MustCompile(`
+grammar Shout {
+    regex TOP  { <word>* '!' }
+    regex word { \w+ \s? }
+}`)
+_, err := runaway.ParseErr("we are looking for an experienced engineer")
+var steps *grammar.StepLimitError
+fmt.Println(errors.As(err, &steps), err)
+
+// The same as tokens, which don't give back, fails at once.
+calm := grammar.MustCompile(`
+grammar Shout {
+    token TOP  { <word>* '!' }
+    token word { \w+ \s? }
+}`)
+_, err = calm.ParseErr("we are looking for an experienced engineer")
+fmt.Println(err)
+
+deep := grammar.MustCompile(`grammar Dots { token TOP { '.'* } }`)
+_, err = deep.ParseErr(strings.Repeat(".", 5_000))
+var depth *grammar.DepthLimitError
+fmt.Println(errors.As(err, &depth), err)
+```
+
+```
+true grammar Shout: match too long: gave up after 100000 steps, in word from line 1, column 43 (see StepLimit)
+grammar Shout: line 1, column 43: expected '!', found end of text
+true grammar Dots: match too deep: gave up after 1000 levels, in TOP from line 1, column 1 (see DepthLimit)
+```
+
+The limits are lowered here so the example is quick; in a program you'd
+leave them, or set them once at startup. `Find`, `FindAll` and `Parse`
+panic past a limit rather than return an error, as they have no error to
+return. The usual fix is a `token`, which doesn't give back, wherever
+the grammar doesn't need to: the same grammar written with tokens fails
+at once, with an ordinary reason. Raku has no such limits, so this
+recipe isn't run there.
+
+### Overlapping matches
+
+`FindAll` goes on from where each match ends, so a match that starts
+inside another is never seen: "you will need" starts inside "In this
+role you will". `Overlap` finds a match from every place one can start,
+as Raku's `:ov` does. `Outermost` keeps only those not wholly inside
+another, so "Profile" doesn't count twice for "Company Profile".
+
+<!-- recipe: ExampleOverlap_phrases -->
+```go
+cues := grammar.NewWordList("cues", grammar.FoldCase())
+cues.Add("in this role you will", "you will need", "company profile", "profile")
+g := grammar.MustCompile(`grammar Cues { token TOP { @cues } }`, cues)
+text := "In this role you will need Go. Company Profile: we make maps."
+for _, opts := range [][]grammar.Option{nil, {grammar.Overlap()}, {grammar.Outermost()}} {
+	var found []string
+	for _, m := range g.FindAll(text, opts...).All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", found)
+}
+```
+
+```
+["In this role you will" "Company Profile"]
+["In this role you will" "you will need" "Company Profile" "Profile"]
+["In this role you will" "you will need" "Company Profile"]
+```
+
+Raku has `:ov` but nothing like `Outermost`. The Raku check runs this
+grammar without either option.
+
+### Starting somewhere else
+
+A grammar's rules are useful on their own. `Rule` starts a match at
+the rule you name instead of `TOP`, so the rota grammar finds every time
+without a new grammar for it. `Pos` starts a match part of the way into
+the text, as Raku's `:pos` does; the match's positions are still the
+whole text's.
+
+<!-- recipe: ExampleRule_rota -->
+```go
+g := grammar.MustCompile(`
+grammar Rota {
+    token TOP  { <day> \s+ <time> \s* [ '-' | '–' ] \s* <time> }
+    token day  { Mon | Tue | Wed | Thu | Fri | Sat | Sun }
+    token time { \d ** 1..2 ':' \d\d }
+}`)
+text := "Shifts: Mon 09:00 - 17:00, Sat 10:00 - 14:00."
+var times []string
+for _, m := range g.FindAll(text, grammar.Rule("time")).All() {
+	times = append(times, m.At("~").Str())
+}
+fmt.Printf("%q\n", times)
+fmt.Println(g.Find(text).At("~"))
+fmt.Println(g.Find(text, grammar.Pos(26)).At("~"))
+fmt.Println(g.Parse("17:30", grammar.Rule("time")).At("~"))
+```
+
+```
+["09:00" "17:00" "10:00" "14:00"]
+Mon 09:00 - 17:00
+Sat 10:00 - 14:00
+17:30
+```
+
+
+### Regexes you already have
+
+If you have regexes already, you needn't rewrite them all at once. A
+pattern list holds patterns written as a rule's body is, made at run
+time, perhaps from configuration, and `<@refs>` matches the longest.
+`NewPatternList` returns an error for a pattern that won't compile, where
+Raku would find out only when it tried it. `Re` takes a Perl-style regex
+as it is, for a grammar built in Go.
+
+<!-- recipe: ExampleRe_existing -->
+```go
+refs, err := grammar.NewPatternList("refs", `'JOB-' \d ** 4..*`, `<[A..Z]> ** 2 \d ** 6`)
+if err != nil {
+	fmt.Println(err)
+	return
+}
+g := grammar.MustCompile(`grammar Ref { token TOP { :i ref \W* $<ref>=<@refs> } }`, refs)
+text := "Ref: JOB-20417. Apply by Friday, quoting ref AB123456."
+for _, m := range g.FindAll(text).All() {
+	fmt.Println(refs.Name(), m.At("ref.~"))
+}
+
+pay := grammar.New("Pay").Token("TOP", grammar.Re(`£\d[\d,]*(?:k\b)?`))
+fmt.Println(pay.Find("Salary £45k, DOE").At("~"))
+```
+
+```
+refs JOB-20417
+refs AB123456
+£45k
+```
+
+`Re` is quick to search with, as a grammar that starts with one asks
+the regex where it can next match and skips everything before; the
+reference's [Speed](REFERENCE.md#speed) section has the measurements.
 
 ## A regex or a grammar?
 
