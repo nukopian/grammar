@@ -63,6 +63,15 @@ release's entry when `main` is moved to it and tagged
   a package example on pkg.go.dev, and the README's title example is
   [A title, part by part](docs/HOWTO.md#a-title-part-by-part)
   (roadmap 2026-0036; [record](docs/changes/2026-0033-a-tested-tour.md)).
+- Docs: the how-to's "A grammar or a parser generator?" does the tour's
+  pay with Participle and with grammar, both printing the same results,
+  both finding pay in a posting, and both failing at the same column on
+  a broken range, with what each does best. The program is run by a
+  test, in a module of its own so Participle is never a dependency of
+  grammar, and benchmarks beside it measure the two: Participle is about
+  two and a half times as fast at both, as the README said, now measured
+  here (roadmap 2026-0038;
+  [record](docs/changes/2026-0038-a-grammar-or-a-parser-generator.md)).
 - Docs: each recipe in the how-to ends with its whole program, folded
   away, ready to save as `main.go` and run: the imports it uses, and
   any constant or type it shares with other recipes, built by a test.

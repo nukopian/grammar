@@ -1060,6 +1060,21 @@ each change's numbers, and what was tried and reverted. scalar v0.6.4 then
 made a match's hash values in one allocation, which took a pay parse
 to 5.0 µs, with 86 allocations rather than 126.
 
+Against Participle, a parser generator, on the same job: pay parsed
+into a struct, through actions and `To`, and found in a long posting.
+The guide's [A grammar or a parser generator?](HOWTO.md#a-grammar-or-a-parser-generator)
+has the program, and its folder, `testdata/howto/participle`, the
+benchmarks beside it. On an Apple M2, with Go 1.26 and Participle
+v2.1.4, six runs each (2026-12-13): parsing "£45k – £55,000 per annum"
+took 12.3 µs with grammar and 5.5 µs with Participle, with 267
+allocations against 91; finding the pay at the end of a 4 KB posting
+took 30.3 µs against 11.3 µs. That's about two and a half times as
+fast, on both. Most of grammar's extra time is building the match as
+scalar data, which a bare match (`BenchmarkParse`, 5.0 µs) leaves out,
+and then reading it into a struct. Participle's search is the program's
+own, trying only at each `£`; giving the parser 100 bytes after each,
+rather than the rest of the posting, made no difference.
+
 ## Errors
 
 ### When text doesn't match

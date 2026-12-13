@@ -11,8 +11,9 @@ you need.
 It starts with your first program, set up from scratch, then a tour:
 one grammar, for the pay in a job posting, built a step at a time, so
 you can see what each piece adds. Recipes follow, for
-the jobs you'll meet once you start, then a word on when a regex would
-serve you better.
+the jobs you'll meet once you start, then the same jobs done with a
+regex, and with a parser generator, for when either would serve you
+better.
 
 Every program and grammar in the tour and the recipes, and every line
 of output under them, runs as a test each time grammar changes. Each
@@ -104,6 +105,11 @@ guide says a grammar prints something, it does.
   - [Synonyms and a map](#synonyms-and-a-map)
   - [Phrases that overlap](#phrases-that-overlap)
   - [Which to use](#which-to-use)
+- [A grammar or a parser generator?](#a-grammar-or-a-parser-generator)
+  - [Setting up for Participle](#setting-up-for-participle)
+  - [Pay, parsed both ways](#pay-parsed-both-ways)
+  - [What it shows](#what-it-shows)
+  - [Choosing between them](#choosing-between-them)
 
 ## Why a grammar?
 
@@ -5347,3 +5353,267 @@ parts, and the parts have rules: when you'd otherwise number groups,
 split captures again, keep a map in step with an alternation, or wonder
 why a match came back short. The README says when grammar isn't the
 right tool at all: [When not to use it](../README.md#when-not-to-use-it).
+
+## A grammar or a parser generator?
+
+Go has parser generators too, and Participle is one of the best known: you
+describe a grammar as Go types, and it parses text into them. It's
+faster than grammar, and for some jobs it's the better tool. Here's the
+same job both ways, as with the regex: the tour's pay, parsed, then
+found in a posting.
+
+### Setting up for Participle
+
+The program needs Participle as well as grammar, so give it a folder
+and a module of its own:
+
+```bash
+mkdir pay-participle && cd pay-participle
+go mod init example.com/pay
+go get github.com/alecthomas/participle/v2 github.com/nukopian/grammar
+```
+
+### Pay, parsed both ways
+
+Save this as `main.go`:
+
+<!-- program: testdata/howto/participle -->
+```go
+// Pay parsed two ways, with Participle and with grammar: the same texts,
+// the same results, and a broken text, then pay found in a posting.
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/alecthomas/participle/v2"
+	"github.com/alecthomas/participle/v2/lexer"
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// Pay is what both give back.
+type Pay struct {
+	Min, Max float64
+	Period   string
+}
+
+// Participle first cuts the text into tokens with a lexer: each token's
+// name and the regex it matches, tried in order. A "k" is part of a
+// number here, decided before the grammar sees it.
+var payLexer = lexer.MustSimple([]lexer.SimpleRule{
+	{Name: "Pound", Pattern: `£`},
+	{Name: "Number", Pattern: `(?i)\d+(?:,\d{3})*(?:\.\d+)?k?`},
+	{Name: "Word", Pattern: `(?i)p\.a\.|[a-z]+`},
+	{Name: "Dash", Pattern: `[-–]`},
+	{Name: "Whitespace", Pattern: `\s+`},
+	{Name: "Other", Pattern: `.`}, // anything else, so prose can be lexed
+})
+
+// Then its grammar is Go types, each field's tag saying what it matches:
+// @@ is a type of its own, @ captures a token, and ? makes it optional.
+type pRange struct {
+	Min    pMoney         `parser:"@@"`
+	Max    *pMoney        `parser:"( ( Dash | 'to' ) @@ )?"`
+	Period *pPeriod       `parser:"@( 'p.a.' | 'pa' | 'per' ( 'annum' | 'year' | 'hour' | 'day' ) )?"`
+	EndPos lexer.Position // where the match ended, filled in by Participle
+}
+
+type pMoney struct {
+	Amount pAmount `parser:"Pound @Number"`
+}
+
+// pPeriod joins the words of a period with a space: Participle joins
+// the tokens it captures as they are, and the spaces between were elided.
+type pPeriod string
+
+func (p *pPeriod) Capture(values []string) error {
+	*p = pPeriod(strings.Join(values, " "))
+	return nil
+}
+
+// pAmount turns a number token, such as "55,000" or "45k", into a float.
+type pAmount float64
+
+func (a *pAmount) Capture(values []string) error {
+	s := strings.ToLower(values[0])
+	n, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSuffix(s, "k"), ",", ""), 64)
+	if strings.HasSuffix(s, "k") {
+		n *= 1000
+	}
+	*a = pAmount(n)
+	return err
+}
+
+var payParser = participle.MustBuild[pRange](
+	participle.Lexer(payLexer),
+	participle.Elide("Whitespace"),
+	participle.CaseInsensitive("Word"),
+)
+
+func (r *pRange) pay() Pay {
+	p := Pay{Min: float64(r.Min.Amount)}
+	if r.Max != nil {
+		p.Max = float64(r.Max.Amount)
+	}
+	if r.Period != nil {
+		p.Period = string(*r.Period)
+	}
+	return p
+}
+
+// withParticiple parses text that's pay and nothing else.
+func withParticiple(text string) (Pay, error) {
+	r, err := payParser.ParseString("", text)
+	if err != nil {
+		return Pay{}, err
+	}
+	return r.pay(), nil
+}
+
+// findWithParticiple finds pay in running text. Participle parses from
+// the start of what it's given, so the search is the program's own: try
+// at each £, allowing text after the match, and go on from its end.
+func findWithParticiple(text string) []Pay {
+	var found []Pay
+	for i := 0; i < len(text); {
+		j := strings.Index(text[i:], "£")
+		if j < 0 {
+			break
+		}
+		i += j
+		r, err := payParser.ParseString("", text[i:], participle.AllowTrailing(true))
+		if err != nil {
+			i += len("£")
+			continue
+		}
+		found = append(found, r.pay())
+		i += r.EndPos.Offset
+	}
+	return found
+}
+
+// The same with grammar: the tour's grammar and its actions.
+var payGrammar = grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`)
+
+var acts = grammar.Actions(map[string]func(*scalar.SV) any{
+	"amount": func(m *scalar.SV) any {
+		n := m.At("num.~").S(`,`, "", "gr").Num()
+		if m.At("k").Defined() {
+			n *= 1000
+		}
+		return n
+	},
+	"money":  func(m *scalar.SV) any { return m.At("amount.made") },
+	"period": func(m *scalar.SV) any { return strings.TrimSpace(m.At("~").Str()) },
+})
+
+func withGrammar(text string) (Pay, error) {
+	m, err := payGrammar.ParseErr(text, acts)
+	if err != nil {
+		return Pay{}, err
+	}
+	return grammar.To[Pay](m)
+}
+
+func findWithGrammar(text string) []Pay {
+	found, _ := grammar.ToAll[Pay](payGrammar.FindAll(text, acts))
+	return found
+}
+
+func main() {
+	for _, text := range []string{"£45k – £55,000 per annum", "£18.50 per hour", "£30,000 to £35,000 PA", "£21k", "£45k – 55,000 pa"} {
+		p, errP := withParticiple(text)
+		g, errG := withGrammar(text)
+		fmt.Printf("%q\n  Participle: %+v %v\n  grammar:    %+v %v\n", text, p, errP, g, errG)
+	}
+
+	posting := "We pay £45k – £55,000 per annum, plus a £5k bonus. Weekend shifts: £18.50 per hour."
+	fmt.Printf("In the posting:\n  Participle: %+v\n  grammar:    %+v\n", findWithParticiple(posting), findWithGrammar(posting))
+}
+```
+
+Run it with `go run .`:
+
+<!-- program: output -->
+```
+"£45k – £55,000 per annum"
+  Participle: {Min:45000 Max:55000 Period:per annum} <nil>
+  grammar:    {Min:45000 Max:55000 Period:per annum} <nil>
+"£18.50 per hour"
+  Participle: {Min:18.5 Max:0 Period:per hour} <nil>
+  grammar:    {Min:18.5 Max:0 Period:per hour} <nil>
+"£30,000 to £35,000 PA"
+  Participle: {Min:30000 Max:35000 Period:PA} <nil>
+  grammar:    {Min:30000 Max:35000 Period:PA} <nil>
+"£21k"
+  Participle: {Min:21000 Max:0 Period:} <nil>
+  grammar:    {Min:21000 Max:0 Period:} <nil>
+"£45k – 55,000 pa"
+  Participle: {Min:0 Max:0 Period:} 1:8: unexpected token "55,000" (expected PMoney)
+  grammar:    {Min:0 Max:0 Period:} grammar Pay: line 1, column 8: expected <money>, found "55,000 pa"
+In the posting:
+  Participle: [{Min:45000 Max:55000 Period:per annum} {Min:5000 Max:0 Period:} {Min:18.5 Max:0 Period:per hour}]
+  grammar:    [{Min:45000 Max:55000 Period:per annum} {Min:5000 Max:0 Period:} {Min:18.5 Max:0 Period:per hour}]
+```
+
+### What it shows
+
+Participle starts with a **lexer**, which cuts the text into tokens
+before any grammar sees it: a pound sign, a number, a word, a dash.
+That's a decision made once, for the whole text, so "45k" has to be one
+token, a number with a "k" on it, and `pAmount`'s `Capture` method
+unpicks it. grammar has no lexer. `amount` is a rule like any other, so
+the "k" is a thousand after a number and an ordinary letter anywhere
+else, and you never design tokens first.
+
+Participle's **grammar is Go types**, a struct for each part, with a tag
+on each field saying what it matches. What you get back is that struct,
+and Go checks its fields when the program compiles, which is
+Participle's real strength: code that reads a field that isn't there
+won't build. With grammar,
+the match is scalar data, read by paths, and `To` fills a struct from it
+when the program runs; a misspelt path is caught only by
+[`CheckPath`](#paths-that-cant-match) or a test.
+
+Each has its own surprises. Participle joins the tokens it captures as
+they are, and the spaces were elided from the token stream, so without
+`pPeriod`'s `Capture`, "per annum" comes back as "perannum". grammar's
+`period` keeps the space before it, which its action trims.
+
+The **errors** agree on where: column 8, where the second figure has
+lost its `£`. Participle names the Go type it expected, `PMoney`, and
+grammar the rule, `<money>`.
+
+**Finding** pay in a posting is where they differ most. Participle
+parses from the start of what it's given, so the search is the
+program's own: `findWithParticiple` tries at each `£`, and goes on from
+the end of each match. That's a decision too, as pay in another
+currency would need another loop. grammar's `FindAll` searches, and
+works out for itself where a match can start.
+
+On **speed**, Participle is about two and a half times as fast at both
+jobs; the reference's [Speed](REFERENCE.md#speed) has the measurements,
+and the benchmarks are beside the program. Most of grammar's extra time
+goes on building the match as data you can read by name.
+
+### Choosing between them
+
+Reach for Participle when the input is a language with settled rules,
+such as a configuration format or a query, parsed whole, at volume,
+where typed results checked at compile time matter more than anything
+else. Use grammar to find out whether rules can do a job at all, on
+prose that wasn't written to be parsed: searching it, with synonyms
+from a word list, and with Raku's syntax and Raku to check against. A
+grammar that has settled can be handed on: see
+[Handing a grammar on](REFERENCE.md#handing-a-grammar-on).

@@ -137,7 +137,9 @@ recipes that use every function and method, each run as a test, see the
   glue together by hand.
 - **At high volumes, once a grammar has settled.** Go's parser generators
   are faster: Participle is about two and a half times as fast at
-  parsing pay into a struct. `grammar` is for finding out whether rules can do the job, and
+  parsing pay into a struct, as the how-to's
+  [A grammar or a parser generator?](docs/HOWTO.md#a-grammar-or-a-parser-generator)
+  shows and measures. `grammar` is for finding out whether rules can do the job, and
   keeping them readable; port a settled rule set if you need the speed
   (see [Handing a grammar on](docs/REFERENCE.md#handing-a-grammar-on)).
 - **For text that doesn't follow rules.** A language model, or comparing

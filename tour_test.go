@@ -108,6 +108,14 @@ func TestHowtoPrograms(t *testing.T) {
 			t.Fatal(err)
 		}
 		cmd := exec.Command(gobin, "run", "./"+dir)
+		if _, err := os.Stat(dir + "/go.mod"); err == nil {
+			// A module of its own, such as the Participle program, whose
+			// dependency grammar's users shouldn't fetch: run it there,
+			// outside any go.work.
+			cmd = exec.Command(gobin, "run", ".")
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "GOWORK=off")
+		}
 		var stderr strings.Builder
 		cmd.Stderr = &stderr
 		out, err := cmd.Output()

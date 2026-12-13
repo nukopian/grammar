@@ -51,6 +51,15 @@ jobs:
 
       - run: go test -race ./...
 
+      # The how-to's Participle program is a module of its own, so grammar's
+      # users never fetch Participle; TestHowtoPrograms runs it, and this
+      # vets it and checks its benchmarks' two parsers agree.
+      - name: Participle program
+        working-directory: testdata/howto/participle
+        run: |
+          go vet ./...
+          go test ./...
+
       # Known vulnerabilities in what grammar calls, in its dependencies or
       # the standard library; then staticcheck. Both need a recent Go.
       - name: govulncheck

@@ -106,7 +106,10 @@ make it honest for everyone else.
   [record](docs/changes/2026-0033-a-tested-tour.md) has the decisions).
   Its whole programs are files in `testdata/howto/`, which
   `TestHowtoPrograms` runs with `go run`, comparing code and output with
-  the guide's. Its tour runs from the Markdown: `TestTourMatchesRaku`
+  the guide's. The Participle program is a module of its own there, so
+  grammar's users never fetch Participle; its benchmarks hold the
+  reference's numbers against it, and a scalar bump needs a
+  `GOWORK=off go mod tidy` in its folder. Its tour runs from the Markdown: `TestTourMatchesRaku`
   runs each step with the tour's program, whose `run` and `show` are
   `tour_test.go`'s, compares the output, and runs the step in Raku. Its
   recipes are Example functions in `example_howto_test.go`, or a file

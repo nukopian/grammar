@@ -109,6 +109,16 @@ before tagging, and to test on the oldest Go `go.mod` allows, since
 GOWORK=off go test ./...
 ```
 
+The how-to's Participle program, `testdata/howto/participle`, is a
+module of its own, so grammar's users never fetch Participle. It needs
+grammar through a `replace` to this checkout, so a scalar bump here
+needs one there too, or `TestHowtoPrograms` fails asking for it:
+
+```
+cd ~/Git/github.com/nukopian/grammar/testdata/howto/participle
+GOWORK=off go mod tidy
+```
+
 A fresh clone has no `go.work`. To make one:
 
 ```

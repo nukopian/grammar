@@ -79,6 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [A grammar or a parser generator](2026-0038-a-grammar-or-a-parser-generator.md)
+  (roadmap 2026-0038), unreleased
 - [A tested tour](2026-0033-a-tested-tour.md)
   (roadmap 2026-0033 to 2026-0036), unreleased
 - [A search anchored at the start tries only there](2026-0032-anchored-search.md)
