@@ -5070,15 +5070,20 @@ one in a regex.
 text := "Engineering Manager, London"
 
 titleRe := regexp.MustCompile(`Engineer|Engineering Manager`)
-fmt.Printf("%q\n", titleRe.FindString(text))
+fmt.Printf("regex:     %q\n", titleRe.FindString(text))
+
+// Longest makes the whole regex take its longest match from now on.
+titleRe.Longest()
+fmt.Printf("Longest(): %q\n", titleRe.FindString(text))
 
 title := grammar.MustCompile(`grammar Title { token TOP { Engineer | 'Engineering Manager' } }`)
-fmt.Printf("%q\n", title.Find(text).At("~").Str())
+fmt.Printf("grammar:   %q\n", title.Find(text).At("~").Str())
 ```
 
 ```
-"Engineer"
-"Engineering Manager"
+regex:     "Engineer"
+Longest(): "Engineering Manager"
+grammar:   "Engineering Manager"
 ```
 
 <details>
@@ -5095,24 +5100,34 @@ import (
 )
 
 // A grammar's | takes the longest alternative; a regex's takes the first
-// that matches, so a shorter title can hide a longer one.
+// that matches, so a shorter title can hide a longer one, unless the
+// regex is told to take the longest with Longest.
 func main() {
 	text := "Engineering Manager, London"
 
 	titleRe := regexp.MustCompile(`Engineer|Engineering Manager`)
-	fmt.Printf("%q\n", titleRe.FindString(text))
+	fmt.Printf("regex:     %q\n", titleRe.FindString(text))
+
+	// Longest makes the whole regex take its longest match from now on.
+	titleRe.Longest()
+	fmt.Printf("Longest(): %q\n", titleRe.FindString(text))
 
 	title := grammar.MustCompile(`grammar Title { token TOP { Engineer | 'Engineering Manager' } }`)
-	fmt.Printf("%q\n", title.Find(text).At("~").Str())
+	fmt.Printf("grammar:   %q\n", title.Find(text).At("~").Str())
 }
 ```
 
 </details>
 
-Go's regexp can take the longest too, with `Longest()`, for the whole
-regex. In a grammar, `|` is longest wherever it's used, and `||` takes
-the first, as a regex's `|` does. See
-[Longest or first](#longest-or-first).
+Go's regexp can take the longest too, as the second line shows: call
+`Longest()` on the regex, or compile it with `regexp.CompilePOSIX`. But
+that's a switch for the whole regex, not for one `|`: from then on,
+every choice in it is made to give the longest match overall, and you
+can't take the longest in one place and the first in another. A grammar
+lets you choose at each alternation: `|` takes the longest, and `||`
+the first, as a regex's `|` does. The building-blocks recipe
+[Longest or first](#longest-or-first), earlier in this guide, uses both
+on one posting.
 
 ### Lists
 

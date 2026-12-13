@@ -1365,18 +1365,24 @@ func ExampleGrammar_Find_regexPay() {
 }
 
 // A grammar's | takes the longest alternative; a regex's takes the first
-// that matches, so a shorter title can hide a longer one.
+// that matches, so a shorter title can hide a longer one, unless the
+// regex is told to take the longest with Longest.
 func ExampleGrammar_Find_regexLongest() {
 	text := "Engineering Manager, London"
 
 	titleRe := regexp.MustCompile(`Engineer|Engineering Manager`)
-	fmt.Printf("%q\n", titleRe.FindString(text))
+	fmt.Printf("regex:     %q\n", titleRe.FindString(text))
+
+	// Longest makes the whole regex take its longest match from now on.
+	titleRe.Longest()
+	fmt.Printf("Longest(): %q\n", titleRe.FindString(text))
 
 	title := grammar.MustCompile(`grammar Title { token TOP { Engineer | 'Engineering Manager' } }`)
-	fmt.Printf("%q\n", title.Find(text).At("~").Str())
+	fmt.Printf("grammar:   %q\n", title.Find(text).At("~").Str())
 	// Output:
-	// "Engineer"
-	// "Engineering Manager"
+	// regex:     "Engineer"
+	// Longest(): "Engineering Manager"
+	// grammar:   "Engineering Manager"
 }
 
 // A regex captures a list as one string, to split again; a grammar's
