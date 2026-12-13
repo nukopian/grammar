@@ -80,9 +80,9 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [A grammar or a parser generator](2026-0038-a-grammar-or-a-parser-generator.md)
-  (roadmap 2026-0038), unreleased
+  (roadmap 2026-0038), shipped in v0.6.0
 - [A tested tour](2026-0033-a-tested-tour.md)
-  (roadmap 2026-0033 to 2026-0036), unreleased
+  (roadmap 2026-0033 to 2026-0036), shipped in v0.6.0
 - [A search anchored at the start tries only there](2026-0032-anchored-search.md)
   (roadmap 2026-0032), shipped in v0.5.6
 - [Phrase needs](2026-0026-phrase-needs.md)

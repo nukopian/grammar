@@ -1,6 +1,6 @@
 # 2026-0038. A grammar or a parser generator: Participle in the guide
 
-**Status:** unreleased
+**Status:** shipped in v0.6.0
 
 **Decisions:** D1 settled: a section of its own after "A regex or a
 grammar?", honest both ways. D2 settled: the Participle program is a

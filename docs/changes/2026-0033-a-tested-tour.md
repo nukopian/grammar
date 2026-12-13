@@ -1,6 +1,6 @@
 # 2026-0033. A tested tour: one guide in place of the how-to, the examples and the phrasebook
 
-**Status:** unreleased
+**Status:** shipped in v0.6.0
 
 **Decisions:** D1 settled: the tour runs from the Markdown, recipes are
 Example functions. D2 settled: recipes replace the per-function

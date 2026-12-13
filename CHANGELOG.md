@@ -11,6 +11,12 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.6.0 (2026-12-13)
+
+The how-to becomes the one guide, every example in it tested, and a rule must end its line, as in Raku
+
 - **Changed:** a rule, proto, grammar or role must end its line, or be
   followed by `;` or `}`, as in Raku: `token a { x } token b { y }` on
   one line was accepted and is now a compile error, "put a new line or ;
