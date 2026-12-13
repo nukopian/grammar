@@ -16,6 +16,13 @@ release's entry when `main` is moved to it and tagged
   it was an error ("unterminated character class"), and `<[ a # b ]>`
   matches a, b or a hash, where it matched only a. A grammar for skills
   couldn't match "C#". Found writing the guide's recipes.
+- Docs: the how-to has "Building blocks", nineteen recipes that show
+  each piece of the grammar syntax on a job a regex does badly, from `|`
+  taking the longest alternative to code assertions. Each runs as a
+  test, and its grammars run in Raku too, by `TestRecipesMatchRaku`,
+  but for one word list that goes beyond Raku. They replace the old
+  "Checks only code can make" recipe (roadmap 2026-0034;
+  [record](docs/changes/2026-0033-a-tested-tour.md)).
 - Docs: the how-to opens with a first program, set up from scratch with
   its Go explained, then a guided tour that builds a pay grammar a step
   at a time, for readers new to Raku's grammars, or to Go, as well as to

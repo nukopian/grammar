@@ -54,26 +54,16 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
-
-## Next
-
 ### 2026-0034. A tested tour: building blocks and values
 
 **Serves:** learning
 
-**Size:** L (5)
+The guide's standalone recipes for the grammar syntax, and for getting
+values out with actions and scalar's `At`, `Or` and `To`, as Example
+functions, each grammar checked against Raku. The
+[record](docs/changes/2026-0033-a-tested-tour.md) has the plan.
 
-**What:** the guide's standalone recipes for the grammar syntax, and
-for getting values out with actions and scalar's `At`, `Or` and `To`,
-as Example functions that replace the per-function examples they
-cover. See the [record](docs/changes/2026-0033-a-tested-tour.md).
-
-**Why:** these are most of what EXAMPLES shows now, and most of the
-syntax list.
-
-**Done when** the two layers are written, and the features they show
-are off the syntax list's skip list.
+## Next
 
 ### 2026-0035. A tested tour: postings, failures and speed
 

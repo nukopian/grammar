@@ -57,3 +57,397 @@ grammar Pay {
 	// "£5k"                      {Min:5000 Max:0 Period:}
 	// "£18.50 per hour"          {Min:18.5 Max:0 Period:per hour}
 }
+
+// | takes the longest alternative, wherever it is in the list; || takes
+// the first that matches, as a regex's | does.
+func ExampleGrammar_FindAll_longestOrFirst() {
+	longest := grammar.MustCompile(`
+grammar Longest {
+    token TOP { :i [ remote | 'remote first' | hybrid | 'on-site' ] }
+}`)
+	first := grammar.MustCompile(`
+grammar First {
+    token TOP { :i [ remote || 'remote first' || hybrid || 'on-site' ] }
+}`)
+	posting := "Remote first, with a hybrid option for on-site days."
+	for _, g := range []*grammar.Grammar{longest, first} {
+		var found []string
+		for _, m := range g.FindAll(posting).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%s: %q\n", g.Name(), found)
+	}
+	// Output:
+	// Longest: ["Remote first" "hybrid" "on-site"]
+	// First: ["Remote" "hybrid" "on-site"]
+}
+
+// A character class matches one character from a set; a Unicode property
+// matches one of a kind, such as any currency symbol.
+func ExampleGrammar_FindAll_characterClasses() {
+	g := grammar.MustCompile(`
+grammar DayRate {
+    token TOP { <:Sc> \s? \d+ [ '.' \d ** 2 ]? }
+}`)
+	var found []string
+	for _, m := range g.FindAll("Day rate: £450, €500 or $520.50, depending on the client.").All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", found)
+	// Output:
+	// ["£450" "€500" "$520.50"]
+}
+
+// x+ % sep matches one or more x with sep between them, so a list's
+// commas and "and"s need no special case for the first item or the last.
+func ExampleGrammar_Find_separatedList() {
+	g := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ \s* [ ',' | and ] \s* ] }
+    token skill { <:L>+ <[+#]>* }
+}`)
+	m := g.Find("Senior SWE. Skills: Go, Raku, C++, C# and SQL. Nice to have: Rust.")
+	var skills []string
+	for _, skill := range m.At("skill").AV().All() {
+		skills = append(skills, skill.At("~").Str())
+	}
+	fmt.Printf("%q\n", skills)
+	// Output:
+	// ["Go" "Raku" "C++" "C#" "SQL"]
+}
+
+// << and >> match where a word starts and ends, so Java isn't found in
+// JavaScript; ^^ matches at the start of each line.
+func ExampleGrammar_FindAll_wordsAndLines() {
+	java := grammar.MustCompile(`grammar Java { token TOP { << Java >> } }`)
+	fmt.Println(java.FindAll("Java and JavaScript, not Javanese; Java.").Length())
+
+	heading := grammar.MustCompile(`
+grammar Heading {
+    token TOP     { ^^ \h* <heading> ':' }
+    token heading { <:Lu> <-[:\n]>* }
+}`)
+	description := "About us: we hire.\nRequirements: Go, SQL.\nNice to have: Raku: any.\n  Benefits: lots."
+	var headings []string
+	for _, m := range heading.FindAll(description).All() {
+		headings = append(headings, m.At("heading.~").Str())
+	}
+	fmt.Printf("%q\n", headings)
+	// Output:
+	// 2
+	// ["About us" "Requirements" "Nice to have" "Benefits"]
+}
+
+// <!before …> fails when what follows matches, without matching it, so a
+// figure followed by "bonus" isn't pay; <?after …> succeeds only when
+// what comes just before matches.
+func ExampleGrammar_FindAll_lookarounds() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP { '£' \d+ <[kK]>? <!before \s* bonus> }
+}`)
+	upTo := grammar.MustCompile(`
+grammar UpTo {
+    token TOP { <?after :i 'up to ' > '£' \d+ k? }
+}`)
+	for _, c := range []struct {
+		g    *grammar.Grammar
+		text string
+	}{
+		{pay, "£45k basic, plus a £5k bonus, and £2k relocation."},
+		{upTo, "From £40k, up to £60k for the right person. Up to £5k bonus."},
+	} {
+		var found []string
+		for _, m := range c.g.FindAll(c.text).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%s: %q\n", c.g.Name(), found)
+	}
+	// Output:
+	// Pay: ["£45k" "£2k"]
+	// UpTo: ["£60k" "£5k"]
+}
+
+// '(' ~ ')' x matches x between brackets, the pair written together so it
+// reads as one.
+func ExampleGrammar_FindAll_brackets() {
+	g := grammar.MustCompile(`
+grammar Arrangement {
+    token TOP  { '(' ~ ')' <mode> }
+    token mode { :i [ remote | hybrid | 'on-site' ] }
+}`)
+	var modes []string
+	for _, m := range g.FindAll("Senior SWE (Hybrid) - London (on-site) (full-time)").All() {
+		modes = append(modes, m.At("mode.~").Str())
+	}
+	fmt.Printf("%q\n", modes)
+	// Output:
+	// ["Hybrid" "on-site"]
+}
+
+// ( … ) captures by position, as 0, 1, 2 and on, and $<end>=( … ) by name,
+// each with captures of its own inside.
+func ExampleGrammar_FindAll_hours() {
+	g := grammar.MustCompile(`
+grammar Hours {
+    token TOP { (\d+) [ ':' (\d\d) ]? \s* (<[ap]>m) \s* [ '-' | '–' | to ] \s*
+                $<end>=( (\d+) [ ':' (\d\d) ]? \s* (<[ap]>m) ) }
+}`)
+	// clock reads a time from its three captures, the minutes left out
+	// when they're "00", which reads as undef when it's missing.
+	clock := func(t *scalar.SV) string {
+		return t.At("0.~").Str() + ":" + t.At("1.~").Or("00").Str() + t.At("2.~").Str()
+	}
+	for _, m := range g.FindAll("Hours: 9am - 5:30pm, Fridays 8:30am to 4pm.").All() {
+		fmt.Println(clock(m), "to", clock(m.At("end")))
+	}
+	// Output:
+	// 9:00am to 5:30pm
+	// 8:30am to 4:00pm
+}
+
+// $<q> matches again exactly what the capture q matched, so a title
+// opened with one kind of quote must close with the same.
+func ExampleGrammar_FindAll_backreference() {
+	g := grammar.MustCompile(`
+grammar Quoted {
+    token TOP { $<q>=<['"]> $<title>=[ <-['"]>+ ] $<q> }
+}`)
+	var titles []string
+	for _, m := range g.FindAll(`Role: "Data Engineer", or 'Analyst" (quotes that don't pair).`).All() {
+		titles = append(titles, m.At("title.~").Str())
+	}
+	fmt.Printf("%q\n", titles)
+	// Output:
+	// ["Data Engineer"]
+}
+
+// <min=amount> captures the rule as min, and as amount too, as Raku does;
+// <min=.amount> captures it as min only, so the match holds what you
+// named and nothing else.
+func ExampleGrammar_Parse_aliases() {
+	both := grammar.MustCompile(`
+grammar Both {
+    token TOP    { <min=amount> \s* '-' \s* <max=amount> }
+    token amount { \d+ }
+}`)
+	only := grammar.MustCompile(`
+grammar Only {
+    token TOP    { <min=.amount> \s* '-' \s* <max=.amount> }
+    token amount { \d+ }
+}`)
+	for _, g := range []*grammar.Grammar{both, only} {
+		m := g.Parse("30 - 40")
+		fmt.Println(g.Name(), m.At("min.~"), m.At("max.~"), m.At("amount").Defined())
+	}
+	// Output:
+	// Both 30 40 true
+	// Only 30 40 false
+}
+
+// A token never gives back what one of its parts matched; a regex does,
+// so \w+ can give back "ing" for 'ing' to match. :r, or a possessive
+// \w+:, stops a regex giving back, where you know it needn't.
+func ExampleGrammar_FindAll_backtracking() {
+	text := "Engineering and testing"
+	for _, src := range []string{
+		`grammar Token   { token TOP { \w+ 'ing' } }`,
+		`grammar Regex   { regex TOP { \w+ 'ing' } }`,
+		`grammar Ratchet { regex TOP { :r \w+ 'ing' } }`,
+		`grammar Keep    { regex TOP { \w+: 'ing' } }`,
+	} {
+		g := grammar.MustCompile(src)
+		var found []string
+		for _, m := range g.FindAll(text).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%s: %q\n", g.Name(), found)
+	}
+	// Output:
+	// Token: []
+	// Regex: ["Engineering" "testing"]
+	// Ratchet: []
+	// Keep: []
+}
+
+// In a rule, a space between two parts matches any spaces in the text, as
+// :s does in a token: spaces in the grammar mean spaces in the text.
+func ExampleGrammar_FindAll_significantSpaces() {
+	text := "£40k per   annum, £30k perannum, £35k PER ANNUM"
+	for _, src := range []string{
+		`grammar Rule  { rule TOP { per annum } }`,
+		`grammar Token { token TOP { :i :s per annum } }`,
+	} {
+		g := grammar.MustCompile(src)
+		var found []string
+		for _, m := range g.FindAll(text).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%s: %q\n", g.Name(), found)
+	}
+	// Output:
+	// Rule: ["per   annum"]
+	// Token: ["per   annum" "PER ANNUM"]
+}
+
+// x ** 1..2 matches x once or twice; ^ and $ match only at the start and
+// end of the text, so the same rule both finds a postcode in a sentence
+// and checks that a form's field is one, and nothing else.
+func ExampleGrammar_FindAll_postcodes() {
+	find := grammar.MustCompile(`
+grammar Postcode {
+    token TOP { <[A..Z]> ** 1..2 \d <[A..Z\d]>? \s \d <[A..Z]> ** 2 }
+}`)
+	var found []string
+	for _, m := range find.FindAll("Offices: EC1A 1BB (Old Street) and SW1A 2AA.").All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", found)
+
+	field := grammar.MustCompile(`
+grammar Field is Postcode {
+    token TOP { ^ <postcode> $ }
+    token postcode { <[A..Z]> ** 1..2 \d <[A..Z\d]>? \s \d <[A..Z]> ** 2 }
+}`, find)
+	for _, input := range []string{"EC1A 1BB", "EC1A 1BB (Old Street)"} {
+		fmt.Printf("%q %v\n", input, field.Find(input).Defined())
+	}
+	// Output:
+	// ["EC1A 1BB" "SW1A 2AA"]
+	// "EC1A 1BB" true
+	// "EC1A 1BB (Old Street)" false
+}
+
+// x+ %% ',' is x+ % ',' with a separator allowed at the end too, as a
+// list typed by hand often has.
+func ExampleGrammar_Parse_trailingSeparator() {
+	strict := grammar.MustCompile(`grammar Strict { token TOP { <tag>+ % [ ',' \s* ] }; token tag { \w+ } }`)
+	loose := grammar.MustCompile(`grammar Loose { token TOP { <tag>+ %% [ ',' \s* ] }; token tag { \w+ } }`)
+	for _, g := range []*grammar.Grammar{strict, loose} {
+		m := g.Parse("go, raku, sql,") // Parse matches the whole text, or nothing
+		var tags []string
+		for _, tag := range m.At("tag").AV().All() {
+			tags = append(tags, tag.At("~").Str())
+		}
+		fmt.Printf("%s: %v %q\n", g.Name(), m.Defined(), tags)
+	}
+	// Output:
+	// Strict: false []
+	// Loose: true ["go" "raku" "sql"]
+}
+
+// .* matches as much as it can, and gives back only what it must; .*?
+// matches as little as it can, so it stops at the first </b>, not the
+// last.
+func ExampleGrammar_FindAll_frugal() {
+	text := "<b>Salary</b>: £40k. <b>Hours</b>: 37.5"
+	for _, src := range []string{
+		`grammar Greedy { regex TOP { '<b>' .* '</b>' } }`,
+		`grammar Frugal { regex TOP { '<b>' .*? '</b>' } }`,
+	} {
+		g := grammar.MustCompile(src)
+		var found []string
+		for _, m := range g.FindAll(text).All() {
+			found = append(found, m.At("~").Str())
+		}
+		fmt.Printf("%s: %q\n", g.Name(), found)
+	}
+	// Output:
+	// Greedy: ["<b>Salary</b>: £40k. <b>Hours</b>"]
+	// Frugal: ["<b>Salary</b>" "<b>Hours</b>"]
+}
+
+// x && y matches only text that x and y both match, all of it, so each
+// condition is written on its own: here, capitals and digits, with at
+// least one digit and at least one capital.
+func ExampleGrammar_FindAll_conjunction() {
+	g := grammar.MustCompile(`
+grammar Reference {
+    regex TOP { << [ <[A..Z0..9]>+ && .*? \d .* && .*? <[A..Z]> .* ] >> }
+}`)
+	var found []string
+	for _, m := range g.FindAll("Quote ref JR104523 when you apply, ASAP, before 2027.").All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", found)
+	// Output:
+	// ["JR104523"]
+}
+
+// <?> always matches, matching no text, so $<per>=[ <?> ] after || is a
+// capture that's always there, empty when the text gave none.
+func ExampleGrammar_FindAll_emptyCapture() {
+	g := grammar.MustCompile(`
+grammar Rate {
+    token TOP { '£' $<amount>=[ \d+ ] [ \s* $<per>=[ :i per \s+ [ hour | day ] ] || $<per>=[ <?> ] ] }
+}`)
+	for _, m := range g.FindAll("£18 per hour, £150 a shift, £400 per day").All() {
+		fmt.Printf("%s %q\n", m.At("amount.~"), m.At("per.~").Str())
+	}
+	// Output:
+	// 18 "per hour"
+	// 150 ""
+	// 400 "per day"
+}
+
+// A word list matches the longest of its phrases that the text holds, and
+// its rule's made value is the phrase's canonical value, so the many ways
+// a posting says where you'll work come back as three.
+func ExampleNewWordList_workplace() {
+	where := grammar.NewWordList("where", grammar.FoldCase()).
+		Add("Remote", "fully remote", "work from home", "WFH").
+		Add("Hybrid", "flexible working").
+		AddAs("On-site", "office-based", "in the office")
+	g := grammar.MustCompile(`
+grammar Workplace {
+    token TOP   { <where> }
+    token where { << @where >> }
+}`, where)
+	var found []string
+	for _, m := range g.FindAll("Fully remote or WFH; hybrid also fine. Office-based roles: none. On-site? No.").All() {
+		found = append(found, m.At("where.made").Str())
+	}
+	fmt.Printf("%q\n", found)
+	// Output:
+	// ["Remote" "Remote" "Hybrid" "On-site"]
+}
+
+// <@name> matches the longest match of any of a pattern list's patterns,
+// so patterns kept outside the grammar, in a file or a table, can join
+// it.
+func ExampleMustPatternList_hours() {
+	hours := grammar.MustPatternList("hours",
+		`\d+ [ '.' \d+ ]? \s* :i [ hours? | hrs ]`,
+		`:i [ full | part ] \- time`,
+	)
+	g := grammar.MustCompile(`grammar Hours { token TOP { <@hours> } }`, hours)
+	var found []string
+	for _, m := range g.FindAll("37.5 hours a week, full-time; 4 hrs on call. Part-time considered.").All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", found)
+	// Output:
+	// ["37.5 hours" "full-time" "4 hrs" "Part-time"]
+}
+
+// <?{ name($/) }> calls a Go function in the middle of the parse, with
+// the match so far, and goes on only if it says yes: here, only if a
+// range runs upwards. A range that doesn't is left as two figures.
+func ExampleAssertion_orderedRange() {
+	num := func(m *scalar.SV) float64 { return m.At("~").S(`,`, "", "gr").Num() }
+	ordered := grammar.Assertion("ordered", func(m *scalar.SV) bool {
+		return num(m.At("min")) <= num(m.At("max"))
+	}, "min", "max")
+	g := grammar.MustCompile(`
+grammar Band {
+    token TOP { '£' <min=num> [ \s* '–' \s* '£' <max=num> <?{ ordered($/) }> ]? }
+    token num { \d ** 1..3 [ ',' \d ** 3 ]* }
+}`, ordered)
+	var found []string
+	for _, m := range g.FindAll("Band 5: £28,407 – £34,581. Band 6 (a typo): £43,742 – £35,392.").All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%q\n", found)
+	// Output:
+	// ["£28,407 – £34,581" "£43,742" "£35,392"]
+}

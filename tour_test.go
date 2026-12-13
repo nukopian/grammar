@@ -202,7 +202,11 @@ func TestTourMatchesRaku(t *testing.T) {
 		t.Log("Raku not compared: raku isn't installed")
 		return
 	}
-	want := rakuFindAll(t, srcs)
+	searches := make([]rakuSearch, len(srcs))
+	for i, src := range srcs {
+		searches[i] = rakuSearch{Src: src, Text: posting}
+	}
+	want := rakuFindAll(t, searches)
 	for i, src := range srcs {
 		got := grammar.MustCompile(src).FindAll(posting)
 		if d := got.Diff(want.Get(i)); d != "" {
@@ -256,12 +260,22 @@ func printed(t *testing.T, src string) string {
 	return <-done
 }
 
-// rakuFindAll finds every match of each grammar in the posting in Raku,
-// as FindAll does: the first match at or after a position, then on from
-// its end.
-func rakuFindAll(t *testing.T, srcs []string) *scalar.SV {
+// rakuSearch is a grammar to search a text with in Raku, and the word
+// lists it uses, as Raku arrays.
+type rakuSearch struct {
+	Src   string              `json:"src"`  // one grammar or more
+	Name  string              `json:"name"` // the one to search with, if there's more than one
+	Text  string              `json:"text"`
+	Lists map[string][]string `json:"lists,omitempty"`
+	Raku  string              `json:"raku,omitempty"` // Raku to run first, such as a code assertion's sub
+}
+
+// rakuFindAll finds every match of each search's grammar in its text in
+// Raku, as FindAll does: the first match at or after a position, then on
+// from its end.
+func rakuFindAll(t *testing.T, searches []rakuSearch) *scalar.SV {
 	t.Helper()
-	in, _ := json.Marshal(map[string]any{"posting": posting, "srcs": srcs})
+	in, _ := json.Marshal(searches)
 	const script = `
 use MONKEY-SEE-NO-EVAL;
 sub conv($m) {
@@ -276,15 +290,18 @@ sub conv($m) {
         default { Any }
     }
 }
-my $in = Rakudo::Internals::JSON.from-json($*IN.slurp);
-my $posting = $in<posting>;
 my @out;
-for @($in<srcs>) -> $src {
-    my $g = EVAL $src.subst(/^ \s* grammar >>/, 'my grammar');
+for @(Rakudo::Internals::JSON.from-json($*IN.slurp)) -> $s {
+    my $prelude = ($s<lists> // {}).pairs.map(-> $p {
+        "my \@{$p.key} = " ~ ($p.value.elems ?? $p.value.map({ "'" ~ .subst("\\", "\\\\", :g).subst("'", "\\'", :g) ~ "'" }).join(", ") !! "()") ~ ";\n"
+    }).join ~ ($s<raku> // '') ~ "\n";
+    my $src = $s<src>.subst(/^^ \h* grammar >>/, 'my grammar', :g);
+    my $g = EVAL $prelude ~ $src ~ ($s<name> ?? "\n;" ~ $s<name> !! '');
+    my $text = $s<text>;
     my @found;
     my $pos = 0;
-    while $pos <= $posting.chars {
-        my $m = $g.subparse($posting, :$pos);
+    while $pos <= $text.chars {
+        my $m = $g.subparse($text, :$pos);
         if $m { @found.push: conv($m); $pos = $m.to > $m.from ?? $m.to !! $pos + 1 }
         else  { $pos++ }
     }

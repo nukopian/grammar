@@ -212,3 +212,37 @@ EXAMPLES.md and RAKU.md are gone, and no link points to them.
 - **Found on the way:** grammar keeps an aliased capture,
   `<min=money>`, under `money` as well, as Raku does; the tour says so
   where it first shows, at step 5.
+
+### 2026-0034: building blocks, 2026-12-13
+
+- **Outcome so far:** layer 2 is written; layer 3, values, isn't yet,
+  so 2026-0034 stays in Now. "Building blocks" has nineteen recipes,
+  each a piece of syntax on a job a regex does badly. Syntax coverage
+  went from 14 of 50 to 44, and the API's from 4 of 91 to 13. What's
+  left of the syntax is roles, protos, several parents and `does`, for
+  layer 4's shared rules, and `<?name>`.
+- **Recipes run in Raku too,** which the plan didn't say:
+  `TestRecipesMatchRaku` takes each recipe's grammars from its source
+  and compares every match with Raku's on the texts it searches, a code
+  assertion's sub written in Raku beside it. One recipe is skipped,
+  saying why: its word list folds case and has canonical values, which
+  Raku's arrays don't. Each grammar was tried in Raku before its
+  expected output was written, as CLAUDE.md asks, and two were changed
+  for what Raku showed: a postcode pattern too strict to show `**`, and
+  "37.5 hours", whose pattern found "5 hours" until it allowed a
+  decimal.
+- **A bug found in grammar:** `#` inside a character class was read as
+  a comment, so `<[+#]>`, for C#, failed to compile, and `<[ a # b ]>`
+  matched only a. Raku reads it as the character. A case in
+  `rakuCases` failed first; the class parser now skips only spaces.
+  `FuzzCompile` ran 60 seconds after, finding nothing.
+- **A weakness in the coverage check:** `CheckCalled` matched methods by
+  name alone, so `g.Name()` on a Grammar counted `WordList.Name` and
+  `PatternList.Name` as called. It now type-checks the examples, so a
+  method counts only on its own type; copied to scalar.
+- **Two syntax patterns missed what was there:** a positional capture
+  needed a space after its bracket, and pattern lists' patterns weren't
+  scanned. Both fixed, and each pattern still finds its sample and no
+  other's.
+- **Each new check was shown to notice a difference:** a `|` changed to
+  `||` in Go only made `TestRecipesMatchRaku` fail.

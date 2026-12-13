@@ -1,0 +1,199 @@
+package grammar_test
+
+// TestRecipesMatchRaku runs the grammars of each recipe in
+// example_howto_test.go in Raku, on the texts the recipe searches, and
+// checks that grammar finds the same matches, captures and positions
+// included. The grammars come from the recipe's own source, so the two
+// can't drift; recipeTexts gives each recipe's texts, and anything Raku
+// needs besides. A recipe with a grammar must have an entry, saying why
+// when it's skipped.
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+type recipeRaku struct {
+	texts []string
+	// lists and patterns are word lists and pattern lists, as Raku arrays;
+	// lists are exact, as Raku's are.
+	lists, patterns map[string][]string
+	// raku is Raku code to run first, such as a sub for a code assertion,
+	// and checks are the same in Go.
+	raku   string
+	checks []grammar.Use
+	skip   string // why the recipe isn't compared, if it isn't
+}
+
+var recipeTexts = map[string]recipeRaku{
+	"ExampleTo_pay":                           {texts: []string{posting}},
+	"ExampleGrammar_FindAll_longestOrFirst":   {texts: []string{"Remote first, with a hybrid option for on-site days."}},
+	"ExampleGrammar_FindAll_characterClasses": {texts: []string{"Day rate: £450, €500 or $520.50, depending on the client."}},
+	"ExampleGrammar_Find_separatedList":       {texts: []string{"Senior SWE. Skills: Go, Raku, C++, C# and SQL. Nice to have: Rust."}},
+	"ExampleGrammar_FindAll_wordsAndLines": {texts: []string{
+		"Java and JavaScript, not Javanese; Java.",
+		"About us: we hire.\nRequirements: Go, SQL.\nNice to have: Raku: any.\n  Benefits: lots.",
+	}},
+	"ExampleGrammar_FindAll_lookarounds": {texts: []string{
+		"£45k basic, plus a £5k bonus, and £2k relocation.",
+		"From £40k, up to £60k for the right person. Up to £5k bonus.",
+	}},
+	"ExampleGrammar_FindAll_brackets":          {texts: []string{"Senior SWE (Hybrid) - London (on-site) (full-time)"}},
+	"ExampleGrammar_FindAll_hours":             {texts: []string{"Hours: 9am - 5:30pm, Fridays 8:30am to 4pm."}},
+	"ExampleGrammar_FindAll_backreference":     {texts: []string{`Role: "Data Engineer", or 'Analyst" (quotes that don't pair).`}},
+	"ExampleGrammar_Parse_aliases":             {texts: []string{"30 - 40"}},
+	"ExampleGrammar_FindAll_backtracking":      {texts: []string{"Engineering and testing"}},
+	"ExampleGrammar_FindAll_significantSpaces": {texts: []string{"£40k per   annum, £30k perannum, £35k PER ANNUM"}},
+	"ExampleGrammar_FindAll_postcodes": {texts: []string{
+		"Offices: EC1A 1BB (Old Street) and SW1A 2AA.", "EC1A 1BB", "EC1A 1BB (Old Street)",
+	}},
+	"ExampleGrammar_Parse_trailingSeparator": {texts: []string{"go, raku, sql,"}},
+	"ExampleGrammar_FindAll_frugal":          {texts: []string{"<b>Salary</b>: £40k. <b>Hours</b>: 37.5"}},
+	"ExampleGrammar_FindAll_conjunction":     {texts: []string{"Quote ref JR104523 when you apply, ASAP, before 2027."}},
+	"ExampleGrammar_FindAll_emptyCapture":    {texts: []string{"£18 per hour, £150 a shift, £400 per day"}},
+	"ExampleNewWordList_workplace": {skip: "its word list folds case and maps phrases to canonical values, " +
+		"which Raku's arrays don't; TestMatchesRaku checks word lists that Raku can"},
+	"ExampleMustPatternList_hours": {
+		texts: []string{"37.5 hours a week, full-time; 4 hrs on call. Part-time considered."},
+		patterns: map[string][]string{"hours": {
+			`\d+ [ '.' \d+ ]? \s* :i [ hours? | hrs ]`,
+			`:i [ full | part ] \- time`,
+		}},
+	},
+	"ExampleAssertion_orderedRange": {
+		texts: []string{"Band 5: £28,407 – £34,581. Band 6 (a typo): £43,742 – £35,392."},
+		raku:  `sub ordered($/) { +$<min>.Str.subst(',', '', :g) <= +$<max>.Str.subst(',', '', :g) }`,
+		checks: []grammar.Use{grammar.Assertion("ordered", func(m *scalar.SV) bool {
+			num := func(m *scalar.SV) float64 { return m.At("~").S(`,`, "", "gr").Num() }
+			return num(m.At("min")) <= num(m.At("max"))
+		}, "min", "max")},
+	},
+}
+
+func TestRecipesMatchRaku(t *testing.T) {
+	grammars := recipeGrammarsByExample(t)
+	type search struct {
+		example, name string
+		g             *grammar.Grammar
+		text          string
+	}
+	var searches []search
+	var raku []rakuSearch
+	for example, srcs := range grammars {
+		entry, ok := recipeTexts[example]
+		switch {
+		case !ok:
+			t.Errorf("%s has a grammar, but no entry in recipeTexts: give the texts it searches, or why it's skipped", example)
+			continue
+		case entry.skip != "":
+			t.Logf("%s not compared with Raku: %s", example, entry.skip)
+			continue
+		}
+		uses := append([]grammar.Use{}, entry.checks...)
+		for name, phrases := range entry.lists {
+			l := grammar.NewWordList(name)
+			for _, p := range phrases {
+				l.Add(p)
+			}
+			uses = append(uses, l)
+		}
+		for name, ps := range entry.patterns {
+			uses = append(uses, grammar.MustPatternList(name, ps...))
+		}
+		lists := map[string][]string{}
+		for name, ps := range entry.lists {
+			lists[name] = ps
+		}
+		for name, ps := range entry.patterns {
+			lists[name] = ps
+		}
+		all := strings.Join(srcs, "\n")
+		for _, src := range srcs {
+			g, err := grammar.Compile(src, uses...)
+			if err != nil {
+				t.Errorf("%s: %v", example, err)
+				continue
+			}
+			uses = append(uses, g) // a later grammar may extend it
+			for _, text := range entry.texts {
+				searches = append(searches, search{example, g.Name(), g, text})
+				raku = append(raku, rakuSearch{Src: all, Name: g.Name(), Text: text, Lists: lists, Raku: entry.raku})
+			}
+		}
+	}
+	for example := range recipeTexts {
+		if _, ok := grammars[example]; !ok {
+			t.Errorf("recipeTexts has %s, which isn't a recipe with a grammar", example)
+		}
+	}
+	if _, err := exec.LookPath("raku"); err != nil {
+		t.Log("Raku not compared: raku isn't installed")
+		return
+	}
+	want := rakuFindAll(t, raku)
+	for i, s := range searches {
+		got := s.g.FindAll(s.text)
+		for _, m := range got.All() {
+			stripMade(m) // Raku's lists make no canonical values
+		}
+		if d := got.Diff(want.Get(i)); d != "" {
+			gj, _ := got.MarshalJSON()
+			wj, _ := want.Get(i).MarshalJSON()
+			t.Errorf("%s, grammar %s, on %q, matches differently in Raku: %s\n got: %s\nwant: %s", s.example, s.name, s.text, d, gj, wj)
+		}
+	}
+}
+
+// recipeGrammarsByExample is the grammars in each Example function in
+// example_howto_test.go, in the order they're written: its raw strings
+// that declare one.
+func recipeGrammarsByExample(t *testing.T) map[string][]string {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), "example_howto_test.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	declares := regexp.MustCompile(`(?m)^\s*grammar\s+\w+`)
+	out := map[string][]string{}
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || !strings.HasPrefix(fn.Name.Name, "Example") {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING || !strings.HasPrefix(lit.Value, "`") {
+				return true
+			}
+			if s, err := strconv.Unquote(lit.Value); err == nil && declares.MatchString(s) {
+				out[fn.Name.Name] = append(out[fn.Name.Name], s)
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// stripMade deletes made values throughout a match.
+func stripMade(m *scalar.SV) {
+	switch m.Kind() {
+	case scalar.HashRef:
+		m.Delete("made")
+		for _, v := range m.HV().All() {
+			stripMade(v)
+		}
+	case scalar.ArrayRef:
+		for _, v := range m.AV().All() {
+			stripMade(v)
+		}
+	}
+}

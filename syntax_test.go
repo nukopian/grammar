@@ -76,7 +76,7 @@ var syntaxFeatures = []struct{ name, pattern, sample string }{
 	{"alias (<alias=name>)", `<\w+=\w`, "token x { <a=y> }"},
 	{"alias only (<alias=.name>)", `<\w+=\.\w`, "token x { <a=.y> }"},
 	{"lookahead call (<?name> <!name>)", `<[?!]\w+>`, "token x { <?y> }"},
-	{"positional capture (( … ))", `(^|[\s\[|])\(\s`, "token x { ( a ) }"},
+	{"positional capture (( … ))", `(^|[\s\[{|])\(`, "token x { ( a ) }"},
 	{"named capture ($<k>=)", `\$<\w+>=`, "token x { $<k>=[ a ] }"},
 	{"named capture with captures ($<k>=( … ))", `\$<\w+>=\(`, "token x { $<k>=( a ) }"},
 	{"backreference ($<k> $0)", `\$<\w+>([^=]|$)|\$\d`, "token x { $<q>=a $<q> }"},
@@ -84,21 +84,8 @@ var syntaxFeatures = []struct{ name, pattern, sample string }{
 
 // syntaxNotYet is the syntax no recipe shows yet.
 var syntaxNotYet = []string{
-	"regex", "rule", "inheritance (is)", "several parents (is … is)",
-	"proto", "proto variant (:sym<…>)", "role", "does",
-	"any character (.)", "escaped punctuation (\\- \\[)",
-	"character class (<[…]>)", "negated or combined class (<-[…]>, <[…] - […]>)",
-	"Unicode property (<:Lu>)", "first alternative (||)",
-	"conjunction (& &&)", "separator (%)",
-	"separator, trailing allowed (%%)", "goal (~)", "frugal (*? +?)",
-	"possessive (+: :)", "start and end (^ $)", "line start and end (^^ $$)",
-	"word start and end (<< >>)", "lookahead (<?before> <!before>)",
-	"lookbehind (<?after> <!after>)", "always and never (<?> <!>)",
-	"code assertion (<?{ … }>)", "ratchet (:r :!r)",
-	"significant spaces (:s :!s)", "word list (@name)",
-	"pattern list (<@name>)", "alias only (<alias=.name>)",
-	"lookahead call (<?name> <!name>)", "positional capture (( … ))",
-	"named capture with captures ($<k>=( … ))", "backreference ($<k> $0)",
+	"several parents (is … is)", "proto", "proto variant (:sym<…>)", "role",
+	"does", "lookahead call (<?name> <!name>)",
 }
 
 // Each feature's pattern finds it in its sample, so a pattern that finds
@@ -178,22 +165,36 @@ func tourGrammars(t *testing.T) []string {
 	return out
 }
 
-// recipeGrammars are the raw strings in example_howto_test.go that
-// declare a grammar or a role.
+// recipeGrammars are the grammar text in example_howto_test.go: the raw
+// strings that declare a grammar or a role, and those given to a pattern
+// list, whose patterns are written as a rule's body is.
 func recipeGrammars(t *testing.T) []string {
 	t.Helper()
 	f, err := parser.ParseFile(token.NewFileSet(), "example_howto_test.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out []string
-	ast.Inspect(f, func(n ast.Node) bool {
-		lit, ok := n.(*ast.BasicLit)
+	declares := regexp.MustCompile(`\b(grammar|role)\s+\w+`)
+	raw := func(e ast.Expr) (string, bool) {
+		lit, ok := e.(*ast.BasicLit)
 		if !ok || lit.Kind != token.STRING || !strings.HasPrefix(lit.Value, "`") {
-			return true
+			return "", false
 		}
 		s, err := strconv.Unquote(lit.Value)
-		if err == nil && regexp.MustCompile(`\b(grammar|role)\s+\w+`).MatchString(s) {
+		return s, err == nil
+	}
+	var out []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && strings.HasSuffix(sel.Sel.Name, "PatternList") {
+				for _, arg := range call.Args {
+					if s, ok := raw(arg); ok {
+						out = append(out, s)
+					}
+				}
+			}
+		}
+		if s, ok := raw(func() ast.Expr { e, _ := n.(ast.Expr); return e }()); ok && declares.MatchString(s) {
 			out = append(out, s)
 		}
 		return true

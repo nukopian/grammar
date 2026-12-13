@@ -13,11 +13,12 @@ you can see what each piece adds. Recipes follow, for
 the jobs you'll meet once you start, then a word on when a regex would
 serve you better.
 
-Every program and grammar in the tour, and every line of output under
-it, runs as a test each time grammar changes, and each step is run in
-Raku too, to check it matches as Raku does. If the guide says a grammar prints
-something, it does. The recipes after the tour are being brought up to
-the same standard; until then they're checked by hand.
+Every program and grammar in the tour and the building blocks, and every
+line of output under them, runs as a test each time grammar changes,
+and each grammar is run in Raku too, to check it matches as Raku does.
+If the guide says a grammar prints something, it does. The older
+recipes after the building blocks are being brought up to the same
+standard; until then they're checked by hand.
 
 - [Why a grammar?](#why-a-grammar)
 - [Your first program](#your-first-program)
@@ -33,11 +34,30 @@ the same standard; until then they're checked by hand.
   - [Step 6: per annum, per hour](#step-6-per-annum-per-hour)
   - [Step 7: from text to numbers](#step-7-from-text-to-numbers)
   - [Where you've got to](#where-youve-got-to)
+- [Building blocks](#building-blocks)
+  - [Longest or first](#longest-or-first)
+  - [Sets of characters](#sets-of-characters)
+  - [Lists with separators](#lists-with-separators)
+  - [Lists that may end with a separator](#lists-that-may-end-with-a-separator)
+  - [Repeats, and the start and end of the text](#repeats-and-the-start-and-end-of-the-text)
+  - [Words and lines](#words-and-lines)
+  - [Looking ahead and behind](#looking-ahead-and-behind)
+  - [Brackets that belong together](#brackets-that-belong-together)
+  - [Captures by position](#captures-by-position)
+  - [Matching the same text again](#matching-the-same-text-again)
+  - [Naming a capture once](#naming-a-capture-once)
+  - [A capture that's always there](#a-capture-thats-always-there)
+  - [Giving back: tokens and regexes](#giving-back-tokens-and-regexes)
+  - [As few as possible](#as-few-as-possible)
+  - [Spaces that matter](#spaces-that-matter)
+  - [Two conditions at once](#two-conditions-at-once)
+  - [Word lists](#word-lists)
+  - [Pattern lists](#pattern-lists)
+  - [Checks only code can make](#checks-only-code-can-make)
 - [Recipes](#recipes)
   - [Word lists from a synonym store](#word-lists-from-a-synonym-store)
   - [The sections of a description](#the-sections-of-a-description)
   - [Sharing rules between grammars](#sharing-rules-between-grammars)
-  - [Checks only code can make](#checks-only-code-can-make)
   - [When a grammar won't match](#when-a-grammar-wont-match)
 - [A regex or a grammar?](#a-regex-or-a-grammar)
 
@@ -598,6 +618,606 @@ The reference's [Writing a grammar](REFERENCE.md#writing-a-grammar) has
 every piece in its tables, when you want the detail, and
 [The match](REFERENCE.md#the-match) has the whole shape of a match.
 
+## Building blocks
+
+The tour used a handful of grammar's pieces. These recipes show the
+rest, one or two at a time, each on a job where it earns its place: most
+of them are things a regex does badly, or can't do at all. Each is the
+inside of a `main` function, as step 7 was, and each runs as a test, and
+in Raku too, but for one that goes beyond Raku, which says so.
+
+### Longest or first
+
+A regex's `|` takes the first alternative that matches, so the order
+you write them in matters, and "remote" can win over "remote first". A
+grammar's `|` takes whichever matches the most text, wherever it is in
+the list, so you can write alternatives in any order. When you do want
+the first, as a regex has it, write `||`.
+
+<!-- recipe: ExampleGrammar_FindAll_longestOrFirst -->
+```go
+longest := grammar.MustCompile(`
+grammar Longest {
+    token TOP { :i [ remote | 'remote first' | hybrid | 'on-site' ] }
+}`)
+first := grammar.MustCompile(`
+grammar First {
+    token TOP { :i [ remote || 'remote first' || hybrid || 'on-site' ] }
+}`)
+posting := "Remote first, with a hybrid option for on-site days."
+for _, g := range []*grammar.Grammar{longest, first} {
+	var found []string
+	for _, m := range g.FindAll(posting).All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%s: %q\n", g.Name(), found)
+}
+```
+
+```
+Longest: ["Remote first" "hybrid" "on-site"]
+First: ["Remote" "hybrid" "on-site"]
+```
+
+`Name` gives each grammar's name, as its source declares it.
+
+### Sets of characters
+
+`<[…]>` matches one character from a set, as `[…]` does in a regex, and
+`<-[…]>` one character not in it. `<:…>` matches one character by its
+Unicode property, which knows things you'd otherwise list by hand:
+`<:Sc>` is any currency symbol, `<:L>` any letter in any script, and
+`<:Lu>` any capital.
+
+<!-- recipe: ExampleGrammar_FindAll_characterClasses -->
+```go
+g := grammar.MustCompile(`
+grammar DayRate {
+    token TOP { <:Sc> \s? \d+ [ '.' \d ** 2 ]? }
+}`)
+var found []string
+for _, m := range g.FindAll("Day rate: £450, €500 or $520.50, depending on the client.").All() {
+	found = append(found, m.At("~").Str())
+}
+fmt.Printf("%q\n", found)
+```
+
+```
+["£450" "€500" "$520.50"]
+```
+
+Pounds, euros and dollars, without naming one of them.
+
+### Lists with separators
+
+Lists are everywhere in postings, and the separator is the awkward
+part: there's one between each pair, but none before the first or after
+the last. `<skill>+ % sep` says exactly that: one or more skills, with
+`sep` between them. Here the separator is a comma or "and", with any
+spaces around it.
+
+<!-- recipe: ExampleGrammar_Find_separatedList -->
+```go
+g := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { 'Skills:' \s* <skill>+ % [ \s* [ ',' | and ] \s* ] }
+    token skill { <:L>+ <[+#]>* }
+}`)
+m := g.Find("Senior SWE. Skills: Go, Raku, C++, C# and SQL. Nice to have: Rust.")
+var skills []string
+for _, skill := range m.At("skill").AV().All() {
+	skills = append(skills, skill.At("~").Str())
+}
+fmt.Printf("%q\n", skills)
+```
+
+```
+["Go" "Raku" "C++" "C#" "SQL"]
+```
+
+`Find` finds the first match anywhere in the text. A rule captured
+more than once, as `skill` is, is a list, and `AV().All()` goes through
+it. In a class, `#` is just a character, so `<[+#]>*` lets C++ and C#
+through.
+
+### Lists that may end with a separator
+
+`%%` is `%` with one more separator allowed at the end, as lists typed
+by hand often have.
+
+<!-- recipe: ExampleGrammar_Parse_trailingSeparator -->
+```go
+strict := grammar.MustCompile(`grammar Strict { token TOP { <tag>+ % [ ',' \s* ] }; token tag { \w+ } }`)
+loose := grammar.MustCompile(`grammar Loose { token TOP { <tag>+ %% [ ',' \s* ] }; token tag { \w+ } }`)
+for _, g := range []*grammar.Grammar{strict, loose} {
+	m := g.Parse("go, raku, sql,") // Parse matches the whole text, or nothing
+	var tags []string
+	for _, tag := range m.At("tag").AV().All() {
+		tags = append(tags, tag.At("~").Str())
+	}
+	fmt.Printf("%s: %v %q\n", g.Name(), m.Defined(), tags)
+}
+```
+
+```
+Strict: false []
+Loose: true ["go" "raku" "sql"]
+```
+
+`Parse` matches the whole text or nothing, which is how you check that
+a field holds a list and nothing else: the strict grammar can't account
+for the last comma, so it doesn't match at all.
+
+### Repeats, and the start and end of the text
+
+`x ** 1..2` matches `x` once or twice, and `x ** 3` exactly three times.
+`^` and `$` match only at the very start and end of the text, so the
+same postcode rule can find a postcode in a sentence, or, between `^`
+and `$`, check that a form's field is a postcode and nothing else.
+
+<!-- recipe: ExampleGrammar_FindAll_postcodes -->
+```go
+find := grammar.MustCompile(`
+grammar Postcode {
+    token TOP { <[A..Z]> ** 1..2 \d <[A..Z\d]>? \s \d <[A..Z]> ** 2 }
+}`)
+var found []string
+for _, m := range find.FindAll("Offices: EC1A 1BB (Old Street) and SW1A 2AA.").All() {
+	found = append(found, m.At("~").Str())
+}
+fmt.Printf("%q\n", found)
+
+field := grammar.MustCompile(`
+grammar Field is Postcode {
+    token TOP { ^ <postcode> $ }
+    token postcode { <[A..Z]> ** 1..2 \d <[A..Z\d]>? \s \d <[A..Z]> ** 2 }
+}`, find)
+for _, input := range []string{"EC1A 1BB", "EC1A 1BB (Old Street)"} {
+	fmt.Printf("%q %v\n", input, field.Find(input).Defined())
+}
+```
+
+```
+["EC1A 1BB" "SW1A 2AA"]
+"EC1A 1BB" true
+"EC1A 1BB (Old Street)" false
+```
+
+`grammar Field is Postcode` makes a grammar that extends another:
+`Field` has `Postcode`'s rules, and adds its own. Passing `find` to
+`MustCompile` is how the new grammar finds its parent. `Defined` says
+whether there was a match.
+
+### Words and lines
+
+`<<` matches where a word starts and `>>` where one ends, so `<< Java >>`
+is Java the word, not the start of JavaScript. `^^` matches at the
+start of any line, which is how you find a description's headings, and
+`$$` at the end of one.
+
+<!-- recipe: ExampleGrammar_FindAll_wordsAndLines -->
+```go
+java := grammar.MustCompile(`grammar Java { token TOP { << Java >> } }`)
+fmt.Println(java.FindAll("Java and JavaScript, not Javanese; Java.").Length())
+
+heading := grammar.MustCompile(`
+grammar Heading {
+    token TOP     { ^^ \h* <heading> ':' }
+    token heading { <:Lu> <-[:\n]>* }
+}`)
+description := "About us: we hire.\nRequirements: Go, SQL.\nNice to have: Raku: any.\n  Benefits: lots."
+var headings []string
+for _, m := range heading.FindAll(description).All() {
+	headings = append(headings, m.At("heading.~").Str())
+}
+fmt.Printf("%q\n", headings)
+```
+
+```
+2
+["About us" "Requirements" "Nice to have" "Benefits"]
+```
+
+`\h` is a horizontal space, a space or a tab, so a heading may be
+indented. `Length` counts the matches.
+
+### Looking ahead and behind
+
+Sometimes what decides a match is next to it. `<!before …>` fails if
+what follows matches, without matching it, so a figure followed by
+"bonus" isn't taken as pay, and `<?before …>` is its opposite.
+`<?after …>` succeeds only if what comes just before matches, and
+`<!after …>` only if it doesn't, so you can pick out the figures that
+come after "up to".
+
+<!-- recipe: ExampleGrammar_FindAll_lookarounds -->
+```go
+pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP { '£' \d+ <[kK]>? <!before \s* bonus> }
+}`)
+upTo := grammar.MustCompile(`
+grammar UpTo {
+    token TOP { <?after :i 'up to ' > '£' \d+ k? }
+}`)
+for _, c := range []struct {
+	g    *grammar.Grammar
+	text string
+}{
+	{pay, "£45k basic, plus a £5k bonus, and £2k relocation."},
+	{upTo, "From £40k, up to £60k for the right person. Up to £5k bonus."},
+} {
+	var found []string
+	for _, m := range c.g.FindAll(c.text).All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%s: %q\n", c.g.Name(), found)
+}
+```
+
+```
+Pay: ["£45k" "£2k"]
+UpTo: ["£60k" "£5k"]
+```
+
+The tour's grammar found the bonus as pay; this is one way to leave it
+out.
+
+### Brackets that belong together
+
+`'(' ~ ')' x` is `'(' x ')'`, with the brackets written together, so the
+rule reads as "something in brackets". When the closing bracket is
+missing, `ParseErr` names the opening one it was for, as the
+reference's [Inside a rule](REFERENCE.md#inside-a-rule) says.
+
+<!-- recipe: ExampleGrammar_FindAll_brackets -->
+```go
+g := grammar.MustCompile(`
+grammar Arrangement {
+    token TOP  { '(' ~ ')' <mode> }
+    token mode { :i [ remote | hybrid | 'on-site' ] }
+}`)
+var modes []string
+for _, m := range g.FindAll("Senior SWE (Hybrid) - London (on-site) (full-time)").All() {
+	modes = append(modes, m.At("mode.~").Str())
+}
+fmt.Printf("%q\n", modes)
+```
+
+```
+["Hybrid" "on-site"]
+```
+
+The "(full-time)" isn't a workplace, so it isn't matched.
+
+### Captures by position
+
+Round brackets capture what they match by position, as a regex's do:
+`0`, `1`, `2` and on. Unlike a regex's, each is a match of its own, with
+its own captures, so `$<end>=( … )` captures the end time by name, with
+its hour, minutes and am or pm inside it, numbered from `0` again.
+
+<!-- recipe: ExampleGrammar_FindAll_hours -->
+```go
+g := grammar.MustCompile(`
+grammar Hours {
+    token TOP { (\d+) [ ':' (\d\d) ]? \s* (<[ap]>m) \s* [ '-' | '–' | to ] \s*
+                $<end>=( (\d+) [ ':' (\d\d) ]? \s* (<[ap]>m) ) }
+}`)
+// clock reads a time from its three captures, the minutes left out
+// when they're "00", which reads as undef when it's missing.
+clock := func(t *scalar.SV) string {
+	return t.At("0.~").Str() + ":" + t.At("1.~").Or("00").Str() + t.At("2.~").Str()
+}
+for _, m := range g.FindAll("Hours: 9am - 5:30pm, Fridays 8:30am to 4pm.").All() {
+	fmt.Println(clock(m), "to", clock(m.At("end")))
+}
+```
+
+```
+9:00am to 5:30pm
+8:30am to 4:00pm
+```
+
+`Or` gives a value to use in place of one that's missing: the minutes
+are optional, and missing on "9am".
+
+### Matching the same text again
+
+`$<q>` matches, again, exactly the text the capture `q` matched, so a
+title opened with a double quote must close with one too.
+
+<!-- recipe: ExampleGrammar_FindAll_backreference -->
+```go
+g := grammar.MustCompile(`
+grammar Quoted {
+    token TOP { $<q>=<['"]> $<title>=[ <-['"]>+ ] $<q> }
+}`)
+var titles []string
+for _, m := range g.FindAll(`Role: "Data Engineer", or 'Analyst" (quotes that don't pair).`).All() {
+	titles = append(titles, m.At("title.~").Str())
+}
+fmt.Printf("%q\n", titles)
+```
+
+```
+["Data Engineer"]
+```
+
+'Analyst" opens with one kind of quote and closes with the other, so it
+isn't a title.
+
+### Naming a capture once
+
+You met `<min=money>` in the tour, and saw the match keep it under
+`money` too, as Raku does. `<min=.amount>` captures it as `min` only,
+so the match holds what you named and nothing else. `<.sep>`, without a
+name, captures nothing at all.
+
+<!-- recipe: ExampleGrammar_Parse_aliases -->
+```go
+both := grammar.MustCompile(`
+grammar Both {
+    token TOP    { <min=amount> \s* '-' \s* <max=amount> }
+    token amount { \d+ }
+}`)
+only := grammar.MustCompile(`
+grammar Only {
+    token TOP    { <min=.amount> \s* '-' \s* <max=.amount> }
+    token amount { \d+ }
+}`)
+for _, g := range []*grammar.Grammar{both, only} {
+	m := g.Parse("30 - 40")
+	fmt.Println(g.Name(), m.At("min.~"), m.At("max.~"), m.At("amount").Defined())
+}
+```
+
+```
+Both 30 40 true
+Only 30 40 false
+```
+
+### A capture that's always there
+
+`<?>` always matches, matching no text, and `<!>` never does. After
+`||`, `$<per>=[ <?> ]` is a fallback that captures nothing, so `per` is
+always there: the period when the text gives one, and empty when it
+doesn't.
+
+<!-- recipe: ExampleGrammar_FindAll_emptyCapture -->
+```go
+g := grammar.MustCompile(`
+grammar Rate {
+    token TOP { '£' $<amount>=[ \d+ ] [ \s* $<per>=[ :i per \s+ [ hour | day ] ] || $<per>=[ <?> ] ] }
+}`)
+for _, m := range g.FindAll("£18 per hour, £150 a shift, £400 per day").All() {
+	fmt.Printf("%s %q\n", m.At("amount.~"), m.At("per.~").Str())
+}
+```
+
+```
+18 "per hour"
+150 ""
+400 "per day"
+```
+
+### Giving back: tokens and regexes
+
+A `token` never gives back what one of its parts matched, so `\w+`
+takes the whole of "Engineering", and there's no "ing" left for
+`'ing'`. A `regex` gives back, a character at a time, until the rest
+can match, as a Perl regex does. Giving back costs time, and most rules
+don't need it, which is why the tour used tokens. Inside a regex, `:r`
+stops it giving back from there on, and `\w+:` stops it for that part
+alone.
+
+<!-- recipe: ExampleGrammar_FindAll_backtracking -->
+```go
+text := "Engineering and testing"
+for _, src := range []string{
+	`grammar Token   { token TOP { \w+ 'ing' } }`,
+	`grammar Regex   { regex TOP { \w+ 'ing' } }`,
+	`grammar Ratchet { regex TOP { :r \w+ 'ing' } }`,
+	`grammar Keep    { regex TOP { \w+: 'ing' } }`,
+} {
+	g := grammar.MustCompile(src)
+	var found []string
+	for _, m := range g.FindAll(text).All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%s: %q\n", g.Name(), found)
+}
+```
+
+```
+Token: []
+Regex: ["Engineering" "testing"]
+Ratchet: []
+Keep: []
+```
+
+### As few as possible
+
+`.` matches any character at all. `.*` matches as many as it can, and
+gives back only what it must, so it runs to the last `</b>`; `.*?`
+matches as few as it can, so it stops at the first. Both are in a
+`regex`, which can give back, as they need to.
+
+<!-- recipe: ExampleGrammar_FindAll_frugal -->
+```go
+text := "<b>Salary</b>: £40k. <b>Hours</b>: 37.5"
+for _, src := range []string{
+	`grammar Greedy { regex TOP { '<b>' .* '</b>' } }`,
+	`grammar Frugal { regex TOP { '<b>' .*? '</b>' } }`,
+} {
+	g := grammar.MustCompile(src)
+	var found []string
+	for _, m := range g.FindAll(text).All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%s: %q\n", g.Name(), found)
+}
+```
+
+```
+Greedy: ["<b>Salary</b>: £40k. <b>Hours</b>"]
+Frugal: ["<b>Salary</b>" "<b>Hours</b>"]
+```
+
+### Spaces that matter
+
+In a token, spaces only help you read the rule. In a `rule`, a space
+between two parts matches any amount of space in the text, so `per
+annum` matches "per   annum" but not "perannum". `:s` does the same
+inside a token, here with `:i` to ignore case as well.
+
+<!-- recipe: ExampleGrammar_FindAll_significantSpaces -->
+```go
+text := "£40k per   annum, £30k perannum, £35k PER ANNUM"
+for _, src := range []string{
+	`grammar Rule  { rule TOP { per annum } }`,
+	`grammar Token { token TOP { :i :s per annum } }`,
+} {
+	g := grammar.MustCompile(src)
+	var found []string
+	for _, m := range g.FindAll(text).All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Printf("%s: %q\n", g.Name(), found)
+}
+```
+
+```
+Rule: ["per   annum"]
+Token: ["per   annum" "PER ANNUM"]
+```
+
+### Two conditions at once
+
+`x && y` matches only text that `x` and `y` both match, all of it. Each
+condition is written on its own, so a reference that's made of capitals
+and digits, holds at least one digit, and holds at least one capital,
+is three short conditions rather than one regex that does it all.
+
+<!-- recipe: ExampleGrammar_FindAll_conjunction -->
+```go
+g := grammar.MustCompile(`
+grammar Reference {
+    regex TOP { << [ <[A..Z0..9]>+ && .*? \d .* && .*? <[A..Z]> .* ] >> }
+}`)
+var found []string
+for _, m := range g.FindAll("Quote ref JR104523 when you apply, ASAP, before 2027.").All() {
+	found = append(found, m.At("~").Str())
+}
+fmt.Printf("%q\n", found)
+```
+
+```
+["JR104523"]
+```
+
+### Word lists
+
+A posting says where you'll work in many ways: "fully remote", "WFH",
+"office-based". A word list holds the phrases, and each one's canonical
+value, so the grammar matches any of them, the longest it can, and
+hands back the canonical value as the rule's `made` value. `@where` in
+the grammar is the list called `where`.
+
+<!-- recipe: ExampleNewWordList_workplace -->
+```go
+where := grammar.NewWordList("where", grammar.FoldCase()).
+	Add("Remote", "fully remote", "work from home", "WFH").
+	Add("Hybrid", "flexible working").
+	AddAs("On-site", "office-based", "in the office")
+g := grammar.MustCompile(`
+grammar Workplace {
+    token TOP   { <where> }
+    token where { << @where >> }
+}`, where)
+var found []string
+for _, m := range g.FindAll("Fully remote or WFH; hybrid also fine. Office-based roles: none. On-site? No.").All() {
+	found = append(found, m.At("where.made").Str())
+}
+fmt.Printf("%q\n", found)
+```
+
+```
+["Remote" "Remote" "Hybrid" "On-site"]
+```
+
+`Add` takes a canonical value and its synonyms, and matches the
+canonical value too, so "On-site?" would match if it were added that
+way; `AddAs` gives a value to phrases without matching the value
+itself. `FoldCase` ignores case. This is grammar going beyond Raku,
+whose lists have no canonical values, so this recipe isn't compared
+with Raku; the reference's [Word lists](REFERENCE.md#word-lists) has
+the rest.
+
+### Pattern lists
+
+A pattern list is a list of patterns, each written as you'd write a
+rule's body, and `<@hours>` matches the longest match of any of them.
+The patterns can live outside the grammar, in a file or a table, and
+change without the grammar changing.
+
+<!-- recipe: ExampleMustPatternList_hours -->
+```go
+hours := grammar.MustPatternList("hours",
+	`\d+ [ '.' \d+ ]? \s* :i [ hours? | hrs ]`,
+	`:i [ full | part ] \- time`,
+)
+g := grammar.MustCompile(`grammar Hours { token TOP { <@hours> } }`, hours)
+var found []string
+for _, m := range g.FindAll("37.5 hours a week, full-time; 4 hrs on call. Part-time considered.").All() {
+	found = append(found, m.At("~").Str())
+}
+fmt.Printf("%q\n", found)
+```
+
+```
+["37.5 hours" "full-time" "4 hrs" "Part-time"]
+```
+
+`\-` is a hyphen: in a rule, a backslash before punctuation means the
+character itself.
+
+### Checks only code can make
+
+A grammar says what text looks like, but not everything that makes it
+right: a pay range should run upwards, and "£43,742 – £35,392" doesn't.
+`<?{ name($/) }>` calls a Go function in the middle of the parse, with
+the match so far, and the parse goes on only if it says yes. Here it's
+inside the range's optional group, so a range that runs backwards isn't
+taken, and each figure stands alone.
+
+<!-- recipe: ExampleAssertion_orderedRange -->
+```go
+num := func(m *scalar.SV) float64 { return m.At("~").S(`,`, "", "gr").Num() }
+ordered := grammar.Assertion("ordered", func(m *scalar.SV) bool {
+	return num(m.At("min")) <= num(m.At("max"))
+}, "min", "max")
+g := grammar.MustCompile(`
+grammar Band {
+    token TOP { '£' <min=num> [ \s* '–' \s* '£' <max=num> <?{ ordered($/) }> ]? }
+    token num { \d ** 1..3 [ ',' \d ** 3 ]* }
+}`, ordered)
+var found []string
+for _, m := range g.FindAll("Band 5: £28,407 – £34,581. Band 6 (a typo): £43,742 – £35,392.").All() {
+	found = append(found, m.At("~").Str())
+}
+fmt.Printf("%q\n", found)
+```
+
+```
+["£28,407 – £34,581" "£43,742" "£35,392"]
+```
+
+`grammar.Assertion` names the function for the grammar, and says which
+captures it reads, `min` and `max`, so only those are built for it.
+The function reads text, so this recipe runs in Raku too, with the same
+check written as a Raku sub.
+
 ## Recipes
 
 These recipes were written before the tour, and are being rewritten as
@@ -723,42 +1343,6 @@ fmt.Println(bonus.Find("and a bonus up to £8k").At("money.~"))     // £8k
 
 A grammar can also override a role's rule, by defining its own, and
 inherit from another grammar with `is`. See [Roles](REFERENCE.md#roles).
-
-### Checks only code can make
-
-A grammar says what text looks like, but not everything that makes it
-right: a range should run upwards, and "£43,742 – £35,392" doesn't. A
-code assertion, `<?{ name($/) }>`, calls a Go function in the middle of
-the parse with the match so far, and the parse goes on only if it says
-yes. Here it's inside the range's `[ … ]?`, so a range that runs
-backwards isn't taken, and each figure stands alone:
-
-```go
-ordered := grammar.Assertion("ordered", func(m *scalar.SV) bool {
-	return m.At("min.amount.made").Num() <= m.At("max.amount.made").Num()
-})
-Range := grammar.MustCompile(`grammar Range is Pay {
-    token TOP { <min=money> [ <.sep> <max=money> <?{ ordered($/) }> ]? <period>? }
-}`, Pay, ordered)
-acts := grammar.Actions(map[string]func(*scalar.SV) any{"amount": PayActions{}.Amount})
-
-posting := "Band 5: £28,407 – £34,581 per annum. Band 6 (typo in the advert): £43,742 – £35,392 per annum."
-for _, m := range Range.FindAll(posting, acts).All() {
-	fmt.Printf("%q\n", m.At("~").Str())
-}
-// "£28,407 – £34,581 per annum"
-// "£43,742"
-// "£35,392 per annum"
-```
-
-The function reads `made` values, as the parse's actions made them for
-the matches before the assertion. Checked afterwards instead, the
-backwards range would have been one match to throw away, and its
-figures lost with it. Each call builds the match so far; where a rule
-captures much and the function reads little, naming what it reads after
-it, as `grammar.Assertion("ordered", fn, "min", "max")`, builds only
-those, which is quicker. The reference's
-[Code assertions](REFERENCE.md#code-assertions) has the rest.
 
 ### When a grammar won't match
 

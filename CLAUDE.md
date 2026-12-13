@@ -50,8 +50,8 @@ make it honest for everyone else.
 - `TestMatchesRaku` and `TestCapsMatchRaku` run the same cases through
   Rakudo and compare: the match trees, and the captures in order.
   `TestMappingMatchesRaku` runs the phrasebook's tasks in Raku, grammar
-  and plain Go, and `TestTourMatchesRaku` runs the how-to's tour in Raku
-  and grammar. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
+  and plain Go, and `TestTourMatchesRaku` and `TestRecipesMatchRaku` run
+  the how-to's tour and recipes in Raku and grammar. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
   PATH; say so when you're relying on one that skipped. Any change to how
   matching behaves starts with a case there, and Raku saying what's right.
 - Fuzz targets: `FuzzCompile`, `FuzzMatch` and `FuzzWords`. Run the
@@ -107,10 +107,14 @@ make it honest for everyone else.
   `TestHowtoPrograms` runs with `go run`, comparing code and output with
   the guide's. Its tour runs from the Markdown: `TestTourMatchesRaku`
   runs each step with the tour's program, whose `run` and `show` are
-  `tour_test.go`'s, compares the output, and runs the step in Raku. Its recipes are Example functions in
-  `example_howto_test.go`, which `TestHowtoRecipes` keeps in step with
-  the guide. Run either with `-update` to rewrite the guide from the
-  code. Recipes not yet rewritten are compiled and run by hand, with
+  `tour_test.go`'s, compares the output, and runs the step in Raku. Its
+  recipes are Example functions in `example_howto_test.go`, which
+  `TestHowtoRecipes` keeps in step with the guide, and whose grammars
+  `TestRecipesMatchRaku` runs in Raku on the texts `recipeTexts` gives:
+  a new recipe needs an entry there. `TestEveryNameInARecipe` and
+  `TestEverySyntaxShown` count what the recipes cover, against lists of
+  what's not yet covered that only shrink. Run the tests with `-update`
+  to rewrite the guide from the code. Recipes not yet rewritten are compiled and run by hand, with
   their output compared, whenever they change.
 - Every exported function and method has an example in the right
   `example_*_test.go` file, which `TestEveryFeatureHasExample` enforces.
