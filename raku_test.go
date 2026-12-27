@@ -155,6 +155,12 @@ var rakuCases = []rakuCase{
 	{Src: `grammar InClass15 { token TOP { <+vowel>+ % ',' <-vowel>? }; token vowel { <[aeiou]> } }`, Inputs: []string{"a,e", "a,ex", "x"}},
 	// A grammar's own rule by a built-in name is the one it means.
 	{Src: `grammar InClass16 { token TOP { <+alpha>+ }; token alpha { x } }`, Inputs: []string{"xx", "ab"}},
+	// A class with a rule in it takes the longest of its parts, whatever
+	// order they're written in, and backtracks to the others in a regex.
+	{Src: `grammar InClass17 { token TOP { <[a] +two> c? }; token two { ab } }`, Inputs: []string{"ab", "abc", "a", "ac"}},
+	{Src: `grammar InClass18 { token TOP { <+vowel +[x..z] +two +run> <+vowel> }; token vowel { <[aeiou]> }; token two { ab }; regex run { a+ } }`, Inputs: []string{"abe", "aae", "xe", "aa"}},
+	{Src: `grammar InClass19 { token TOP { <[abc] +run -[x..z]> b }; regex run { a+ } }`, Inputs: []string{"aab", "ab", "bb"}},
+	{Src: `grammar InClass20 { regex TOP { <[a] +two +three> b? c }; token two { ab }; token three { abc } }`, Inputs: []string{"abc", "abcc", "ac"}},
 	{Src: `grammar NotNewline { token TOP { (\N+) \n (<-[\n]>+) } }`, Inputs: []string{"£1 x\nyz"}},
 	// A frugal quantifier extends under ratchet through brackets, named
 	// brackets and :i, but not through a capture, a call, an alternation or

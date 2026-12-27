@@ -1177,7 +1177,7 @@ func (p *parser) classExpr() Node {
 		case n == nil:
 			n = called
 		default:
-			n = First(n, called)
+			n = Alt(n, called)
 		}
 	}
 }

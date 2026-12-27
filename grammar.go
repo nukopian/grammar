@@ -495,8 +495,8 @@ var StepLimit = 10_000_000
 var DepthLimit = 250_000
 
 // DepthLimitError says a match recursed past DepthLimit. When it's
-// returned, as from ParseErr, it also says where: the rule being matched, and where
-// in the text its match started.
+// returned, as from ParseErr, it also says where: the rule being matched,
+// and where in the text its match started.
 type DepthLimitError struct {
 	Grammar string
 	Limit   int

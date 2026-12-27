@@ -45,10 +45,7 @@ release's entry when `main` is moved to it and tagged
   (roadmap 2026-0039; [record](docs/changes/2026-0039-the-reference-as-the-map.md)).
 - Docs: the reference's "Writing a grammar" is rewritten, each part
   opening with what it's for, its long table split by what the pieces
-  do, and each linked to the how-to's recipes. "Differences from Raku"
-  lists two that were missing: a line ends only at `\n`, so `$$` doesn't
-  match before a Windows line ending, and a character class takes only
-  built-in rules (roadmap 2026-0040).
+  do, and each linked to the how-to's recipes (roadmap 2026-0040).
 - Docs: the reference's "Word lists" and "Pattern lists" are rewritten
   too, with tested examples of when a rule gets a list's canonical value
   and of what each option changes. It no longer says that
