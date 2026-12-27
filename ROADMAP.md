@@ -58,31 +58,7 @@ Nothing yet.
 
 ## Next
 
-### 2026-0027. A rejected search allocates nothing
-
-**Serves:** speed
-
-**Size:** S (2)
-
-**What:** `Find` and `FindAll` return without allocating when they
-reject a text by its needs (roadmap 2026-0023): today `FindAll` still makes
-its empty array, a call with options such as `Outermost` makes those,
-and text that isn't ASCII isn't checked at all. Profile a rejected
-search's allocations first; the fix may need an empty result from
-scalar that can't be changed.
-
-**Why:** jdc-lab still checks by hand for a digit before four of its
-grammars, which needs already reject: without those checks, it makes
-20% more allocations and 25% more bytes, and takes 2.4% longer
-(2.30 against 1.92 million allocations, 478 against 466 ms, on
-2026-11-09). If rejection were free, those checks could go.
-
-**Done when** a rejected `Find` and `FindAll`, with an option, allocate
-nothing, shown by a benchmark that reports allocations; the reference's
-gap is gone; and jdc-lab has a task in its `TODO.md` to measure again
-dropping `MayHold`'s checks for a digit, whose steps include reworking
-`TestSkipLinesChangeNothing`'s count of lines skipped by every grammar,
-which reads `MayHold` for Pay.
+Nothing yet.
 
 ## Later
 

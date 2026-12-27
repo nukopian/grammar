@@ -252,3 +252,46 @@ func TestNeedsNFC(t *testing.T) {
 		}
 	}
 }
+
+// A search of a text that can't hold a match allocates nothing, whichever
+// options it's given, as most searches of a posting line by line are of
+// such texts.
+func TestRejectedSearchAllocatesNothing(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector allocates")
+	}
+	figures := MustCompile(`grammar Pay { token TOP { '£'? \s? \d+ }; token hours { \d+ ' hours' } }`)
+	cues := MustCompile(`grammar Cues { token TOP { @cues } }`, NewWordList("cues", FoldCase()).Add("apply now").Add("get in touch"))
+	const ascii, punctuated = "We are looking for an experienced engineer.", "We’re looking for an engineer – ideally senior…"
+	for _, c := range []struct {
+		name string
+		f    func() bool
+	}{
+		{"Find", func() bool { return figures.Find(ascii).Defined() }},
+		{"Find, with punctuation", func() bool { return figures.Find(punctuated).Defined() }},
+		{"Find, Rule", func() bool { return figures.Find(ascii, Rule("hours")).Defined() }},
+		{"Find, Pos", func() bool { return figures.Find(ascii, Pos(3)).Defined() }},
+		{"Find, a list", func() bool { return cues.Find(ascii).Defined() }},
+		{"FindAll", func() bool { return figures.FindAll(ascii).Length() > 0 }},
+		{"FindAll, with punctuation", func() bool { return figures.FindAll(punctuated).Length() > 0 }},
+		{"FindAll, Outermost", func() bool { return figures.FindAll(ascii, Outermost()).Length() > 0 }},
+		{"FindAll, Overlap and Rule", func() bool { return figures.FindAll(ascii, Overlap(), Rule("hours")).Length() > 0 }},
+		{"FindAll, a list", func() bool { return cues.FindAll(ascii, Outermost()).Length() > 0 }},
+	} {
+		if c.f() {
+			t.Fatalf("%s: found something", c.name)
+		}
+		if n := testing.AllocsPerRun(100, func() { c.f() }); n != 0 {
+			t.Errorf("%s: %v allocations, want none", c.name, n)
+		}
+	}
+	// What's returned is the caller's own: no two searches share it.
+	a, b := figures.FindAll(ascii), figures.FindAll(ascii)
+	a.Push("mine")
+	if b.Length() != 0 || figures.FindAll(ascii).Length() != 0 {
+		t.Error("two searches share an empty array")
+	}
+	if m := figures.Find(ascii); !m.Locked() || m.At("num.~").Or("none").Str() != "none" || m.Defined() {
+		t.Error("Find's undef isn't as Parse's is")
+	}
+}

@@ -29,7 +29,7 @@ import (
 // up to the first such byte is in NFC, and only the rest needs checking,
 // from the character before it, which an accent after it could combine
 // with. English text with £ and accented Latin letters takes the shortcut
-// all the way.
+// all the way, and so does its punctuation: see inert.
 func nfc(s string) string {
 	// Invalid UTF-8 first: each byte that isn't is read as U+FFFD, as Go
 	// reads text into runes. The normaliser would leave such a byte alone,
@@ -39,8 +39,14 @@ func nfc(s string) string {
 		s = string([]rune(s))
 	}
 	i := 0
-	for i < len(s) && s[i] < 0xCC {
-		i++
+	for {
+		for i < len(s) && s[i] < 0xCC {
+			i++
+		}
+		if i == len(s) || !inert(s[i:]) {
+			break
+		}
+		i += 3
 	}
 	if i == len(s) {
 		return s
@@ -57,4 +63,12 @@ func nfc(s string) string {
 		return s
 	}
 	return norm.NFC.String(s)
+}
+
+// inert reports whether s, which is valid UTF-8, starts with one of the
+// curly quotes, dashes, bullets and ellipses from U+2010 to U+2027, or €,
+// which prose is full of. NFC never changes one, or combines it with what's
+// beside it.
+func inert(s string) bool {
+	return s[0] == 0xE2 && (s[1] == 0x80 && s[2] >= 0x90 && s[2] <= 0xA7 || s[1] == 0x82 && s[2] == 0xAC)
 }

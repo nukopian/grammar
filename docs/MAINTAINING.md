@@ -256,17 +256,19 @@ match nothing, a lookaround, a backreference, a regex terminal (`Re`) and
 a code assertion need nothing. No match can start after the last needed
 character in the text, so no position after it is tried, and a text
 with none is rejected without trying the grammar at all. `Find` and
-`FindAll` check an ASCII text as it is, before reading it into runes in
-NFC, and any other text after, as NFC can compose a needed character from
-others. A 100-character line of prose with no digit costs about 0.34 µs,
+`FindAll` check a text before reading it into runes: an ASCII text as it
+is, and any other once it's in NFC, which can compose a needed character
+from others. Rejecting one allocates nothing, if the caller only asks
+whether there's a match: both are small enough to be inlined, which
+`TestRejectedSearchAllocatesNothing` would notice if they grew. A 100-character line of prose with no digit costs about 0.34 µs,
 where it cost 2.6 µs; searching each line of a posting for pay
 (`BenchmarkFindProse`) is 38% faster, most of what's left being the
 lines that hold pay, and searching a rota's lines for clock times
 (`BenchmarkFindRules`) 7%. jdc-lab searches each line of 2,000 ads for facts,
 and checks by hand first for a digit, before its pay, hours, postcode
-and figure grammars: with needs, those checks still save 2% of its time
-(466 against 477 ms) and 17% of its allocations (1.92 against 2.30
-million, 2026-11-09), as a rejected search still allocates (see
+and figure grammars: with needs, those checks still save 8% of its allocations (2.03 against
+2.21 million, 2026-12-27), and about 2% of its time, which is within the
+noise, as reading an empty array's items allocates it (see
 [the gaps](REFERENCE.md#gaps-and-possible-additions)). The needs
 are kept with the starts, and the results are the same either way
 (`skipNeeds`): `TestNeedsChangeNothing` checks every search, and

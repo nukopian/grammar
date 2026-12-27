@@ -54,7 +54,7 @@ func (g *Grammar) width(n Node, calling map[string]bool) (lo, hi int) {
 	case lit:
 		return len(n.rs), len(n.rs)
 	case class:
-		if n.crlf {
+		if n.takesCRLF() {
 			return 1, 2
 		}
 		return 1, 1

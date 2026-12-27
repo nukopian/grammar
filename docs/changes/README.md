@@ -79,6 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [A rejected search allocates nothing](2026-0027-a-rejected-search-allocates-nothing.md)
+  (roadmap 2026-0027, unreleased)
 - [Rules in character classes](2026-0042-rules-in-character-classes.md)
   (roadmap 2026-0042, unreleased)
 - [Line endings as Raku has them](2026-0041-line-endings-as-raku-has-them.md)

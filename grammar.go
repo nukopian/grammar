@@ -632,11 +632,22 @@ func (g *Grammar) Subparse(text string, opts ...Option) *scalar.SV {
 
 // Find returns the first match anywhere in text, or undef.
 func (g *Grammar) Find(text string, opts ...Option) *scalar.SV {
-	o := g.prepare(opts)
-	if g.rejects(o.rule, text) {
-		return noMatch()
+	// Small enough to be inlined, so that a caller that only
+	// asks whether there's a match has the undef on its stack.
+	if m := g.find(text, opts); m != nil {
+		return m
 	}
-	in := []rune(nfc(text))
+	m := lockedUndef // as noMatch, which would make this too big
+	return &m
+}
+
+// find is Find, but nil when there's no match.
+func (g *Grammar) find(text string, opts []Option) *scalar.SV {
+	o := g.prepare(opts)
+	in, ok := g.read(o.rule, text)
+	if !ok {
+		return nil
+	}
 	sc := g.scanner(o.rule, in)
 	st := g.newState(in)
 	defer g.done(st)
@@ -648,18 +659,27 @@ func (g *Grammar) Find(text string, opts ...Option) *scalar.SV {
 			return st.result(m)
 		}
 	}
-	return noMatch()
+	return nil
 }
 
 // FindAll returns every match in text, left to right and not overlapping,
 // unless Overlap or Outermost is given.
 func (g *Grammar) FindAll(text string, opts ...Option) *scalar.AV {
-	o := g.prepare(opts)
-	all := scalar.Array()
-	if g.rejects(o.rule, text) {
+	// Small enough to be inlined, as Find is, for the empty array.
+	if all := g.findAll(text, opts); all != nil {
 		return all
 	}
-	in := []rune(nfc(text))
+	return &scalar.AV{}
+}
+
+// findAll is FindAll, but nil when the text is rejected.
+func (g *Grammar) findAll(text string, opts []Option) *scalar.AV {
+	o := g.prepare(opts)
+	in, ok := g.read(o.rule, text)
+	if !ok {
+		return nil
+	}
+	all := scalar.Array()
 	sc := g.scanner(o.rule, in)
 	st := g.newState(in)
 	defer g.done(st)
@@ -723,8 +743,8 @@ func (g *Grammar) Split(text string, opts ...Option) *scalar.AV {
 // panics in scalar. Check's result is kept until a grammar changes.
 func (g *Grammar) prepare(opts []Option) options {
 	o := options{rule: "TOP"}
-	for _, opt := range opts {
-		opt(&o)
+	if len(opts) > 0 {
+		o = chosen(opts)
 	}
 	if o.pos < 0 {
 		panic(fmt.Sprintf("grammar %s: Pos(%d) is before the start of the text", g.name, o.pos))
@@ -740,6 +760,23 @@ func (g *Grammar) prepare(opts []Option) options {
 	}
 	return o
 }
+
+// chosen is the options opts choose. Each is given a pointer, so what it
+// points to is on the heap: it's kept from call to call, rather than made
+// for each, as a program searching line by line makes many.
+func chosen(opts []Option) options {
+	p := optionSets.Get().(*options)
+	*p = options{rule: "TOP"}
+	for _, opt := range opts {
+		opt(p)
+	}
+	o := *p
+	*p = options{} // keep nothing alive
+	optionSets.Put(p)
+	return o
+}
+
+var optionSets = sync.Pool{New: func() any { return new(options) }}
 
 // newState starts a match over in, with the step and depth limits in force
 // now.
@@ -1083,7 +1120,13 @@ func (st *state) builder() *builder {
 // through it, as m.At("made") does, gives undef and leaves it undef, as
 // reading does in Raku, rather than autovivifying it into a hash that
 // Defined then reports as a match. Writing into it panics.
-func noMatch() *scalar.SV { return (&scalar.SV{}).Lock() }
+func noMatch() *scalar.SV {
+	m := lockedUndef
+	return &m
+}
+
+// lockedUndef is copied for each result, so no two share one.
+var lockedUndef = *(&scalar.SV{}).Lock()
 
 // The shape of a match.
 //

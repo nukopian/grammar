@@ -444,7 +444,7 @@ func (q *Quant) atomItem() bool {
 	}
 	switch item := q.item.(type) {
 	case class:
-		return !item.crlf
+		return !item.takesCRLF()
 	case lit:
 		return len(item.rs) > 0
 	}
@@ -615,16 +615,26 @@ type class struct {
 	in   func(rune) bool
 	desc string // for failure reports, as the grammar writes it: \d, <[a..z]>
 
-	// inCI is in under :i, for a class written in Raku syntax, which folds
-	// the case of its sets but not of its properties or named classes, as
-	// Raku does: :i <[a..z] - :Ll> is <[A..Z]>. Without it, under :i a
-	// character matches if any case of it is in.
+	// raku is what else a class written in Raku syntax says, or nil. It's a
+	// pointer to keep a class small, as the matcher copies it at every
+	// character: one more field took a pay parse 3% longer.
+	raku *rakuClass
+}
+
+type rakuClass struct {
+	// inCI is the class under :i, which folds the case of its sets but not
+	// of its properties or named classes, as Raku does: :i <[a..z] - :Ll>
+	// is <[A..Z]>. Without it, under :i a character matches if any case of
+	// it is in.
 	inCI func(rune) bool
 
 	// crlf is whether \r\n is one of its characters, as it is for \n and
 	// <[\n]>, which take both.
 	crlf bool
 }
+
+// takesCRLF reports whether n takes \r\n whole.
+func (n class) takesCRLF() bool { return n.raku != nil && n.raku.crlf }
 
 // Class matches one character for which in returns true.
 func Class(in func(rune) bool) Node { return class{in: in, desc: "a character of a class"} }
@@ -643,24 +653,33 @@ func (n class) at(st *state, pos int, e env) (int, bool) {
 		return 0, false
 	}
 	r := st.in[pos]
-	if n.crlf && r == '\r' && midCRLF(st.in, pos+1) {
-		return pos + 2, true
+	if e.ci && n.raku != nil && n.raku.inCI != nil {
+		if !n.raku.inCI(r) {
+			st.fail(pos, n, e)
+			return 0, false
+		}
+		return n.raku.after(st, r, pos), true
 	}
-	in, fold := n.in, e.ci
-	if e.ci && n.inCI != nil {
-		in, fold = n.inCI, false
-	}
-	ok := in(r)
-	if !ok && fold {
+	ok := n.in(r)
+	if !ok && e.ci {
 		for f := unicode.SimpleFold(r); f != r && !ok; f = unicode.SimpleFold(f) {
-			ok = in(f)
+			ok = n.in(f)
 		}
 	}
 	if !ok {
 		st.fail(pos, n, e)
 		return 0, false
 	}
-	return pos + 1, true
+	return n.raku.after(st, r, pos), true
+}
+
+// after is where a class's match of r, at pos, ends: after both characters
+// of a \r\n, if it takes that whole.
+func (c *rakuClass) after(st *state, r rune, pos int) int {
+	if r == '\r' && c != nil && c.crlf && midCRLF(st.in, pos+1) {
+		return pos + 2
+	}
+	return pos + 1
 }
 
 func isDigit(r rune) bool { return unicode.IsDigit(r) }

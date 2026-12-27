@@ -1,5 +1,7 @@
 package grammar
 
+import "unicode/utf8"
+
 // Most texts a grammar is searched in hold no match, and many can't: a line
 // of prose with no digit can't hold a pay figure. So Find and the rest work
 // out, from the grammar, a set of characters every match holds at least one
@@ -160,33 +162,50 @@ func lastNeeded(needs *starts, in []rune) int {
 	return -1
 }
 
-// rejects reports whether text, as it is, can't hold a match of rule, by
-// its needs, before it's read into runes in NFC: most lines searched are
-// ASCII prose, and reading them costs more than the search would. It
-// answers only for ASCII text, which NFC leaves as it is; NFC can compose
-// a needed character from others, so other text is left to the search. It
-// reads from the end, as lastNeeded does, so that where the text holds a
-// needed character, the two stop at the same place.
+// read returns text in NFC, as runes, for a search for rule, or false if it
+// can't hold a match, by the rule's needs, which is worked out before the
+// runes are made: most lines searched are prose with nothing to find, and
+// making them costs more than the search would. It reads from the end, as
+// lastNeeded does, so that where the text holds a needed character, the two
+// stop at the same place.
 //
-// A text that holds a needed character is checked for the phrase needs
-// too, if there are any (see phrases.go).
-func (g *Grammar) rejects(rule, text string) bool {
+// ASCII text is read as it is, as NFC leaves it alone. NFC can compose a
+// needed character from others, so other text is put in NFC first, which
+// for nearly all text only checks that it's there already. Text that holds
+// a needed character is checked for the phrase needs too, if there are any,
+// if it's ASCII (see phrases.go).
+func (g *Grammar) read(rule, text string) ([]rune, bool) {
 	if !skipNeeds {
-		return false
+		return []rune(nfc(text)), true
 	}
 	r := g.searchFor(rule)
 	if needs := r.needs; needs != nil && needs.tabled {
-		found := false
-		for i := len(text) - 1; i >= 0 && !found; i-- {
+		found, ascii := false, true
+		for i := len(text) - 1; i >= 0 && !found && ascii; i-- {
 			b := text[i]
 			if b >= 128 {
-				return false
+				ascii = false
+				break
 			}
 			found = needs.ascii[b>>6]&(1<<(b&63)) != 0
 		}
+		if !ascii {
+			text = nfc(text)
+			for i := len(text); i > 0 && !found; {
+				c, size := utf8.DecodeLastRuneInString(text[:i])
+				i -= size
+				found = needs.has(c)
+			}
+		}
 		if !found {
-			return true
+			return nil, false
+		}
+		if !ascii {
+			return []rune(text), true
 		}
 	}
-	return skipPhrases && r.phrases != nil && r.phrases.rejects(text)
+	if skipPhrases && r.phrases != nil && r.phrases.rejects(text) {
+		return nil, false
+	}
+	return []rune(nfc(text)), true
 }

@@ -179,8 +179,8 @@ func (f *startFinder) add(n Node, ci bool, s *starts) bool {
 		s.addRune(n.rs[0], ci)
 		return false
 	case class:
-		if ci && n.inCI != nil {
-			s.preds = append(s.preds, n.inCI)
+		if ci && n.raku != nil && n.raku.inCI != nil {
+			s.preds = append(s.preds, n.raku.inCI)
 		} else {
 			s.addPred(n.in, ci)
 		}

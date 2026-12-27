@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -62,6 +64,41 @@ func TestNFCPositions(t *testing.T) {
 
 // BenchmarkNFC is the check on text that's NFC already, as nearly all text
 // is: a posting-sized text, with a £ and curly quotes, as postings have.
+// Every character inert says NFC leaves alone, it does, whatever is on
+// either side of it, and a text that holds them is still put in NFC.
+func TestInertCharacters(t *testing.T) {
+	var found []rune
+	for r := rune(0x80); r <= unicode.MaxRune; r++ {
+		if s := string(r); len(s) == 3 && inert(s) {
+			found = append(found, r)
+		}
+	}
+	if len(found) != 0x2027-0x2010+1+1 || !slices.Contains(found, '’') || !slices.Contains(found, '€') {
+		t.Fatalf("inert characters: %q", string(found))
+	}
+	for r := rune(1); r <= unicode.MaxRune; r++ {
+		if !utf8.ValidRune(r) {
+			continue
+		}
+		for _, in := range []rune{'‐', '’', '–', '•', '…', '€'} {
+			s := string([]rune{in, r, in})
+			if want := norm.NFC.String(s); nfc(s) != want {
+				t.Fatalf("nfc(%+q) = %+q, want %+q", s, nfc(s), want)
+			}
+			if want := string(in) + norm.NFC.String(string(r)) + string(in); norm.NFC.String(s) != want {
+				t.Fatalf("%+q isn't inert beside %+q", in, r)
+			}
+		}
+	}
+	for _, in := range found {
+		for _, s := range []string{string(in) + "e\u0301", "e" + string(in) + "\u0301", "e\u0301" + string(in), string(in) + "\u0323\u0301"} {
+			if want := norm.NFC.String(s); nfc(s) != want {
+				t.Errorf("nfc(%+q) = %+q, want %+q", s, nfc(s), want)
+			}
+		}
+	}
+}
+
 func BenchmarkNFC(b *testing.B) {
 	text := strings.Repeat("We offer a competitive package and \u201cflexible\u201d working. ", 80) + "Salary: £45,000."
 	for b.Loop() {

@@ -844,7 +844,7 @@ func (p *parser) atom() Node {
 		start := p.i - 1
 		p.newline = false
 		in := p.escape()
-		return class{in: in, desc: string(p.src[start:p.i]), crlf: p.crlf(in)}
+		return class{in: in, desc: string(p.src[start:p.i]), raku: &rakuClass{crlf: p.crlf(in)}}
 	case p.eat("^^"):
 		return LineStart
 	case p.eat("^"):
@@ -1123,7 +1123,7 @@ func (p *parser) classExpr() Node {
 	var n Node                 // what it's become, once there's a rule in it
 	asClass := func(f, fci func(rune) bool, from, to int) Node {
 		written := strings.TrimSpace(string(p.src[from:to]))
-		return class{in: f, desc: "<" + written + ">", inCI: fci, crlf: p.crlf(f)}
+		return class{in: f, desc: "<" + written + ">", raku: &rakuClass{inCI: fci, crlf: p.crlf(f)}}
 	}
 	for {
 		end := p.i

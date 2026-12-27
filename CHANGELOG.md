@@ -31,6 +31,11 @@ release's entry when `main` is moved to it and tagged
 - The error for a rule with more than one capture called `from`, `to` or
   `made` names the same one every time. Which it named changed from run
   to run.
+- `Find` and `FindAll` allocate nothing for a text that can't hold a match,
+  if you only ask whether there is one, whichever options you give. Text
+  that isn't ASCII is turned away early too. Searching lines of prose for a
+  list's phrases takes 12% less time (roadmap 2026-0027;
+  [record](docs/changes/2026-0027-a-rejected-search-allocates-nothing.md)).
 - Docs: every code block in the reference is now tested: an example that
   runs, shown with its output and whole program, or a link to the how-to's
   recipe. Each row of "Differences from Raku" is run in both languages,
