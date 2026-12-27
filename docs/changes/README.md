@@ -80,9 +80,9 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [`:my` and dynamic variables](2026-0044-dynamic-variables.md)
-  (roadmap 2026-0044), unreleased
+  (roadmap 2026-0044, shipped in v0.8.0)
 - [Rule parameters](2026-0043-rule-parameters.md)
-  (roadmap 2026-0043), unreleased
+  (roadmap 2026-0043, shipped in v0.8.0)
 - [Rule parameters and dynamic variables](2026-0008-rule-parameters-and-dynamic-variables.md),
   the decisions (roadmap 2026-0008), split into 2026-0043 and 2026-0044
 - [A rejected search allocates nothing](2026-0027-a-rejected-search-allocates-nothing.md)
