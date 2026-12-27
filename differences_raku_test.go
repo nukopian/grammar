@@ -136,6 +136,19 @@ G.parse('12y', :actions(A)); say $n`,
 		prints: `grammar: line 1, column 43: in TOP: $<q> isn't ready to use here, as in Raku: put {} between its capture and here`,
 	},
 	{
+		row: "Some captures can't be passed on, or put in a string:",
+		raku: `grammar G { token TOP { <q>+ {} '-' <c($<q>)> }; token q { \w }; token c($q) { $q } }
+grammar H { token TOP { <q> {} ( '-' <c($<q>)> ) }; token q { \w }; token c($q) { $q } }
+say ~G.parse('ab-a b'), ' ', ~H.parse('a-a')`,
+		rakuPrints: "ab-a b a-a",
+		grammar: func() string {
+			return compiled(`grammar G { token TOP { <q>+ {} '-' <c($<q>)> }; token q { \w }; token c($q) { $q } }`) + "\n" +
+				compiled(`grammar H { token TOP { <q> {} ( '-' <c($<q>)> ) }; token q { \w }; token c($q) { $q } }`)
+		},
+		prints: "grammar: line 1, column 48: in TOP: $<q> is captured more than once, so it can't be passed or put in a string\n" +
+			"grammar: line 1, column 51: in TOP: $<q> is captured outside the ( … ) it's used in: use [ … ] there",
+	},
+	{
 		row: "A `regex` that takes arguments can be backtracked into.",
 		raku: `grammar G { regex TOP { <a('x')> xy }; regex a($c) { \w+ $c } }
 say (try ~G.parse('axxxy')) // 'dies'`,

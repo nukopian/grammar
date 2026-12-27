@@ -539,8 +539,9 @@ long as every call still suits it.
 assertion](#code-assertions) will do instead. Without either, Raku passes
 nothing, and the match fails; here, it's an error when the grammar
 compiles. So is passing a capture that's made more than once, as in
-`<q>+`, or one from outside the `( … )` the call is in. Grammars built in
-Go don't need the block.
+`<q>+`, or one from outside the `( … )` the call is in, though [Raku
+allows both](#differences-from-raku). Grammars built in Go don't need the
+block.
 
 **Protos can't take arguments,** as Raku doesn't pass them on to the
 variants.
@@ -2390,9 +2391,10 @@ why it can't be run in Raku.
 | **`Caps` puts captures at the same place in name order.** Raku's `.caps` leaves them in hash order, which changes from run to run. | Never for captures at different places. An alias and its rule's name, or two empty captures at one spot, come in a fixed order here and a varying one in Raku. | — | by design | — |
 | **`\|`, and a call to a proto, pick the branch whose first match is longest,** and of equal ones, the first. Raku picks by the longest declarative prefix, roughly the part of each branch before anything that could backtrack. | Rarely: they agree on ordinary alternations of words and phrases. They can differ when branches share a start and something after it decides. | [True longest-token matching](#missing-raku-features). | yes | 5 |
 | **Actions run after the whole match succeeds,** innermost first, but for the matches a code assertion reads, whose actions run when it reads them, which may be on a path the parse then abandons. Raku runs each as its rule matches, including for every match it later backtracks out of. | Only for actions with side effects, such as counting or logging. | Run actions in `call`'s `finish`, keeping their values on the `mnode`. Running after is easier to reason about, so keep it unless something needs the other. | by design | 2 |
-| **A code assertion calls a Go function by name,** `<?{ name($/) }>`, passed to `Compile` as an `Assertion`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
+| **A code assertion calls a Go function by name,** `<?{ name($/) }>` or, with values, `<?{ name($/, $max) }>`, passed to `Compile` as an `Assertion` or an `AssertionWith`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A call with too few arguments, or too many, is an error,** when the grammar compiles. Raku fails only if the rule is called. | Never for calls that suit the rule. | — | by design | — |
 | **A capture passed on before it's ready is an error.** Raku passes nothing, and the match fails without a word. | When `{}` is missing before `<close($<q>)>`. | — | by design | — |
+| **Some captures can't be passed on, or put in a string:** one made more than once, as in `<q>+`, and one from outside the `( … )` it's used in. Each is an error when the grammar compiles. Raku joins the first's matches with spaces, and passes the second as it is. | For the first, rarely: the spaces are seldom in the text. For the second, group with `[ … ]`, or give the text its own capture inside the `( … )`. | Join a list's matches as Raku does, and keep the captures of the rule around a `( … )` within reach of what's in it. | yes | 2 |
 | **A `regex` that takes arguments can be backtracked into.** Rakudo 2025.11 calls it again without its arguments, and dies, unless they all have defaults. | A `regex` that calls another with arguments, and has to try it again. Use a `token` for the one that takes them, and the grammar runs in both. | — | by design | — |
 | **A variable in a lookbehind is read forwards.** Rakudo 2025.11 reads it backwards, so `<?after $c>` finds "ab" before the "c" of "abc" only if `$c` is "ba". | A value of more than one character in a lookbehind. | — | by design | — |
 | **`{ … }` in double quotes is text,** where Raku runs it as code and matches what it gives. A `$` that starts no variable is text too, where Raku won't compile it. | Only for a grammar with code in a string. | Running Raku code would need a Raku interpreter. | by design | — |
@@ -2469,7 +2471,7 @@ package makes. There are three:
 | Test | Checks |
 |---|---|
 | `FuzzCompile` | `Compile` never panics, however mangled the source |
-| `FuzzMatch` | for grammars built around a fuzzed rule, with a proto, a pattern list, a regex terminal and a code assertion to call: no panics; `Parse` and `ParseErr` agree; a parse matches all of the text; `Find` finds what `FindAll` finds first; skipping start positions changes nothing; rejecting by needs changes nothing, nor `FindErr`'s report; the matcher's fast paths change nothing; naming the assertion's reads changes nothing; `CheckPath` takes every path a match has |
+| `FuzzMatch` | for grammars built around a fuzzed rule, with a proto, a pattern list, a regex terminal, rules that take arguments and code assertions to call: no panics; `Parse` and `ParseErr` agree; a parse matches all of the text; `Find` finds what `FindAll` finds first; skipping start positions changes nothing; rejecting by needs changes nothing, nor `FindErr`'s report; the matcher's fast paths change nothing; naming the assertion's reads changes nothing; `CheckPath` takes every path a match has |
 | `FuzzWords` | synonym rules never panic, and every phrase in a list matches itself; with `JoinedSpacing`, run together too, and with `Plurals`, its plural |
 
 `go test` tries only the inputs they start from, and those that once

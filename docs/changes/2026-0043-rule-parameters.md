@@ -78,8 +78,9 @@ grammars without parameters are no slower; and the documents have it.
   has no other way to be given a variable. `Params` takes the parameters as
   Raku writes them, `"$label, $sep = ':'"`, so defaults needed no name.
 - **Stricter than D4:** a capture made more than once can't be passed, nor
-  one from outside the `( … )` it's used in. Raku allows the second. Each
-  is an error that says so.
+  one from outside the `( … )` it's used in. Raku allows both, joining the
+  first's matches with spaces. Each is an error that says so, and a row in
+  the reference's differences.
 - **Left-recursion:** a variable counts as matching something, or nested
   brackets, `$open [ <nest($open)> | \w ]*`, would be refused. A rule given
   an empty string can so call itself for ever, and stops at `DepthLimit`.
