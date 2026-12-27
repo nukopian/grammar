@@ -49,7 +49,29 @@ jobs:
 
       - run: go vet ./...
 
-      - run: go test -race ./...
+      # Four tests run every Raku case's grammar on every case's text, with a
+      # speed-up on and off, so they take longer with each case added, and
+      # under the race detector one after another they outgrew go test's ten
+      # minutes. They can't share a process, as each turns a switch for the
+      # whole package, so each has its own beside the rest, which skips just
+      # those four.
+      - name: go test -race
+        run: |
+          slow="FastPaths BranchSkips Needs Starts"
+          go test -race -c -o /dev/null . # built once, not by all five
+          pids=()
+          for t in $slow; do
+            go test -race -timeout 20m -run "^Test${t}ChangeNothing\$" -v . > "$RUNNER_TEMP/$t.txt" 2>&1 & pids+=($!)
+          done
+          go test -race -timeout 20m -skip "^Test(${slow// /|})ChangeNothing\$" ./... > "$RUNNER_TEMP/rest.txt" 2>&1 & pids+=($!)
+          failed=0
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+          cat "$RUNNER_TEMP/rest.txt"
+          for t in $slow; do
+            cat "$RUNNER_TEMP/$t.txt"
+            grep -q -- "--- PASS: Test${t}Change" "$RUNNER_TEMP/$t.txt" || failed=1
+          done
+          exit $failed
 
       # The how-to's Participle program is a module of its own, so grammar's
       # users never fetch Participle; TestHowtoPrograms runs it, and this
@@ -85,6 +107,7 @@ jobs:
           grep -q -- '--- PASS: TestRakuParallels' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestReferenceMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestDifferencesFromRaku' "$RUNNER_TEMP/raku.txt"
+          grep -q -- '--- PASS: TestAssumptionsMatchRaku' "$RUNNER_TEMP/raku.txt"
           if grep -- 'Raku not compared' "$RUNNER_TEMP/raku.txt"; then exit 1; fi
 
   # The other systems, without Rakudo: the Raku differential tests skip
