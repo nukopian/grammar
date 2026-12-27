@@ -647,47 +647,119 @@ be one.
 
 ## Word lists
 
-A word list is a set of words and phrases, each with a canonical value, so
-that synonyms match as one thing. It's meant for data you build in code,
-such as job titles or skills from a synonym store, and it keeps that data
-out of the grammar: the grammar says where a title goes, the list says what
-counts as one.
+A word list holds words and phrases, each with a canonical value, the one
+it stands for, so that "SWE" and "Software Developer" can both come back
+as "Software Engineer". The grammar says where a job title goes, and the
+list says what counts as one, so your synonyms stay out of the grammar.
+The guide's [Word lists](HOWTO.md#word-lists) starts with a small one,
+and its [Job titles](HOWTO.md#job-titles) has one with most of the
+options.
 
-The guide's [Word lists](HOWTO.md#word-lists) shows one, and its
-[Job titles](HOWTO.md#job-titles) the options below together.
+`NewWordList("titles")` makes a list, a `WordList`, called `titles`. Pass
+it to `Compile`, and `@titles` in the grammar matches it; in a grammar
+built in Go, that's `Words(list)`. `WordList.Name()` gives the name back.
 
-In Raku syntax a list is `@name`, and in Go `grammar.Words(list)`. It
-matches the longest phrase at the current position, and like Raku's, it's
-one atom: it never gives back part of what it matched, even in a `regex`.
-Like Raku's, it doesn't check word boundaries, so "Java" in a list matches
-the start of "JavaScript". Give the list the `WholeWords()` option (below)
-to match only whole words, rather than writing `<< @langs >>` everywhere.
+A list matches the longest of its phrases that the text has at that
+point, and keeps it: it never gives part of it back, even in a `regex`.
+It doesn't look at where words end, so "Java" matches the start of
+"JavaScript", unless you give the list [`WholeWords`](#options). Raku's
+arrays, which it writes `@titles` too, match in the same way, and
+everything below is grammar's own.
 
-**Canonical values.** A rule whose whole body is a list, such as
-`token title { @titles }`, gets the canonical value of what it matched as
-its `made` value. An action for that rule sees it there, and may replace
-it. So does a named capture of a list inside a bigger rule, so a list needs
-no rule of its own: in `token TOP { $<level>=@levels? \s* $<role>=[ \N+ ] }`,
-`level`'s `made` is "Senior" for "Snr Developer", and `grammar.To` reads it
-straight into a struct. A quantified list (`@levels?`) has a canonical value
-when what it matched is one of its phrases.
+### Canonical values
 
-The list may have lookarounds, anchors and the whitespace a `rule` matches
-beside it, in the rule or the named capture, as nothing else there matches
-text of its own: `token pattern { @patterns <!before ':'> }` won't take
-"Contract:", and gets "temp to perm" for "Temp to Perm". The value is
-looked up in what the list matched, not in the whole match, so
-`rule pattern { @patterns }` gets it too, though its match takes in the
-whitespace after. A rule with anything else that matches text, as in
-`@patterns \s*`, or with two lists, has no value from them: give the list
-a rule of its own, or a named capture.
+When a rule is only a list, as `token title { @titles }` is, its match
+has the phrase's canonical value as its `made` value, as if an action had
+made it. If the rule has an action too, the action sees that value, and
+can replace it. A named capture that's only a list has one as well, so a
+list needn't have a rule of its own.
 
-**Loading synonyms.** `Add(canonical, synonyms...)` adds phrases one group
-at a time, the canonical value among them. `AddAs(value, phrases...)` adds
-phrases meaning value without adding value itself, for a value that's a
-code rather than words: `AddAs("2134", "Software engineer")` matches
-"Software engineer" but not "2134". `AddRule` and `AddRules` take rules in the format Elasticsearch
-and Solr use, as Elasticsearch's synonyms API returns them:
+"Only a list" means that nothing else there matches text. Anchors,
+lookarounds and the spaces a `rule` matches can be beside it, but not
+`\s*`, nor a second list:
+
+<!-- recipe: ExampleNewWordList_madeValues -->
+```go
+levels := grammar.NewWordList("levels", grammar.FoldCase()).Add("Senior", "Snr", "Sr")
+for _, body := range []string{
+	`@levels`,
+	`@levels <!before ':'>`,
+	`@levels \s*`,
+	`$<level>=@levels \s*`,
+} {
+	g := grammar.MustCompile(`grammar Level { token TOP { `+body+` } }`, levels)
+	m := g.Parse("snr")
+	fmt.Printf("%-23s made %-7v level.made %v\n", body, m.At("made").Or("none"), m.At("level.made").Or("none"))
+}
+```
+
+```
+@levels                 made Senior  level.made none
+@levels <!before ':'>   made Senior  level.made none
+@levels \s*             made none    level.made none
+$<level>=@levels \s*    made none    level.made Senior
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A list gives a rule its canonical value when nothing else in the rule
+// matches text of its own, and a named capture the same.
+func main() {
+	levels := grammar.NewWordList("levels", grammar.FoldCase()).Add("Senior", "Snr", "Sr")
+	for _, body := range []string{
+		`@levels`,
+		`@levels <!before ':'>`,
+		`@levels \s*`,
+		`$<level>=@levels \s*`,
+	} {
+		g := grammar.MustCompile(`grammar Level { token TOP { `+body+` } }`, levels)
+		m := g.Parse("snr")
+		fmt.Printf("%-23s made %-7v level.made %v\n", body, m.At("made").Or("none"), m.At("level.made").Or("none"))
+	}
+}
+```
+
+</details>
+
+The value is that of what the list matched, not of the whole match, so
+spaces a `rule` takes in don't matter. A list that's repeated has a value
+when it matched one phrase: `@levels?` does for "Snr", and `@levels+`
+doesn't for "SnrSnr".
+
+[`To` and `ToAll`](#into-go-structs-to-toall-and-values) read the value
+in place of the text, so a struct gets "Senior" where the posting has
+"Snr". The guide's [A title, part by
+part](HOWTO.md#a-title-part-by-part) fills one so.
+
+### Adding phrases
+
+You can add phrases a group at a time in Go, or as synonym rules, which
+is how a synonym store is likely to have them. The guide's [Rates from a
+synonym store](HOWTO.md#rates-from-a-synonym-store) reads rules.
+
+| Method | Adds |
+|---|---|
+| `Add(canonical, synonyms...)` | the canonical value and its synonyms, all meaning the canonical value |
+| `AddAs(value, phrases...)` | the phrases, meaning the value, but not the value itself: `AddAs("2134", "Software engineer")` matches "Software engineer", and not "2134" |
+| `AddRule(rule)` | one synonym rule |
+| `AddRules(rules)` | a rule from each line |
+
+`Add` and `AddAs` return the list, so calls can be chained. `AddRule` and
+`AddRules` return an error for a rule they can't read.
+
+A rule is in the format that the search engines Elasticsearch and Solr
+use. Either all its phrases mean the first, or `=>` says what the ones on
+its left mean:
 
 <!-- recipe: ExampleWordList_AddRules_values -->
 ```go
@@ -746,54 +818,127 @@ pm => product manager, project manager
 
 </details>
 
-Each value on the right of `=>` is a phrase too, meaning itself, as in
-Elasticsearch, where a text left as written still matches. With the
-`MapOnly()` option, it isn't: a rule with `=>` adds its phrases as
-`AddAs` does. That's for a value that names something else in the text:
-with `legal notice, the legal bit => legal`, a heading "Legal Notice"
-means legal, but "Legal Secretary" doesn't. Under `MapOnly`, a rule with
-nothing before `=>` is an error, as it would add nothing.
+What's on the right of `=>` is a phrase too, meaning itself, as in
+Elasticsearch. That's wrong for a value that names something else in the
+text, and the `MapOnly()` option turns it off: with `legal notice, the
+legal bit => legal`, a heading "Legal Notice" then means legal, and
+"Legal Secretary" doesn't. The guide's [Headings that name something
+else](HOWTO.md#headings-that-name-something-else) uses it. Under
+`MapOnly`, a rule with nothing before `=>` would add nothing, so it's an
+error.
 
-In `AddRules`, a rule ending with a comma carries on onto the next line, so
-long rules can be wrapped. `WordLists(map[string]string{...}, opts...)`
-builds a list for each set of rules, keyed by name, ready to pass to
-`Compile`: one call instead of a loop per list.
+A line in `AddRules` that ends with a comma carries on onto the next, so
+a long rule can be wrapped. A blank line, or one that starts with `#`, is
+skipped. To have a comma or `=>` in a phrase, put a backslash before it.
 
-A list can be added to after a grammar using it has searched, and the
-searches after see the new phrases. Adding one counts as a change to
-every grammar, as changing a rule does, so the next search with each
-grammar works out again what it had kept: where a match can start, what
-every match needs, and whether the grammar passes `Check`. That cost
-about 30 µs for a small facts grammar, against 2 µs for the search
-itself (2026-11-08), so add a list's phrases before searching with it,
-not between searches.
+`WordLists(map[string]string{…}, options...)` makes several lists at
+once, from each one's name and its rules, ready to pass to `Compile`.
 
-**Reading a list back.** `Phrases()` gives its phrases, sorted, and
-`Len()` counts them. `Canonical(phrase)` gives what one phrase means.
-`Canonicals()` gives the canonical values, each once, in the order they
-were first added, however they were added, so the order of a rules file
-can be used as data: which value wins when a text has phrases of two,
-say, without reading the file a second time. `Ambiguous()` is below.
-None of this is in Raku, whose `@list` is only its phrases.
+### Options
 
-**Matching options**, given to `NewWordList`:
+An option changes what counts as a match, for one list wherever it's
+used. You give options, each a `ListOption`, to `NewWordList` after the
+name. The guide's [Job titles](HOWTO.md#job-titles) shows why postings
+need most of them.
 
-| Option | Effect |
+| Option | What it does |
 |---|---|
-| `FoldCase()` | ignore case everywhere the list is used. Without it, the list ignores case only under `:i`, as in Raku. |
-| `LooseSpacing()` | any run of spaces, hyphens, dashes and underscores matches any other, so "front-end" matches "front end". There must still be some spacing: "frontend" is a different phrase, unless the list has `JoinedSpacing()` too. |
-| `JoinedSpacing()` | the text may leave out the spacing in a phrase, so "on site" matches "onsite" and "front-end" matches "frontend". Write the spaced form; see below. |
-| `Plurals()` | each phrase matches its plural too, with the same canonical value: "Care Assistant" matches "Care Assistants". Regular English plurals of the last word only; see below. |
-| `ExactAcronyms()` | keep a list's acronyms in capitals where it otherwise ignores case: "IT" doesn't match "it", though "computing" matches "Computing". An acronym is a word of two or more capitals, perhaps with a plural s ("NHS", "PMs"); the rest of a phrase still ignores case ("NHS trust" matches "NHS Trust", not "nhs trust"). |
-| `MapOnly()` | a synonym rule written `phrases => values` doesn't make the values phrases too, as `AddAs` doesn't; see Loading synonyms, above. Rules without `=>`, and `Add` and `AddAs`, are unchanged. |
-| `WholeWords()` | match a phrase only where it isn't part of a longer word: "lead" doesn't match "leadership". It's `<< @list >>` without writing the boundaries, except that a phrase starting or ending with punctuation, such as "c++", can end where the punctuation does. The longest phrase that fits still wins. Digits are word characters, as in Raku, so "pa" in "£45000pa" isn't a whole word; to check only the end, as for a unit after a figure, leave this off and write `@units <!before \w>`. |
+| `FoldCase()` | Ignores case. Without it, a list ignores case only under `:i`, as in Raku. |
+| `LooseSpacing()` | Takes any run of spaces, hyphens, dashes and underscores for any other, so "front-end" matches "front end". The text has to have one, so "frontend" doesn't match. |
+| `JoinedSpacing()` | Lets the text leave a phrase's spacing out, so "front-end" matches "frontend". See [Joined spellings](#joined-spellings). |
+| `Plurals()` | Matches each phrase's plural too. See [Plurals](#plurals). |
+| `WholeWords()` | Matches a phrase only where it isn't part of a longer word, so "lead" doesn't match "leadership". |
+| `ExactAcronyms()` | Keeps acronyms in capitals where case is otherwise ignored, so "IT" doesn't match "it". |
+| `MapOnly()` | Doesn't make the values on the right of `=>` phrases. See [Adding phrases](#adding-phrases). |
 
-**Joined spellings.** Postings write the same term spaced, hyphenated and
-run together: "on site", "on-site" and "onsite"; "full stack", "full-stack"
-and "fullstack". Without help, a list must spell out every form, and the
-titleeval lists did just that. `LooseSpacing()` covers the spaced and
-hyphenated forms; `JoinedSpacing()` covers the run-together one, so with
-both, one phrase covers them all:
+Here's what each changes, on a list that already ignores case:
+
+<!-- recipe: ExampleListOption_effects -->
+```go
+for _, row := range []struct {
+	name, phrase, text string
+	option             grammar.ListOption
+}{
+	{"LooseSpacing", "front-end", "front – end", grammar.LooseSpacing()},
+	{"JoinedSpacing", "front-end", "Frontend", grammar.JoinedSpacing()},
+	{"Plurals", "secretary", "Secretaries", grammar.Plurals()},
+	{"WholeWords", "lead", "leadership", grammar.WholeWords()},
+	{"ExactAcronyms", "IT", "make it work", grammar.ExactAcronyms()},
+} {
+	found := func(opts ...grammar.ListOption) bool {
+		list := grammar.NewWordList("list", opts...).Add(row.phrase)
+		g := grammar.MustCompile(`grammar List { token TOP { @list } }`, list)
+		return g.Find(row.text).Defined()
+	}
+	fmt.Printf("%-13s %-11q in %-14q %-5v %v\n", row.name, row.phrase, row.text,
+		found(grammar.FoldCase()), found(grammar.FoldCase(), row.option))
+}
+```
+
+```
+LooseSpacing  "front-end" in "front – end"  false true
+JoinedSpacing "front-end" in "Frontend"     false true
+Plurals       "secretary" in "Secretaries"  false true
+WholeWords    "lead"      in "leadership"   true  false
+ExactAcronyms "IT"        in "make it work" true  false
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// What each option changes: whether a list of one phrase, which already
+// ignores case, finds a match in a text without the option and with it.
+func main() {
+	for _, row := range []struct {
+		name, phrase, text string
+		option             grammar.ListOption
+	}{
+		{"LooseSpacing", "front-end", "front – end", grammar.LooseSpacing()},
+		{"JoinedSpacing", "front-end", "Frontend", grammar.JoinedSpacing()},
+		{"Plurals", "secretary", "Secretaries", grammar.Plurals()},
+		{"WholeWords", "lead", "leadership", grammar.WholeWords()},
+		{"ExactAcronyms", "IT", "make it work", grammar.ExactAcronyms()},
+	} {
+		found := func(opts ...grammar.ListOption) bool {
+			list := grammar.NewWordList("list", opts...).Add(row.phrase)
+			g := grammar.MustCompile(`grammar List { token TOP { @list } }`, list)
+			return g.Find(row.text).Defined()
+		}
+		fmt.Printf("%-13s %-11q in %-14q %-5v %v\n", row.name, row.phrase, row.text,
+			found(grammar.FoldCase()), found(grammar.FoldCase(), row.option))
+	}
+}
+```
+
+</details>
+
+**With `WholeWords`,** the longest phrase that ends where a word does
+still wins. A phrase that starts or ends with punctuation needn't have a
+word's edge there, so "c++" matches in "c++17". Digits are part of a
+word, as in Raku, so "pa" in "£45000pa" isn't a whole one. For a unit
+that follows a figure, leave the option off and check only its end:
+`@units <!before \w>`.
+
+**With `ExactAcronyms`,** an acronym is a word of two or more capitals,
+perhaps with a plural s, such as "NHS" or "PMs". The rest of the phrase
+still ignores case, so "NHS trust" matches "NHS Trust", and not "nhs
+trust".
+
+#### Joined spellings
+
+Postings write "on site", "on-site" and "onsite" for the same thing.
+`LooseSpacing` covers the first two and `JoinedSpacing` the third, so
+with both, one phrase covers them all. The guide's [Job
+titles](HOWTO.md#job-titles) uses the pair on "frontend":
 
 <!-- recipe: ExampleJoinedSpacing_spellings -->
 ```go
@@ -835,33 +980,26 @@ func main() {
 
 </details>
 
-It works one way only, so write the spaced form in the list: from "on
-site" it's clear that "onsite" is the same thing, but from "onsite" there's
-no telling where a space would go. Each space, hyphen, dash or underscore
-in a phrase may be left out on its own, so "full stack web developer" also
-matches "fullstack web developer". `Canonical` knows the joined forms too:
-`Canonical("onsite")` is `[On-site]`. `Phrases()` still lists only what was
-added.
+Write the spaced form in the list. From "on site" it's clear that
+"onsite" is the same, but nothing in "onsite" says where a space would
+go. Each space can be left out or not, separately, so "full stack web
+developer" matches "fullstack web developer" too.
 
-Two words run together can make a different word: "pen is" would match
-"penis". A phrase in the list as written always wins over a joined reading
-of another, so where a joined form means something else, add it as a
-phrase of its own. `Ambiguous()` doesn't report these, as they aren't
-phrases; it's worth reading a list's two-word phrases with this in mind
-before turning the option on.
+Two words run together can make a different one: "pen is" would match
+"penis". A phrase in the list as it's written always beats a joined
+reading of another, so where the joined word means something else, add it
+as a phrase of its own. `Ambiguous` doesn't report these, so read your
+two-word phrases with this in mind before you turn the option on.
 
-Matching a joined spelling searches the list's trie both ways at each
-space, remembering where it's been, so it costs at most the trie's size
-times the text's length. In practice the difference doesn't show:
-`BenchmarkListJoined` and `BenchmarkListExact`, a `Find` over a sentence
-with and without the option, are within each other's noise.
-Without the option, a list matches as before, and as Raku's does.
+Looking for joined spellings costs a little: finding a phrase in a
+sentence took 1.86 µs with the option, and 1.67 µs without
+(`BenchmarkListJoined` and `BenchmarkListExact`, 2026-12-27).
 
-**Plurals.** Postings use both "Care Assistant" and "Care Assistants",
-"development opportunity" and "development opportunities". Without help, a
-list must spell out both, or use a stem such as "opportunit" that matches
-neither word whole, which then can't be used with `WholeWords`. With
-`Plurals()`, each phrase matches its plural too, and means the same:
+#### Plurals
+
+Postings use both "Care Assistant" and "Care Assistants". With `Plurals`,
+a phrase matches its plural too, meaning the same, as "Developers" does in
+the guide's [Job titles](HOWTO.md#job-titles):
 
 <!-- recipe: ExamplePlurals_regular -->
 ```go
@@ -900,71 +1038,106 @@ func main() {
 
 </details>
 
-The plural is made from the last word only, by the regular English rules:
+Only the last word changes, by the regular rules of English:
 
 | Last word ends in | Plural | Examples |
 |---|---|---|
 | s, x, z, ch, sh | -es | coach → coaches, box → boxes |
 | a consonant then y | y → -ies | secretary → secretaries |
-| anything else | -s | engineer → engineers, day → days, PM → PMs |
-| something other than a letter | none | "level 2", "c++" |
+| any other letter | -s | engineer → engineers, day → days, PM → PMs |
+| anything but a letter | none | "level 2", "c++" |
 
-The ending is added in lower case, which is right for acronyms ("PMs");
-with `FoldCase`, case doesn't matter anyway. Rules this simple get some
-words wrong, but harmlessly: "sales" gets "saleses", which no text will
-ever contain. Irregular plurals ("people", "analyses") are ordinary
-synonyms: add them. Stemming ("visiting" for "visit") is a different job,
-and isn't done.
+Rules this simple get some words wrong, but harmlessly: "sales" gets
+"saleses", which no posting will have. Add irregular plurals, such as
+"people", as synonyms. Other forms of a word, such as "visiting" for
+"visit", aren't made.
 
-The plurals are made, not added. `Phrases()`, `Len()` and `Ambiguous()`
-show only what you added, so a list's contents read as you wrote them,
-while matching and `Canonical` know the plurals: `Canonical("PMs")` is
-what "PM" means. A phrase added as itself always beats a plural made from
-another, whichever was added first, so with "new" and "news" both in a
-list, "news" means news, not more than one new. The options combine:
-with `JoinedSpacing` too, "front end developer" matches "frontend
-developers".
+A phrase you add always beats a plural made from another, whichever came
+first. With "new" and "news" both in a list, "news" means news. The
+options combine too: with `JoinedSpacing` as well, "front end developer"
+matches "frontend developers".
 
-**Ambiguity.** A phrase added for two canonical values, such as "PM" for
-both product and project manager, matches as the first. `Ambiguous()` lists
-such phrases at build time, and `Canonical(phrase)` returns everything a
-phrase could mean, so the caller can decide from context, or pass the
-posting on to the LLM.
+### Reading a list back
 
-Build a list fully before parsing with it. To refresh one, build a new list
-and a grammar that uses it. A list is one trie (a prefix tree) for its exact
-phrases and one for case-folded ones, so matching takes about the same time
-however long the list is.
+A list can tell you what's in it, so a test can check one that comes from
+a file or a store before a grammar relies on it, as the guide's [Checking
+a word list](HOWTO.md#checking-a-word-list) does.
 
-Raku's `<@name>` is something else: it matches each entry as a regex.
-Here that's a different kind of list, a `PatternList`, so that synonym
-data is never read as patterns by mistake; see [Pattern lists](#pattern-lists).
+| Method | Gives |
+|---|---|
+| `Phrases()` | the phrases, sorted, and in lower case if the list ignores case, but for acronyms `ExactAcronyms` keeps |
+| `Len()` | how many there are |
+| `Canonical(phrase)` | everything the phrase means, in the order it was added, or nothing if it isn't in the list |
+| `Canonicals()` | the canonical values, each once, in the order they were first added |
+| `Ambiguous()` | the phrases that mean more than one thing, with what each means |
+
+**A phrase can mean two things,** as "PM" does when it's added for both
+product manager and project manager. A match gets the first as its
+canonical value. `Canonical` gives you both, so your program can decide
+from what's around it, or ask something that can, such as a language
+model.
+
+`Canonical` knows the spellings the options allow: with `JoinedSpacing`,
+`Canonical("onsite")` is what "on site" means, and with `Plurals`,
+`Canonical("PMs")` is what "PM" means. The others show only what you
+added, so a list reads back as you wrote it.
+
+As `Canonicals` keeps the order they were added in, the order of a rules
+file can say something: which value wins when a text has phrases of two,
+for instance.
+
+### Changing a list
+
+Fill a list before you search with it. The guide's [Rates from a synonym
+store](HOWTO.md#rates-from-a-synonym-store) does it all before `Compile`.
+A list isn't safe to change while a search is using it, so to refresh one
+in a program that's running, make a new list and a new grammar with it.
+
+Between searches it's safe, and the next search sees the new phrases, but
+it's slow. Any change to a list has every grammar work out again where
+its matches can start and what they need. That took about 30 µs for a
+small grammar, against 2 µs for the search itself
+([record](changes/2026-0023-rejecting-a-text-that-cant-hold-a-match.md)).
+
+A longer list isn't a slower one to match. Its phrases are kept as a
+tree that shares their beginnings, so matching follows the text one
+character at a time, however many phrases there are.
 
 ## Pattern lists
 
-Some families of things are patterns rather than phrases: amounts written
-`45k`, `45,000` or `45.5k`, or periods with optional spacing. A
-`PatternList` holds them as data, each a regex in Raku syntax, and
-`<@name>` matches them, as Raku's `<@array>` does:
+Some families of things are patterns rather than phrases, such as amounts
+written `45k`, `45,000` or `45.5k`. A pattern list holds patterns as
+data, each written as the body of a `regex` is, and `<@name>` in a grammar
+matches them, as Raku's `<@array>` does. The guide's [Pattern
+lists](HOWTO.md#pattern-lists) finds working hours with one, and [Regexes
+you already have](HOWTO.md#regexes-you-already-have) reads job
+references.
 
-The guide's [Pattern lists](HOWTO.md#pattern-lists) shows one.
+`NewPatternList("hours", patterns...)` makes a `PatternList`, or returns
+an error that names the first pattern that doesn't compile, where Raku
+fails only when it comes to match it. `MustPatternList` panics instead,
+which suits a list written in your program. Pass the list to `Compile`,
+as you would a word list. `PatternList.Name()` gives its name back.
 
-`<@name>` matches every pattern at the current position and keeps the
-longest match, and, as in Raku, commits to it: if what follows fails, no
-other pattern is tried, even in a `regex`. A pattern can call the
-grammar's rules (`<amount>`, `<alpha>`), and `:i` reaches into it. Each is
-read as a regex, not a rule, so its spaces don't match spaces in the text,
-even in a `rule`: write `\s+`, or quote them, as in `'per annum'`.
+`<@name>` tries every pattern and takes the longest match, or the first
+in the list of any that match as much. Then it keeps it, as in Raku: if
+what follows fails, no other pattern is tried, even in a `regex`.
 
-What a pattern captures isn't kept, and `<@name>` captures nothing
-itself, as in Raku; to keep what it matched, name it:
-`$<period>=<@periods>`. A pattern can't use a word list.
+**What a pattern can use.** A pattern can call the grammar's rules, such
+as `<amount>`, and Raku's, such as `<alpha>`. If the grammar doesn't have
+the rule, that's an error when the grammar compiles. A `:i` before
+`<@name>` reaches into the patterns. A pattern can't use a word list.
 
-`NewPatternList` compiles every pattern when the list is made, and
-returns an error naming any that doesn't compile, where Raku fails only
-when it comes to match one; `MustPatternList` panics instead. A pattern
-that calls a rule the grammar doesn't have is caught when the grammar is
-compiled, as any call is.
+**Spaces in a pattern mean nothing,** even when it's a `rule` that uses
+the list: `per annum` matches "perannum". Write `per \s+ annum`, or quote
+it, as `'per annum'`.
+
+**Nothing is captured,** by `<@name>` or by what's inside a pattern, as
+in Raku. To keep what it matched, name it: `$<period>=<@periods>`.
+
+Word lists and pattern lists are separate so that your synonyms are never
+read as patterns by mistake: "C++" is a phrase in one, and an error in
+the other.
 
 ## Roles
 

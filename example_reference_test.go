@@ -211,3 +211,53 @@ grammar Pay {
 	// none
 	// false
 }
+
+// A list gives a rule its canonical value when nothing else in the rule
+// matches text of its own, and a named capture the same.
+func ExampleNewWordList_madeValues() {
+	levels := grammar.NewWordList("levels", grammar.FoldCase()).Add("Senior", "Snr", "Sr")
+	for _, body := range []string{
+		`@levels`,
+		`@levels <!before ':'>`,
+		`@levels \s*`,
+		`$<level>=@levels \s*`,
+	} {
+		g := grammar.MustCompile(`grammar Level { token TOP { `+body+` } }`, levels)
+		m := g.Parse("snr")
+		fmt.Printf("%-23s made %-7v level.made %v\n", body, m.At("made").Or("none"), m.At("level.made").Or("none"))
+	}
+	// Output:
+	// @levels                 made Senior  level.made none
+	// @levels <!before ':'>   made Senior  level.made none
+	// @levels \s*             made none    level.made none
+	// $<level>=@levels \s*    made none    level.made Senior
+}
+
+// What each option changes: whether a list of one phrase, which already
+// ignores case, finds a match in a text without the option and with it.
+func ExampleListOption_effects() {
+	for _, row := range []struct {
+		name, phrase, text string
+		option             grammar.ListOption
+	}{
+		{"LooseSpacing", "front-end", "front – end", grammar.LooseSpacing()},
+		{"JoinedSpacing", "front-end", "Frontend", grammar.JoinedSpacing()},
+		{"Plurals", "secretary", "Secretaries", grammar.Plurals()},
+		{"WholeWords", "lead", "leadership", grammar.WholeWords()},
+		{"ExactAcronyms", "IT", "make it work", grammar.ExactAcronyms()},
+	} {
+		found := func(opts ...grammar.ListOption) bool {
+			list := grammar.NewWordList("list", opts...).Add(row.phrase)
+			g := grammar.MustCompile(`grammar List { token TOP { @list } }`, list)
+			return g.Find(row.text).Defined()
+		}
+		fmt.Printf("%-13s %-11q in %-14q %-5v %v\n", row.name, row.phrase, row.text,
+			found(grammar.FoldCase()), found(grammar.FoldCase(), row.option))
+	}
+	// Output:
+	// LooseSpacing  "front-end" in "front – end"  false true
+	// JoinedSpacing "front-end" in "Frontend"     false true
+	// Plurals       "secretary" in "Secretaries"  false true
+	// WholeWords    "lead"      in "leadership"   true  false
+	// ExactAcronyms "IT"        in "make it work" true  false
+}

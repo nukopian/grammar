@@ -61,6 +61,8 @@ var referenceTexts = map[string]recipeRaku{
 	},
 	"ExampleJoinedSpacing_spellings":    {skip: "its word list folds case and loosens spacing, which Raku's arrays don't"},
 	"ExamplePlurals_regular":            {skip: "its word list folds case and makes plurals, which Raku's arrays don't"},
+	"ExampleNewWordList_madeValues":     {skip: "its word list folds case and makes canonical values, which Raku's arrays don't"},
+	"ExampleListOption_effects":         {skip: "its word lists have options, which Raku's arrays don't"},
 	"ExampleGrammar_Find_roleCallsBack": {texts: []string{"Salary: £30,000 per annum"}},
 	"ExampleGrammar_Find_protoExtended": {texts: []string{"£40000 pa", "£600 pw", "£18 ph", "£18 per hour"}},
 	"ExampleGrammar_CheckPath_lists":    {texts: []string{"£30-£40"}},
@@ -247,11 +249,7 @@ func TestEveryNameInTheReference(t *testing.T) {
 }
 
 var referenceNamesNotYet = []string{
-	"ListOption",
 	"Option",
-	"PatternList.Name",
-	"WordList",
-	"WordList.Name",
 }
 
 // Every piece of syntax is in a code span in the reference.

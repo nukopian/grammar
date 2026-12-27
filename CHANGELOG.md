@@ -24,6 +24,11 @@ release's entry when `main` is moved to it and tagged
   lists two that were missing: a line ends only at `\n`, so `$$` doesn't
   match before a Windows line ending, and a character class takes only
   built-in rules (roadmap 2026-0040).
+- Docs: the reference's "Word lists" and "Pattern lists" are rewritten
+  too, with tested examples of when a rule gets a list's canonical value
+  and of what each option changes. It no longer says that
+  `JoinedSpacing` costs nothing measurable: finding a phrase in a
+  sentence takes about 11% longer with it (roadmap 2026-0040).
 
 ## v0.6.1 (2026-12-13)
 

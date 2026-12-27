@@ -159,8 +159,23 @@ it, and nothing the reference says is only in its old form.
   the rest, so `$$` doesn't match before a Windows line ending; and a
   character class can't hold a rule of the grammar's own. Both are rows
   now, with cases in `rakuDifferences`. Whether to close either is
-  Iain's to decide.
+  Iain's to decide. The line endings became idea 2026-0041, the same day.
 - **Coverage now:** five names have no place, and six sections link to no
   recipe.
+
+### 2026-0040: "Word lists" and "Pattern lists", the same day
+
+- **Both are rewritten.** "Word lists" was one run of bold paragraphs,
+  and is now parts with headings of their own: canonical values, adding
+  phrases, options, reading a list back and changing one. Two new
+  examples show when a rule gets a list's value, and what each option
+  changes, with it and without.
+- **A claim that wasn't true:** the reference said the cost of
+  `JoinedSpacing` was within noise. Measured again, five runs each,
+  finding a phrase in a sentence took 1.86 µs with it and 1.67 µs
+  without, by the medians, with 18 allocations against 16. It says so
+  now.
+- **Coverage now:** one name, `Option`, has no place, and six sections
+  link to no recipe.
 
 [voice]: https://github.com/nukopian/claude-practice/blob/main/VOICE.md
