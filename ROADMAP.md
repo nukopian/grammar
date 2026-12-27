@@ -34,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0038.
+commits is 2026-0007. Last id: 2026-0040.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -54,58 +54,46 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
+### 2026-0039. The reference's code, tested
+
+**Serves:** learning
+
+**Size:** M (3)
+
+**Split from:** 2026-0037
+
+Every code block in the reference run as a test, each difference from
+Raku shown in both languages, and a check that every exported name and
+piece of syntax has a place in it, before it's rewritten. The plan is in
+its [record](docs/changes/2026-0039-the-reference-as-the-map.md).
 
 ## Next
 
-### 2026-0037. The reference as the map
+### 2026-0040. The reference as the map
 
 **Serves:** learning
 
 **Size:** L (5)
 
-**Decisions:** five are open, in its
-[record](docs/changes/2026-0037-the-reference-as-the-map.md), among
-them whether to split it in two.
+**Split from:** 2026-0037. **Depends on:** 2026-0039
 
-**What:** rewrite the reference to sit beside the how-to guide, as the
-guide was rewritten (roadmap 2026-0033 to 2026-0036; see that
-[record](docs/changes/2026-0033-a-tested-tour.md) for how). The guide is
-the tour, and the reference the map: each feature in depth, what it
-does at the edges, how it differs from Raku, and a link to the recipe
-that shows it. What carries over from the guide:
+**What:** rewrite the reference to sit beside the how-to guide: the
+guide is the tour, and the reference the map, with each feature in
+depth, what it does at the edges, how it differs from Raku, and a link
+to the recipe that shows it. It's for the guide's readers, who may be
+new to grammars, to Go, and to Raku and Perl, so a term is explained
+where it's first used, or links to where the guide explains it, and each
+section opens with a sentence a newcomer can follow before the detail.
+How each fast path was made moves to `docs/MAINTAINING.md`. The
+decisions behind it, all settled, are in the
+[record](docs/changes/2026-0039-the-reference-as-the-map.md) it shares
+with 2026-0039.
 
-- **Every code block is tested,** as the guide's are. The reference has
-  19 Go blocks and 2 Raku blocks, none of them checked today. Go blocks
-  become Example functions shown with `<!-- recipe: … -->` markers and
-  checked by `docref.CheckRecipes`, or a link to the guide's recipe
-  where one already shows it; Raku blocks run in Rakudo, as
-  `TestRakuParallels` does.
-- **Coverage is enforced both ways:** every exported name and every
-  entry in the syntax list of `TestEverySyntaxShown` has a place in the
-  reference, and each feature's section links to a recipe in the guide,
-  checked by a test, so neither document can quietly fall behind.
-- **The same readers:** someone who may be new to grammars, to Go, and
-  to Raku and Perl. A term (token, rule, backtracking, a made value) is
-  explained where it's first used, or links to where the guide explains
-  it, and each section opens with a sentence a newcomer can follow
-  before the detail.
-- **Its register is settled first,** in the record: whether the reader
-  is "you", in the present tense, and how free contractions are, the
-  open questions 1 and 2 in the practice's VOICE.md. The guide settled
-  them for guides (D6).
-- **The differences from Raku keep their cases:** each row links to the
-  `rakuCases` entry, or test, that shows it.
+**Why:** the reference was written beside documents the guide has
+replaced, and repeats what the guide now shows.
 
-**Why:** the reference was written beside the old how-to, the examples
-and the phrasebook. With the guide in their place, and every one of its
-examples run, the reference is the one document whose code isn't
-checked, and it repeats what the guide now shows.
-
-**Done when** every code block in the reference runs as a test, the
-coverage test passes with empty not-yet lists, each feature links to a
-recipe, and its record's plan is met. If the plan is bigger than L once
-the record is opened, the tests and the rewrite become two items.
+**Done when** the not-yet lists of 2026-0039's coverage tests are empty,
+and its record's plan is met.
 
 ### 2026-0027. A rejected search allocates nothing
 

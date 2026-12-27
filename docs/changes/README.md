@@ -79,8 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
-- [The reference as the map](2026-0037-the-reference-as-the-map.md)
-  (roadmap 2026-0037), open
+- [The reference as the map](2026-0039-the-reference-as-the-map.md)
+  (roadmap 2026-0039 and 2026-0040), in progress
 - [A grammar or a parser generator](2026-0038-a-grammar-or-a-parser-generator.md)
   (roadmap 2026-0038), shipped in v0.6.0
 - [A tested tour](2026-0033-a-tested-tour.md)
