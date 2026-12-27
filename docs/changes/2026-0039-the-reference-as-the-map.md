@@ -1,4 +1,8 @@
-# 2026-0039. The reference as the map
+# 2026-0039 and 2026-0040. The reference as the map
+
+This record carries two roadmap items, split from one: 2026-0039, the
+tests that check the reference, and 2026-0040, its rewrite, section by
+section. 2026-0040 has no record of its own.
 
 **Status:** shipped in v0.7.0, 2026-0039 and 2026-0040 both
 
@@ -128,10 +132,12 @@ it, and nothing the reference says is only in its old form.
 - **A row that was no difference:** `<alias=name>` captures under both
   names in Raku too, as the row itself said. It's in "What you might
   assume" now.
-- **Coverage now:** every piece of syntax has a place in the reference.
-  Eleven exported names have none (`Grammar.Name`, `IsRole`, `New`, the
-  types and so on), and eleven sections link to no recipe. They're on
-  `referenceNamesNotYet` and `referenceLinksNotYet`, for 2026-0040.
+- **Coverage at this point,** before the rewrite: every piece of syntax
+  has a place in the reference. The new tests found eleven exported names
+  with none (`Grammar.Name`, `IsRole`, `New`, the types and so on), and
+  eleven sections that link to no recipe. They went on
+  `referenceNamesNotYet` and `referenceLinksNotYet`, and 2026-0040, below,
+  gave each its place: both lists are now empty.
 - **More than the plan:** `TestReferenceResolves` checks that every test
   the reference names exists, as well as every link, since two examples
   it named had gone unnoticed. Both are now links to the guide or gone.
@@ -160,7 +166,7 @@ it, and nothing the reference says is only in its old form.
   character class can't hold a rule of the grammar's own. Both are rows
   now, with cases in `rakuDifferences`. Whether to close either is
   Iain's to decide. The line endings became idea 2026-0041, the same day.
-- **Coverage now:** five names have no place, and six sections link to no
+- **Coverage at this point:** five names have no place, and six sections link to no
   recipe.
 
 ### 2026-0040: "Word lists" and "Pattern lists", the same day
@@ -175,7 +181,7 @@ it, and nothing the reference says is only in its old form.
   finding a phrase in a sentence took 1.86 µs with it and 1.67 µs
   without, by the medians, with 18 allocations against 16. It says so
   now.
-- **Coverage now:** one name, `Option`, has no place, and six sections
+- **Coverage at this point:** one name, `Option`, has no place, and six sections
   link to no recipe.
 
 ### 2026-0040: "Roles" and "The match", the same day
@@ -193,7 +199,7 @@ it, and nothing the reference says is only in its old form.
 - **The draft was wrong twice,** and probing caught it: that a role
   can't be parsed with, and that a capture inside a longer one comes
   after it from `Caps`.
-- **Coverage now:** `Option` has no place, and "Mistakes in grammars"
+- **Coverage at this point:** `Option` has no place, and "Mistakes in grammars"
   links to no recipe.
 
 ### 2026-0040: "Parsing", the same day
@@ -213,7 +219,7 @@ it, and nothing the reference says is only in its old form.
   sixty.
 - **The error naming a reserved capture** changed from run to run, found
   writing "The match". It's fixed, with a test that failed first.
-- **Coverage now:** every name has a place, and "Mistakes in grammars"
+- **Coverage at this point:** every name has a place, and "Mistakes in grammars"
   links to no recipe.
 
 ### 2026-0040: "Errors", the same day
@@ -236,7 +242,7 @@ it, and nothing the reference says is only in its old form.
   column 1. It went into the reference's gaps, and was fixed the same
   day, with Iain's agreement: it's now "expected space", at column 3. No
   other report in the tests changed.
-- **Coverage now:** every name and piece of syntax has a place, and every
+- **Coverage at this point:** every name and piece of syntax has a place, and every
   feature's section links to a recipe: the not-yet lists are empty. What's
   left is a lighter pass over the opening table, the differences, the
   tests and the gaps.
