@@ -167,3 +167,14 @@ func TestReTimeout(t *testing.T) {
 		t.Errorf("MatchTimeout %v, want scalar.RegexTimeout %v", got, scalar.RegexTimeout)
 	}
 }
+
+// A rule with several reserved names for captures gives the same error
+// every time: which one it named used to change from run to run.
+func TestReservedNameErrorIsStable(t *testing.T) {
+	const src = `grammar G { token TOP { <to> <made> <from> }; token from { a }; token to { b }; token made { c } }`
+	for range 50 {
+		if _, err := Compile(src); err == nil || !strings.Contains(err.Error(), `"from" is reserved`) {
+			t.Fatalf("got %v, not an error naming from", err)
+		}
+	}
+}

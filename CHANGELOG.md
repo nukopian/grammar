@@ -11,6 +11,9 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+- The error for a rule with more than one capture called `from`, `to` or
+  `made` names the same one every time. Which it named changed from run
+  to run.
 - Docs: every code block in the reference is now tested: an example that
   runs, shown with its output and whole program, or a link to the how-to's
   recipe. Each row of "Differences from Raku" is run in both languages,

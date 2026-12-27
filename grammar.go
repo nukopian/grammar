@@ -1137,7 +1137,8 @@ var emptyScope = &scope{}
 func newScope(body Node) *scope {
 	sc := &scope{many: map[string]bool{}, posKey: map[*group]string{}}
 	counts, _ := sc.count(body, 0)
-	for k, n := range counts {
+	for _, k := range slices.Sorted(maps.Keys(counts)) { // in order, so an error names the same one every time
+		n := counts[k]
 		if slices.Contains(reserved, k) {
 			panic(fmt.Sprintf("grammar: %q is reserved for the match itself, so it can't name a capture", k))
 		}
@@ -1146,7 +1147,6 @@ func newScope(body Node) *scope {
 			sc.manyKeys = append(sc.manyKeys, k)
 		}
 	}
-	slices.Sort(sc.manyKeys)
 	return sc
 }
 
