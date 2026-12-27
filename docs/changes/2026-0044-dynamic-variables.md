@@ -1,11 +1,13 @@
 # 2026-0044. `:my` and dynamic variables
 
-**Status:** in progress
+**Status:** shipped, unreleased
 
 **Decisions:** settled in [2026-0008's record](2026-0008-rule-parameters-and-dynamic-variables.md),
 which has some of what Raku does too.
 
 **Origin:** roadmap 2026-0044, split from 2026-0008
+
+**Finished:** 2026-12-27
 
 **Started:** 2026-12-27, on the branch `experiment/2026-0044-dynamic-variables`,
 from `develop`
@@ -60,3 +62,34 @@ pass their arguments on.
 **Done when** both work as Raku's do, with cases in the Raku tests, a
 dynamic variable that isn't there is an error that says so, and the
 reference's gap is gone.
+
+## What happened
+
+- **Outcome:** done, against its Done when. 31 grammars in `rakuCases`
+  match as Raku's do, and the gap is gone.
+- **Random grammars were compared with Raku:** 1,600, with variables
+  declared, hidden, passed on and read three rules deep. About 1,090 of
+  them matched something, and none differed.
+- **Grammars without variables are as fast as before,** within noise, on
+  seven benchmarks, six runs each. The first version wasn't: `Parse` was 5%
+  slower and searches 1 to 3%, as every node that commits to a match put
+  the variables back if what followed failed. Now only the nodes with a
+  `:my` in them do, each wrapped as its rule is added. The two versions gave
+  the same on about 230,000 random matches, once that comparison had found a
+  mistake in the second.
+- **The tests were tested:** each line that puts variables back was taken
+  out in turn. Several went unnoticed at first, so harder cases were added,
+  until taking out any of the 11 makes a test fail.
+- **A new difference:** Raku doesn't undo a `:my` when it backtracks past
+  it; grammar does. What was left would otherwise depend on which paths
+  were tried, which grammar's speed-ups change. D8 left out assigning in a
+  block for the same reason.
+- **A fault in Rakudo 2025.11 isn't copied:** when it backtracks into a
+  `regex`, the variables that rule declared have lost their values. It's
+  the one 2026-0043 found with arguments, and is listed with it.
+- **Changes from D7:** a dynamic variable's name has its `*` in Go,
+  `My("*CUR", …)` and `Var("*CUR")`, as a rule can have a `$CUR` too.
+  `With("CUR", …)` needs none, as it gives only dynamic ones.
+- **More than was planned:** a dynamic parameter, `token f($*CUR)`; `~$<q>`
+  as a value; and `*VariableError`, the error D5 asks for.
+- **What's left:** the gap for more kinds of parameter and variable.

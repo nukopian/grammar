@@ -1646,3 +1646,86 @@ func ExampleParams() {
 	// Hours: 37, Days: 3: ""
 	// Hours: 50, Days: 5: ""
 }
+
+// A variable of the rule's own, which says once what comes between the
+// parts of a line.
+func ExampleCompile_variable() {
+	g := grammar.MustCompile(`
+grammar Line {
+    token TOP { :my $sep = ' | '; <title> $sep <place> $sep <pay> }
+    token title { [ \w+ ]+ % ' ' }
+    token place { \w+ }
+    token pay   { '£' \d+ k }
+}`)
+	m := g.Parse("Staff Nurse | Leeds | £31k")
+	fmt.Println(m.At("title.~"), "in", m.At("place.~"), "for", m.At("pay.~"))
+	// Output:
+	// Staff Nurse in Leeds for £31k
+}
+
+// A dynamic variable, which the rules TOP calls can use: once the first
+// currency is known, a second one must be the same, or be left out.
+func ExampleCompile_dynamicVariable() {
+	g := grammar.MustCompile(`
+grammar Range {
+    token TOP { <currency> {} :my $*CURRENCY = $<currency>; <min=.amount> ' to ' <max=.pay> }
+    token currency { '£' | '€' }
+    token pay { $*CURRENCY? <amount> }
+    token amount { \d+ k? }
+}`)
+	for _, text := range []string{"£30k to £40k", "€30k to 40k", "£30k to €40k"} {
+		fmt.Println(text, g.Parse(text).Defined())
+	}
+	// Output:
+	// £30k to £40k true
+	// €30k to 40k true
+	// £30k to €40k false
+}
+
+// A dynamic variable from Go: With gives every rule the currency, the
+// variants of a proto included. Without it, the first rule to use the
+// variable is an error.
+func ExampleWith() {
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP { <pay> }
+    proto token pay {*}
+    token pay:sym<salary> { <amount> k }
+    token pay:sym<rate> { <amount> ' an hour' }
+    token amount { $*CURRENCY \d+ }
+}`)
+	text := "£45k in London, €30 an hour in Dublin"
+	for _, currency := range []string{"£", "€"} {
+		fmt.Println(g.Find(text, grammar.With("CURRENCY", currency)).At("~"))
+	}
+	_, err := g.FindErr(text)
+	var missing *grammar.VariableError
+	if errors.As(err, &missing) {
+		fmt.Println(missing.Name, missing.Rule)
+		fmt.Println(missing.Error())
+	}
+	// Output:
+	// £45k
+	// €30 an hour
+	// $*CURRENCY amount
+	// grammar Pay: $*CURRENCY isn't there, in amount from line 1, column 1: declare it with :my in a rule that calls the one using it, or give it with With
+}
+
+// The same in Go: My declares a variable, and Var uses it, in this rule, or
+// if it's dynamic, with a *, in those it calls.
+func ExampleMy() {
+	g := grammar.New("Range").
+		Token("TOP", grammar.Seq(
+			grammar.My("sep", " to "),
+			grammar.Call("currency"), grammar.My("*CURRENCY", grammar.Backref("currency")),
+			grammar.AliasOnly("min", "amount"), grammar.Var("sep"), grammar.AliasOnly("max", "pay"))).
+		Token("currency", grammar.Alt(grammar.Lit("£"), grammar.Lit("€"))).
+		Token("pay", grammar.Seq(grammar.Opt(grammar.Var("*CURRENCY")), grammar.Call("amount"))).
+		Token("amount", grammar.Seq(grammar.Plus(grammar.Digit), grammar.Opt(grammar.Lit("k"))))
+	for _, text := range []string{"£30k to £40k", "£30k to €40k"} {
+		fmt.Println(text, g.Parse(text).Defined())
+	}
+	// Output:
+	// £30k to £40k true
+	// £30k to €40k false
+}

@@ -19,9 +19,17 @@ release's entry when `main` is moved to it and tagged
   `Params`, `Var`, `CallWith`, `SilentWith`, `AssertWith` and
   `AssertNotWith` do the same for a grammar built in Go (roadmap
   2026-0043; [record](docs/changes/2026-0043-rule-parameters.md)).
+- **A rule can declare variables,** as in Raku: `:my $sep = ', ';`, and
+  dynamic ones, `:my $*CUR = '£';`, which every rule it calls can use too,
+  the variants of a proto included. `With("CUR", "£")` gives a grammar one
+  from Go, a parameter can be dynamic, and `My` declares one in a grammar
+  built in Go. Using one that isn't there is a `*VariableError`, which
+  `ParseErr` and the like return, and `Parse` and the others panic with.
+  `~$<q>` passes a capture's text, or an empty string (roadmap 2026-0044;
+  [record](docs/changes/2026-0044-dynamic-variables.md)).
 - **A `$` before a name is a variable,** as in Raku, in a rule and in
-  double quotes. This can stop a grammar compiling: `"$k"` and `"$5"` were
-  text, and need `"\$k"` or single quotes now. `token TOP { $c }`, which
+  double quotes. This can stop a grammar compiling: `"$k"`, `"$*k"` and
+  `"$5"` were text, and need `"\$k"` or single quotes now. `token TOP { $c }`, which
   could never match, is an error too.
 - In double quotes, a `\` before punctuation gives the punctuation, as in
   Raku: `"\$"` was `\$`.

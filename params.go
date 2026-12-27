@@ -482,6 +482,9 @@ func (vc *valueCheck) walk(n Node, s seen) seen {
 	case *myVar:
 		if n.v != nil {
 			vc.use(s, n.v)
+			if !isDynamic(n.name) && slices.Contains(varsIn(n.v, nil), n.name) {
+				panic(fmt.Sprintf("grammar: $%s can't be given a value made from its own, as Raku says: only a dynamic variable can", n.name))
+			}
 		}
 		vc.names.declare(n.name)
 	case *code:

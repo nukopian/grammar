@@ -149,14 +149,30 @@ say ~G.parse('ab-a b'), ' ', ~H.parse('a-a')`,
 			"grammar: line 1, column 51: in TOP: $<q> is captured outside the ( … ) it's used in: use [ … ] there",
 	},
 	{
-		row: "A `regex` that takes arguments can be backtracked into.",
+		row: "A `regex` that takes arguments, or declares variables, can be backtracked into.",
 		raku: `grammar G { regex TOP { <a('x')> xy }; regex a($c) { \w+ $c } }
-say (try ~G.parse('axxxy')) // 'dies'`,
-		rakuPrints: "dies",
+grammar H { regex TOP { <a> xy }; regex a { :my $c = 'x'; \w+ $c } }
+grammar I { regex TOP { <a> xy }; regex a { :my $*C = 'x'; \w+ <b> }; token b { $*C } }
+say (try ~G.parse('axxxy')) // 'dies', ' ', so(H.parse('axxxy')), ' ', so(I.parse('axxxy'))`,
+		rakuPrints: "dies False False",
 		grammar: func() string {
-			return grammar.MustCompile(`grammar G { regex TOP { <a('x')> xy }; regex a($c) { \w+ $c } }`).Parse("axxxy").At("~").Str()
+			g := grammar.MustCompile(`grammar G { regex TOP { <a('x')> xy }; regex a($c) { \w+ $c } }`)
+			h := grammar.MustCompile(`grammar H { regex TOP { <a> xy }; regex a { :my $c = 'x'; \w+ $c } }`)
+			i := grammar.MustCompile(`grammar I { regex TOP { <a> xy }; regex a { :my $*C = 'x'; \w+ <b> }; token b { $*C } }`)
+			return fmt.Sprint(g.Parse("axxxy").At("~"), " ", h.Parse("axxxy").Defined(), " ", i.Parse("axxxy").Defined())
 		},
-		prints: "axxxy",
+		prints: "axxxy true true",
+	},
+	{
+		row: "A variable set on a path the match gave up goes back to what it was.",
+		raku: `grammar G { token TOP { [ a :my $*C = 'x'; z || a ] "[$*C]" } }
+say so(G.parse('a[x]')), ' ', so(G.parse('a[]'))`,
+		rakuPrints: "True False",
+		grammar: func() string {
+			g := grammar.MustCompile(`grammar G { token TOP { [ a :my $*C = 'x'; z || a ] "[$*C]" } }`)
+			return fmt.Sprint(g.Parse("a[x]").Defined(), " ", g.Parse("a[]").Defined())
+		},
+		prints: "false true",
 	},
 	{
 		row: "A variable in a lookbehind is read forwards.",

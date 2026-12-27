@@ -49,6 +49,7 @@ guide says a grammar prints something, it does.
   - [Captures by position](#captures-by-position)
   - [Matching the same text again](#matching-the-same-text-again)
   - [A rule that takes arguments](#a-rule-that-takes-arguments)
+  - [A value for every rule](#a-value-for-every-rule)
   - [Naming a capture once](#naming-a-capture-once)
   - [A capture that's always there](#a-capture-thats-always-there)
   - [Giving back: tokens and regexes](#giving-back-tokens-and-regexes)
@@ -82,6 +83,7 @@ guide says a grammar prints something, it does.
 - [Grammars built in Go](#grammars-built-in-go)
   - [A grammar in Go](#a-grammar-in-go)
   - [Parameters in Go](#parameters-in-go)
+  - [Variables in Go](#variables-in-go)
   - [Finding mistakes sooner](#finding-mistakes-sooner)
   - [Roles, protos and extensions in Go](#roles-protos-and-extensions-in-go)
   - [Every piece of the syntax in Go](#every-piece-of-the-syntax-in-go)
@@ -1648,6 +1650,197 @@ grammar Pay {
 </details>
 
 You compile it once, and `Args` gives `TOP` its currency at each search.
+
+### A value for every rule
+
+A rule can have variables of its own, too. `:my $sep = ' | ';` declares one,
+and the rest of the rule can use it, so a separator that comes up twice is
+written once:
+
+<!-- recipe: ExampleCompile_variable -->
+```go
+g := grammar.MustCompile(`
+grammar Line {
+    token TOP { :my $sep = ' | '; <title> $sep <place> $sep <pay> }
+    token title { [ \w+ ]+ % ' ' }
+    token place { \w+ }
+    token pay   { '£' \d+ k }
+}`)
+m := g.Parse("Staff Nurse | Leeds | £31k")
+fmt.Println(m.At("title.~"), "in", m.At("place.~"), "for", m.At("pay.~"))
+```
+
+```
+Staff Nurse in Leeds for £31k
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A variable of the rule's own, which says once what comes between the
+// parts of a line.
+func main() {
+	g := grammar.MustCompile(`
+grammar Line {
+    token TOP { :my $sep = ' | '; <title> $sep <place> $sep <pay> }
+    token title { [ \w+ ]+ % ' ' }
+    token place { \w+ }
+    token pay   { '£' \d+ k }
+}`)
+	m := g.Parse("Staff Nurse | Leeds | £31k")
+	fmt.Println(m.At("title.~"), "in", m.At("place.~"), "for", m.At("pay.~"))
+}
+```
+
+</details>
+
+A `:my` matches no text itself, and ends with a semicolon.
+
+Only the rule that declares `$sep` can use it. Sometimes a value matters
+further down: in "£30k to €40k", the second currency ought to be the same
+as the first, but it's another rule that reads it. You could pass it as an
+argument, through every rule on the way. A dynamic variable saves you the
+trouble. It has a `*` in its name, and the rules this one calls can use it,
+and the rules they call:
+
+<!-- recipe: ExampleCompile_dynamicVariable -->
+```go
+g := grammar.MustCompile(`
+grammar Range {
+    token TOP { <currency> {} :my $*CURRENCY = $<currency>; <min=.amount> ' to ' <max=.pay> }
+    token currency { '£' | '€' }
+    token pay { $*CURRENCY? <amount> }
+    token amount { \d+ k? }
+}`)
+for _, text := range []string{"£30k to £40k", "€30k to 40k", "£30k to €40k"} {
+	fmt.Println(text, g.Parse(text).Defined())
+}
+```
+
+```
+£30k to £40k true
+€30k to 40k true
+£30k to €40k false
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A dynamic variable, which the rules TOP calls can use: once the first
+// currency is known, a second one must be the same, or be left out.
+func main() {
+	g := grammar.MustCompile(`
+grammar Range {
+    token TOP { <currency> {} :my $*CURRENCY = $<currency>; <min=.amount> ' to ' <max=.pay> }
+    token currency { '£' | '€' }
+    token pay { $*CURRENCY? <amount> }
+    token amount { \d+ k? }
+}`)
+	for _, text := range []string{"£30k to £40k", "€30k to 40k", "£30k to €40k"} {
+		fmt.Println(text, g.Parse(text).Defined())
+	}
+}
+```
+
+</details>
+
+`TOP` keeps the first currency in `$*CURRENCY`, after a `{}`, as for an
+argument. `pay` then takes that currency or none. When `TOP` is done, so is
+its variable.
+
+A variant of a proto can't take arguments, so for those a dynamic variable
+is the only way. It can come from Go as well, with `With`:
+
+<!-- recipe: ExampleWith -->
+```go
+g := grammar.MustCompile(`
+grammar Pay {
+    token TOP { <pay> }
+    proto token pay {*}
+    token pay:sym<salary> { <amount> k }
+    token pay:sym<rate> { <amount> ' an hour' }
+    token amount { $*CURRENCY \d+ }
+}`)
+text := "£45k in London, €30 an hour in Dublin"
+for _, currency := range []string{"£", "€"} {
+	fmt.Println(g.Find(text, grammar.With("CURRENCY", currency)).At("~"))
+}
+_, err := g.FindErr(text)
+var missing *grammar.VariableError
+if errors.As(err, &missing) {
+	fmt.Println(missing.Name, missing.Rule)
+	fmt.Println(missing.Error())
+}
+```
+
+```
+£45k
+€30 an hour
+$*CURRENCY amount
+grammar Pay: $*CURRENCY isn't there, in amount from line 1, column 1: declare it with :my in a rule that calls the one using it, or give it with With
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A dynamic variable from Go: With gives every rule the currency, the
+// variants of a proto included. Without it, the first rule to use the
+// variable is an error.
+func main() {
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP { <pay> }
+    proto token pay {*}
+    token pay:sym<salary> { <amount> k }
+    token pay:sym<rate> { <amount> ' an hour' }
+    token amount { $*CURRENCY \d+ }
+}`)
+	text := "£45k in London, €30 an hour in Dublin"
+	for _, currency := range []string{"£", "€"} {
+		fmt.Println(g.Find(text, grammar.With("CURRENCY", currency)).At("~"))
+	}
+	_, err := g.FindErr(text)
+	var missing *grammar.VariableError
+	if errors.As(err, &missing) {
+		fmt.Println(missing.Name, missing.Rule)
+		fmt.Println(missing.Error())
+	}
+}
+```
+
+</details>
+
+Nothing in this grammar declares `$*CURRENCY`, so a search has to be given
+it. Leave it out, and `FindErr` returns a `*VariableError`, which names the
+variable and the rule that needed it. `Find` returns no error, so it panics.
 
 ### Naming a capture once
 
@@ -3962,6 +4155,66 @@ arguments, and `SilentWith` does the same without capturing it, so `field`
 here is the hours. `AssertWith` goes on when its function says yes, and
 `AssertNotWith` when it says no: three days isn't over the three it's
 given, so the second text doesn't match.
+
+### Variables in Go
+
+`My` declares a variable in a rule built in Go, as `:my` does (see [A value
+for every rule](#a-value-for-every-rule)), and `Var` uses it. A `*` at the
+start of its name makes it a dynamic one:
+
+<!-- recipe: ExampleMy -->
+```go
+g := grammar.New("Range").
+	Token("TOP", grammar.Seq(
+		grammar.My("sep", " to "),
+		grammar.Call("currency"), grammar.My("*CURRENCY", grammar.Backref("currency")),
+		grammar.AliasOnly("min", "amount"), grammar.Var("sep"), grammar.AliasOnly("max", "pay"))).
+	Token("currency", grammar.Alt(grammar.Lit("£"), grammar.Lit("€"))).
+	Token("pay", grammar.Seq(grammar.Opt(grammar.Var("*CURRENCY")), grammar.Call("amount"))).
+	Token("amount", grammar.Seq(grammar.Plus(grammar.Digit), grammar.Opt(grammar.Lit("k"))))
+for _, text := range []string{"£30k to £40k", "£30k to €40k"} {
+	fmt.Println(text, g.Parse(text).Defined())
+}
+```
+
+```
+£30k to £40k true
+£30k to €40k false
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// The same in Go: My declares a variable, and Var uses it, in this rule, or
+// if it's dynamic, with a *, in those it calls.
+func main() {
+	g := grammar.New("Range").
+		Token("TOP", grammar.Seq(
+			grammar.My("sep", " to "),
+			grammar.Call("currency"), grammar.My("*CURRENCY", grammar.Backref("currency")),
+			grammar.AliasOnly("min", "amount"), grammar.Var("sep"), grammar.AliasOnly("max", "pay"))).
+		Token("currency", grammar.Alt(grammar.Lit("£"), grammar.Lit("€"))).
+		Token("pay", grammar.Seq(grammar.Opt(grammar.Var("*CURRENCY")), grammar.Call("amount"))).
+		Token("amount", grammar.Seq(grammar.Plus(grammar.Digit), grammar.Opt(grammar.Lit("k"))))
+	for _, text := range []string{"£30k to £40k", "£30k to €40k"} {
+		fmt.Println(text, g.Parse(text).Defined())
+	}
+}
+```
+
+</details>
+
+A grammar built in Go needs no `{}`, so the currency can be kept as soon as
+it's captured.
 
 ### Finding mistakes sooner
 

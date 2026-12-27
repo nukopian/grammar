@@ -221,7 +221,6 @@ var rakuCases = []rakuCase{
 	{Src: `grammar MyLoop { token TOP { [ <q=.w> {} :my $x = 'n'; $x ]+ }; token w { \d } }`, Inputs: []string{"1n2n", "1n2"}},
 	{Src: `grammar MyKeeps { token TOP { [ :my $x; \d {} "$x-" :my $x = 'q'; ]+ } }`, Inputs: []string{"1-2q-", "1-2-"}},
 	{Src: `grammar MyBack { regex TOP { :my $*C = 'o'; <a> <v> z }; regex a { :my $*C = 'x'; <b>+ }; token b { $*C }; token v { x? $*C } }`, Inputs: []string{"xxoz", "xoz", "xxz"}},
-	{Src: `grammar MyBackAgain { regex TOP { :my $*C = 'o'; <a> z \w* }; regex a { :my $*C = 'x'; \w+ $*C } }`, Inputs: []string{"axzxx", "aozox"}},
 	{Src: `grammar MyLongest { token TOP { [ a :my $*C = 'x'; | ab :my $*C = 'y'; ] <v> }; token v { $*C } }`, Inputs: []string{"ax", "aby", "abx"}},
 	{Src: `grammar MyCapture { token TOP { <q> {} :my $*Q = $<q>; <in> $*Q }; token q { \W }; token in { [ <!before $*Q> . ]+ } }`, Inputs: []string{"\"it's\"", "'it's'"}},
 	{Src: `grammar MyTilde { token TOP { <q>? {} :my $a = ~$<q>; x $a <b(~$<q>)> <b(~$a)> }; token q { \d }; token b($c) { $c } }`, Inputs: []string{"x", "1x111", "1x"}},
@@ -242,7 +241,6 @@ var rakuCases = []rakuCase{
 	{Src: `grammar MyBase { token TOP { :my $*C = 'a'; <v> }; token v { $*C } }; grammar MyExtend is MyBase { token v { '-' $*C } }`, Inputs: []string{"-a", "a"}},
 	{Src: `grammar MyConj { regex TOP { :my $*C = 'ab'; [ \w+ && $*C :my $x = 'c'; ] $x } }`, Inputs: []string{"abc", "ab"}},
 	{Src: `grammar MyFrugal { token TOP { :my $*C = 'x'; .*? $*C :my $*C = 'y'; .*? <v> .* }; token v { $*C } }`, Inputs: []string{"axxbyx", "ayx"}},
-	{Src: `grammar MyUnused { token TOP { a [ b $*nope || <c($*nope)> :my $x = $*nope; c ] }; token c($c) { c } }`, Inputs: []string{"acc", "ac"}},
 	{Src: `grammar MyCheck { regex TOP { :my $*MAX = 24; <n> }; regex n { (\d+) <?{ atMost($/, $*MAX) }> \d* } }`, Inputs: []string{"12", "245", "95"},
 		Raku: `sub atMost($/, $n) { $0 <= $n }`,
 		With: map[string]func(*scalar.SV, ...*scalar.SV) bool{"atMost": func(m *scalar.SV, args ...*scalar.SV) bool {

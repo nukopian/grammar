@@ -118,6 +118,7 @@ Two more things set it apart:
 | Repeats and alternatives | `*`, `+`, `?`, `** m..n`, separators with `%` and `%%`, frugal `*?`; `\|` for the longest alternative, `\|\|` for the first; `Star`, `Plus`, `Repeat`, `Alt`, `First` | the same |
 | Looking around, matching again | `<?before …>`, `<!after …>`, `$<name>`, `$0`; `Before`, `NotAfter`, `Backref` | the same |
 | Rules that take arguments | `token field($label, $sep = ':')`, called as `<field('Salary')>`; `Args`; `Params`, `Var`, `CallWith` | the same, and `:args` |
+| Variables | `:my $sep = ', ';`, and `:my $*CUR = '£';`, which the rules it calls can use too; `With` to give one from Go; `My`, `Var` | the same, and `my $*CUR` around `.parse` |
 | Checks only code can make | `<?{ name($/) }>` and `<!{ name($/) }>`, calling a Go function passed as an `Assertion` with the match so far; `Assert`, `AssertNot` | `<?{ … }>`, `<!{ … }>`, with any code |
 | Synonyms | `NewWordList`, with `Add` or `AddRules` in the synonym format Elasticsearch and Solr use, and `FoldCase`, `LooseSpacing`, `JoinedSpacing`, `Plurals`, `WholeWords`, `ExactAcronyms` and `MapOnly`; `@list` as a rule's body, alone or beside lookarounds, its canonical value as `made` | `@list`, without canonical values |
 | Patterns from data | `NewPatternList`, `<@name>` | `<@array>` |
@@ -146,7 +147,8 @@ recipes that use every function and method, each run as a test, see the
 - **For text that doesn't follow rules.** A language model, or comparing
   embeddings, does better with wording nobody anticipated.
 - **When a panic is unacceptable.** `Parse`, `Find` and the rest panic
-  when a match runs past `StepLimit` or `DepthLimit`, and `MustCompile`
+  when a match runs past `StepLimit` or `DepthLimit`, or uses a `$*CUR`
+  that isn't there, and `MustCompile`
   on a malformed grammar. `ParseErr`, `SubparseErr`, `FindErr`,
   `FindAllErr` and `Compile` return errors instead.
 

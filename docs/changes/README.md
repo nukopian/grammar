@@ -80,7 +80,7 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [`:my` and dynamic variables](2026-0044-dynamic-variables.md)
-  (roadmap 2026-0044), in progress
+  (roadmap 2026-0044), unreleased
 - [Rule parameters](2026-0043-rule-parameters.md)
   (roadmap 2026-0043), unreleased
 - [Rule parameters and dynamic variables](2026-0008-rule-parameters-and-dynamic-variables.md),

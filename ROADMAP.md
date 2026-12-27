@@ -54,15 +54,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0044. `:my` and dynamic variables
-
-**Serves:** Raku
-
-`:my $x = …` in a rule, and `:my $*CUR = …`, which every rule it calls can
-see, as in Raku, with `With("CUR", "£")` to supply one from Go. It's for a
-value that many rules need, such as a currency, and for protos, whose
-arguments Raku doesn't pass on.
-[Its record](docs/changes/2026-0044-dynamic-variables.md) has the plan.
+Nothing yet.
 
 ## Next
 

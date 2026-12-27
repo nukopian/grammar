@@ -205,6 +205,15 @@ How the package is put together:
   added, that what each value reads is there, and that a capture has had
   the `{}` Raku needs. A call checks only whether its rule has parameters:
   one more function call there cost `Parse` 4%.
+- **[vars.go](../vars.go)** has the variables a rule declares, and dynamic
+  ones. Those in force are a `vars` on the state, which holds the caller's
+  and is never changed once a rule's body has started, so a `:my` puts in a
+  changed copy, and backtracking puts back the old one. A node that commits
+  to a match is never told that what followed it failed, so `guarded` wraps
+  every node with a `:my` in it, as its rule is added, with a `mode` that
+  puts the variables back. With that in the nodes themselves, every
+  grammar was slower, `Parse` by 5%. `TestVariablesUndone` has each kind of
+  node, and planting a mistake in any one place makes it fail.
 - **[assert.go](../assert.go)** has code assertions, and the match so far
   they're given (`sofar`), built from the scope's captures since the
   mark `start` put on its capture list where it started. Only a rule,

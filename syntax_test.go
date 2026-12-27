@@ -89,6 +89,9 @@ var syntaxFeatures = []struct{ name, pattern, sample string }{
 	{"arguments after a colon (<f: …>)", `<[.?!]?(\w+=\.?)?\w+: `, "token x { <y: 1> }"},
 	{"variable ($a)", `(^|[{\s])\$[A-Za-z]\w*($|[\s?*+])`, "token x($a) { $a }"},
 	{"variable in a string (\"$a\")", `"[^"]*\$[A-Za-z][^"]*"`, "token x($a) { \"b$a\" }"},
+	{"variable declared (:my $a)", `:my \$\w`, "token x { :my $a = 1; b }"},
+	{"dynamic variable declared (:my $*A)", `:my \$\*\w`, "token x { :my $*A = 1; b }"},
+	{"dynamic variable ($*A)", `(^|[^y] )\$\*[A-Za-z]`, "token x { $*A }"},
 	{"empty block ({})", `\{\}`, "token x { <y> {} b }"},
 }
 
@@ -115,6 +118,7 @@ func TestSyntaxPatterns(t *testing.T) {
 		"backreference ($<k> $0)":          {"code assertion (<?{ … }>)"},
 		"positional capture (( … ))":       {"named capture with captures ($<k>=( … ))"},
 		"inheritance (is)":                 {"several parents (is … is)"},
+		"variable ($a)":                    {"variable declared (:my $a)"},
 		"start and end (^ $)":              {"code assertion (<?{ … }>)"},
 		"lookahead call (<?name> <!name>)": nil,
 	}

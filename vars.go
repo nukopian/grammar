@@ -102,9 +102,8 @@ type VariableError struct {
 }
 
 func (e *VariableError) Error() string {
-	return fmt.Sprintf("grammar %s: %s isn't there%s: declare it in a rule that calls the one that uses it, "+
-		"as :my %s = 'x'; does, or give it with With(%q, …)",
-		e.Grammar, e.Name, limitWhere(e.Rule, e.Line, e.Column), e.Name, strings.TrimPrefix(e.Name, "$*"))
+	return fmt.Sprintf("grammar %s: %s isn't there%s: declare it with :my in a rule that calls the one using it, or give it with With",
+		e.Grammar, e.Name, limitWhere(e.Rule, e.Line, e.Column))
 }
 
 // myVar is :my $name = v; or, with v nil, :my $name;.

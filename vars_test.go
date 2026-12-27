@@ -18,6 +18,7 @@ func TestVariableErrors(t *testing.T) {
 	for _, c := range []struct{ src, want string }{
 		{`token TOP { $x :my $x = 'a'; }`, "line 1, column 25: $x isn't declared"},
 		{`token TOP { :my $x = "$x-"; $x }`, "$x isn't declared"},
+		{`token TOP { :my $x = 'a'; $x :my $x = "$x-"; $x }`, "in TOP: $x can't be given a value made from its own"},
 		{`token TOP { :my $x = $x; }`, "$x isn't declared"},
 		{`token TOP { :my $x = 'a'; <b> }; token b { $x }`, "$x isn't declared"},
 		{`token b { :my $x = 'a'; $x }; token TOP { $x }`, "$x isn't declared"},
@@ -99,6 +100,7 @@ func TestVariablesUndone(t *testing.T) {
 		// Only a regex tries these again, or only what's after is longer.
 		`regex:[ <?before a :my $*D = 'x'; > || a ]`,
 		`regex:[ [ :my $*D = 'x'; ]: || a ]`,
+		`regex:[ :my $*D = 'x'; || a ]`,
 		`regex:[ [ :r :my $*D = 'x'; ] || a ]`,
 		`regex:[ [ :my $*D = 'x'; ]? | a ]`,
 		`regex:[ [ :my $*D = 'x'; | :my $*D = 'y'; ] || a ]`,
@@ -131,7 +133,10 @@ func TestVariablesKept(t *testing.T) {
 	for _, body := range []string{
 		`[ a :my $*D = 'x'; | b ]`, `[ b | a :my $*D = 'x'; ]`, `[ b || a :my $*D = 'x'; ]`, `( a :my $*D = 'x'; )`,
 		`[ a :my $*D = 'x'; ]+`, `[ a :my $*D = 'x'; ]:`, `[ a :my $*D = 'x'; ]+?`, `[ a :my $*D = 'x'; ]+ % ','`,
-		`<?before a :my $*D = 'x'; > a`, `a <?after a :my $*D = 'x'; >`, `[ a && . :my $*D = 'x'; ]`, `$<k>=[ :i a :my $*D = 'x'; ]`,
+		`<?before a :my $*D = 'x'; > a`, `a <?after a :my $*D = 'x'; >`, `[ a && . :my $*D = 'x'; ]`,
+		// Tried twice, and set from its own value, so once undone.
+		`:my $*D = ''; [ a?? && a :my $*D = "x$*D"; ]`,
+		`$<k>=[ :i a :my $*D = 'x'; ]`,
 	} {
 		for _, kind := range []string{"token", "regex"} {
 			g := MustCompile(fmt.Sprintf(`grammar G { %s TOP { :my $*D = 'o'; %s <v> }; token v { "[$*D]" } }`, kind, body))
@@ -199,8 +204,8 @@ func TestVariableError(t *testing.T) {
 	if !g.Parse("ab-", With("C", "-")).Defined() || g.Parse("ac").Defined() {
 		t.Error("$*C is needed before it's used")
 	}
-	const want = `grammar G: $*C isn't there, in b from line 1, column 2: declare it in a rule that calls the one that uses it, ` +
-		`as :my $*C = 'x'; does, or give it with With("C", …)`
+	const want = `grammar G: $*C isn't there, in b from line 1, column 2: ` +
+		`declare it with :my in a rule that calls the one using it, or give it with With`
 	for name, f := range map[string]func() error{
 		"ParseErr":    func() error { _, err := g.ParseErr("abc"); return err },
 		"SubparseErr": func() error { _, err := g.SubparseErr("abc"); return err },

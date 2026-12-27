@@ -121,10 +121,13 @@ var recipeTexts = map[string]recipeRaku{
 			return num(m.At("min")) <= num(m.At("max"))
 		}, "min", "max")},
 	},
-	"ExampleCompile_parameters":    {texts: []string{"Salary: £45k\nHours = 37.5 hours", "Salary: £45k\nHours: 37.5"}},
-	"ExampleCompile_indentation":   {texts: []string{"- Languages\n  - Go\n  - Raku\n- Databases\n  - SQL\n    - Postgres\n"}},
-	"ExampleCompile_passedCapture": {texts: []string{`Role: "Analyst*, *Engineer*`}},
-	"ExampleArgs":                  {skip: "its TOP takes an argument, which only Args gives; TestArgsMatchRaku runs it"},
+	"ExampleCompile_parameters":      {texts: []string{"Salary: £45k\nHours = 37.5 hours", "Salary: £45k\nHours: 37.5"}},
+	"ExampleCompile_indentation":     {texts: []string{"- Languages\n  - Go\n  - Raku\n- Databases\n  - SQL\n    - Postgres\n"}},
+	"ExampleCompile_passedCapture":   {texts: []string{`Role: "Analyst*, *Engineer*`}},
+	"ExampleCompile_variable":        {texts: []string{"Staff Nurse | Leeds | £31k"}},
+	"ExampleCompile_dynamicVariable": {texts: []string{"£30k to £40k", "€30k to 40k", "£30k to €40k"}},
+	"ExampleWith":                    {skip: "nothing in it declares its variable, which only With gives; TestWithMatchesRaku runs it"},
+	"ExampleArgs":                    {skip: "its TOP takes an argument, which only Args gives; TestArgsMatchRaku runs it"},
 	"ExampleAssertionWith": {
 		texts: []string{"12 hours, 4 days", "48 hours, 4 days", "8 hours, 9 days"},
 		raku:  `sub atMost($/, $max) { $/ <= $max }`,
@@ -154,6 +157,39 @@ func TestArgsMatchRaku(t *testing.T) {
 	out, err := exec.Command("raku", "-e", src+`
 say (G("£45k", "£"), G("£45k", "€"), G('US$60K', 'US$', "K"), G("245k", 2)).join(" ").lc;
 sub G($t, *@a) { so Pay.parse($t, :args(@a)) }`).CombinedOutput()
+	if s := strings.TrimSpace(string(out)); err != nil || s != strings.Join(got, " ") {
+		t.Errorf("Raku gives %s (%v)", s, err)
+	}
+}
+
+// What With gives a grammar is what a my $*CUR around Raku's .parse does.
+func TestWithMatchesRaku(t *testing.T) {
+	const src = `grammar Pay { token TOP { <pay> <own>? }; proto token pay {*}; token pay:sym<k> { <n> k }; token pay:sym<h> { <n> h }; ` +
+		`token n { $*CUR \d+ }; token own { :my $*CUR = '€'; ' ' <n> } }`
+	g := grammar.MustCompile(src)
+	var got []string
+	for _, c := range []struct {
+		text string
+		cur  any
+	}{{"£45k", "£"}, {"£45k", "€"}, {"US$60h €5", "US$"}, {"US$60h US$5", "US$"}, {"245k", 2}, {"45k", ""}, {"45k", nil}} {
+		got = append(got, fmt.Sprint(g.Parse(c.text, grammar.With("CUR", c.cur)).Defined()))
+	}
+	// One that isn't there can be passed on or assigned, if it isn't used. It's
+	// here, not in rakuCases, as other tests match those on other texts.
+	const unused = `grammar Unused { token TOP { a [ b $*nope || <c($*nope)> :my $x = $*nope; c ] }; token c($c) { c } }`
+	for _, text := range []string{"acc", "ac"} {
+		got = append(got, fmt.Sprint(grammar.MustCompile(unused).Parse(text).Defined()))
+	}
+	if s := strings.Join(got, " "); s != "true false true false true true false true false" {
+		t.Errorf("grammar gives %s", s)
+	}
+	if _, err := exec.LookPath("raku"); err != nil {
+		t.Skip("raku isn't installed")
+	}
+	out, err := exec.Command("raku", "-e", src+"\n"+unused+`
+say (G("£45k", "£"), G("£45k", "€"), G('US$60h €5', 'US$'), G('US$60h US$5', 'US$'), G("245k", 2), G("45k", ""), G("45k", Any),
+    so(Unused.parse('acc')), so(Unused.parse('ac'))).join(" ").lc;
+sub G($t, $c) { my $*CUR = $c; so Pay.parse($t) }`).CombinedOutput()
 	if s := strings.TrimSpace(string(out)); err != nil || s != strings.Join(got, " ") {
 		t.Errorf("Raku gives %s (%v)", s, err)
 	}
