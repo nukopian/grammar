@@ -1,6 +1,6 @@
 # 2026-0041. Line endings as Raku has them
 
-**Status:** shipped, unreleased
+**Status:** shipped in v0.7.0
 
 **Decisions:** D1 settled: the lines follow Raku, and the characters stay
 as they are in the text.

@@ -1,6 +1,6 @@
 # 2026-0039. The reference as the map
 
-**Status:** shipped, unreleased, 2026-0039 and 2026-0040 both
+**Status:** shipped in v0.7.0, 2026-0039 and 2026-0040 both
 
 **Decisions:** D1 settled: "you", present tense, contractions as in the
 guide. D2 settled: two items, the tests, then the rewrite. D3 settled:

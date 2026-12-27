@@ -1,6 +1,6 @@
 # 2026-0042. Rules in character classes
 
-**Status:** shipped, unreleased
+**Status:** shipped in v0.7.0
 
 **Decisions:** None.
 

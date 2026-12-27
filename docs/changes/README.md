@@ -80,13 +80,13 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [A rejected search allocates nothing](2026-0027-a-rejected-search-allocates-nothing.md)
-  (roadmap 2026-0027, unreleased)
+  (roadmap 2026-0027, shipped in v0.7.0)
 - [Rules in character classes](2026-0042-rules-in-character-classes.md)
-  (roadmap 2026-0042, unreleased)
+  (roadmap 2026-0042, shipped in v0.7.0)
 - [Line endings as Raku has them](2026-0041-line-endings-as-raku-has-them.md)
-  (roadmap 2026-0041, unreleased)
+  (roadmap 2026-0041, shipped in v0.7.0)
 - [The reference as the map](2026-0039-the-reference-as-the-map.md)
-  (roadmap 2026-0039 and 2026-0040, unreleased)
+  (roadmap 2026-0039 and 2026-0040, shipped in v0.7.0)
 - [A grammar or a parser generator](2026-0038-a-grammar-or-a-parser-generator.md)
   (roadmap 2026-0038), shipped in v0.6.0
 - [A tested tour](2026-0033-a-tested-tour.md)

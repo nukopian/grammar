@@ -11,6 +11,12 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.7.0 (2026-12-27)
+
+Lines end where Raku's do, and character classes can use your own rules
+
 - **Lines end where Raku's do,** for `\n`, `\N`, `^^` and `$$`: at `\r\n`,
   taken whole, at a lone `\r`, and at the rarer endings such as U+2028.
   So text with Windows line endings now works: `$$` matches before

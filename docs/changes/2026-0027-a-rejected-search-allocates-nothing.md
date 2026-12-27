@@ -1,6 +1,6 @@
 # 2026-0027. A rejected search allocates nothing
 
-**Status:** shipped, unreleased
+**Status:** shipped in v0.7.0
 
 **Decisions:** None.
 
