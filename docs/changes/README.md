@@ -79,6 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Rules in character classes](2026-0042-rules-in-character-classes.md)
+  (roadmap 2026-0042, unreleased)
 - [Line endings as Raku has them](2026-0041-line-endings-as-raku-has-them.md)
   (roadmap 2026-0041, unreleased)
 - [The reference as the map](2026-0039-the-reference-as-the-map.md)

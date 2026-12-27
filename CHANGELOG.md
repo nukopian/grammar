@@ -18,6 +18,11 @@ release's entry when `main` is moved to it and tagged
   matches: `\n` takes more than it did, and `$$` no longer matches at the
   end of a text whose last character is a line ending, as in Raku (roadmap
   2026-0041; [record](docs/changes/2026-0041-line-endings-as-raku-has-them.md)).
+- **A character class can use your own rules,** as `<+vowel +[0..9]>` and
+  `<[a..z] - vowel>` do, as in Raku. They were an error. A grammar with its
+  own `alpha` has it used in `<+alpha>` too, where the built-in one was
+  (roadmap 2026-0042;
+  [record](docs/changes/2026-0042-rules-in-character-classes.md)).
 - `FindErr` and `FindAllErr` say which rule was matching, and where, when
   they reach `StepLimit` or `DepthLimit`, as `ParseErr` does.
 - `ParseErr`, and the others that say why, report a space that's missing.

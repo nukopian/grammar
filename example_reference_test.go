@@ -373,3 +373,18 @@ func ExampleCompile_mistakes() {
 	// grammar Pay: rule list is left-recursive: list → list calls itself again before matching any text
 	// grammar: line 1, column 28: ^ matches no text, so it can't be repeated, as Raku says: "Can only quantify a construct that produces a match"
 }
+
+// A rule in a character class: the letters a postcode can end with are
+// all but six.
+func ExampleCompile_ruleInClass() {
+	g := grammar.MustCompile(`
+grammar Postcode {
+    token TOP    { <:Lu> ** 1..2 \d ** 1..2 ' ' \d <[A..Z] - barred> ** 2 >> }
+    token barred { <[CIKMOV]> }
+}`)
+	for _, m := range g.FindAll("Offices at LS1 4DY and M1 2OV.").Items() {
+		fmt.Println(m.At("~"))
+	}
+	// Output:
+	// LS1 4DY
+}

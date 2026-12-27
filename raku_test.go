@@ -135,6 +135,26 @@ var rakuCases = []rakuCase{
 	{Src: `grammar NoRatchet { token TOP { [:!r \d* 5 ] } }`, Inputs: []string{"12345"}},
 	// Zero-width calls, and \N.
 	{Src: `grammar ZeroWidth { token TOP { <?digit> \w+ <!alpha> } }`, Sub: true, Inputs: []string{"1a2", "a12"}},
+	// Rules in character classes.
+	{Src: `grammar InClass1 { token TOP { <+vowel +[0..9]>+ }; token vowel { <[aeiou]> } }`, Inputs: []string{"a1e", "ab"}},
+	{Src: `grammar InClass2 { token TOP { <-vowel>+ }; token vowel { <[aeiou]> } }`, Inputs: []string{"xyz", "xaz"}},
+	{Src: `grammar InClass3 { token TOP { <[a..z] - vowel>+ }; token vowel { <[aeiou]> } }`, Inputs: []string{"xyz", "xaz", "XY"}},
+	{Src: `grammar InClass4 { token TOP { <+vowel - [e]>+ }; token vowel { <[aeiou]> } }`, Inputs: []string{"aio", "aeo"}},
+	{Src: `grammar InClass5 { token TOP { <-vowel -[x]>+ }; token vowel { <[aeiou]> } }`, Inputs: []string{"yz", "yx", "ya"}},
+	{Src: `grammar InClass6 { token TOP { <-vowel +[e]>+ }; token vowel { <[aeiou]> } }`, Inputs: []string{"ye", "ya"}},
+	{Src: `grammar InClass7 { token TOP { <+alpha - vowel + :Nd>+ }; token vowel { <[aeiou]> } }`, Inputs: []string{"xy1", "xa1", "x-"}},
+	{Src: `grammar InClass8 { token TOP { :i <+vowel +[xyz]>+ }; token vowel { <[aeiou]> } }`, Inputs: []string{"aX", "AX", "ax"}},
+	{Src: `grammar InClass9 { token TOP { <+vowel +odd>+ }; token vowel { <[aeiou]> }; token odd { <[13579]> } }`, Inputs: []string{"a1", "a2"}},
+	{Src: `grammar InClass10 { token TOP { <+vowel - odd - [a]>+ }; token vowel { <[aeiou1]> }; token odd { <[13579]> } }`, Inputs: []string{"eio", "e1", "ea"}},
+	// A rule that matches more than a character matches it all, or rules
+	// out where it starts.
+	{Src: `grammar InClass11 { token TOP { <+two> . }; token two { ab } }`, Inputs: []string{"abc", "ab"}},
+	{Src: `grammar InClass12 { token TOP { <-two>+ }; token two { ab } }`, Inputs: []string{"ba", "xab"}},
+	{Src: `grammar InClass13 { regex TOP { <+two +[a]> b }; token two { ab } }`, Inputs: []string{"ab", "abb"}},
+	{Src: `grammar InClass14 { token TOP { <+two +[a]> b }; token two { ab } }`, Inputs: []string{"ab", "abb"}},
+	{Src: `grammar InClass15 { token TOP { <+vowel>+ % ',' <-vowel>? }; token vowel { <[aeiou]> } }`, Inputs: []string{"a,e", "a,ex", "x"}},
+	// A grammar's own rule by a built-in name is the one it means.
+	{Src: `grammar InClass16 { token TOP { <+alpha>+ }; token alpha { x } }`, Inputs: []string{"xx", "ab"}},
 	{Src: `grammar NotNewline { token TOP { (\N+) \n (<-[\n]>+) } }`, Inputs: []string{"£1 x\nyz"}},
 	// A frugal quantifier extends under ratchet through brackets, named
 	// brackets and :i, but not through a capture, a call, an alternation or

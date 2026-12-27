@@ -69,6 +69,7 @@ var referenceTexts = map[string]recipeRaku{
 	"ExampleGrammar_Parse_whatAMatchHolds":   {texts: []string{"45", "45 per day AB CD"}},
 	"ExampleGrammar_Find_accents":            {texts: []string{"Our café is open", "Our café is open"}},
 	"ExampleGrammar_CheckPath_lists":         {texts: []string{"£30-£40"}},
+	"ExampleCompile_ruleInClass":             {texts: []string{"Offices at LS1 4DY and M1 2OV."}},
 	"ExampleGrammar_ParseErr_missingBracket": {texts: []string{"Senior Engineer (Remote, FTC", "Senior Engineer (Remote, FTC)"}},
 	"ExampleGrammar_FindErr_furthest":        {texts: []string{"£45 or £46 - TBC", "£45 or £46", "Salary: competitive", "Pay: £45 - £46"}},
 	"ExampleGrammar_Find_noMatch":            {texts: []string{"Salary negotiable", "Salary £30"}},

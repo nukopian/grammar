@@ -177,11 +177,63 @@ finds prices with them.
 | `\D` `\W` `\S` `\N` … | `Class(…)` | any character but one of those |
 | `<[a..z 0..9 _]>` | `Class(func(rune) bool)` | one character from the set |
 | `<-[aeiou]>` | `Class(…)` | one character that isn't in the set |
-| `<[a..z] - [aeiou]>`, `<+alpha +[-]>` | `Class(…)` | one from a set less another, or from either of two; a built-in rule such as `alpha` can be one of them, though not a rule of your own |
+| `<[a..z] - [aeiou]>`, `<+alpha +[-]>` | `Class(…)` | one from a set less another, or from either of two; a rule's name can stand for a set, whether it's built in, as `alpha` is, or yours |
 | `<:Lu>`, `<:!Lu>` | `Class(…)` | a character with a Unicode property, or without it |
 
 `Class` takes a Go function that says yes or no to a character, so
 `Class(unicode.IsUpper)` matches a capital.
+
+A rule can stand for a set, so that a set worth naming can be combined
+with others. It's called, but not captured. The last two letters of a
+postcode are any but six:
+
+<!-- recipe: ExampleCompile_ruleInClass -->
+```go
+g := grammar.MustCompile(`
+grammar Postcode {
+    token TOP    { <:Lu> ** 1..2 \d ** 1..2 ' ' \d <[A..Z] - barred> ** 2 >> }
+    token barred { <[CIKMOV]> }
+}`)
+for _, m := range g.FindAll("Offices at LS1 4DY and M1 2OV.").Items() {
+	fmt.Println(m.At("~"))
+}
+```
+
+```
+LS1 4DY
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A rule in a character class: the letters a postcode can end with are
+// all but six.
+func main() {
+	g := grammar.MustCompile(`
+grammar Postcode {
+    token TOP    { <:Lu> ** 1..2 \d ** 1..2 ' ' \d <[A..Z] - barred> ** 2 >> }
+    token barred { <[CIKMOV]> }
+}`)
+	for _, m := range g.FindAll("Offices at LS1 4DY and M1 2OV.").Items() {
+		fmt.Println(m.At("~"))
+	}
+}
+```
+
+</details>
+
+What the rule matches is what counts, so one that matches several
+characters takes them all after a `+`. After a `-`, it rules out a
+character where it would start.
 
 #### Unicode properties
 
@@ -2281,7 +2333,7 @@ why it can't be run in Raku.
 | **A repeat of something that matches no text stops repeating,** so `<?before a>* a`, `<?alpha>+` and `[ ^ ]*` match. Raku loops for ever on each, never returning, though it takes `?` and `** 2` of them. The forms Raku won't compile, a quantifier straight after an anchor, `<?>`, `<!>` or a code assertion, are errors here too. | Never for a grammar that runs in Raku: one that loops there won't have been written. | — | by design | — |
 | **Text is read as UTF-8, a rune at a time.** A byte that isn't valid UTF-8 becomes U+FFFD (`�`), as Go's `[]rune(text)` does, so a match's `~` holds `�` where the text held the bad byte. Raku can't hold such text at all: it fails to decode it. | Scraped text with bad bytes in it, when the exact bytes matter. | Clean or decode the text first, or match byte strings as `scalar` does (each byte a character from 0 to 255). | by design | 2 |
 | **`\r\n` is two characters,** where Raku reads it as one, so `.`, `\s` and `\v` match half of it, and `from` and `to` count both. `\n`, `\N`, `^^` and `$$` do as Raku's do: each knows it as one line ending. | Text with Windows line endings, when a pattern counts characters across a line's end: `a . b` doesn't match "a\r\nb". | Match `\n` rather than `.` or `\s`, or replace `\r\n` with `\n` in the text first. To match as Raku does, the text would be read with `\r\n` as one character, as graphemes would need (below), and positions would no longer count the text's own. | yes | 2 |
-| **A character class takes only built-in rules,** such as `<+alpha>`; a rule of your own in one, as `<+vowel>`, is an error when the grammar compiles. Raku takes any rule. | When a set of characters has a name of its own and is combined with others. | Write the characters in the set, or use an alternation or a lookahead: `[ <vowel> \| <[0..9]> ]`, `<!vowel> \w`. To support it, a class would call the rule at each character. | yes | 2 |
+| **A built-in name in a character class keeps its meaning in an extension** compiled later. `<+alpha>` uses a grammar's own `alpha` if it has one, or its parent has, but if you compile an extension separately and give it an `alpha`, the parent's classes don't use it. In Raku, they do. Rules by other names are always looked up. | Only when an extension redefines one of `alpha`, `digit`, `alnum`, `upper`, `lower`, `space` and `punct`. | Write `<alpha>` in the parent rather than `<+alpha>`, or compile the two together. To close it, a class would look its names up as it matches. | yes | 1 |
 | **A capture can't be called `from`, `to` or `made`,** as a match keeps its own values under those names: it's an error when the grammar compiles. In Raku, they're methods, apart from the captures, so any name will do. | When a rule has one of those names, as `<from> - <to>` might for a range. | Capture under another name: `<start=.from>`. | by design | — |
 | **Positions count runes, not graphemes,** in NFC. Text is read in NFC, so an accented letter that has a composed form is one character, as in Raku. One that doesn't, such as q with a combining tilde (q̃), is two here, and one grapheme in Raku, so `.` can match half of it. | Rare in job postings: languages whose letters have no composed form, and emoji sequences. | Segment the input with `rivo/uniseg` and match on graphemes. | yes | 3 |
 | **A literal under `:i` folds case a character at a time,** so `:i 'ẙ'` doesn't match `Y̊`, a capital with no composed form. Word lists compare such letters decomposed, so they match (see [Accented letters](#accented-letters-text-is-read-in-nfc)). Rakudo 2025.11 agrees that the two are equal under `fc`, but matches only one way round with a literal, and neither way with an array. | Almost never: a handful of letters, such as Y and W with a ring above, J with a caron, and some Greek capitals with accents, none of them in English or most European languages. | Fold literals as word lists do, a decomposed character at a time. | yes | 1 |

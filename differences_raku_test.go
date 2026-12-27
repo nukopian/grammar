@@ -147,13 +147,16 @@ G.parse('12y', :actions(A)); say $n`,
 		prints: "false 3",
 	},
 	{
-		row:        "A character class takes only built-in rules,",
-		raku:       `grammar G { token TOP { <+vowel +[0..9]>+ }; token vowel { <[aeiou]> } }; say ~G.parse('a1')`,
-		rakuPrints: "a1",
+		row: "A built-in name in a character class keeps its meaning in an extension",
+		raku: `grammar A { token TOP { <+alpha>+ } }; grammar B is A { token alpha { x } }
+say so(B.parse('ab')), ' ', so(B.parse('xx'))`,
+		rakuPrints: "False True",
 		grammar: func() string {
-			return compiled(`grammar G { token TOP { <+vowel +[0..9]>+ }; token vowel { <[aeiou]> } }`)
+			a := grammar.MustCompile(`grammar A { token TOP { <+alpha>+ } }`)
+			b := grammar.MustCompile(`grammar B is A { token alpha { x } }`, a)
+			return fmt.Sprint(b.Parse("ab").Defined(), " ", b.Parse("xx").Defined())
 		},
-		prints: `grammar: line 1, column 32: <vowel> can't be used in a character class`,
+		prints: "true true",
 	},
 	{
 		row: "A capture can't be called `from`, `to` or `made`,",

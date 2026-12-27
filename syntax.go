@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -116,6 +117,10 @@ type parser struct {
 	// word, as after $<x>= and as a separator, which Raku binds to one
 	// letter; see atom.
 	single bool
+
+	// declares is the names of the rules the source declares, once
+	// builtinClass has looked.
+	declares map[string]bool
 
 	// newline is set by a \n or \N in a character class; see crlf.
 	newline bool
@@ -960,11 +965,9 @@ func (p *parser) crlf(in func(rune) bool) bool {
 func (p *parser) assertion() Node {
 	switch {
 	case p.peek("[") || p.peek("-") || p.peek("+") || p.peek(":"):
-		start := p.i - 1 // the <
-		p.newline = false
-		f, fci := p.classExpr()
+		n := p.classExpr()
 		p.expect(">")
-		return class{in: f, desc: string(p.src[start:p.i]), inCI: fci, crlf: p.crlf(f)}
+		return n
 	case p.peek("?before") || p.peek("!before") || p.peek("?after") || p.peek("!after"):
 		neg := p.eat("!")
 		p.eat("?")
@@ -1067,29 +1070,81 @@ func (p *parser) code() Node {
 	return &code{name: name, fn: a.fn, neg: neg, reads: a.reads}
 }
 
-// classExpr reads a character class: [ ... ] sets and names of built-in
-// classes, joined with + and -, as in <[a..z] - [aeiou]>, <-[\n]> or
-// <+alpha +[-]>. As in Raku, a class that starts with a name starts with a
-// sign, so that <alpha> stays a call.
+// builtinClasses are the built-in rules that match one character, which a
+// character class can test for without a call.
+var builtinClasses = map[string]func(rune) bool{
+	"alpha": isAlpha, "digit": isDigit, "space": isSpace, "upper": unicode.IsUpper,
+	"lower": unicode.IsLower, "punct": unicode.IsPunct, "alnum": func(r rune) bool { return isAlpha(r) || isDigit(r) },
+}
+
+// builtinClass is the test for a name in a character class, or nil if it's
+// a rule to call: one that isn't built in, or that this source, or a
+// grammar passed to Compile, has its own version of.
+func (p *parser) builtinClass(name string) func(rune) bool {
+	f := builtinClasses[name]
+	if f == nil {
+		return nil
+	}
+	for _, g := range p.grammars {
+		if r := g.lookup(name); r != nil && traced(r) {
+			return nil
+		}
+	}
+	if p.declares == nil {
+		p.declares = map[string]bool{}
+		for _, m := range declaration.FindAllStringSubmatch(string(p.src), -1) {
+			p.declares[m[1]] = true
+		}
+	}
+	if p.declares[name] {
+		return nil
+	}
+	return f
+}
+
+// declaration finds the rules a source declares. One in a comment or a
+// string only means a built-in rule is called, to the same effect.
+var declaration = regexp.MustCompile(`\b(?:token|rule|regex)\s+(\w+)`)
+
+// classExpr reads a character class: [ ... ] sets, properties, and names of
+// rules, joined with + and -, as in <[a..z] - [aeiou]>, <-[\n]>, <+alpha
+// +[-]> or <+vowel +[0..9]>. As in Raku, a class that starts with a name
+// starts with a sign, so that <alpha> stays a call.
 //
-// It returns the class, and the class under :i, which folds the case of
-// its [ ... ] sets but not of its properties or named classes, as Raku
-// does.
-func (p *parser) classExpr() (f, fci func(rune) bool) {
+// Up to the first rule that must be called, it's one class, whose inCI
+// folds the case of its [ ... ] sets but not of its properties or named
+// classes, as Raku does. From there it's built as Rakudo builds it: +
+// is another branch, taken if what's before it doesn't match, and - a
+// lookahead for what mustn't be there.
+func (p *parser) classExpr() Node {
+	start := p.i
+	p.newline = false
+	var f, fci func(rune) bool // the class so far, and it under :i
+	var n Node                 // what it's become, once there's a rule in it
+	asClass := func(f, fci func(rune) bool, from, to int) Node {
+		written := strings.TrimSpace(string(p.src[from:to]))
+		return class{in: f, desc: "<" + written + ">", inCI: fci, crlf: p.crlf(f)}
+	}
 	for {
+		end := p.i
 		p.ws()
 		sign := '+'
 		switch {
 		case p.eat("+"):
 		case p.eat("-"):
 			sign = '-'
-		default:
-			if f != nil {
-				return f, fci
-			}
+		case n != nil:
+			return n
+		case f != nil:
+			return asClass(f, fci, start, end)
 		}
 		p.ws()
+		if n != nil {
+			p.newline = false // a class of its own from here
+		}
+		at := p.i
 		var g, gci func(rune) bool
+		var called Node
 		switch {
 		case p.eat("["):
 			g = p.set()
@@ -1099,16 +1154,31 @@ func (p *parser) classExpr() (f, fci func(rune) bool) {
 			gci = g
 		default:
 			name := p.ident()
-			named := map[string]func(rune) bool{
-				"alpha": isAlpha, "digit": isDigit, "space": isSpace, "upper": unicode.IsUpper,
-				"lower": unicode.IsLower, "punct": unicode.IsPunct, "alnum": func(r rune) bool { return isAlpha(r) || isDigit(r) },
-			}
-			if g = named[name]; g == nil {
-				p.fail("<%s> can't be used in a character class", name)
+			if g = p.builtinClass(name); g == nil {
+				called = Silent(name)
 			}
 			gci = g
 		}
-		f, fci = combine(f, g, sign), combine(fci, gci, sign)
+		if n == nil && called == nil {
+			f, fci = combine(f, g, sign), combine(fci, gci, sign)
+			continue
+		}
+		if n == nil && f != nil {
+			n = asClass(f, fci, start, end)
+		}
+		if called == nil {
+			called = asClass(g, gci, at, p.i)
+		}
+		switch {
+		case sign == '-' && n == nil:
+			n = Seq(NotBefore(called), AnyChar)
+		case sign == '-':
+			n = Seq(NotBefore(called), n)
+		case n == nil:
+			n = called
+		default:
+			n = First(n, called)
+		}
 	}
 }
 
