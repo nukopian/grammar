@@ -1,6 +1,6 @@
 # 2026-0043. Rule parameters
 
-**Status:** shipped, unreleased
+**Status:** shipped in v0.8.0
 
 **Decisions:** settled in [2026-0008's record](2026-0008-rule-parameters-and-dynamic-variables.md),
 which has what Raku does too.

@@ -11,6 +11,12 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.8.0 (2026-12-27)
+
+Rules can take arguments and declare variables, as in Raku
+
 - **A rule can take arguments,** as in Raku: `token field($label, $sep =
   ':') { … }`, called as `<field('Salary')>`. One rule then does for every
   labelled field, or a list nested by its indentation. A capture can be
