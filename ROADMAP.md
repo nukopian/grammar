@@ -64,6 +64,10 @@ Nothing yet.
 
 **Size:** L (5)
 
+**Decisions:** five are open, in its
+[record](docs/changes/2026-0037-the-reference-as-the-map.md), among
+them whether to split it in two.
+
 **What:** rewrite the reference to sit beside the how-to guide, as the
 guide was rewritten (roadmap 2026-0033 to 2026-0036; see that
 [record](docs/changes/2026-0033-a-tested-tour.md) for how). The guide is
