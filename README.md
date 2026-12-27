@@ -241,9 +241,6 @@ communities for decades of thought about parsing text. `Trace`'s output
 follows Jonathan Worthington's `Grammar::Tracer`, from
 [Grammar::Debugger](https://github.com/jnthn/grammar-debugger).
 
-`grammar` was conceived and directed by Iain Campbell (nukopian), who set
-its rules (in [CLAUDE.md](CLAUDE.md)), decided what to build and what not
-to, and reviewed and committed each change. Claude, Anthropic's AI model,
-wrote most of the code, tests and documentation to that direction, and its
-commits credit it. How that worked is in
+`grammar` was directed by Iain Campbell (nukopian) and created in
+collaboration with Claude, Anthropic's AI model. How that worked is in
 [The process](https://github.com/nukopian/claude-practice/blob/main/thoughts/PROCESS.md).
