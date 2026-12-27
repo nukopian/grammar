@@ -599,7 +599,12 @@ func (n words) match(st *state, pos int, c *capList, e env, k cont) bool {
 			return then(p, &capList{listSpan, &mnode{from: pos, to: p}, cc})
 		}
 	}
-	end := n.end(st, pos, e.ci)
+	var end int
+	if f := &st.listed; f.list == n.l && f.pos == pos && f.ci == e.ci {
+		end, f.list = f.end, nil // found while putting the branches in order
+	} else {
+		end = n.end(st, pos, e.ci)
+	}
 	if end < 0 {
 		st.fail(pos, n, e)
 		return false

@@ -97,6 +97,7 @@ func TestListsInOrder(t *testing.T) {
 	long := NewWordList("long", FoldCase(), WholeWords()).Add("ab cd").Add("ab")
 	base := New("Base").Token("re", Re(`ab cd|^$`))
 	joined := NewWordList("joined", JoinedSpacing()).Add("ab cd")
+	one := NewWordList("one").Add("a")
 	for _, c := range []struct{ body, text, want string }{
 		{`<x=s> | <y=l>`, "ab cd", "y"},
 		{`<x=s> | <y=l>`, "ab cde", "x"},
@@ -107,10 +108,21 @@ func TestListsInOrder(t *testing.T) {
 		{`<x=s> | <y=re>`, "ab cd", "y"},
 		{`<x=s> | <y=re>`, "abcd", "x"},
 		{`<x=re> | <y=nl>`, "\r\n", "y"},
+		// A list alone matches, beside branches that could go further,
+		// have ended already, or end where it does.
+		{`<x=s> | <y=lit>`, "abcd", "y"},
+		{`<x=s> | <y=lit>`, "abce", "x"},
+		{`<x=s> | <y=none>`, "ab", "x"},
+		{`<y=none> | <x=s>`, "ab", "x"},
+		{`<y=none> | <x=s>`, "ac", "y"},
+		{`<y=none> | [ @short x <x=none> | <?> <z=none> ]`, "abcd", "y"},
+		{`<y=a> | <x=one>`, "ab", "y"},
+		{`<x=one> | <y=ay>`, "ab", "y"},
 		{`[ <s> ' ' ]? <x=s> | [ <l> \s+ ]+ <y=l>`, "ab ab  AB", "y"},
 	} {
 		g := MustCompile("grammar G is Base { regex TOP { "+c.body+` } ; token s { @short } ; token l { @long } ;
-			token j { @joined } ; token w { \w+ } ; token nl { \n } }`, short, long, joined, base)
+			token j { @joined } ; token w { \w+ } ; token nl { \n } ;
+			token lit { abcd } ; token none { {} } ; token a { a } ; token ay { a <?before b> }; token one { @one } }`, short, long, joined, one, base)
 		if m := g.Subparse(c.text); !m.At(c.want).Defined() {
 			t.Errorf("%s on %q: %s, want %s", c.body, c.text, m.Dump(), c.want)
 		}

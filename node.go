@@ -58,6 +58,7 @@ type state struct {
 	// FindAll and Split share one state, and so one count, across every
 	// position they try.
 	steps, limit int
+	listed       listed // see point.jump
 
 	// depth is how deeply the matcher has recursed, against maxDepth (0:
 	// no limit); see deeper.
@@ -66,6 +67,7 @@ type state struct {
 	// afterStarts are, for each lookbehind, the positions in the text its
 	// pattern can start at, listed once; see lookbehind.go.
 	afterStarts map[*lookInfo][]int
+	after       lastLook // the last lookbehind tried
 
 	// slots are once's results, a stack as deep as once has nested yet,
 	// of which the first used are taken; see once.
@@ -579,17 +581,10 @@ func extendable(n Node) bool {
 
 // Literals and character classes.
 
-type lit struct {
-	rs []rune
-
-	// alone is whether it's all there is in its brackets, as in [ab] c:
-	// Raku joins literals in a row into one, but not that one; see
-	// prefixer.concat.
-	alone bool
-}
+type lit struct{ rs []rune }
 
 // Lit matches s exactly, or ignoring case inside IgnoreCase.
-func Lit(s string) Node { return lit{rs: []rune(nfc(s))} }
+func Lit(s string) Node { return lit{[]rune(nfc(s))} }
 
 func (n lit) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if p, ok := n.at(st, pos, e); ok {
@@ -654,7 +649,6 @@ type rakuClass struct {
 	// Raku makes of one that isn't one test of one character, or nil; see
 	// prefixer.class.
 	lit   bool
-	alone bool // as for lit
 	parts []classPart
 }
 
@@ -1041,7 +1035,11 @@ func (n *alt) match(st *state, pos int, c *capList, e env, k cont) bool {
 		return n.matchAll(st, pos, c, e, k)
 	}
 	before := st.vars
-	for _, i := range st.ranks(n, e.ci).order(st, pos) {
+	rk := st.ranks(n, e.ci)
+	for _, i := range rk.order(st, pos) {
+		if !rk.mayStart(st, i, pos) {
+			continue
+		}
 		b := n.branches[i]
 		if !e.ratchet {
 			if b.match(st, pos, c, e, k) {
@@ -1580,9 +1578,13 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 		}
 		return p, inner, ok
 	}
-	order := st.ranks(r.body.(*alt), false).order(st, pos)
+	rk := st.ranks(r.body.(*alt), false)
+	order := rk.order(st, pos)
 	if t == nil {
 		for _, i := range order {
+			if !rk.mayStart(st, i, pos) {
+				continue
+			}
 			if p, inner, ok := try(r.variants[i]); ok {
 				return k(p, n.captured(c, r.variants[i], pos, p, inner))
 			}
@@ -1765,7 +1767,7 @@ func (n *look) match(st *state, pos int, c *capList, e env, k cont) bool {
 		lo, hi := 0, pos
 		var info *lookInfo
 		if boundLookbehind {
-			info = st.g.lookbehind(n, e.ci)
+			info = st.lookbehind(n, e.ci)
 			hi = pos - info.lo
 			if info.hi >= 0 {
 				lo = max(0, pos-info.hi)

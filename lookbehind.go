@@ -30,6 +30,23 @@ type lookInfo struct {
 	empty  bool
 }
 
+// lastLook is the last lookbehind a search tried. A search asks for the same
+// one at position after position, so mostly this saves looking it up.
+type lastLook struct {
+	g    *Grammar
+	key  lookKey
+	info *lookInfo
+}
+
+// lookbehind returns n's lookInfo, as Grammar.lookbehind does.
+func (st *state) lookbehind(n *look, ci bool) *lookInfo {
+	key := lookKey{n, ci}
+	if l := &st.after; l.g != st.g || l.key != key || l.info.gen != generation.Load() {
+		*l = lastLook{st.g, key, st.g.lookbehind(n, ci)}
+	}
+	return st.after.info
+}
+
 // lookbehind returns n's lookInfo in g, worked out once until a grammar
 // changes, as the rules its pattern calls may.
 func (g *Grammar) lookbehind(n *look, ci bool) *lookInfo {

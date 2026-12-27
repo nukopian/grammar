@@ -551,6 +551,7 @@ func (p *parser) branch() Node {
 // alternative) never does.
 func (p *parser) sequence() Node {
 	var items []Node
+	bracketed := false // the last item was in brackets
 	p.ws()
 	for {
 		if p.atSequenceEnd() {
@@ -591,6 +592,9 @@ func (p *parser) sequence() Node {
 			}
 			break
 		}
+		p.ws()
+		before := bracketed
+		bracketed = p.peek("[")
 		term := p.spacedTerm()
 		if p.eat("~") {
 			// Goal matching: open ~ close inner is open inner close, each
@@ -604,6 +608,20 @@ func (p *parser) sequence() Node {
 				p.fail("~ needs something to go between the brackets, as in '(' ~ ')' <inner>")
 			}
 			term = Goal(term, close, p.spacedTerm())
+		}
+		if len(items) > 0 {
+			// Literals in a row are one to Raku, but not one in brackets of
+			// its own, as in [ab] c, which prefixer.concat must see.
+			last := &items[len(items)-1]
+			_, wasLit := literalText(*last)
+			if _, isLit := literalText(term); wasLit && isLit {
+				if before {
+					*last = seq{*last}
+				}
+				if bracketed {
+					term = seq{term}
+				}
+			}
 		}
 		items = append(items, term)
 	}
@@ -862,13 +880,13 @@ func (p *parser) atom() Node {
 	case r == '\'' || r == '"':
 		v := p.quoted()
 		if t, ok := v.(textVal); ok {
-			return lit{rs: t.rs}
+			return lit{t.rs}
 		}
 		return &textOf{v}
 	case p.eat("["):
 		n := p.regex()
 		p.expect("]")
-		return alone(n)
+		return n
 	case p.eat("("):
 		n := p.regex()
 		p.expect(")")
@@ -1371,23 +1389,6 @@ func (p *parser) classExpr() Node {
 			n = Alt(n, called)
 		}
 	}
-}
-
-// alone marks n, all there is in a pair of brackets, if it's a literal.
-func alone(n Node) Node {
-	switch l := n.(type) {
-	case lit:
-		l.alone = true
-		return l
-	case class:
-		if l.raku != nil && l.raku.lit {
-			raku := *l.raku
-			raku.alone = true
-			l.raku = &raku
-			return l
-		}
-	}
-	return n
 }
 
 // combine adds g to the class f, or takes it away, by sign; f is nil at

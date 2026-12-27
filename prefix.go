@@ -231,7 +231,7 @@ func (p *prefixer) literal(rs []rune, ci bool, from, to int) int {
 }
 
 // concat adds one thing after another, up to where the prefix ends. As in
-// Raku, literals in a row are one, but for one alone in its brackets.
+// Raku, literals in a row are one; the parser keeps apart those that aren't.
 func (p *prefixer) concat(n seq, ci bool, from, to int) int {
 	var parts []Node
 	for _, kid := range n {
@@ -241,12 +241,12 @@ func (p *prefixer) concat(n seq, ci bool, from, to int) int {
 			continue
 		}
 		if len(parts) > 0 {
-			if before, ok := parts[len(parts)-1].(lit); ok && !before.alone {
-				parts[len(parts)-1] = lit{rs: slices.Concat(before.rs, rs)}
+			if before, ok := parts[len(parts)-1].(lit); ok {
+				parts[len(parts)-1] = lit{slices.Concat(before.rs, rs)}
 				continue
 			}
 		}
-		parts = append(parts, lit{rs: rs})
+		parts = append(parts, lit{rs})
 	}
 	last := len(parts) - 1
 	for i := 0; i < last && from > 0; i++ {
@@ -258,15 +258,14 @@ func (p *prefixer) concat(n seq, ci bool, from, to int) int {
 	return to
 }
 
-// literalText is the text n is in Raku, if it's a literal that joins those
-// beside it: \- is one.
+// literalText is the text n is in Raku, if it's a literal: \- is one.
 func literalText(n Node) ([]rune, bool) {
 	switch n := n.(type) {
 	case lit:
-		return n.rs, !n.alone
+		return n.rs, true
 	case class:
 		if n.raku != nil && n.raku.lit {
-			return []rune(n.desc)[1:], !n.raku.alone
+			return []rune(n.desc)[1:], true
 		}
 	}
 	return nil, false
@@ -461,8 +460,10 @@ type ranker struct {
 	gen  uint64
 	next *ranker
 
-	start *point
-	first []int32 // the state each branch starts at
+	start  *point
+	first  []int32   // the state each branch starts at
+	starts []*starts // what each branch can start with, or nil: see mayStart
+	alone  []int32   // each branch: alone[f:f+1] is the order with only f to try
 
 	// mu guards the rest, which grows as texts reach new points.
 	mu     sync.Mutex
@@ -506,15 +507,34 @@ type point struct {
 	lits []int32
 
 	done  bool // no more text can change order
+	dead  bool // no branch has anything more to match
 	regex bool // a regex is next, which can match at the end of the text
 
 	// bare is, for one where a list or a regex is next, the same without
 	// them, and is set too in that one itself.
 	bare *point
 
+	jumps []jump // the lists and regexes that are next
+
 	crlf  bool // a class that takes \r\n whole is next
 	ascii [128]atomic.Pointer[point]
 	other atomic.Pointer[map[rune]*point]
+}
+
+// jump is a list or a regex, in the branch fate. Its edge never changes, as
+// a call's does, so it's read without ranker.mu.
+type jump struct {
+	fate int32
+	edge *edge
+	ends bool // the branch's prefix ends after it
+}
+
+// listed is where the longest phrase of a list at pos ends, kept from putting
+// branches in order for the match that follows, so it's only looked for once.
+type listed struct {
+	list     *WordList
+	pos, end int
+	ci       bool
 }
 
 // maxPoints is how many points a ranker keeps, of about a kilobyte each.
@@ -546,7 +566,16 @@ func (st *state) ranks(n *alt, ci bool) *ranker {
 func newRanker(g *Grammar, n *alt, ci bool, gen uint64) *ranker {
 	rk := &ranker{g: g, ci: ci, gen: gen, rules: map[*rule][][]edge{}, points: map[string]*point{}}
 	rk.first = make([]int32, len(n.branches))
+	rk.alone = make([]int32, len(n.branches))
+	rk.starts = make([]*starts, len(n.branches))
+	finder := &startFinder{g: g, rules: map[string]*ruleStarts{}}
 	for i, b := range n.branches {
+		rk.alone[i] = int32(i)
+		s := &starts{runes: map[rune]bool{}}
+		if !finder.add(b, ci, s) && !s.any && len(s.res) == 0 {
+			s.table()
+			rk.starts[i] = s
+		}
 		rk.first[i] = rk.embed(prefixOf(g, b, ci), int32(i), -1, nil)
 	}
 	rk.start = rk.keep(&point{lits: make([]int32, len(rk.first))}, rk.first)
@@ -723,14 +752,17 @@ func (rk *ranker) settled(order, live []int32) ([]int32, bool) {
 // lits, comes to. It's the one kept, if there is one the same.
 func (rk *ranker) keep(before *point, from []int32) *point {
 	live, ended, last := rk.closure(from, nil, 0)
-	p := &point{lits: before.lits, live: live}
+	p := &point{lits: before.lits, live: live, dead: len(live) == 0}
 	p.order, p.done = rk.settled(rank(before.order, ended, last, p.lits), live)
 	if p.done {
 		p.live, p.lits = nil, nil
 	} else {
 		p.lits = rk.ranked(p.lits, live)
 	}
-	var key []byte
+	key := []byte{0}
+	if p.dead {
+		key[0] = 1
+	}
 	for _, part := range [][]int32{p.order, p.live, p.lits} {
 		key = binary.AppendUvarint(key, uint64(len(part)))
 		for _, v := range part {
@@ -740,19 +772,18 @@ func (rk *ranker) keep(before *point, from []int32) *point {
 	if kept := rk.points[string(key)]; kept != nil {
 		return kept
 	}
-	jumps := false
 	for _, s := range p.live {
 		for i := range rk.states[s].edges {
 			switch e := &rk.states[s].edges[i]; e.kind {
 			case eWords, eRegex:
-				jumps = true
+				p.jumps = append(p.jumps, jump{rk.states[s].fate, e, rk.ends(e.to)})
 				p.regex = p.regex || e.kind == eRegex
 			case eClass:
 				p.crlf = p.crlf || e.node.(class).takesCRLF()
 			}
 		}
 	}
-	if jumps {
+	if p.jumps != nil {
 		p.bare = &point{order: p.order, live: p.live, lits: p.lits, crlf: p.crlf}
 		p.bare.bare = p.bare
 	}
@@ -848,6 +879,14 @@ func (rk *ranker) step(p *point, r rune) *point {
 	return next
 }
 
+// mayStart reports whether branch i could match at pos, as far as the next
+// character says: one whose prefix is empty, as <@patterns>'s is, is in
+// every order. Trace shows it tried, as Raku would.
+func (rk *ranker) mayStart(st *state, i int32, pos int) bool {
+	s := rk.starts[i]
+	return s == nil || !prefixTables || st.trace != nil || pos < len(st.in) && s.has(st.in[pos])
+}
+
 // order is the branches to try at pos, best first. Those it leaves out
 // can't match there.
 func (rk *ranker) order(st *state, pos int) []int32 {
@@ -863,26 +902,31 @@ func (rk *ranker) order(st *state, pos int) []int32 {
 			break
 		}
 		r := st.in[i]
-		var next *point
-		switch {
-		case r == '\r' && p.crlf:
+		if r == '\r' && p.crlf {
 			return rk.follow(st, pos)
-		case r >= 0 && r < 128:
-			next = p.ascii[r].Load()
-		default:
-			if others := p.other.Load(); others != nil {
-				next = (*others)[r]
-			}
 		}
-		if next == nil {
-			next = rk.step(p, r)
-		}
+		next := rk.reach(p, r)
 		if next == leap {
-			if rk.jumps(st, p, i) {
-				return rk.follow(st, pos)
+			j, end, branches := p.jump(st, i)
+			if branches == 0 {
+				p = p.bare
+				continue
 			}
-			p = p.bare
-			continue
+			if branches == 1 {
+				// Where nothing else matches as much, there's no order to
+				// work out.
+				if other := rk.reach(p.bare, r); other.dead {
+					if len(other.order) == 0 {
+						st.looked(i - pos)
+						return rk.alone[j.fate : j.fate+1]
+					}
+					if j.ends && end > i+1 {
+						st.looked(end - pos)
+						return other.after(j.fate)
+					}
+				}
+			}
+			return rk.follow(st, pos)
 		}
 		p = next
 		i++
@@ -891,20 +935,66 @@ func (rk *ranker) order(st *state, pos int) []int32 {
 	return p.order
 }
 
-// jumps reports whether a list or a regex that's next at p matches at i.
-func (rk *ranker) jumps(st *state, p *point, i int) bool {
-	rk.mu.Lock()
-	edges := make([][]edge, len(p.live))
-	for j, s := range p.live {
-		edges[j] = rk.states[s].edges
+// reach is the point r leads to from p, or leap, worked out if it's not
+// been yet.
+func (rk *ranker) reach(p *point, r rune) *point {
+	var next *point
+	if r >= 0 && r < 128 {
+		next = p.ascii[r].Load()
+	} else if others := p.other.Load(); others != nil {
+		next = (*others)[r]
 	}
-	rk.mu.Unlock()
-	for _, es := range edges {
-		for j := range es {
-			if e := &es[j]; (e.kind == eWords || e.kind == eRegex) && e.end(st, i) >= 0 {
-				return true
+	if next == nil {
+		next = rk.step(p, r)
+	}
+	return next
+}
+
+// jump is a list or a regex that's next at p and matches at i, where it
+// ends, and how many branches have one, counting no further than two.
+func (p *point) jump(st *state, i int) (found *jump, end, branches int) {
+	for k := range p.jumps {
+		j := &p.jumps[k]
+		if found != nil && j.fate == found.fate {
+			continue
+		}
+		if to := j.edge.end(st, i); to >= 0 {
+			if found, end, branches = j, to, branches+1; branches == 2 {
+				break
+			}
+			if n, ok := j.edge.node.(words); ok {
+				st.listed = listed{n.l, i, to, j.edge.ci}
 			}
 		}
+	}
+	return found, end, branches
+}
+
+// after is p's order with branch f before the rest.
+func (p *point) after(f int32) []int32 {
+	order := append(make([]int32, 0, len(p.order)+1), f)
+	for _, o := range p.order {
+		if o != f {
+			order = append(order, o)
+		}
+	}
+	return order
+}
+
+// ends reports whether a branch's prefix ends at state s, with no other way
+// on.
+func (rk *ranker) ends(s int32) bool {
+	for range rk.states { // enough, if they go round in a circle
+		edges := rk.states[s].edges
+		switch {
+		case len(edges) != 1:
+			return false
+		case edges[0].kind == eFate:
+			return true
+		case edges[0].kind != eEpsilon:
+			return false
+		}
+		s = edges[0].to
 	}
 	return false
 }
