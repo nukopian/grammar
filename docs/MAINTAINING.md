@@ -1,7 +1,7 @@
 # Maintaining
 
 How grammar is kept: its branches, releases, and the git and GitHub work
-done by hand. It's for whoever maintains it, Iain and Claude now. Every
+done by hand, and how its matcher works. It's for whoever maintains it, Iain and Claude now. Every
 command can be pasted as it stands. The few that need a value say so on
 the line before, and set it in a variable on their first line.
 
@@ -176,6 +176,212 @@ git log --format='%h %G? %s' -10
 Add what changed for users to `CHANGELOG.md` under Unreleased, in the same
 commit. A change that ships, starts or drops a feature updates
 [ROADMAP.md](../ROADMAP.md) in that commit too: a shipped item leaves it.
+
+## Changing the matcher
+
+What to know before you change how grammar matches. A change to what
+matches starts with a case in `rakuCases`, and Raku saying what's right.
+One that's only for speed goes behind a switch, with a test that compares
+the results with it on and off.
+
+### Where things are
+
+How the package is put together:
+
+- **[node.go](../node.go)** has the matcher: one type per kind of node, each
+  with a `match` method. Matching is continuation-passing: a node calls
+  `k` for each way it can match, and returning false means "try another
+  way", which is all backtracking is. `step` is where a token's ratchet
+  happens: it commits to a node's first match, except where `extendable`
+  says a frugal quantifier inside may still need to take more.
+- **[grammar.go](../grammar.go)** has grammars, roles, rule lookup (by name,
+  when called, so overriding works), the capture scopes worked out from
+  each rule (`newScope`: which captures are arrays), turning matches into
+  scalar data (`build`), and actions.
+- **[assert.go](../assert.go)** has code assertions, and the match so far
+  they're given (`sofar`), built from the scope's captures since the
+  mark `start` put on its capture list where it started. Only a rule,
+  group or lookaround with an assertion in it (`hasCode`) has one, so
+  other grammars run as they did; where a scope starts isn't in `env`,
+  as every field of `env` is passed in a register at every step. An
+  assertion that names the captures it reads is given `only` those,
+  which `namedReads` switches off for tests to compare.
+- **[syntax.go](../syntax.go)** is the Raku-syntax parser: hand-written
+  recursive descent that produces the same nodes as the Go builder.
+- **[words.go](../words.go)** has word lists: a trie for exact phrases and one
+  for case-folded phrases.
+- **[raku_test.go](../raku_test.go)** compares match trees with Raku's. Any
+  change to how matching behaves should start with a case there, and Raku
+  saying what's right.
+
+### How the matcher is fast
+
+What each speed-up does, what it gained when it was made, and the test
+that holds it to the same results. The figures are from the day of each
+change, so they don't add up to today's: those are in the reference's
+[Speed](REFERENCE.md#speed).
+
+`Find` and `FindAll` work out, from the grammar, every character a match
+could start with, and skip positions where none does. A pay grammar can
+only start at a `£`, so a search for pay in a 4 KB posting skips almost
+everything, and takes about 28 µs (`BenchmarkFindAll`); trying the grammar
+at every position took 1.6 ms. The characters are kept as a table of the
+ASCII ones as well, worked out once, so most positions are a lookup
+(`startsTable`; `TestStartsTableChangesNothing` checks the table says
+what the starts do). The starts are worked out once for each rule searched
+for, and kept until a grammar changes, so a program that searches one
+grammar for several rules in turn, with `Rule`, works each rule's out
+once. Until 2026-11-03 only the last rule's were kept, and searching
+each line of a rota for four rules in turn (`BenchmarkFindRules`) took
+737 µs; it took 335 µs, with 42% fewer allocations, and with needs
+(below), 310 µs. A grammar of
+common words, which can start almost anywhere, gains less: about twice as fast. A grammar that starts
+with `Re` asks regexp2 where the pattern next matches, and skips every
+position before it: searching that posting for `Re(£\d[\d,]*(?:k\b)?)`
+takes about 40 µs (`BenchmarkFindRe`), where trying it at every position
+took 440 µs. Where the start can't be worked out, as for a grammar that
+can match empty text, or an `Re` pattern that can, or that uses `\G`,
+nothing is skipped. The results are the same either way:
+`TestStartsChangeNothing` checks that on every Raku case, and
+`TestReStartsChangeNothing` on grammars starting with `Re`.
+
+Skipping starts can't help a grammar that can start almost anywhere,
+such as pay with an optional currency sign and a space before the
+figure, which can start at every space. So `Find`, `FindAll` and `Split`
+also work out a set of characters every match holds at least one of, its
+needs: a digit, for that pay grammar. A sequence needs what its rarest
+item needs, guessed by how many ASCII characters each set holds; an
+alternation needs what all its branches do together; a repeat that may
+match nothing, a lookaround, a backreference, a regex terminal (`Re`) and
+a code assertion need nothing. No match can start after the last needed
+character in the text, so no position after it is tried, and a text
+with none is rejected without trying the grammar at all. `Find` and
+`FindAll` check an ASCII text as it is, before reading it into runes in
+NFC, and any other text after, as NFC can compose a needed character from
+others. A 100-character line of prose with no digit costs about 0.34 µs,
+where it cost 2.6 µs; searching each line of a posting for pay
+(`BenchmarkFindProse`) is 38% faster, most of what's left being the
+lines that hold pay, and searching a rota's lines for clock times
+(`BenchmarkFindRules`) 7%. jdc-lab searches each line of 2,000 ads for facts,
+and checks by hand first for a digit, before its pay, hours, postcode
+and figure grammars: with needs, those checks still save 2% of its time
+(466 against 477 ms) and 17% of its allocations (1.92 against 2.30
+million, 2026-11-09), as a rejected search still allocates (see
+[the gaps](REFERENCE.md#gaps-and-possible-additions)). The needs
+are kept with the starts, and the results are the same either way
+(`skipNeeds`): `TestNeedsChangeNothing` checks every search, and
+`FindErr`'s report, on every Raku case, each also with its digits, its
+letters, its punctuation or its spaces taken out.
+
+A word list's needs of characters are weak, the first letters of its
+phrases, in every case under `FoldCase`, which most lines of prose
+hold. So `Find` and `FindAll` also work out phrase needs: strings every
+match holds one of. A literal needs itself; a word list, for each of
+its phrases, plurals included, the phrase's longest word, which every
+way of writing it holds, however its spacing is written; a sequence
+needs its best item's, guessed by its shortest string; an alternation
+and a pattern list all their branches'. A text that holds a needed
+character is checked for them too, in one pass, before it's read into
+runes; as only ASCII text is answered for, a phrase with a character
+that isn't ASCII adds nothing, and a literal that isn't, under `:i`,
+needs nothing, as `ſ` matches "s". A rule with more than 512 phrase
+needs, as a list of that many phrases each with a word of its own has,
+has none, as checking a text for so many isn't worth it. Searching lines of prose for a list
+of phrases and a pattern list, most lines holding neither
+(`BenchmarkFindPhrases`), takes 84% less time, with 70% fewer
+allocations, and jdc-lab's sieve, which asks each line about its cues
+so, 22% less, where 98% of those searches found nothing
+([roadmap 2026-0026's record](changes/2026-0026-phrase-needs.md)).
+`TestPhrasesChangeNothing` checks lists with each option that changes
+how a phrase is written, and `TestNeedsChangeNothing`, which turns both
+kinds of needs off, every Raku case (`skipPhrases` turns off these
+alone).
+
+An alternation, `|`, skips the same way: a branch that can't start with
+the next character isn't tried. For `token TOP { <pay> | <hours> |
+<pattern> }`, most positions rule out two of the three. Each branch's
+starts are worked out as the grammar's are, once for the alternation, and
+kept, so this took searching each line of a posting for facts
+(`BenchmarkFindLines`) 27% faster, and a pay parse 8%. A skipped branch
+takes no steps, so a call can count fewer against `StepLimit` than with
+skipping off (`skipBranches`); `TestBranchSkipsChangeNothing` checks
+that every result and failure report is the same either way, and that
+the steps are never more.
+
+A grammar whose every match starts with `^`, as one reading a line's
+opening past any bullet does, can start with almost any character, so
+its starts skip little. `Find`, `FindAll` and `Split` work out, with the
+starts, whether every match starts with `^`, and if so try only the
+start of the text: searching lines of prose for such a grammar
+(`BenchmarkFindAnchored`) takes 27% less time. `^^` isn't worked out, as
+trying only the start of each line cost searches that skip most
+positions 5%, wherever the check was made ([roadmap 2026-0032's
+record](changes/2026-0032-anchored-search.md)).
+`TestAnchorsChangeNothing` checks that the results are the same either
+way.
+
+A lookbehind, `<?after …>`, matches its pattern ending where it is, so it
+tries starts before that, latest first. It narrows them the same way:
+only as far back as its pattern can reach, when that's bounded (`'£'`,
+`\d ** 1..3`, a rule that matches a fixed length, a word list without
+`LooseSpacing`, as far as its longest phrase), and only where its
+pattern can start (`<[.!?:]> \s+` only at punctuation). Before, it tried
+every start back to the beginning of the text, so `FindAll` took time in
+proportion to the square of the text's length. On a 4 KB text
+(`BenchmarkLookbehind`), `<?after '£'> \d+` went from 137 ms to under
+1 ms, and the sections grammar's `<?after <[.!?:]> \s+> What` from
+425 ms to 40 ms. Unbounded patterns still try every start they could
+begin at, so they stay slower: `<!after @hedges \s*>`, unbounded, took
+job-meta's hours package past `StepLimit` on a 37 KB text; with
+`\s ** 0..3` it takes 66 ms. `TestLookbehindChangesNothing` and `FuzzMatch` check that
+the narrowing changes no results.
+
+The matcher has fast paths, which skip machinery that can't change the
+result. Inside a token, committing to an atom that can match only one
+way, a literal, a class, an anchor, a regex or a backreference, needs no
+closure to catch its first match, so the atom is matched directly; and a
+greedy repeat of a class or a literal, such as `\d+` or `\s*`, takes as
+many as it can and never gives one back, so it runs as a plain loop
+rather than through closures and recursion. Together they took a pay
+parse from 12.5 µs to 9.3 µs, and a third of its allocations
+(`BenchmarkParse`), and `FindAll` on a posting 8%. Two more (2026-10-31)
+cut what the matcher allocates. Committing to a rule's body or a branch's
+first match keeps the result in a slot on the match's state, reused from
+one call to the next, instead of a new closure each time; and a sequence
+steps over a run of literals, classes and anchors in a loop. Together
+they took a pay parse from 10.5 µs to 8.3 µs, and searching each line of
+a posting for facts, as jdc-lab does (`BenchmarkFindLines`), from
+1.87 ms to 1.13 ms, with two thirds fewer allocations. The loops take the
+same steps and reach the same depths as before, so `StepLimit` and
+`DepthLimit` are reached at the same point. All sit behind a switch,
+`fastPaths`:
+`TestFastPathsChangeNothing` compares every result, failure report and
+step count with them on and off, over every Raku case,
+`TestFastPathsKeepLimits` does the same under tight limits, and
+`FuzzMatch` checks them too.
+
+A third round (2026-11-02) took a pay parse from 8.4 µs to 5.5 µs, with
+44% fewer allocations, and `BenchmarkFindLines` from 1.14 ms to
+0.39 ms, with 84% fewer; jdc-lab's own searches of postings took half
+the time they did. Inside a token, a sequence steps over anything it
+commits to in its loop, rules and groups as well as atoms, and a greedy
+repeat of anything that commits, such as `[ ',' \d ** 3 ]*`, runs as a
+loop. Outside a token, a greedy repeat of a class or a literal, such as
+`\s+` in a `regex`, takes as many as it can in a loop, then gives them
+back one at a time, longest first, without matching any again: that
+took the sections grammar's `<?after <[.!?:]> \s+> What` from 37 ms to
+14 ms. A capture and its match are one allocation. And a search keeps
+its state for the grammar's next, in a `sync.Pool`, with the slots and
+the rules it has looked up, each by a number its name is given, rather
+than through the grammar and its parents at every call; so searching
+many short texts, as jdc-lab does line by line, sets them up once. These
+are behind `fastPaths` too, and take the same steps;
+`TestStatesShared` searches one grammar from several goroutines at once,
+some stopped by `StepLimit`, and CI runs it with the race detector.
+[Roadmap 2026-0025's record](changes/2026-0025-a-faster-matcher.md) has
+each change's numbers, and what was tried and reverted. scalar v0.6.4 then
+made a match's hash values in one allocation, which took a pay parse
+to 5.0 µs, with 86 allocations rather than 126.
 
 ## Taking up a new scalar
 

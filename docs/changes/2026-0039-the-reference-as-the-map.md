@@ -196,4 +196,24 @@ it, and nothing the reference says is only in its old form.
 - **Coverage now:** `Option` has no place, and "Mistakes in grammars"
   links to no recipe.
 
+### 2026-0040: "Parsing", the same day
+
+- **Rewritten,** with a part of its own for options, which gives `Option`
+  a place, the last exported name without one.
+- **Speed is split, as D3 says.** The reference keeps what makes a
+  grammar fast or slow, as seven things to do or expect, with a table of
+  figures. How each speed-up was made, word for word, is now
+  MAINTAINING.md's "How the matcher is fast", beside "Where things are".
+  `TestReferenceResolves` checks that document too, as it names most of
+  the tests.
+- **The figures were measured again.** The old section set a search with
+  skipping, 28 µs, against one without, 1.6 ms, but the second was from
+  before the matcher was made faster. With skipping turned off today,
+  it's 194 µs, against 26 µs with it: about seven times, not nearly
+  sixty.
+- **The error naming a reserved capture** changed from run to run, found
+  writing "The match". It's fixed, with a test that failed first.
+- **Coverage now:** every name has a place, and "Mistakes in grammars"
+  links to no recipe.
+
 [voice]: https://github.com/nukopian/claude-practice/blob/main/VOICE.md

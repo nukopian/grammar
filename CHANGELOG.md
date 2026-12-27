@@ -37,6 +37,11 @@ release's entry when `main` is moved to it and tagged
   looked up, and accented letters. "Differences from Raku" lists one more
   that was missing: a capture can't be called `from`, `to` or `made`
   (roadmap 2026-0040).
+- Docs: the reference's "Parsing" is rewritten, with the options in a
+  table. "Speed" says what makes a grammar fast or slow, with figures
+  measured again; how each speed-up was made has moved to
+  [MAINTAINING.md](docs/MAINTAINING.md#how-the-matcher-is-fast) (roadmap
+  2026-0040).
 
 ## v0.6.1 (2026-12-13)
 

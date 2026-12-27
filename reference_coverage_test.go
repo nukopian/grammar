@@ -251,9 +251,7 @@ func TestEveryNameInTheReference(t *testing.T) {
 	})
 }
 
-var referenceNamesNotYet = []string{
-	"Option",
-}
+var referenceNamesNotYet = []string{} // every name has a place: keep it so
 
 // Every piece of syntax is in a code span in the reference.
 func TestEverySyntaxInTheReference(t *testing.T) {
@@ -324,28 +322,35 @@ func anchors(t *testing.T, path string) map[string]bool {
 	return out
 }
 
-// What the reference links to, and the tests it names, exist.
+// What the reference and MAINTAINING.md link to, and the tests they name,
+// exist: MAINTAINING has the matcher's history, which names many.
 func TestReferenceResolves(t *testing.T) {
-	doc := withoutCode(readReference(t))
-	for _, m := range link.FindAllStringSubmatch(codeSpan.ReplaceAllString(doc, ""), -1) {
-		if strings.Contains(m[1], "://") {
-			continue
-		}
-		path, anchor, hasAnchor := strings.Cut(m[1], "#")
-		file := referencePath
-		if path != "" {
-			file = filepath.Join("docs", path)
-		}
-		if _, err := os.Stat(file); err != nil {
-			t.Errorf("the reference links to %s: %v", m[1], err)
-		} else if hasAnchor && !anchors(t, file)[anchor] {
-			t.Errorf("the reference links to %s, but %s has no such heading", m[1], file)
-		}
-	}
 	funcs := testFuncs(t)
-	for _, name := range testName.FindAllString(doc, -1) {
-		if !funcs[name] {
-			t.Errorf("the reference names %s, which isn't in the package's tests", name)
+	for _, doc := range []string{referencePath, "docs/MAINTAINING.md"} {
+		b, err := os.ReadFile(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := withoutCode(string(b))
+		for _, m := range link.FindAllStringSubmatch(codeSpan.ReplaceAllString(text, ""), -1) {
+			if strings.Contains(m[1], "://") {
+				continue
+			}
+			path, anchor, hasAnchor := strings.Cut(m[1], "#")
+			file := doc
+			if path != "" {
+				file = filepath.Join("docs", path)
+			}
+			if _, err := os.Stat(file); err != nil {
+				t.Errorf("%s links to %s: %v", doc, m[1], err)
+			} else if hasAnchor && !anchors(t, file)[anchor] {
+				t.Errorf("%s links to %s, but %s has no such heading", doc, m[1], file)
+			}
+		}
+		for _, name := range testName.FindAllString(text, -1) {
+			if !funcs[name] {
+				t.Errorf("%s names %s, which isn't in the package's tests", doc, name)
+			}
 		}
 	}
 }

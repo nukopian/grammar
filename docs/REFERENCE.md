@@ -1678,304 +1678,195 @@ accented letters of Western Europe.
 
 ## Parsing
 
-A compiled grammar runs over text with these: `Parse` and `Subparse`
-match from the start of the text, `Find`, `FindAll` and `Split` search
-it, and `ParseErr` and `SubparseErr` say why a parse failed.
+Once a grammar is compiled, you run it over text, and which method you
+use depends on where the match has to be. `Parse` wants the whole text to
+match, `Subparse` its start, and `Find` and `FindAll` look anywhere in it.
+The guide's [Reading a match](HOWTO.md#reading-a-match) shows the
+difference, and [Parse, subparse and
+match](HOWTO.md#parse-subparse-and-match) puts them beside Raku's.
 
-| Method | Does |
+| Method | Gives | When nothing matches |
+|---|---|---|
+| `g.Parse(text)` | the match, if it's the whole text | undef |
+| `g.Subparse(text)` | the match from the start of the text, wherever it ends | undef |
+| `g.Find(text)` | the first match anywhere | undef |
+| `g.FindAll(text)` | every match, from left to right, none overlapping | an empty list |
+| `g.Split(text)` | the text between matches, with each match's text in its place | a list of the whole text |
+
+Undef is scalar's word for no value. `Defined()` on it is false, and you
+can read through it safely, as [When text doesn't
+match](#when-text-doesnt-match) shows. `ParseErr`, `SubparseErr`,
+`FindErr` and `FindAllErr` do the same jobs and also say why nothing
+matched. They're under [Errors](#errors).
+
+`Split` keeps what it splits at, as Raku's `split` does with `:v`, so
+splitting "a, b" at `', '` gives "a", ", " and "b". The guide's [Cutting
+a description into
+sections](HOWTO.md#cutting-a-description-into-sections) uses it.
+
+You can use one grammar from several goroutines at once.
+
+### Options
+
+An `Option` after the text changes how one call matches. The guide's
+[Starting somewhere else](HOWTO.md#starting-somewhere-else) and
+[Overlapping matches](HOWTO.md#overlapping-matches) show most of them.
+
+| Option | What it does |
 |---|---|
-| `g.Parse(text)` | match all of text, as Raku's `.parse` |
-| `g.Subparse(text)` | match from the start of text, not necessarily to the end |
-| `g.Find(text)` | the first match anywhere in text |
-| `g.FindAll(text)` | every match in text, left to right, not overlapping unless given `Overlap()` or `Outermost()` |
-| `g.Split(text)` | the text between matches, with each match's text in place, as Raku's `split` with `:v` does |
-| `g.ParseErr(text)`, `g.SubparseErr(text)` | as `Parse` and `Subparse`, with a `*ParseError` saying why when the text doesn't match |
+| `Rule("name")` | Starts at that rule rather than `TOP`. A name the grammar hasn't got panics. |
+| `Pos(n)` | Starts n characters into the text. |
+| `Actions(a)` | Turns matches into values. See [Actions](#actions). |
+| `Overlap()` | Has `FindAll` find matches that overlap. |
+| `Outermost()` | The same, less any match that's inside another. |
+| `Trace(w)` | Writes each rule to `w` as it's tried. See [Watching a parse](#watching-a-parse-trace). |
 
-Each returns undef (or an empty array) when nothing matches. The undef is
-read-only, so reading through it leaves it undef (see
-[When text doesn't match](#when-text-doesnt-match)).
-Each takes
-options: `grammar.Rule("name")` to start somewhere other than `TOP`,
-`grammar.Pos(n)` to start n characters in, `grammar.Actions(a)`, and
-for `FindAll`, `grammar.Overlap()` and `grammar.Outermost()`.
+**`Pos`** is Raku's `:pos`. `Parse` and `Subparse` match from there, and
+the others search from there. It isn't the same as cutting the start off
+the text, as what's before is still there to be looked at: a lookbehind
+sees it, and `<<` won't match in the middle of a word. The match's
+positions are those of the whole text.
 
-**Starting part-way in.** `Pos(n)` is Raku's `:pos`: `Parse` and
-`Subparse` match from there (`Parse` still to the end), and `Find`,
-`FindAll` and `Split` search from there. Unlike matching a slice of the
-text, what's before is still there: a lookbehind sees it, and `<<` won't
-match in the middle of a word. The match's positions are the whole
-text's. [job-meta](https://github.com/nukopian/job-meta)'s occupation
-coder uses it to try a word list at each word of a job title.
+**`Overlap`** is Raku's `:ov`. `FindAll` usually goes on from the end of
+each match, so it can't find one that starts inside another. In "in this
+role you will need", a list with "in this role you will" and "you will
+need" finds only the first. With `Overlap`, `FindAll` gives a match from
+each place that one can start, the one `Find` would give there. That
+suits sorting texts by the phrases in them, where each phrase counts.
 
-**Overlapping matches.** `FindAll` goes on from the end of each match,
-so a match that starts inside another is never found: in "In this role
-you will need", a list with "in this role you will" and "you will need"
-gives only the first. `Overlap()` is Raku's `:ov` (`:overlap`): a match
-from each position where one starts, each the match `Find` would find
-there, so at most one per position. For a word list, that's every phrase
-in the text, except a shorter phrase starting where a longer one does,
-as a list is one atom. That's for classifying text by the phrases in
-it, where each one counts.
+**`Outermost`** is for when a phrase inside a longer one shouldn't count.
+On jdc-lab's section headings, the "profile" in "Company Profile"
+outvoted "company profile" itself. `Outermost` drops any match that lies
+wholly inside another, so "profile" goes, and "you will need", which
+reaches past the end of the phrase before it, stays. It does what
+`Overlap` does as well, so you needn't give both. Raku has nothing like
+it.
 
-The guide's [Overlapping matches](HOWTO.md#overlapping-matches) shows
-both options.
-
-A phrase wholly inside a longer one is found too, as it starts at a
-position of its own: with "role" in the list as well, it's found from 8,
-inside "In this role you will". That may not be what you want: tried on
-jdc-lab's section headings, "profile" inside "Company Profile" outvoted
-"company profile". `Outermost()` keeps only the matches that aren't
-inside another: "you will need", which reaches past the end of "in this
-role you will", stays, but "role" and "profile" go. It implies
-`Overlap()`, so it's the one option to give. An empty match at another's
-end is inside it. Raku has no such adverb; it's written in Raku as
-`:ov`, then a `grep` dropping each match whose `.from` and `.to` lie
-within a longer one's.
-
-The other methods ignore it: Raku's `.parse`, `.subparse` and `.split`
-take no `:ov`, and `Find`'s first match is the same either way. Raku's
-`:ex` (`:exhaustive`), every way of matching at each position, isn't
-here; see [the gaps](#missing-raku-features).
+Only `FindAll` and `FindAllErr` take any notice of those two. Raku can
+also find every way to match at each place, with `:ex`, and grammar
+can't: see [the gaps](#missing-raku-features).
 
 ### Into Go structs: `To`, `ToAll` and `Values`
 
-`grammar.To[T](m)` fills a struct from a match.
+`grammar.To[T](m)` fills a Go struct, or any other type, from a match.
+Name your captures as you name your fields, and there's nothing else to
+write. The guide's [Plain data, and
+structs](HOWTO.md#plain-data-and-structs) fills one from a job title.
 
-The guide's [Plain data, and structs](HOWTO.md#plain-data-and-structs)
-fills one from a job title.
+It works in two steps. First, `grammar.Values(m)` reduces the match to
+plain data, each capture to the first of these that it has:
 
-It reduces the match with `grammar.Values`, which turns each match, at
-every level, into:
+1. its `made` value, from an action or a word list;
+2. a hash of its own captures, each reduced in the same way;
+3. its text.
 
-1. its `made` value, if an action made one (a word list's rule makes its
-   canonical value);
-2. otherwise, if it has captures, a hash of them, each reduced the same way;
-3. otherwise its text.
+Then scalar's `To` fills the type. Names match whatever their case, as
+with `encoding/json`. Where a name can't be a field's, such as `0` or
+`pay-range`, give the field a tag: `` `json:"pay-range"` ``. A capture
+that isn't there leaves its field at zero.
 
-Then `scalar.To` fills the struct, matching capture names to field names
-ignoring case, as `encoding/json` does. Use a json tag for a name that
-can't match a field, such as a positional capture (`json:"0"`) or a rule
-called `pay-range`. A capture that didn't match leaves its field at its
-zero value. When the text didn't match at all, `To` returns
-`grammar.ErrNoMatch`, so a failed parse isn't mistaken for an empty struct.
+So you need an action only where a value isn't its text, such as a
+number. `Values` is useful by itself too, for data to read with `At`.
 
-So the usual pattern is: let the grammar's capture names be your field
-names, give an action only to rules whose value isn't their text (a number,
-say), and call `To`. `Values` on its own gives the reduced match as
-`scalar` data, for reading with `At`.
+`grammar.ToAll[T](matches)` does it for all that `FindAll` found, and
+gives a `[]T`. A word list's canonical values come back as plain strings
+from `ToAll[string]`, as in the guide's [Job
+titles](HOWTO.md#job-titles). Raku's nearest is `@matches».made`.
 
-`grammar.ToAll[T](matches)` is `To` for `FindAll`: it reduces each match
-the same way and gives a `[]T`, in the order found. A word list's
-canonical values come back as Go strings, with no scalar in sight.
-
-The guide's [Every match into a
-slice](HOWTO.md#every-match-into-a-slice) fills structs, and its [Job
-titles](HOWTO.md#job-titles) strings.
-
-Finding nothing gives an empty slice, not `ErrNoMatch`, as no match is
-an answer for a search. An error names the match by its index, such as
-`[1]`. Raku's nearest is `@matches».made`.
+**When there's no match,** `To` returns the error `grammar.ErrNoMatch`,
+so you can't mistake a failed parse for an empty struct. `ToAll` returns
+an empty slice and no error, as finding nothing is an answer. When a
+value doesn't fit its field, the error says where, and `ToAll`'s starts
+with the match's index, as in `[1]`.
 
 ### Actions
 
-`grammar.Actions(a)` calls a's method for each rule that matched, named
-after the rule: `amount` calls `Amount`, and `pay-range` or `pay_range`
-calls `PayRange`. The method takes the match and returns its made value.
+An action is a Go function that says what a rule's match is worth: 45000
+for "45k", say. What it returns is the match's `made` value, which `To`
+reads in place of the text. The guide's [Actions as
+methods](HOWTO.md#actions-as-methods) turns a pay range into numbers.
 
-The method's type is `func(m *scalar.SV) any`, and the guide's [Actions
-as methods](HOWTO.md#actions-as-methods) has some.
+You give a grammar's actions to `Actions` in one of two forms, and each
+takes the match and returns any value:
 
-Inside an action, `m.At("~")` is the text the rule matched, and
-`m.At("num.~")` the text of its `<num>`; `m.At("num.made")` is what `<num>`'s
-own action returned.
+- **A type with a method for each rule,** `func(m *scalar.SV) any`. The
+  method has the rule's name with a capital: `amount` calls `Amount`,
+  and `pay-range` or `pay_range` calls `PayRange`.
+- **A map** from a rule's name to its function,
+  `map[string]func(*scalar.SV) any`.
 
-A `map[string]func(*scalar.SV) any`, keyed by rule name, works too. Actions
-run innermost first, so a rule's action can read the made values of the
-rules it called. Rules without an action are left alone.
+A rule without an action is left alone. In an action, `m.At("~")` is the
+rule's text, and `m.At("num.made")` what `num`'s own action made, as
+actions run from the innermost rule out.
 
-Actions run when the match is built, once the parse is over, except for
-the matches a [code assertion](#code-assertions) reads, whose actions run
-when it reads them, so that it sees their made values. Either way, each
-match's action runs once.
+They run once the whole match has succeeded, and once for each match in
+it, so none runs for something tried and given up. Raku runs each as its
+rule matches: see [Differences from Raku](#differences-from-raku). There's
+one exception. A [code assertion](#code-assertions) needs the `made`
+values of what it reads, so those actions run when it reads them.
 
 ### Speed
 
-`Find` and `FindAll` work out, from the grammar, every character a match
-could start with, and skip positions where none does. A pay grammar can
-only start at a `£`, so a search for pay in a 4 KB posting skips almost
-everything, and takes about 28 µs (`BenchmarkFindAll`); trying the grammar
-at every position took 1.6 ms. The characters are kept as a table of the
-ASCII ones as well, worked out once, so most positions are a lookup
-(`startsTable`; `TestStartsTableChangesNothing` checks the table says
-what the starts do). The starts are worked out once for each rule searched
-for, and kept until a grammar changes, so a program that searches one
-grammar for several rules in turn, with `Rule`, works each rule's out
-once. Until 2026-11-03 only the last rule's were kept, and searching
-each line of a rota for four rules in turn (`BenchmarkFindRules`) took
-737 µs; it took 335 µs, with 42% fewer allocations, and with needs
-(below), 310 µs. A grammar of
-common words, which can start almost anywhere, gains less: about twice as fast. A grammar that starts
-with `Re` asks regexp2 where the pattern next matches, and skips every
-position before it: searching that posting for `Re(£\d[\d,]*(?:k\b)?)`
-takes about 40 µs (`BenchmarkFindRe`), where trying it at every position
-took 440 µs. Where the start can't be worked out, as for a grammar that
-can match empty text, or an `Re` pattern that can, or that uses `\G`,
-nothing is skipped. The results are the same either way:
-`TestStartsChangeNothing` checks that on every Raku case, and
-`TestReStartsChangeNothing` on grammars starting with `Re`.
+Most grammars are quick enough without any thought: a pay range parses in
+about 5 µs, and a 4 KB posting is searched for pay in about 26 µs. When
+one isn't, it's usually for one of the reasons here. The guide's [Runaway
+matches](HOWTO.md#runaway-matches) deals with the worst of them.
 
-Skipping starts can't help a grammar that can start almost anywhere,
-such as pay with an optional currency sign and a space before the
-figure, which can start at every space. So `Find`, `FindAll` and `Split`
-also work out a set of characters every match holds at least one of, its
-needs: a digit, for that pay grammar. A sequence needs what its rarest
-item needs, guessed by how many ASCII characters each set holds; an
-alternation needs what all its branches do together; a repeat that may
-match nothing, a lookaround, a backreference, a regex terminal (`Re`) and
-a code assertion need nothing. No match can start after the last needed
-character in the text, so no position after it is tried, and a text
-with none is rejected without trying the grammar at all. `Find` and
-`FindAll` check an ASCII text as it is, before reading it into runes in
-NFC, and any other text after, as NFC can compose a needed character from
-others. A 100-character line of prose with no digit costs about 0.34 µs,
-where it cost 2.6 µs; searching each line of a posting for pay
-(`BenchmarkFindProse`) is 38% faster, most of what's left being the
-lines that hold pay, and searching a rota's lines for clock times
-(`BenchmarkFindRules`) 7%. jdc-lab searches each line of 2,000 ads for facts,
-and checks by hand first for a digit, before its pay, hours, postcode
-and figure grammars: with needs, those checks still save 2% of its time
-(466 against 477 ms) and 17% of its allocations (1.92 against 2.30
-million, 2026-11-09), as a rejected search still allocates (see
-[the gaps](#gaps-and-possible-additions)). The needs
-are kept with the starts, and the results are the same either way
-(`skipNeeds`): `TestNeedsChangeNothing` checks every search, and
-`FindErr`'s report, on every Raku case, each also with its digits, its
-letters, its punctuation or its spaces taken out.
+- **Compile a grammar once,** in a package-level variable, and not each
+  time you use it.
+- **Start with something distinctive.** `Find` and `FindAll` work out
+  which characters a match can start with, and skip every place that has
+  another. A pay grammar that starts with `£` tries two places in that
+  posting. With the skipping turned off, the search took 194 µs. A
+  grammar of common words gains least.
+- **Or have something every match needs.** A pay grammar whose `£` is
+  optional can start almost anywhere, but every match has a digit in it,
+  so a text without one is turned down at once. The same goes for the
+  phrases of a word list. Searching a posting's lines for such a grammar
+  took 283 µs, and 453 µs without this.
+- **Anchor with `^`** what can only be at the start of the text, and only
+  that place is tried. `^^` doesn't have the same effect.
+- **Use a `token`, not a `regex`,** wherever you can. A `regex` that
+  nearly matches can try a great many ways before it gives up. See
+  [Runaway matches](#runaway-matches).
+- **Give a lookbehind a limit.** `<?after x>` looks for places where x
+  could have started. If x has a longest length, as `'£'` and
+  `\s ** 0..3` do, it looks back no further than that, and with `\s*` or
+  `\s+` it may look much further. At every place in a 4 KB text,
+  `<?after '£'>` took 0.25 ms in all, and `<?after <[.!?:]> \s+>`
+  13 ms.
+- **Expect less where grammar can't see in.** A grammar that can match
+  nothing at all, or starts with a `Re` that can, skips nothing. A `Re`
+  that can't is skipped to by the regex itself, and is nearly as quick.
 
-A word list's needs of characters are weak, the first letters of its
-phrases, in every case under `FoldCase`, which most lines of prose
-hold. So `Find` and `FindAll` also work out phrase needs: strings every
-match holds one of. A literal needs itself; a word list, for each of
-its phrases, plurals included, the phrase's longest word, which every
-way of writing it holds, however its spacing is written; a sequence
-needs its best item's, guessed by its shortest string; an alternation
-and a pattern list all their branches'. A text that holds a needed
-character is checked for them too, in one pass, before it's read into
-runes; as only ASCII text is answered for, a phrase with a character
-that isn't ASCII adds nothing, and a literal that isn't, under `:i`,
-needs nothing, as `ſ` matches "s". A rule with more than 512 phrase
-needs, as a list of that many phrases each with a word of its own has,
-has none, as checking a text for so many isn't worth it. Searching lines of prose for a list
-of phrases and a pattern list, most lines holding neither
-(`BenchmarkFindPhrases`), takes 84% less time, with 70% fewer
-allocations, and jdc-lab's sieve, which asks each line about its cues
-so, 22% less, where 98% of those searches found nothing
-([roadmap 2026-0026's record](changes/2026-0026-phrase-needs.md)).
-`TestPhrasesChangeNothing` checks lists with each option that changes
-how a phrase is written, and `TestNeedsChangeNothing`, which turns both
-kinds of needs off, every Raku case (`skipPhrases` turns off these
-alone).
+None of the skipping changes what's found, only how soon. Tests compare
+the results with it and without.
 
-An alternation, `|`, skips the same way: a branch that can't start with
-the next character isn't tried. For `token TOP { <pay> | <hours> |
-<pattern> }`, most positions rule out two of the three. Each branch's
-starts are worked out as the grammar's are, once for the alternation, and
-kept, so this took searching each line of a posting for facts
-(`BenchmarkFindLines`) 27% faster, and a pay parse 8%. A skipped branch
-takes no steps, so a call can count fewer against `StepLimit` than with
-skipping off (`skipBranches`); `TestBranchSkipsChangeNothing` checks
-that every result and failure report is the same either way, and that
-the steps are never more.
+These are the benchmarks behind the figures, medians of three runs on an
+Apple M2 with Go 1.26, on 2026-12-27:
 
-A grammar whose every match starts with `^`, as one reading a line's
-opening past any bullet does, can start with almost any character, so
-its starts skip little. `Find`, `FindAll` and `Split` work out, with the
-starts, whether every match starts with `^`, and if so try only the
-start of the text: searching lines of prose for such a grammar
-(`BenchmarkFindAnchored`) takes 27% less time. `^^` isn't worked out, as
-trying only the start of each line cost searches that skip most
-positions 5%, wherever the check was made ([roadmap 2026-0032's
-record](changes/2026-0032-anchored-search.md)).
-`TestAnchorsChangeNothing` checks that the results are the same either
-way.
+| Benchmark | Does | Takes |
+|---|---|---|
+| `BenchmarkParse` | parses "£45,000 - £55,000 per annum" | 4.8 µs |
+| `BenchmarkFindAll` | finds the pay in a 4 KB posting | 26 µs |
+| `BenchmarkFindRe` | the same, with a grammar that's one `Re` | 38 µs |
+| `BenchmarkFindProse` | searches a posting's 120 lines for pay, `£` optional | 283 µs |
+| `BenchmarkFindLines` | searches a posting's lines for pay, hours and patterns | 0.37 ms |
+| `BenchmarkLookbehind` | tries a lookbehind throughout a 4 KB text, with a limit and without | 0.25 ms, 13 ms |
 
-A lookbehind, `<?after …>`, matches its pattern ending where it is, so it
-tries starts before that, latest first. It narrows them the same way:
-only as far back as its pattern can reach, when that's bounded (`'£'`,
-`\d ** 1..3`, a rule that matches a fixed length, a word list without
-`LooseSpacing`, as far as its longest phrase), and only where its
-pattern can start (`<[.!?:]> \s+` only at punctuation). Before, it tried
-every start back to the beginning of the text, so `FindAll` took time in
-proportion to the square of the text's length. On a 4 KB text
-(`BenchmarkLookbehind`), `<?after '£'> \d+` went from 137 ms to under
-1 ms, and the sections grammar's `<?after <[.!?:]> \s+> What` from
-425 ms to 40 ms. Unbounded patterns still try every start they could
-begin at, so they stay slower: `<!after @hedges \s*>`, unbounded, took
-job-meta's hours package past `StepLimit` on a 37 KB text; with
-`\s ** 0..3` it takes 66 ms. `TestLookbehindChangesNothing` and `FuzzMatch` check that
-the narrowing changes no results.
+**Against a parser generator:** Participle, on the same job, is a little
+over twice as fast. Parsing pay into a struct took 12.3 µs with grammar
+and 5.5 µs with Participle v2.1.4, and finding it at the end of a 4 KB
+posting 30.3 µs against 11.4 µs. Most of grammar's extra time goes on
+building the match as scalar data, and then reading that into the struct.
+The guide's [A grammar or a parser
+generator?](HOWTO.md#a-grammar-or-a-parser-generator) has the program,
+and when each is the better choice. The benchmarks are beside it, in
+`testdata/howto/participle`.
 
-The matcher has fast paths, which skip machinery that can't change the
-result. Inside a token, committing to an atom that can match only one
-way, a literal, a class, an anchor, a regex or a backreference, needs no
-closure to catch its first match, so the atom is matched directly; and a
-greedy repeat of a class or a literal, such as `\d+` or `\s*`, takes as
-many as it can and never gives one back, so it runs as a plain loop
-rather than through closures and recursion. Together they took a pay
-parse from 12.5 µs to 9.3 µs, and a third of its allocations
-(`BenchmarkParse`), and `FindAll` on a posting 8%. Two more (2026-10-31)
-cut what the matcher allocates. Committing to a rule's body or a branch's
-first match keeps the result in a slot on the match's state, reused from
-one call to the next, instead of a new closure each time; and a sequence
-steps over a run of literals, classes and anchors in a loop. Together
-they took a pay parse from 10.5 µs to 8.3 µs, and searching each line of
-a posting for facts, as jdc-lab does (`BenchmarkFindLines`), from
-1.87 ms to 1.13 ms, with two thirds fewer allocations. The loops take the
-same steps and reach the same depths as before, so `StepLimit` and
-`DepthLimit` are reached at the same point. All sit behind a switch,
-`fastPaths`:
-`TestFastPathsChangeNothing` compares every result, failure report and
-step count with them on and off, over every Raku case,
-`TestFastPathsKeepLimits` does the same under tight limits, and
-`FuzzMatch` checks them too.
-
-A third round (2026-11-02) took a pay parse from 8.4 µs to 5.5 µs, with
-44% fewer allocations, and `BenchmarkFindLines` from 1.14 ms to
-0.39 ms, with 84% fewer; jdc-lab's own searches of postings took half
-the time they did. Inside a token, a sequence steps over anything it
-commits to in its loop, rules and groups as well as atoms, and a greedy
-repeat of anything that commits, such as `[ ',' \d ** 3 ]*`, runs as a
-loop. Outside a token, a greedy repeat of a class or a literal, such as
-`\s+` in a `regex`, takes as many as it can in a loop, then gives them
-back one at a time, longest first, without matching any again: that
-took the sections grammar's `<?after <[.!?:]> \s+> What` from 37 ms to
-14 ms. A capture and its match are one allocation. And a search keeps
-its state for the grammar's next, in a `sync.Pool`, with the slots and
-the rules it has looked up, each by a number its name is given, rather
-than through the grammar and its parents at every call; so searching
-many short texts, as jdc-lab does line by line, sets them up once. These
-are behind `fastPaths` too, and take the same steps;
-`TestStatesShared` searches one grammar from several goroutines at once,
-some stopped by `StepLimit`, and CI runs it with the race detector.
-[Roadmap 2026-0025's record](changes/2026-0025-a-faster-matcher.md) has
-each change's numbers, and what was tried and reverted. scalar v0.6.4 then
-made a match's hash values in one allocation, which took a pay parse
-to 5.0 µs, with 86 allocations rather than 126.
-
-Against Participle, a parser generator, on the same job: pay parsed
-into a struct, through actions and `To`, and found in a long posting.
-The guide's [A grammar or a parser generator?](HOWTO.md#a-grammar-or-a-parser-generator)
-has the program, and its folder, `testdata/howto/participle`, the
-benchmarks beside it. On an Apple M2, with Go 1.26 and Participle
-v2.1.4, six runs each (2026-12-13): parsing "£45k – £55,000 per annum"
-took 12.3 µs with grammar and 5.5 µs with Participle, with 267
-allocations against 91; finding the pay at the end of a 4 KB posting
-took 30.3 µs against 11.3 µs. That's about two and a half times as
-fast, on both. Most of grammar's extra time is building the match as
-scalar data, which a bare match (`BenchmarkParse`, 5.0 µs) leaves out,
-and then reading it into a struct. Participle's search is the program's
-own, trying only at each `£`; giving the parser 100 bytes after each,
-rather than the rest of the posting, made no difference.
+How the matcher does all this, what each change to it gained, and the
+tests that hold it to the same results are in [How the matcher is
+fast](MAINTAINING.md#how-the-matcher-is-fast), for anyone changing it.
 
 ## Errors
 
@@ -2351,7 +2242,8 @@ What this package doesn't do yet, and what it would take. Where it
 behaves differently from Raku has its own section,
 [Differences from Raku](#differences-from-raku). Each entry says when you'd need it, so
 that it's clear which to do first when the need comes up. Which are
-planned, and in what order, is in the [roadmap](../ROADMAP.md).
+planned, and in what order, is in the [roadmap](../ROADMAP.md). How the
+code is laid out is in [Where things are](MAINTAINING.md#where-things-are).
 
 **Effort** is a rough guide for someone new to the code:
 
@@ -2365,36 +2257,6 @@ planned, and in what order, is in the [roadmap](../ROADMAP.md).
 
 **Fixable** is *yes*, *partly* (it can be done, but not quite as Raku does
 it), or *by design* (it's deliberate; change it only for a good reason).
-
-### Where things are
-
-Before changing anything, it helps to know how the package is put together:
-
-- **[node.go](../node.go)** has the matcher: one type per kind of node, each
-  with a `match` method. Matching is continuation-passing: a node calls
-  `k` for each way it can match, and returning false means "try another
-  way", which is all backtracking is. `step` is where a token's ratchet
-  happens: it commits to a node's first match, except where `extendable`
-  says a frugal quantifier inside may still need to take more.
-- **[grammar.go](../grammar.go)** has grammars, roles, rule lookup (by name,
-  when called, so overriding works), the capture scopes worked out from
-  each rule (`newScope`: which captures are arrays), turning matches into
-  scalar data (`build`), and actions.
-- **[assert.go](../assert.go)** has code assertions, and the match so far
-  they're given (`sofar`), built from the scope's captures since the
-  mark `start` put on its capture list where it started. Only a rule,
-  group or lookaround with an assertion in it (`hasCode`) has one, so
-  other grammars run as they did; where a scope starts isn't in `env`,
-  as every field of `env` is passed in a register at every step. An
-  assertion that names the captures it reads is given `only` those,
-  which `namedReads` switches off for tests to compare.
-- **[syntax.go](../syntax.go)** is the Raku-syntax parser: hand-written
-  recursive descent that produces the same nodes as the Go builder.
-- **[words.go](../words.go)** has word lists: a trie for exact phrases and one
-  for case-folded phrases.
-- **[raku_test.go](../raku_test.go)** compares match trees with Raku's. Any
-  change to how matching behaves should start with a case there, and Raku
-  saying what's right.
 
 ### Missing Raku features
 
@@ -2413,7 +2275,7 @@ Before changing anything, it helps to know how the package is put together:
 |---|---|---|---|---|
 | **A rejected search still allocates.** `Find` and `FindAll` reject a text that can't hold a match before reading it (see [Speed](#speed)), but still allocate: `FindAll` its empty array, and a call with options, such as `Outermost`, those. Text that isn't ASCII isn't rejected at all. | Searching many short texts, most holding no match, as jdc-lab does line by line: without its checks by hand for a digit, before four of its grammars, it makes 20% more allocations, 25% more bytes, and takes 2.4% longer (2.30 against 1.92 million allocations, 478 against 466 ms, 2026-11-09). | Profile a rejected search's allocations first. Then, perhaps, a shared empty result, if scalar can make one that can't be changed; options prepared without allocating; and, for text that isn't ASCII, a check of its needs that NFC can't defeat. Roadmap 2026-0027. | yes | 1–2 |
 | **`Find` can't skip positions for some grammars.** It skips positions where no match can start, but only when it can work that out: not for a grammar that can match empty text, or that starts with an `Re` pattern that can, or that uses `\G`, as those could start anywhere. Such grammars search at about the old speed. | Searching long texts with grammars like those. | A grammar that can match empty text matches everywhere, so there's nothing to skip. An `Re` pattern with `\G` could be asked position by position, as now. A grammar starting with any other `Re` skips by asking regexp2 where the pattern next matches ([roadmap 2026-0010's record](changes/2026-0010-find-skipping-positions-for-regex-terminals.md)), which is exact; working out the pattern's first characters, or taking them as a hint, was considered and rejected, as either could be wrong and silently drop matches. That costs `BenchmarkFindAll`, whose grammar has no `Re`, about 3% (1.4 µs on 4 KB), for the check at each position. | partly | 1 |
-| **The matcher still makes closures for some steps.** Fast paths, behind `fastPaths`, took most away (see [Speed](#speed)): a pay parse went from 12.5 µs and 532 allocations to 9.3 µs and 359 (2026-10-19), to 8.3 µs and 225, with `once` keeping its results in slots on the state and `seq` stepping over atoms in a loop (2026-10-31; roadmap 2026-0009's [record](changes/2026-0009-fewer-closures-in-the-matcher.md)), then to 5.5 µs and 126, with sequences and repeats under ratchet stepping over whatever they commit to, states kept between searches, and more (2026-11-02; roadmap 2026-0025's [record](changes/2026-0025-a-faster-matcher.md)). What's left: outside a token, each step of a sequence over anything but an atom still makes a continuation, as does a repeat of anything but a class or a literal, and a rule call makes its match node and capture as it matches, even where backtracking then throws them away. | Parse speed at high volumes, with `regex` rules. | Making match nodes only for the match that's kept would need captures held some other way until then; not yet looked into. A sequence's continuations can't be made once, as `once`'s are, as each carries the continuation for what follows the sequence, which differs at every call. The fast paths' trade-offs hold for any more: they duplicate what the general engine does, so a later change to an atom (case folding, failure reports) must be made in both; they must step aside for frugal, possessive or separated repeats and items that can match nothing; and they must leave failure reports alone, as the repeat loops do by running only when failures aren't being tracked. `TestFastPathsChangeNothing` and `TestFastPathsKeepLimits` compare both paths, and must cover a new one, with a planted bug to show they'd notice. A lexer was considered instead and rejected: it would make matching cheaper, but cost precise errors, word lists that span spaces, `Find` anywhere in text, and Raku compatibility. | yes | 2 |
+| **The matcher still makes closures for some steps.** Fast paths, behind `fastPaths`, took most away (see [How the matcher is fast](MAINTAINING.md#how-the-matcher-is-fast)): a pay parse went from 12.5 µs and 532 allocations to 9.3 µs and 359 (2026-10-19), to 8.3 µs and 225, with `once` keeping its results in slots on the state and `seq` stepping over atoms in a loop (2026-10-31; roadmap 2026-0009's [record](changes/2026-0009-fewer-closures-in-the-matcher.md)), then to 5.5 µs and 126, with sequences and repeats under ratchet stepping over whatever they commit to, states kept between searches, and more (2026-11-02; roadmap 2026-0025's [record](changes/2026-0025-a-faster-matcher.md)). What's left: outside a token, each step of a sequence over anything but an atom still makes a continuation, as does a repeat of anything but a class or a literal, and a rule call makes its match node and capture as it matches, even where backtracking then throws them away. | Parse speed at high volumes, with `regex` rules. | Making match nodes only for the match that's kept would need captures held some other way until then; not yet looked into. A sequence's continuations can't be made once, as `once`'s are, as each carries the continuation for what follows the sequence, which differs at every call. The fast paths' trade-offs hold for any more: they duplicate what the general engine does, so a later change to an atom (case folding, failure reports) must be made in both; they must step aside for frugal, possessive or separated repeats and items that can match nothing; and they must leave failure reports alone, as the repeat loops do by running only when failures aren't being tracked. `TestFastPathsChangeNothing` and `TestFastPathsKeepLimits` compare both paths, and must cover a new one, with a planted bug to show they'd notice. A lexer was considered instead and rejected: it would make matching cheaper, but cost precise errors, word lists that span spaces, `Find` anywhere in text, and Raku compatibility. | yes | 2 |
 | **Building a match's scalar data takes most of a parse.** Profiled after the fast paths (2026-10-19), building the match took 43% of `BenchmarkParse`'s time, scalar's own code 32%, most of it making each match's hash. Now that matching is faster (2026-11-02), building takes about two thirds of the time, and nine tenths of the allocations: each match makes its hash, its map, its value scalars, and another scalar to hold it. | Parse speed at high volumes. | Kept: scalar's `HV.Set` stores a new key without first making a placeholder (scalar v0.5.1), which took a parse from 9.30 to 9.13 µs, 8 allocations fewer. Kept: scalar v0.6.4's `Hash` makes a hash's value scalars in one allocation, rather than one each, which took a parse from 5.5 to 5.0 µs and 126 to 86 allocations (2026-11-02). Tried and reverted: making each match's hash in one `scalar.Hash` call with every key, so the map is sized once, made a parse slower, 9.13 to 9.58 µs and 21 allocations more, as building the list costs more than the growing it saves; and building through the builder's memo only the matches with two names, which every result makes and fills, made no difference (2026-11-02). Not pursued: building scalar values only when they're read. It would need a new kind of scalar value in scalar's core, honoured by every way of reading one; it could save most of a parse where results are hardly read, as in the benchmark, but little in real use, where `To` reads every field. A compact match, kept as positions and built into values only when read, with `To` filling a struct from the positions, is roadmap idea 2026-0031. | partly | 3 |
 | **A code assertion builds the match so far at each call,** as scalar data: its own hash and text, and every capture, or those its `Assertion` names. On a text of figures, mostly not pay, a pay grammar checking for a currency or a period with `<?{ pay($/) }>` searched in 1.85 ms building every capture (`BenchmarkAssert`), 1.44 ms naming the two it reads (`BenchmarkAssertReads`), and 1.14 ms with the same check made on its matches afterwards (2026-11-02). With actions, the match is also copied, as the result shares its captures, to stay read-only. | Grammars whose assertions are reached at many positions, at high volumes. | Kept: no copy when the parse has no actions, which took the search from 2.3 ms to 1.87 ms; and naming the captures read, which took it to 1.44 ms, −22% time, −20% bytes and −26% allocations ([roadmap 2026-0024's record](changes/2026-0024-building-only-what-a-code-assertion-reads.md)). Tried and reverted: each capture a lazy value from scalar (a `Lazy` tried on a branch, and dropped from scalar as this paid better), built when it's read, which needs nothing named but saved only 13% time, 9% bytes and 10% allocations (against 23%, 22% and 28% on the same scalar, before the wash-up gave the named match its undef `made`), as each lazy capture makes three allocations of its own, nearly what a small capture costs to build; it would also have made every read in scalar check for a lazy value. What's left is the match's own hash and text, made at each call, which the function may not read. | partly | 2 |
 | **Each match's text is a copy.** A match's `~` is rebuilt from the runes of the text, rather than being a slice of the original string. | Never, as measured. | Tried and measured, then reverted: sharing the original string (when it's valid UTF-8, with a cursor from rune positions to byte offsets) saved about 1% of allocations, made a parse no faster, and made `FindAll` on a 4 KB posting 20% slower, through checking the whole text was UTF-8 and walking the cursor to each match. Copying a match's few characters was always cheap, and storing text in a scalar allocates either way. | no | — |
