@@ -62,18 +62,6 @@ Nothing yet.
 
 ## Later
 
-### 2026-0011. Stemming in word lists
-
-**Serves:** word lists
-
-**Size:** M (3)
-
-Make a word's other forms when it's added, as `Plurals` does for
-regular plurals, so "visiting" matches a list that has "visit". English
-needs a real stemmer, such as Porter's. Synonym data rarely lists every
-form, and jdc-lab's word lists, which already lean on `Plurals`, would
-gain from it.
-
 ### 2026-0020. Each branch's declarative prefix
 
 **Serves:** Raku, speed
@@ -117,6 +105,16 @@ An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
 
-None yet.
+### 2026-0011. Forms of a word in word lists
+
+**Added:** 2026-10-25
+
+**Size:** S (2)
+
+A `Forms` option, whose function gives the other forms of a phrase as it's
+added, as `Plurals` gives its plural. The function brings the language, so
+grammar needs no stemmer of its own. It waits for a list that needs it: on
+jdc-lab's headings, stemming would have placed fewer than 1 percent more,
+many of them wrongly.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions
