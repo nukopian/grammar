@@ -56,7 +56,10 @@ make it honest for everyone else.
   rules on a line as Raku. `TestRakuParallels` runs each Raku program in
   the how-to's "Coming from Raku" in Rakudo, and checks it prints what
   its Go recipe, the one its `<!-- raku: ExampleX -->` marker names,
-  prints; a recipe whose name ends `_raku…` needs one. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
+  prints; a recipe whose name ends `_raku…` needs one. `TestReferenceMatchesRaku` runs the grammars of the
+  reference's examples, and `TestDifferencesFromRaku` each row of its
+  "Differences from Raku", in both languages: a new difference needs a
+  row and a case in `rakuDifferences`. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
   PATH; say so when you're relying on one that skipped. Any change to how
   matching behaves starts with a case there, and Raku saying what's right.
 - Fuzz targets: `FuzzCompile`, `FuzzMatch` and `FuzzWords`. Run the
@@ -125,6 +128,14 @@ make it honest for everyone else.
   shrink, and are empty: a new exported name or piece of syntax needs a
   recipe. Run the tests with `-update` to rewrite the guide from the
   code. The recipes are the package's examples on pkg.go.dev too.
+- The reference's code blocks are Example functions in
+  `example_reference_test.go`, for edges no recipe in the guide shows;
+  where one does, link to it. `TestReferenceExamples` keeps them in step
+  (`-update` rewrites the reference), and each needs an entry in
+  `referenceTexts`. `reference_coverage_test.go` checks that every
+  exported name and piece of syntax has a place in the reference, each
+  feature's section links to a recipe, and what it names and links to
+  exists. Its not-yet lists only shrink, for roadmap 2026-0040 to empty.
 - Examples use job-posting text, such as pay, hours and titles, as the
   postings put it, unless an example needs something neutral.
 - "Gaps and possible additions" in the reference lists what grammar doesn't

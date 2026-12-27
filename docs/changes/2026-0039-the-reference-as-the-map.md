@@ -1,6 +1,6 @@
 # 2026-0039. The reference as the map
 
-**Status:** in progress
+**Status:** 2026-0039 unreleased; 2026-0040 open
 
 **Decisions:** D1 settled: "you", present tense, contractions as in the
 guide. D2 settled: two items, the tests, then the rewrite. D3 settled:
@@ -69,7 +69,8 @@ and the phrasebook. With the guide in their place, and every one of its
 examples run, the reference is the one document whose code isn't
 checked, and it repeats what the guide now shows.
 
-**What's known,** found on 2026-12-27, reading the reference against the tests:
+**What's known,** found on 2026-12-27, reading the reference against the
+tests:
 
 - It names two examples that went with the old documents:
   `ExampleTrace_failure`, under Trace, and "the `StepLimitError`
@@ -107,5 +108,40 @@ history of speed moved, as D3 says; the not-yet lists emptied.
 **Done when,** for 2026-0040, the not-yet lists are empty, each term is
 explained where it's first used or linked to where the guide explains
 it, and nothing the reference says is only in its old form.
+
+## What happened
+
+### 2026-0039: the tests, 2026-12-27
+
+- **Outcome:** done, against its Done when. `example_reference_test.go`
+  has eleven examples, made from the reference's code blocks, and the
+  other blocks are links to the guide's recipes.
+  `TestReferenceExamples` keeps them in step, `TestReferenceMatchesRaku`
+  runs their grammars in Raku, but for those whose word lists go beyond
+  Raku's, and `TestReferenceCodeRuns` fails for a block that isn't an
+  example, and runs or checks the two shell commands.
+- **The differences:** 14 rows, 11 of them run in both languages. The
+  three that aren't run in Raku are `Caps`'s order, which changes from
+  run to run there, repeats of nothing, which loop for ever, and
+  `Trace`, as `Grammar::Tracer` isn't part of Rakudo. Every row that was
+  run proved true as written.
+- **A row that was no difference:** `<alias=name>` captures under both
+  names in Raku too, as the row itself said. It's in "What you might
+  assume" now.
+- **Coverage now:** every piece of syntax has a place in the reference.
+  Eleven exported names have none (`Grammar.Name`, `IsRole`, `New`, the
+  types and so on), and eleven sections link to no recipe. They're on
+  `referenceNamesNotYet` and `referenceLinksNotYet`, for 2026-0040.
+- **More than the plan:** `TestReferenceResolves` checks that every test
+  the reference names exists, as well as every link, since two examples
+  it named had gone unnoticed. Both are now links to the guide or gone.
+- **Each check was shown to notice a difference,** with a fault planted
+  in a copy of the repository: an output, an untested block, a Raku sub
+  that differed from its Go, either side of a difference, a row with no
+  case, a name, a piece of syntax and a link removed, a dead link, a
+  test that doesn't exist, and a name on a not-yet list that has a
+  place.
+- **What's left:** "What you might assume" says each of its rows
+  behaves the same in Raku, and nothing checks that. It's for 2026-0040.
 
 [voice]: https://github.com/nukopian/claude-practice/blob/main/VOICE.md

@@ -1,0 +1,246 @@
+package grammar_test
+
+// The rows of "Differences from Raku" in docs/REFERENCE.md, each shown in
+// both languages: rakuDifferences has what Raku prints and what grammar
+// does, and TestDifferencesFromRaku runs both, so a row that stops being
+// true, on either side, fails. rakuCases, in raku_test.go, can't hold
+// these, as its cases must match.
+
+import (
+	"fmt"
+	"os/exec"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+type rakuDifference struct {
+	row string // how the row starts, in bold
+	// raku is a Raku program, and rakuPrints what it prints; or notRun says
+	// why Raku isn't run.
+	raku, rakuPrints string
+	notRun           string
+	// grammar does the same in Go, and prints is what it returns.
+	grammar func() string
+	prints  string
+}
+
+// compiled says whether src compiles, or its error.
+func compiled(src string) string {
+	if _, err := grammar.Compile(src); err != nil {
+		return err.Error()
+	}
+	return "compiles"
+}
+
+var rakuDifferences = []rakuDifference{
+	{
+		row:        "A grammar that calls a rule it doesn't have is an error,",
+		raku:       `grammar G { token TOP { a || <later> } }; say ~G.parse('a')`,
+		rakuPrints: "a",
+		grammar:    func() string { return compiled(`grammar G { token TOP { a || <later> } }`) },
+		prints:     `grammar G: rule TOP calls <later>, which doesn't exist`,
+	},
+	{
+		row: "`<p:sym<x>>` is an error.",
+		raku: `grammar G { token TOP { <p:sym<x>> }; proto token p {*}; token p:sym<x> { x }; token p:sym<y> { y } }
+say ~G.parse('y')`,
+		rakuPrints: "y",
+		grammar: func() string {
+			return compiled(`grammar G { token TOP { <p:sym<x>> }; proto token p {*}; token p:sym<x> { x }; token p:sym<y> { y } }`)
+		},
+		prints: `grammar: line 1, column 34: <p:sym<x>> calls the proto, not the variant, in Raku: write <p>, or call the variant's rules by names of their own`,
+	},
+	{
+		row:        "A pattern list's bad pattern is an error when the list is made.",
+		raku:       `my @p = 'ok', '[ a'; grammar G { token TOP { a || <@p> } }; say ~G.parse('a')`,
+		rakuPrints: "a",
+		grammar: func() string {
+			_, err := grammar.NewPatternList("p", "ok", "[ a")
+			return fmt.Sprint(err)
+		},
+		prints: `pattern list p: pattern "[ a": grammar: line 1, column 4: expected ]`,
+	},
+	{
+		row:        "An unknown Unicode property is an error.",
+		raku:       `grammar G { token TOP { <:Bogus> } }; say G.parse('a').defined`,
+		rakuPrints: "False",
+		grammar:    func() string { return compiled(`grammar G { token TOP { <:Bogus> } }`) },
+		prints:     `grammar: line 1, column 32: there's no Unicode property Bogus, as in <:Bogus>: use a category (Lu, Letter), a script (Latin) or a binary property (White_Space, Alpha)`,
+	},
+	{
+		row:    "`Caps` puts captures at the same place in name order.",
+		notRun: "its order changes from one run to the next, so there's no one answer to compare",
+		grammar: func() string {
+			g := grammar.MustCompile(`grammar G { token TOP { <b=a> }; token a { a } }`)
+			var names []string
+			for name := range grammar.Caps(g.Parse("a")) {
+				names = append(names, name)
+			}
+			return strings.Join(names, " ")
+		},
+		prints: "a b",
+	},
+	{
+		// The lookahead ends a branch's declarative prefix in Raku, so the
+		// first branch's is "a", and the second's, "ab", is longer.
+		row:        "`\\|`, and a call to a proto, pick the branch whose first match is longest,",
+		raku:       `grammar G { token TOP { [ a <?before b> bc | ab ] } }; say ~G.subparse('abc')`,
+		rakuPrints: "ab",
+		grammar: func() string {
+			return grammar.MustCompile(`grammar G { token TOP { [ a <?before b> bc | ab ] } }`).Subparse("abc").At("~").Str()
+		},
+		prints: "abc",
+	},
+	{
+		row: "Actions run after the whole match succeeds,",
+		raku: `my $n = 0; class A { method num($/) { $n++ } }
+grammar G { token TOP { <num> x || <num> y }; token num { \d+ } }
+G.parse('12y', :actions(A)); say $n`,
+		rakuPrints: "2",
+		grammar: func() string {
+			n := 0
+			g := grammar.MustCompile(`grammar G { token TOP { <num> x || <num> y }; token num { \d+ } }`)
+			g.Parse("12y", grammar.Actions(map[string]func(*scalar.SV) any{
+				"num": func(*scalar.SV) any { n++; return nil },
+			}))
+			return fmt.Sprint(n)
+		},
+		prints: "1",
+	},
+	{
+		row:        "A code assertion calls a Go function by name,",
+		raku:       `grammar G { token TOP { \d+ <?{ $/ < 80 }> } }; say ~G.parse('40')`,
+		rakuPrints: "40",
+		grammar:    func() string { return compiled(`grammar G { token TOP { \d+ <?{ $/ < 80 }> } }`) },
+		prints:     `grammar: line 1, column 33: a code assertion here can only call a Go function with the match, as <?{ name($/) }>, the function passed to Compile as grammar.Assertion("name", fn)`,
+	},
+	{
+		row:    "A repeat of something that matches no text stops repeating,",
+		notRun: "it loops for ever",
+		grammar: func() string {
+			return grammar.MustCompile(`grammar G { token TOP { <?before a>* a } }`).Parse("a").At("~").Str()
+		},
+		prints: "a",
+	},
+	{
+		row:        "Text is read as UTF-8, a rune at a time.",
+		raku:       `say (try Buf.new(0x61, 0xFF).decode('utf-8')) // "can't decode it"`,
+		rakuPrints: "can't decode it",
+		grammar: func() string {
+			return grammar.MustCompile(`grammar G { token TOP { .* } }`).Parse("a\xff").At("~").Str()
+		},
+		prints: "a\ufffd",
+	},
+	{
+		row:        "Positions count runes, not graphemes,",
+		raku:       `grammar G { token TOP { . } }; say G.subparse("q\x[303]").to, ' of ', "q\x[303]".chars`,
+		rakuPrints: "1 of 1",
+		grammar: func() string {
+			any := grammar.MustCompile(`grammar G { token TOP { . } }`)
+			all := grammar.MustCompile(`grammar H { token TOP { .* } }`)
+			return fmt.Sprint(any.Subparse("q\u0303").At("to"), " of ", all.Parse("q\u0303").At("to"))
+		},
+		prints: "1 of 2",
+	},
+	{
+		row:        "A literal under `:i` folds case a character at a time,",
+		raku:       `grammar G { token TOP { :i 'ẙ' } }; say G.parse("Y\x[30A]").defined`,
+		rakuPrints: "True",
+		grammar: func() string {
+			return fmt.Sprint(grammar.MustCompile(`grammar G { token TOP { :i 'ẙ' } }`).Parse("Y\u030a").Defined())
+		},
+		prints: "false",
+	},
+	{
+		row:        "`Subparse` returns undef when nothing matches,",
+		raku:       `grammar G { token TOP { a } }; my $m = G.subparse('b'); say $m.defined, ' ', ?$m`,
+		rakuPrints: "True False",
+		grammar: func() string {
+			m := grammar.MustCompile(`grammar G { token TOP { a } }`).Subparse("b")
+			return fmt.Sprint(m.Defined(), " ", m.Bool())
+		},
+		prints: "false false",
+	},
+	{
+		row:    "`Trace` shows what `grammar` tries, not what Raku's `Grammar::Tracer` would.",
+		notRun: "Grammar::Tracer is a module of its own, not part of Rakudo",
+		grammar: func() string {
+			var b strings.Builder
+			grammar.MustCompile(`grammar G { token TOP { <h> | <hours> }; token h { hour }; token hours { hours } }`).
+				Parse("hours", grammar.Trace(&b))
+			return b.String()
+		},
+		prints: `TOP
+|  h
+|  * MATCH "hour"
+|  hours
+|  * MATCH "hours"
+* MATCH "hours"`,
+	},
+}
+
+var differenceRow = regexp.MustCompile(`(?m)^\| \*\*(.*)$`)
+
+func TestDifferencesFromRaku(t *testing.T) {
+	_, section, ok := strings.Cut(readReference(t), "\n## Differences from Raku\n")
+	if !ok {
+		t.Fatal("the reference has no Differences from Raku")
+	}
+	section, _, _ = strings.Cut(section, "\n### ")
+	rows := differenceRow.FindAllStringSubmatch(section, -1)
+	shown := map[string]int{}
+	for _, row := range rows {
+		n := 0
+		for _, d := range rakuDifferences {
+			if strings.HasPrefix(row[1], d.row) {
+				shown[d.row]++
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%d cases in rakuDifferences, not 1, for the row %.80q", n, row[1])
+		}
+	}
+	for _, d := range rakuDifferences {
+		if shown[d.row] != 1 {
+			t.Errorf("%d rows in the reference, not 1, start %q", shown[d.row], d.row)
+		}
+		if got := strings.TrimSpace(d.grammar()); got != d.prints {
+			t.Errorf("%s: grammar gives\n%s\nnot\n%s", d.row, got, d.prints)
+		}
+		switch {
+		case (d.raku == "") == (d.notRun == ""):
+			t.Errorf("%s: needs either a Raku program or why there isn't one", d.row)
+		case d.raku != "" && strings.EqualFold(d.rakuPrints, d.prints):
+			t.Errorf("%s: Raku and grammar both give %s, so it's no difference", d.row, d.prints)
+		}
+	}
+	if _, err := exec.LookPath("raku"); err != nil {
+		t.Log("Raku not compared: raku isn't installed")
+		return
+	}
+	got := make([]string, len(rakuDifferences))
+	var wg sync.WaitGroup
+	for i, d := range rakuDifferences {
+		if d.raku == "" {
+			continue
+		}
+		wg.Go(func() {
+			out, err := exec.Command("raku", "-e", d.raku).CombinedOutput()
+			if got[i] = strings.TrimSpace(string(out)); err != nil {
+				got[i] += fmt.Sprintf(" (%v)", err)
+			}
+		})
+	}
+	wg.Wait()
+	for i, d := range rakuDifferences {
+		if d.raku != "" && got[i] != d.rakuPrints {
+			t.Errorf("%s: Raku prints\n%s\nnot\n%s", d.row, got[i], d.rakuPrints)
+		}
+	}
+}

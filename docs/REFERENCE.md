@@ -31,6 +31,7 @@ that catch nearly everyone once. Each row below behaves the same in
 | A space in a pattern matches a space | In a `token` or a `regex`, spaces in the pattern mean nothing, so `token { a b }` matches "ab", not "a b". Rakudo warns about it | Use a `rule`, in which each space in the pattern matches any whitespace in the text (see [Spaces in rules](#spaces-in-rules)), or match it: `\s`, `' '` or `'a b'` |
 | `Parse` finds the pattern in the text | `Parse` must match the whole text, as Raku's `.parse` does, and `Subparse` from its start: a `'£' \d+` grammar doesn't `Parse` "£45 pa" | `Find` and `FindAll` search the text, as a regex search does: `Find` finds "£45" in "Salary £45 pa" |
 | A capture is one match | A capture that can match more than once, `<x>*`, `<x>+` or `<x>` written twice, is always an array, even of one match, or none. `<x>?` is one match, or missing | Read an array capture with `At("x").AV()`, or `To`, which fills a slice field from it |
+| `<alias=name>` captures only as `alias` | It captures under both names, `alias` and `name` | `<alias=.name>` captures only as `alias` |
 | `'e'` matches the e of "é" typed as e plus an accent | Text is read in NFC, so e followed by a combining accent becomes the one character é, which `'e'` doesn't match. `from` and `to` count characters of the text as read, not bytes | Write the accented letter: a grammar's literals are read in NFC too. See [Accented letters](#accented-letters-text-is-read-in-nfc) |
 | A check that rejects "224 hours" rejects the figure | In a search, `Find` and `FindAll` try the next position, so a [code assertion](#code-assertions) rejecting 224 leaves them to find "24 hours" inside it | A left boundary: `<!after \d> \d+` can't start inside a number |
 | `.` stops at the end of a line | `.` matches any character, a newline included | `\N` matches any character but a newline |
@@ -69,9 +70,56 @@ One source can declare several roles and grammars; `Compile` returns the
 last. The source can refer by name to anything declared earlier in it, and
 to the grammars, roles and word lists passed to `Compile`:
 
+<!-- recipe: ExampleCompile_uses -->
 ```go
-g := grammar.MustCompile(src, Pay, units)   // is Pay, does …, @units
+pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <amount> }
+    token amount { '£' \d+ }
+}`)
+units := grammar.NewWordList("units").Add("hour").Add("day")
+rate := grammar.MustCompile(`
+grammar Rate is Pay {
+    token TOP { <amount> ' per ' @units }
+}`, pay, units)
+fmt.Println(rate.Find("From £450 per day").At("~"))
 ```
+
+```
+£450 per day
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A grammar's source can name what's declared earlier in it, and what's
+// passed to Compile: here, the grammar Pay after is, and the word list
+// units after @.
+func main() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <amount> }
+    token amount { '£' \d+ }
+}`)
+	units := grammar.NewWordList("units").Add("hour").Add("day")
+	rate := grammar.MustCompile(`
+grammar Rate is Pay {
+    token TOP { <amount> ' per ' @units }
+}`, pay, units)
+	fmt.Println(rate.Find("From £450 per day").At("~"))
+}
+```
+
+</details>
 
 ### Inside a rule
 
@@ -122,10 +170,55 @@ may go here": each becomes a call to `<.ws>`, which matches any whitespace,
 or none between a word and punctuation, but not none between two words.
 So a rule reads like the text it matches:
 
-```raku
-rule rate   { up to <money> per <unit> }     # "up to £500 per day", "up to  £500 per  day"
-token rate  { up \s+ to \s+ <money> \s+ per \s+ <unit> }   # the same, as a token
+<!-- recipe: ExampleGrammar_Parse_spacesInRules -->
+```go
+g := grammar.MustCompile(`
+grammar Rate {
+    rule  TOP     { up to <money> per <unit> }
+    token spelled { up \s+ to \s+ <money> \s+ per \s+ <unit> }
+    token money   { '£' \d+ }
+    token unit    { hour | day }
+}`)
+for _, text := range []string{"up to £500 per day", "up  to £500 per   day", "upto £500 per day"} {
+	fmt.Println(g.Parse(text).Defined(), g.Parse(text, grammar.Rule("spelled")).Defined())
+}
 ```
+
+```
+true true
+true true
+false false
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// In a rule, a space matches whitespace in the text; a token spells it
+// out.
+func main() {
+	g := grammar.MustCompile(`
+grammar Rate {
+    rule  TOP     { up to <money> per <unit> }
+    token spelled { up \s+ to \s+ <money> \s+ per \s+ <unit> }
+    token money   { '£' \d+ }
+    token unit    { hour | day }
+}`)
+	for _, text := range []string{"up to £500 per day", "up  to £500 per   day", "upto £500 per day"} {
+		fmt.Println(g.Parse(text).Defined(), g.Parse(text, grammar.Rule("spelled")).Defined())
+	}
+}
+```
+
+</details>
 
 Where a space counts, exactly as in Raku:
 
@@ -217,16 +310,52 @@ and the match goes on only if it returns true; `<!{ name($/) }>` goes on
 only if it returns false. The function is passed to `Compile` as an
 `Assertion`:
 
+<!-- recipe: ExampleAssertion_backtracking -->
 ```go
 hourly := grammar.Assertion("hourly", func(m *scalar.SV) bool {
 	return m.At("max.~").Int() <= 100
 })
-g := grammar.MustCompile(`grammar Rate {
+g := grammar.MustCompile(`
+grammar Rate {
     regex TOP { <min=num> '-' <max=num> <?{ hourly($/) }> }
     regex num { \d+ }
 }`, hourly)
-g.Subparse("5-1234").At("~") // 5-12
+fmt.Println(g.Subparse("5-1234").At("~"))
 ```
+
+```
+5-12
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// In a regex, an assertion that says no sends the match back to try
+// again: max gives back digits until hourly says yes.
+func main() {
+	hourly := grammar.Assertion("hourly", func(m *scalar.SV) bool {
+		return m.At("max.~").Int() <= 100
+	})
+	g := grammar.MustCompile(`
+grammar Rate {
+    regex TOP { <min=num> '-' <max=num> <?{ hourly($/) }> }
+    regex num { \d+ }
+}`, hourly)
+	fmt.Println(g.Subparse("5-1234").At("~"))
+}
+```
+
+</details>
 
 The match so far is what Raku's `$/` is at that point:
 
@@ -244,11 +373,62 @@ The match so far is what Raku's `$/` is at that point:
 A function that reads a few of a rule's captures can name them after it,
 and only those are built, with `~`, `from` and `to`:
 
+<!-- recipe: ExampleAssertion_reads -->
 ```go
 pay := grammar.Assertion("pay", func(m *scalar.SV) bool {
 	return len(m.At("cur").AV().Items()) > 0 || m.At("period").Defined()
 }, "cur", "period")
+g := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <cur>* <num> <period>? <?{ pay($/) }> }
+    token cur    { '£' }
+    token num    { \d+ }
+    token period { ' per ' [ hour | day ] }
+}`, pay)
+for _, m := range g.FindAll("Ref 20417: £450, or 60 per hour").All() {
+	fmt.Println(m.At("~"))
+}
 ```
+
+```
+£450
+60 per hour
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// An assertion that names the captures it reads is given only those: a
+// list, for one the rule can capture more than once, and undef for one
+// that hasn't matched.
+func main() {
+	pay := grammar.Assertion("pay", func(m *scalar.SV) bool {
+		return len(m.At("cur").AV().Items()) > 0 || m.At("period").Defined()
+	}, "cur", "period")
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <cur>* <num> <period>? <?{ pay($/) }> }
+    token cur    { '£' }
+    token num    { \d+ }
+    token period { ' per ' [ hour | day ] }
+}`, pay)
+	for _, m := range g.FindAll("Ref 20417: £450, or 60 per hour").All() {
+		fmt.Println(m.At("~"))
+	}
+}
+```
+
+</details>
 
 A named capture that hasn't matched reads as undef, or as an empty
 array where the rule can capture it more than once; what's below a named
@@ -306,14 +486,8 @@ such as job titles or skills from a synonym store, and it keeps that data
 out of the grammar: the grammar says where a title goes, the list says what
 counts as one.
 
-```go
-titles := grammar.NewWordList("titles", grammar.FoldCase(), grammar.LooseSpacing())
-titles.Add("Software Engineer", "Software Developer", "SWE")
-titles.Add("Front-end Developer", "Frontend Developer")
-
-g := grammar.MustCompile(`grammar Title { token TOP { <title> .* }; token title { @titles } }`, titles)
-g.Parse("Front End Developer (React)").At("title.made")   // "Front-end Developer"
-```
+The guide's [Word lists](HOWTO.md#word-lists) shows one, and its
+[Job titles](HOWTO.md#job-titles) the options below together.
 
 In Raku syntax a list is `@name`, and in Go `grammar.Words(list)`. It
 matches the longest phrase at the current position, and like Raku's, it's
@@ -348,11 +522,62 @@ code rather than words: `AddAs("2134", "Software engineer")` matches
 "Software engineer" but not "2134". `AddRule` and `AddRules` take rules in the format Elasticsearch
 and Solr use, as Elasticsearch's synonyms API returns them:
 
-```
-annum, year, yr, pa        all mean the first, annum
-hr, ph => Hour             each phrase on the left means Hour, as does Hour
+<!-- recipe: ExampleWordList_AddRules_values -->
+```go
+list := grammar.NewWordList("list")
+if err := list.AddRules(`
+annum, year, yr, pa
+hr, ph => Hour
 pm => product manager, project manager
+`); err != nil {
+	fmt.Println(err)
+	return
+}
+for _, phrase := range []string{"annum", "pa", "ph", "Hour", "pm", "product manager"} {
+	fmt.Printf("%s: %q\n", phrase, list.Canonical(phrase))
+}
 ```
+
+```
+annum: ["annum"]
+pa: ["annum"]
+ph: ["Hour"]
+Hour: ["Hour"]
+pm: ["product manager" "project manager"]
+product manager: ["product manager"]
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A rule's phrases mean its first, or, with =>, each value on the right,
+// and each of those is a phrase meaning itself.
+func main() {
+	list := grammar.NewWordList("list")
+	if err := list.AddRules(`
+annum, year, yr, pa
+hr, ph => Hour
+pm => product manager, project manager
+`); err != nil {
+		fmt.Println(err)
+		return
+	}
+	for _, phrase := range []string{"annum", "pa", "ph", "Hour", "pm", "product manager"} {
+		fmt.Printf("%s: %q\n", phrase, list.Canonical(phrase))
+	}
+}
+```
+
+</details>
 
 Each value on the right of `=>` is a phrase too, meaning itself, as in
 Elasticsearch, where a text left as written still matches. With the
@@ -403,11 +628,45 @@ titleeval lists did just that. `LooseSpacing()` covers the spaced and
 hyphenated forms; `JoinedSpacing()` covers the run-together one, so with
 both, one phrase covers them all:
 
+<!-- recipe: ExampleJoinedSpacing_spellings -->
 ```go
-places := grammar.NewWordList("places", grammar.FoldCase(), grammar.LooseSpacing(), grammar.JoinedSpacing()).
+places := grammar.NewWordList("places",
+	grammar.FoldCase(), grammar.LooseSpacing(), grammar.JoinedSpacing()).
 	Add("On-site", "on site")
-// "on site", "On-Site", "on – site" and "ONSITE" all match, and all mean "On-site"
+g := grammar.MustCompile(`grammar Place { token TOP { @places } }`, places)
+found, err := grammar.ToAll[string](g.FindAll("on site, On-Site, on – site, ONSITE"))
+fmt.Printf("%q %v\n", found, err)
 ```
+
+```
+["On-site" "On-site" "On-site" "On-site"] <nil>
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// With LooseSpacing and JoinedSpacing, one phrase, written spaced, covers
+// every way of spacing it.
+func main() {
+	places := grammar.NewWordList("places",
+		grammar.FoldCase(), grammar.LooseSpacing(), grammar.JoinedSpacing()).
+		Add("On-site", "on site")
+	g := grammar.MustCompile(`grammar Place { token TOP { @places } }`, places)
+	found, err := grammar.ToAll[string](g.FindAll("on site, On-Site, on – site, ONSITE"))
+	fmt.Printf("%q %v\n", found, err)
+}
+```
+
+</details>
 
 It works one way only, so write the spaced form in the list: from "on
 site" it's clear that "onsite" is the same thing, but from "onsite" there's
@@ -437,11 +696,42 @@ list must spell out both, or use a stem such as "opportunit" that matches
 neither word whole, which then can't be used with `WholeWords`. With
 `Plurals()`, each phrase matches its plural too, and means the same:
 
+<!-- recipe: ExamplePlurals_regular -->
 ```go
 roles := grammar.NewWordList("roles", grammar.FoldCase(), grammar.Plurals()).
 	Add("Care Assistant", "carer").Add("Secretary")
-// "care assistants", "carers" and "secretaries" match, meaning "Care Assistant" and "Secretary"
+g := grammar.MustCompile(`grammar Role { token TOP { @roles } }`, roles)
+found, err := grammar.ToAll[string](g.FindAll("care assistants, carers and secretaries"))
+fmt.Printf("%q %v\n", found, err)
 ```
+
+```
+["Care Assistant" "Care Assistant" "Secretary"] <nil>
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// With Plurals, a phrase matches its regular plural, and means the same.
+func main() {
+	roles := grammar.NewWordList("roles", grammar.FoldCase(), grammar.Plurals()).
+		Add("Care Assistant", "carer").Add("Secretary")
+	g := grammar.MustCompile(`grammar Role { token TOP { @roles } }`, roles)
+	found, err := grammar.ToAll[string](g.FindAll("care assistants, carers and secretaries"))
+	fmt.Printf("%q %v\n", found, err)
+}
+```
+
+</details>
 
 The plural is made from the last word only, by the regular English rules:
 
@@ -490,10 +780,7 @@ Some families of things are patterns rather than phrases: amounts written
 `PatternList` holds them as data, each a regex in Raku syntax, and
 `<@name>` matches them, as Raku's `<@array>` does:
 
-```go
-periods := grammar.MustPatternList("periods", `:i per \s* annum`, `:i 'p.a.'`, `:i pa >>`)
-g := grammar.MustCompile(`grammar Pay { token TOP { '£' \d+ \s* <@periods> } }`, periods)
-```
+The guide's [Pattern lists](HOWTO.md#pattern-lists) shows one.
 
 `<@name>` matches every pattern at the current position and keeps the
 longest match, and, as in Raku, commits to it: if what follows fails, no
@@ -518,20 +805,57 @@ A role is a library of rules that several grammars can share: money and
 period tokens for both pay and bonus grammars, say, or one lexicon of
 list-backed tokens for titles and requirements.
 
+<!-- recipe: ExampleGrammar_Find_roleCallsBack -->
 ```go
-units := grammar.NewWordList("units", grammar.FoldCase()).Add("Year", "annum", "pa").Add("Week", "wk")
-
 g := grammar.MustCompile(`
 role Pay {
     token money  { '£' <amount> }
     token period { \s* [ per | a | '/' ] \s* <unit> }
-    token unit   { @units }
+    token unit   { annum | week }
 }
 grammar Salary does Pay {
     token TOP    { <money> <period>? }
     token amount { \d+ [ ',' \d ** 3 ]* }
-}`, units)
+}`)
+m := g.Find("Salary: £30,000 per annum")
+fmt.Println(m.At("money.amount.~"), m.At("period.unit.~"))
 ```
+
+```
+30,000 annum
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A role's rules can call rules the role doesn't have: Pay's money calls
+// amount, which Salary, the grammar that takes Pay in, defines.
+func main() {
+	g := grammar.MustCompile(`
+role Pay {
+    token money  { '£' <amount> }
+    token period { \s* [ per | a | '/' ] \s* <unit> }
+    token unit   { annum | week }
+}
+grammar Salary does Pay {
+    token TOP    { <money> <period>? }
+    token amount { \d+ [ ',' \d ** 3 ]* }
+}`)
+	m := g.Find("Salary: £30,000 per annum")
+	fmt.Println(m.At("money.amount.~"), m.At("period.unit.~"))
+}
+```
+
+</details>
 
 A role's rules become the grammar's own when it's composed:
 
@@ -553,18 +877,65 @@ A proto is a family of rules that grows. Each variant is one way of
 writing the same kind of thing, a pay period, say, and an extension or a
 role adds its own without changing the grammar it extends:
 
-```raku
+<!-- recipe: ExampleGrammar_Find_protoExtended -->
+```go
+pay := grammar.MustCompile(`
 grammar Pay {
     token TOP    { '£' $<amount>=[ \d+ ] \s* <period> }
     proto token period {*}
     token period:sym<annum> { :i [ per \s+ annum | 'p.a.' | pa ] }
     token period:sym<hour>  { :i per \s+ hour }
-}
+}`)
+payUK := grammar.MustCompile(`
 grammar PayUK is Pay {
     token period:sym<week> { :i [ per \s+ week | pw ] }
-    token period:sym<hour> { :i [ per \s+ hour | ph ] }   # replaces Pay's
+    token period:sym<hour> { :i [ per \s+ hour | ph ] } # replaces Pay's
+}`, pay)
+for _, text := range []string{"£40000 pa", "£600 pw", "£18 ph"} {
+	fmt.Println(text, pay.Find(text).Defined(), payUK.Find(text).Defined())
 }
 ```
+
+```
+£40000 pa true true
+£600 pw false true
+£18 ph false true
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// An extension adds variants to a proto, and replaces its parent's
+// variant of the same name.
+func main() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { '£' $<amount>=[ \d+ ] \s* <period> }
+    proto token period {*}
+    token period:sym<annum> { :i [ per \s+ annum | 'p.a.' | pa ] }
+    token period:sym<hour>  { :i per \s+ hour }
+}`)
+	payUK := grammar.MustCompile(`
+grammar PayUK is Pay {
+    token period:sym<week> { :i [ per \s+ week | pw ] }
+    token period:sym<hour> { :i [ per \s+ hour | ph ] } # replaces Pay's
+}`, pay)
+	for _, text := range []string{"£40000 pa", "£600 pw", "£18 ph"} {
+		fmt.Println(text, pay.Find(text).Defined(), payUK.Find(text).Defined())
+	}
+}
+```
+
+</details>
 
 Without protos, `period` would be one alternation, and every new way of
 writing a period would mean editing it, in the grammar that owns it. With
@@ -647,13 +1018,55 @@ and `To` build new values from it.
 A misspelt capture reads as undef too, so `m.At("min.amont")` fails as
 silently as a capture that didn't match. `CheckPath` says whether a path
 can ever be defined in a match of the grammar, working from the grammar
-alone, and if not, which step can't be there and what could:
+alone, and if not, which step can't be there and what could.
+
+The guide's [Paths that can't match](HOWTO.md#paths-that-cant-match)
+shows what it says of a typo. A capture that's a list needs an index:
+
+<!-- recipe: ExampleGrammar_CheckPath_lists -->
+```go
+g := grammar.MustCompile(`
+grammar Range {
+    token TOP   { <money> '-' <money> }
+    token money { '£' <num> }
+    token num   { \d+ }
+}`)
+fmt.Println(g.CheckPath("money[0].num.~"))
+fmt.Println(g.CheckPath("money.num.~"))
+```
+
+```
+<nil>
+grammar Range: path "money.num.~": money is a list of matches, as it can capture more than once: index it, as money[0]
+```
+
+<details>
+<summary>The whole program</summary>
 
 ```go
-Pay.CheckPath("min.amount.num.~") // nil
-Pay.CheckPath("min.amont")        // grammar Pay: path "min.amont": rule money has no capture "amont" (it has: amount)
-Pay.CheckPath("money.amount")     // … money is a list of matches, as it can capture more than once: index it, as money[0]
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A capture that can match more than once is a list, so a path into it
+// needs an index: CheckPath says so.
+func main() {
+	g := grammar.MustCompile(`
+grammar Range {
+    token TOP   { <money> '-' <money> }
+    token money { '£' <num> }
+    token num   { \d+ }
+}`)
+	fmt.Println(g.CheckPath("money[0].num.~"))
+	fmt.Println(g.CheckPath("money.num.~"))
+}
 ```
+
+</details>
 
 It follows the match's shape, as above: a capture that can match more
 than once is a list, to index, and every other one a single match; `~`,
@@ -672,12 +1085,11 @@ rather than reading undef in production. Raku has nothing like it.
 
 ### Reading the text: `~`
 
-To get the text a capture matched, add `.~` to its path:
+To get the text a capture matched, add `.~` to its path.
 
-```go
-m.At("unit")     // the <unit> match: a hash
-m.At("unit.~")   // its text: "week"
-```
+`m.At("unit")` is the `<unit>` match, a hash, and `m.At("unit.~")` its
+text, such as "week". The guide's [Reading a
+match](HOWTO.md#reading-a-match) shows more.
 
 Leaving off the `.~` is an easy mistake. `m.At("unit").Str()` stringifies the
 hash itself, as `HASH(0x…)` in Perl, and not the text. A capture that's an
@@ -743,14 +1155,10 @@ A match is a hash, so it keeps the order of each name's matches (an
 array), but not the order of different names. Where that matters, such as
 the qualifiers in "Senior Engineer (Remote, Contract)", where each kind is
 its own capture, `grammar.Caps(m)` gives a match's captures in the order
-they come in the text, as Raku's `.caps` does:
+they come in the text, as Raku's `.caps` does.
 
-```go
-// token TOP { <title> [ ' (' [ <arrangement> | <contract> ]+ % ', ' ')' ]? }
-for name, c := range grammar.Caps(m) {
-	fmt.Println(name, c.At("~")) // title, then arrangement and contract as the text has them
-}
-```
+The guide's [Captures in order](HOWTO.md#captures-in-order) prints a
+title's.
 
 A capture that matched more than once gives each match in its own place,
 so the captures of a repeat come out interleaved. A match under two names
@@ -808,12 +1216,10 @@ from each position where one starts, each the match `Find` would find
 there, so at most one per position. For a word list, that's every phrase
 in the text, except a shorter phrase starting where a longer one does,
 as a list is one atom. That's for classifying text by the phrases in
-it, where each one counts:
+it, where each one counts.
 
-```go
-g.FindAll("In this role you will need", grammar.Overlap())
-// "In this role you will", from 0; "you will need", from 13
-```
+The guide's [Overlapping matches](HOWTO.md#overlapping-matches) shows
+both options.
 
 A phrase wholly inside a longer one is found too, as it starts at a
 position of its own: with "role" in the list as well, it's found from 8,
@@ -834,12 +1240,10 @@ here; see [the gaps](#missing-raku-features).
 
 ### Into Go structs: `To`, `ToAll` and `Values`
 
-`grammar.To[T](m)` fills a struct from a match:
+`grammar.To[T](m)` fills a struct from a match.
 
-```go
-type Title struct{ Seniority, Title, Team, Arrangement string }
-t, err := grammar.To[Title](g.Parse(text))
-```
+The guide's [Plain data, and structs](HOWTO.md#plain-data-and-structs)
+fills one from a job title.
 
 It reduces the match with `grammar.Values`, which turns each match, at
 every level, into:
@@ -863,11 +1267,11 @@ say), and call `To`. `Values` on its own gives the reduced match as
 
 `grammar.ToAll[T](matches)` is `To` for `FindAll`: it reduces each match
 the same way and gives a `[]T`, in the order found. A word list's
-canonical values come back as Go strings, with no scalar in sight:
+canonical values come back as Go strings, with no scalar in sight.
 
-```go
-kinds, err := grammar.ToAll[string](headings.FindAll(text))
-```
+The guide's [Every match into a
+slice](HOWTO.md#every-match-into-a-slice) fills structs, and its [Job
+titles](HOWTO.md#job-titles) strings.
 
 Finding nothing gives an empty slice, not `ErrNoMatch`, as no match is
 an answer for a search. An error names the match by its index, such as
@@ -877,11 +1281,10 @@ an answer for a search. An error names the match by its index, such as
 
 `grammar.Actions(a)` calls a's method for each rule that matched, named
 after the rule: `amount` calls `Amount`, and `pay-range` or `pay_range`
-calls `PayRange`. The method takes the match and returns its made value:
+calls `PayRange`. The method takes the match and returns its made value.
 
-```go
-func (PayActions) Amount(m *scalar.SV) any
-```
+The method's type is `func(m *scalar.SV) any`, and the guide's [Actions
+as methods](HOWTO.md#actions-as-methods) has some.
 
 Inside an action, `m.At("~")` is the text the rule matched, and
 `m.At("num.~")` the text of its `<num>`; `m.At("num.made")` is what `<num>`'s
@@ -1084,11 +1487,50 @@ rather than the rest of the posting, made no difference.
 `Pay.Parse("negotiable").At("min.~").Or("none")` gives "none", and the
 result stays undef, as it does in Raku:
 
+<!-- recipe: ExampleGrammar_Find_noMatch -->
 ```go
-m := Pay.Find("Salary negotiable")
-m.At("min.~").String() // ""
-m.Defined()            // false: no match
+g := grammar.MustCompile(`
+grammar Pay {
+    token TOP { '£' <num> }
+    token num { \d+ }
+}`)
+m := g.Find("Salary negotiable")
+fmt.Println(m.At("num.~").Or("none"))
+fmt.Println(m.Defined())
 ```
+
+```
+none
+false
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// Reading through a match that failed gives undef, and leaves the match
+// undef.
+func main() {
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP { '£' <num> }
+    token num { \d+ }
+}`)
+	m := g.Find("Salary negotiable")
+	fmt.Println(m.At("num.~").Or("none"))
+	fmt.Println(m.Defined())
+}
+```
+
+</details>
 
 That's because the undef is locked with scalar's `Lock`. Any other undef
 in scalar would autovivify into a hash when read through, as in Perl, and
@@ -1096,12 +1538,11 @@ in scalar would autovivify into a hash when read through, as in Perl, and
 (`scalar: Not a HASH reference`); there's nothing to write to.
 
 `ParseErr` returns the same, plus an error saying where the grammar got
-furthest and what it expected there:
+furthest and what it expected there.
 
-```go
-m, err := Pay.ParseErr("£45k - 55,000")
-// grammar Pay: line 1, column 8: expected <money>, found "55,000"
-```
+For "£45k - 55,000" and the guide's pay grammar, that's `line 1, column
+8: expected <money>, found "55,000"`; [Where it
+failed](HOWTO.md#where-it-failed) shows more.
 
 That point is usually where the mistake is, as everything before it
 matched something. A bare word in a rule is matched as one literal, so a
@@ -1136,10 +1577,8 @@ when nothing at all is found: the question with a posting is usually why
 pay wasn't found anywhere in it, not why one string didn't parse. Raku
 has nothing like them.
 
-```go
-_, err := Pay.FindErr("Salary: £ TBC. Hours: 37.5 per week")
-// grammar Pay: line 1, column 11: expected <amount>, found "TBC. Hours: 37.5 per" (trying from line 1, column 9)
-```
+The guide's [When a search finds
+nothing](HOWTO.md#when-a-search-finds-nothing) shows both.
 
 A search tries the grammar at each position in turn, and the report is
 `ParseErr`'s for one of those attempts: the one that got furthest past
@@ -1175,26 +1614,9 @@ and `FindAll` never make it. A `Trace` shows the first search only.
 `ParseErr` says where a parse got furthest. To see how it got there,
 `Trace(w)` writes each rule to `w` as it's entered, indented by depth,
 then `* MATCH` and the text it matched, or `* FAIL`, in the style of
-Raku's `Grammar::Tracer`:
+Raku's `Grammar::Tracer`.
 
-```go
-Pay.Parse("£45k per annum", grammar.Trace(os.Stdout))
-```
-
-```
-TOP
-|  money
-|  |  amount
-|  |  |  num
-|  |  |  * MATCH "45"
-|  |  * MATCH "45k"
-|  * MATCH "£45k"
-|  sep
-|  * FAIL
-|  period
-|  * MATCH " per annum"
-* MATCH "£45k per annum"
-```
+The guide's [Watching a parse](HOWTO.md#watching-a-parse) shows a trace.
 
 A rule's result is printed at its caller's depth, so the rules it
 called sit between its name and its result. Every way of matching takes it:
@@ -1207,8 +1629,7 @@ where no match can start. As in `Grammar::Tracer`:
   The rules it calls as it tries again are traced beside it, at its own
   depth, and the rules after it are traced again as they're retried.
 - **The last line is TOP's,** which can be `* MATCH` though `Parse`
-  fails: TOP matched, but not to the end of the text, as in
-  `ExampleTrace_failure`.
+  fails: TOP matched, but not to the end of the text.
 - **Built-in rules aren't traced,** such as `<ws>`, which every `rule`
   calls between its parts, and `<alpha>`, unless the grammar defines its
   own. Word lists, pattern lists and `Re` aren't rules, so they aren't
@@ -1251,7 +1672,8 @@ Past the limit, `Parse`, `Subparse`, `Find`, `FindAll` and `Split` panic
 with a `*StepLimitError`, as a `scalar` regex panics past
 `scalar.RegexTimeout`; `ParseErr` and `SubparseErr` return it as their
 error. A program reading texts it can't trust can recover it and go on to
-the next text (see the `StepLimitError` example). Steps are counted rather
+the next text, as the guide's [Runaway
+matches](HOWTO.md#runaway-matches) does. Steps are counted rather
 than timed, so a text that runs out runs out every time, on any machine.
 
 A word list with `JoinedSpacing` counts too: its search for a joined
@@ -1328,7 +1750,10 @@ panic, as a bad regex does in `scalar`.
 
 Where `grammar` behaves differently from Rakudo, on purpose or not yet,
 with when each matters. *Fixable* and *Effort* are as in the
-[gaps](#gaps-and-possible-additions).
+[gaps](#gaps-and-possible-additions). Each row has a case in
+`rakuDifferences`, in [differences_raku_test.go](../differences_raku_test.go),
+which `TestDifferencesFromRaku` runs in both, checking that each still
+does what the row says, or which says why it can't be run in Raku.
 
 | Difference | When it matters | What it would take | Fixable | Effort |
 |---|---|---|---|---|
@@ -1345,13 +1770,30 @@ with when each matters. *Fixable* and *Effort* are as in the
 | **Positions count runes, not graphemes,** in NFC. Text is read in NFC, so an accented letter that has a composed form is one character, as in Raku. One that doesn't, such as q with a combining tilde (q̃), is two here, and one grapheme in Raku, so `.` can match half of it. | Rare in job postings: languages whose letters have no composed form, and emoji sequences. | Segment the input with `rivo/uniseg` and match on graphemes. | yes | 3 |
 | **A literal under `:i` folds case a character at a time,** so `:i 'ẙ'` doesn't match `Y̊`, a capital with no composed form. Word lists compare such letters decomposed, so they match (see [Accented letters](#accented-letters-text-is-read-in-nfc)). Rakudo 2025.11 agrees that the two are equal under `fc`, but matches only one way round with a literal, and neither way with an array. | Almost never: a handful of letters, such as Y and W with a ring above, J with a caron, and some Greek capitals with accents, none of them in English or most European languages. | Fold literals as word lists do, a decomposed character at a time. | yes | 1 |
 | **`Subparse` returns undef when nothing matches,** as `Parse` does. Raku's `.subparse` returns a failed `Match`, which is defined but false: reading it gives `Nil`, and its text is `""`. | Only for Raku code that tests a subparse result with `.defined` rather than by its truth, which grammar's undef agrees with. In Go, one check, `Defined()`, works for every way of finding nothing. | Return a locked `""`, which is defined, false and reads through to undef, but then `Subparse` callers would have to check `Bool()` where every other method's callers check `Defined()`, and `To`, `Values` and `SubparseErr` would need special cases. | by design | — |
-| **`<alias=name>` captures under both names,** as Raku does. | When you expect only the alias. | Nothing to fix: use `<alias=.name>`. | by design | — |
 | **`Trace` shows what `grammar` tries, not what Raku's `Grammar::Tracer` would.** Both print the rules called in the same form, but for `\|` and protos, `grammar` matches every branch to find the longest, so each is traced, where Raku's tracer shows the branches it tried in order. `Grammar::Tracer` also changes what Raku matches: wrapping a rule stops it being declarative, so `<h> \| <hours>` on "hours" matches "hour" traced and "hours" not. | Only when comparing a trace with Raku's, line for line: the rules a branch calls are the same. | — | by design | — |
-| **`Re` takes Perl-style regex syntax.** | Only that it isn't Raku syntax. It's for patterns you already have. | — | by design | — |
-| **`Outermost()` adds to Raku's `:ov`:** `Overlap()`'s matches, less each one wholly inside another. | Never without it: `FindAll` and `Overlap()` match as Raku's `:g` and `:ov` do. | — | by design | — |
-| **`FindErr` and `FindAllErr` add to Raku:** a report of why a search found nothing. | Never: they find what `Find` and `FindAll` find. | — | by design | — |
-| **`CheckPath` adds to Raku:** it says whether a path can ever be defined in a match, from the grammar alone. | Never: matching is the same without it. | — | by design | — |
-| **Word lists add to Raku's `@list`:** canonical values (a rule's `made`, when the rule is a list, alone or beside lookarounds and anchors, where Raku's `made` is `Nil`), `FoldCase`, `LooseSpacing`, `JoinedSpacing`, `Plurals`, `WholeWords`, `ExactAcronyms` and `MapOnly`. | Never for Raku-compatible lists: without the options, a list matches as Raku's does. | — | by design | — |
+
+### Additions to Raku
+
+Raku has nothing like these. A grammar that uses none of them isn't
+affected: it matches as it would without them.
+
+- **Word lists' canonical values and options.** A rule that's a list has
+  a `made` value, alone or beside lookarounds and anchors, where Raku's
+  is `Nil`; and a list can take `FoldCase`, `LooseSpacing`,
+  `JoinedSpacing`, `Plurals`, `WholeWords`, `ExactAcronyms` and
+  `MapOnly`. Without the options, a list matches as Raku's `@list` does.
+  The guide's [Job titles](HOWTO.md#job-titles) uses most of them.
+- **`Outermost()`:** `Overlap()`'s matches, which are Raku's `:ov`, less
+  each one wholly inside another. See [Overlapping
+  matches](HOWTO.md#overlapping-matches).
+- **`FindErr` and `FindAllErr`:** why a search found nothing. See [When a
+  search finds nothing](HOWTO.md#when-a-search-finds-nothing).
+- **`CheckPath`:** whether a path can ever be defined in a match, from
+  the grammar alone. See [Paths that can't
+  match](HOWTO.md#paths-that-cant-match).
+- **`Re`:** a Perl-style regex, rather than Raku's syntax, for patterns
+  you already have. See [Regexes you already
+  have](HOWTO.md#regexes-you-already-have).
 
 ## Testing against Raku
 
@@ -1362,6 +1804,10 @@ skipped without it. A case with code assertions has them twice: as Raku
 `sub`s in its `Raku` field, run before the grammar is declared, and as Go
 functions in `Checks`; its actions, if it needs them, are `$*ACTS` there
 and `Acts` here.
+
+The examples on this page and in the guide are run in Raku too, by
+`TestReferenceMatchesRaku` and `TestRecipesMatchRaku`, and the
+differences by `TestDifferencesFromRaku`.
 
 When the Go and Raku results differ, Raku is right, unless the difference is
 one of those listed under

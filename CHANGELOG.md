@@ -11,7 +11,13 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
-Nothing yet.
+- Docs: every code block in the reference is now tested: an example that
+  runs, shown with its output and whole program, or a link to the how-to's
+  recipe. Each row of "Differences from Raku" is run in both languages,
+  but three that can't be run in Raku, which say why. What grammar only
+  adds to Raku has a list of its own, "Additions to Raku". The reference
+  named two examples that had gone, and now links to recipes instead
+  (roadmap 2026-0039; [record](docs/changes/2026-0039-the-reference-as-the-map.md)).
 
 ## v0.6.1 (2026-12-13)
 

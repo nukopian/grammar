@@ -18,13 +18,24 @@ func TestHowtoRecipes(t *testing.T) {
 	docref.CheckRecipes(t, "docs/HOWTO.md", howtoRecipeFiles...)
 }
 
-// Each recipe's whole program, as the guide shows it under the recipe,
+// Each example's whole program, as the guide and the reference show it,
 // builds: its imports and the declarations it needs are all there.
 func TestRecipePrograms(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a program for every recipe")
 	}
-	docref.CheckPrograms(t, howtoRecipeFiles...)
+	docref.CheckPrograms(t, append([]string{referenceExampleFile}, howtoRecipeFiles...)...)
+}
+
+// referenceExampleFile holds the examples in docs/REFERENCE.md.
+const referenceExampleFile = "example_reference_test.go"
+
+// docs/REFERENCE.md shows each example in referenceExampleFile as it's
+// written, with what it prints. To update it after changing one:
+//
+//	go test -run TestReferenceExamples -update
+func TestReferenceExamples(t *testing.T) {
+	docref.CheckRecipes(t, "docs/REFERENCE.md", referenceExampleFile)
 }
 
 // Every exported function and method is called in a recipe, but those

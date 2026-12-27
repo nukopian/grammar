@@ -54,18 +54,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0039. The reference's code, tested
-
-**Serves:** learning
-
-**Size:** M (3)
-
-**Split from:** 2026-0037
-
-Every code block in the reference run as a test, each difference from
-Raku shown in both languages, and a check that every exported name and
-piece of syntax has a place in it, before it's rewritten. The plan is in
-its [record](docs/changes/2026-0039-the-reference-as-the-map.md).
+Nothing yet.
 
 ## Next
 
@@ -75,7 +64,7 @@ its [record](docs/changes/2026-0039-the-reference-as-the-map.md).
 
 **Size:** L (5)
 
-**Split from:** 2026-0037. **Depends on:** 2026-0039
+**Split from:** 2026-0037
 
 **What:** rewrite the reference to sit beside the how-to guide: the
 guide is the tour, and the reference the map, with each feature in

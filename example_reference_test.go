@@ -1,0 +1,213 @@
+package grammar_test
+
+// The examples in docs/REFERENCE.md, each shown there where its
+// <!-- recipe: … --> marker is, for what a feature does at its edges.
+// Where the guide has a recipe for something, the reference links to it
+// instead. TestReferenceExamples keeps the reference in step with these,
+// and TestReferenceMatchesRaku runs their grammars in Raku.
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// A grammar's source can name what's declared earlier in it, and what's
+// passed to Compile: here, the grammar Pay after is, and the word list
+// units after @.
+func ExampleCompile_uses() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <amount> }
+    token amount { '£' \d+ }
+}`)
+	units := grammar.NewWordList("units").Add("hour").Add("day")
+	rate := grammar.MustCompile(`
+grammar Rate is Pay {
+    token TOP { <amount> ' per ' @units }
+}`, pay, units)
+	fmt.Println(rate.Find("From £450 per day").At("~"))
+	// Output:
+	// £450 per day
+}
+
+// In a rule, a space matches whitespace in the text; a token spells it
+// out.
+func ExampleGrammar_Parse_spacesInRules() {
+	g := grammar.MustCompile(`
+grammar Rate {
+    rule  TOP     { up to <money> per <unit> }
+    token spelled { up \s+ to \s+ <money> \s+ per \s+ <unit> }
+    token money   { '£' \d+ }
+    token unit    { hour | day }
+}`)
+	for _, text := range []string{"up to £500 per day", "up  to £500 per   day", "upto £500 per day"} {
+		fmt.Println(g.Parse(text).Defined(), g.Parse(text, grammar.Rule("spelled")).Defined())
+	}
+	// Output:
+	// true true
+	// true true
+	// false false
+}
+
+// In a regex, an assertion that says no sends the match back to try
+// again: max gives back digits until hourly says yes.
+func ExampleAssertion_backtracking() {
+	hourly := grammar.Assertion("hourly", func(m *scalar.SV) bool {
+		return m.At("max.~").Int() <= 100
+	})
+	g := grammar.MustCompile(`
+grammar Rate {
+    regex TOP { <min=num> '-' <max=num> <?{ hourly($/) }> }
+    regex num { \d+ }
+}`, hourly)
+	fmt.Println(g.Subparse("5-1234").At("~"))
+	// Output:
+	// 5-12
+}
+
+// An assertion that names the captures it reads is given only those: a
+// list, for one the rule can capture more than once, and undef for one
+// that hasn't matched.
+func ExampleAssertion_reads() {
+	pay := grammar.Assertion("pay", func(m *scalar.SV) bool {
+		return len(m.At("cur").AV().Items()) > 0 || m.At("period").Defined()
+	}, "cur", "period")
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <cur>* <num> <period>? <?{ pay($/) }> }
+    token cur    { '£' }
+    token num    { \d+ }
+    token period { ' per ' [ hour | day ] }
+}`, pay)
+	for _, m := range g.FindAll("Ref 20417: £450, or 60 per hour").All() {
+		fmt.Println(m.At("~"))
+	}
+	// Output:
+	// £450
+	// 60 per hour
+}
+
+// A rule's phrases mean its first, or, with =>, each value on the right,
+// and each of those is a phrase meaning itself.
+func ExampleWordList_AddRules_values() {
+	list := grammar.NewWordList("list")
+	if err := list.AddRules(`
+annum, year, yr, pa
+hr, ph => Hour
+pm => product manager, project manager
+`); err != nil {
+		fmt.Println(err)
+		return
+	}
+	for _, phrase := range []string{"annum", "pa", "ph", "Hour", "pm", "product manager"} {
+		fmt.Printf("%s: %q\n", phrase, list.Canonical(phrase))
+	}
+	// Output:
+	// annum: ["annum"]
+	// pa: ["annum"]
+	// ph: ["Hour"]
+	// Hour: ["Hour"]
+	// pm: ["product manager" "project manager"]
+	// product manager: ["product manager"]
+}
+
+// With LooseSpacing and JoinedSpacing, one phrase, written spaced, covers
+// every way of spacing it.
+func ExampleJoinedSpacing_spellings() {
+	places := grammar.NewWordList("places",
+		grammar.FoldCase(), grammar.LooseSpacing(), grammar.JoinedSpacing()).
+		Add("On-site", "on site")
+	g := grammar.MustCompile(`grammar Place { token TOP { @places } }`, places)
+	found, err := grammar.ToAll[string](g.FindAll("on site, On-Site, on – site, ONSITE"))
+	fmt.Printf("%q %v\n", found, err)
+	// Output:
+	// ["On-site" "On-site" "On-site" "On-site"] <nil>
+}
+
+// With Plurals, a phrase matches its regular plural, and means the same.
+func ExamplePlurals_regular() {
+	roles := grammar.NewWordList("roles", grammar.FoldCase(), grammar.Plurals()).
+		Add("Care Assistant", "carer").Add("Secretary")
+	g := grammar.MustCompile(`grammar Role { token TOP { @roles } }`, roles)
+	found, err := grammar.ToAll[string](g.FindAll("care assistants, carers and secretaries"))
+	fmt.Printf("%q %v\n", found, err)
+	// Output:
+	// ["Care Assistant" "Care Assistant" "Secretary"] <nil>
+}
+
+// A role's rules can call rules the role doesn't have: Pay's money calls
+// amount, which Salary, the grammar that takes Pay in, defines.
+func ExampleGrammar_Find_roleCallsBack() {
+	g := grammar.MustCompile(`
+role Pay {
+    token money  { '£' <amount> }
+    token period { \s* [ per | a | '/' ] \s* <unit> }
+    token unit   { annum | week }
+}
+grammar Salary does Pay {
+    token TOP    { <money> <period>? }
+    token amount { \d+ [ ',' \d ** 3 ]* }
+}`)
+	m := g.Find("Salary: £30,000 per annum")
+	fmt.Println(m.At("money.amount.~"), m.At("period.unit.~"))
+	// Output:
+	// 30,000 annum
+}
+
+// An extension adds variants to a proto, and replaces its parent's
+// variant of the same name.
+func ExampleGrammar_Find_protoExtended() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { '£' $<amount>=[ \d+ ] \s* <period> }
+    proto token period {*}
+    token period:sym<annum> { :i [ per \s+ annum | 'p.a.' | pa ] }
+    token period:sym<hour>  { :i per \s+ hour }
+}`)
+	payUK := grammar.MustCompile(`
+grammar PayUK is Pay {
+    token period:sym<week> { :i [ per \s+ week | pw ] }
+    token period:sym<hour> { :i [ per \s+ hour | ph ] } # replaces Pay's
+}`, pay)
+	for _, text := range []string{"£40000 pa", "£600 pw", "£18 ph"} {
+		fmt.Println(text, pay.Find(text).Defined(), payUK.Find(text).Defined())
+	}
+	// Output:
+	// £40000 pa true true
+	// £600 pw false true
+	// £18 ph false true
+}
+
+// A capture that can match more than once is a list, so a path into it
+// needs an index: CheckPath says so.
+func ExampleGrammar_CheckPath_lists() {
+	g := grammar.MustCompile(`
+grammar Range {
+    token TOP   { <money> '-' <money> }
+    token money { '£' <num> }
+    token num   { \d+ }
+}`)
+	fmt.Println(g.CheckPath("money[0].num.~"))
+	fmt.Println(g.CheckPath("money.num.~"))
+	// Output:
+	// <nil>
+	// grammar Range: path "money.num.~": money is a list of matches, as it can capture more than once: index it, as money[0]
+}
+
+// Reading through a match that failed gives undef, and leaves the match
+// undef.
+func ExampleGrammar_Find_noMatch() {
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP { '£' <num> }
+    token num { \d+ }
+}`)
+	m := g.Find("Salary negotiable")
+	fmt.Println(m.At("num.~").Or("none"))
+	fmt.Println(m.Defined())
+	// Output:
+	// none
+	// false
+}

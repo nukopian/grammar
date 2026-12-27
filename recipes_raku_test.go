@@ -124,7 +124,14 @@ var recipeTexts = map[string]recipeRaku{
 }
 
 func TestRecipesMatchRaku(t *testing.T) {
-	grammars := recipeGrammarsByExample(t)
+	examplesMatchRaku(t, recipeFiles, "recipeTexts", recipeTexts)
+}
+
+// examplesMatchRaku compares the grammars of the examples in files with
+// Raku's, on the texts that texts, the table called table, gives.
+func examplesMatchRaku(t *testing.T, files []string, table string, texts map[string]recipeRaku) {
+	t.Helper()
+	grammars := recipeGrammarsByExample(t, files)
 	type search struct {
 		example, name string
 		g             *grammar.Grammar
@@ -133,10 +140,10 @@ func TestRecipesMatchRaku(t *testing.T) {
 	var searches []search
 	var raku []rakuSearch
 	for example, srcs := range grammars {
-		entry, ok := recipeTexts[example]
+		entry, ok := texts[example]
 		switch {
 		case !ok:
-			t.Errorf("%s has a grammar, but no entry in recipeTexts: give the texts it searches, or why it's skipped", example)
+			t.Errorf("%s has a grammar, but no entry in %s: give the texts it searches, or why it's skipped", example, table)
 			continue
 		case entry.skip != "":
 			t.Logf("%s not compared with Raku: %s", example, entry.skip)
@@ -177,9 +184,9 @@ func TestRecipesMatchRaku(t *testing.T) {
 			}
 		}
 	}
-	for example := range recipeTexts {
+	for example := range texts {
 		if _, ok := grammars[example]; !ok {
-			t.Errorf("recipeTexts has %s, which isn't a recipe with a grammar", example)
+			t.Errorf("%s has %s, which isn't an example with a grammar", table, example)
 		}
 	}
 	if _, err := exec.LookPath("raku"); err != nil {
@@ -201,14 +208,14 @@ func TestRecipesMatchRaku(t *testing.T) {
 }
 
 // recipeGrammarsByExample is the grammars in each Example function in
-// the recipe files, in the order they're written: its raw strings
+// files, in the order they're written: its raw strings
 // that declare one, or a role.
-func recipeGrammarsByExample(t *testing.T) map[string][]string {
+func recipeGrammarsByExample(t *testing.T, files []string) map[string][]string {
 	t.Helper()
 	declares := regexp.MustCompile(`(?m)^\s*(grammar|role)\s+\w+`)
 	out := map[string][]string{}
 	var decls []ast.Decl
-	for _, file := range recipeFiles {
+	for _, file := range files {
 		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
 		if err != nil {
 			t.Fatal(err)
