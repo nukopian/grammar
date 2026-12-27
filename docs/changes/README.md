@@ -79,6 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Rule parameters and dynamic variables](2026-0008-rule-parameters-and-dynamic-variables.md)
+  (roadmap 2026-0008), open
 - [A rejected search allocates nothing](2026-0027-a-rejected-search-allocates-nothing.md)
   (roadmap 2026-0027, shipped in v0.7.0)
 - [Rules in character classes](2026-0042-rules-in-character-classes.md)

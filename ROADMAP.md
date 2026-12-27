@@ -77,8 +77,10 @@ changes how amounts read, where inheritance and roles would need a
 grammar for each context. Measured on 2026-11-02: a frame pointer on
 every call costs 2.1% on every grammar, where a stack on the state,
 checked at each call as failure tracking is, costs 0.2%, within noise.
-What's open is the design: how a code assertion sees the variables,
-and whether `<$var>` interpolation comes with them.
+
+**Decisions:** eight are open, each with a recommendation, in its
+[record](docs/changes/2026-0008-rule-parameters-and-dynamic-variables.md).
+The first is whether to split it in two.
 
 **Done when** both work as Raku's do, with cases in the Raku tests; the
 design questions are answered in the reference; and the reference's
