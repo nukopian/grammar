@@ -70,6 +70,10 @@ Nothing yet.
 
 **Split from:** 2026-0007 (true longest-token matching)
 
+**Decisions:** open, in its
+[record](docs/changes/2026-0020-each-branchs-declarative-prefix.md), which
+has what it could gain and serves 2026-0021 and 2026-0022 too.
+
 Work out the part of each
 `|` branch and proto candidate before anything that could backtrack or
 run code, as Rakudo does in NQP. Roadmap 2026-0025's branch starts, kept on each
