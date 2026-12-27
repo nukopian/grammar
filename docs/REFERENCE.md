@@ -579,6 +579,84 @@ Declare the same one again, and it takes a new value, which for a dynamic
 one can use the old: `:my $*IN = "$*IN  ";`. A parameter can't be declared
 again.
 
+**Going back undoes a `:my`.** When a branch, or one more of a repeat,
+fails after setting a variable, the variable goes back to what it was, as
+captures do. Raku's doesn't, which is one of the [differences from
+Raku](#differences-from-raku). Here, `Salary` sets `$*PER` in its first
+branch only, and `Pay` in both:
+
+<!-- recipe: ExampleGrammar_Parse_variableUndone -->
+```go
+salary := grammar.MustCompile(`
+grammar Salary {
+    token TOP { [ '£' :my $*PER = 'year'; <n> k || '£' <n> ] <per> }
+    token n   { \d+ }
+    token per { ' a ' $*PER }
+}`)
+pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP { [ '£' :my $*PER = 'year'; <n> k || '£' :my $*PER = 'day'; <n> ] <per> }
+    token n   { \d+ }
+    token per { ' a ' $*PER }
+}`)
+for _, text := range []string{"£45k a year", "£300 a year", "£300 a day"} {
+	fmt.Println(text, salary.Parse(text).Defined(), pay.Parse(text).Defined())
+}
+```
+
+```
+£45k a year true true
+£300 a year false false
+£300 a day false true
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A variable set in a branch that fails goes back to what it was, so set
+// it in every branch.
+func main() {
+	salary := grammar.MustCompile(`
+grammar Salary {
+    token TOP { [ '£' :my $*PER = 'year'; <n> k || '£' <n> ] <per> }
+    token n   { \d+ }
+    token per { ' a ' $*PER }
+}`)
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP { [ '£' :my $*PER = 'year'; <n> k || '£' :my $*PER = 'day'; <n> ] <per> }
+    token n   { \d+ }
+    token per { ' a ' $*PER }
+}`)
+	for _, text := range []string{"£45k a year", "£300 a year", "£300 a day"} {
+		fmt.Println(text, salary.Parse(text).Defined(), pay.Parse(text).Defined())
+	}
+}
+```
+
+</details>
+
+On "£300 a year", the first branch sets `$*PER` to "year", and then fails,
+as there's no `k`. In Raku, `$*PER` is still "year" in the second branch, so
+`Salary` matches. Here it has no value again, so `per` fails. That has two
+consequences:
+
+- A grammar brought from Raku that relies on what a failed branch left,
+  knowingly or not, stops matching those texts.
+- A grammar tested only here can match other texts in Raku.
+
+Set the variable in every branch, as `Pay` does, and the two agree. Raku
+warns that `$*PER` is declared twice, but runs it.
+
 **`$*CUR` is the nearest one:** the rule's own, or its caller's, or that
 rule's caller's, and last the one `With` gave. Once the rule that declared
 it has matched, it's gone. A rule that declares one hides its caller's from
@@ -2440,7 +2518,7 @@ why it can't be run in Raku.
 | **A capture passed on before it's ready is an error.** Raku passes nothing, and the match fails without a word. | When `{}` is missing before `<close($<q>)>`. | — | by design | — |
 | **Some captures can't be passed on, or put in a string:** one made more than once, as in `<q>+`, and one from outside the `( … )` it's used in. Each is an error when the grammar compiles. Raku joins the first's matches with spaces, and passes the second as it is. | For the first, rarely: the spaces are seldom in the text. For the second, group with `[ … ]`, or give the text its own capture inside the `( … )`. | Join a list's matches as Raku does, and keep the captures of the rule around a `( … )` within reach of what's in it. | yes | 2 |
 | **A `regex` that takes arguments, or declares variables, can be backtracked into.** Rakudo 2025.11 calls it again without its arguments, and dies, unless they all have defaults; and it loses the variables' values, so the match fails. | A `regex` that calls another that has variables, and has to try it again. Use a `token` for the one that has them, and the grammar runs in both. | — | by design | — |
-| **A variable set on a path the match gave up goes back to what it was.** Raku leaves it, so in `[ a :my $x = 'x'; z \|\| a ] $x`, on "ax", `$x` is "x" from the branch that failed. | A `:my` inside an alternative, a repeat or a lookahead, with the variable used after it. Declare it before the group too, and set it in every alternative, and the grammar runs the same in both. | — | by design | — |
+| **A variable set on a path the match gave up goes back to what it was.** Raku leaves it as the failed path set it, so a later rule can match with a value that no part of the match set. | A `:my` in an alternative, a repeat or a negative lookahead that fails, with the variable read afterwards and not set again. Raku then matches text that this doesn't, or the other way round. [Variables](#variables) has an example, and how to write it to run the same in both. | Changing the variable in place would do for most of it. `\|` would still differ, as every branch is tried here, and any could leave a value: that needs [true longest-token matching](#missing-raku-features). | by design | — |
 | **A variable in a lookbehind is read forwards.** Rakudo 2025.11 reads it backwards, so `<?after $c>` finds "ab" before the "c" of "abc" only if `$c` is "ba". | A value of more than one character in a lookbehind. | — | by design | — |
 | **`{ … }` in double quotes is text,** where Raku runs it as code and matches what it gives. A `$` that starts no variable is text too, where Raku won't compile it. | Only for a grammar with code in a string. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A repeat of something that matches no text stops repeating,** so `<?before a>* a`, `<?alpha>+` and `[ ^ ]*` match. Raku loops for ever on each, never returning, though it takes `?` and `** 2` of them. The forms Raku won't compile, a quantifier straight after an anchor, `<?>`, `<!>` or a code assertion, are errors here too. | Never for a grammar that runs in Raku: one that loops there won't have been written. | — | by design | — |

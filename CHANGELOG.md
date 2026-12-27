@@ -25,7 +25,10 @@ release's entry when `main` is moved to it and tagged
   from Go, a parameter can be dynamic, and `My` declares one in a grammar
   built in Go. Using one that isn't there is a `*VariableError`, which
   `ParseErr` and the like return, and `Parse` and the others panic with.
-  `~$<q>` passes a capture's text, or an empty string (roadmap 2026-0044;
+  `~$<q>` passes a capture's text, or an empty string. Unlike Raku's, a
+  `:my` in a branch that fails is undone, so a grammar from Raku that relies
+  on what one left [matches differently](docs/REFERENCE.md#variables)
+  (roadmap 2026-0044;
   [record](docs/changes/2026-0044-dynamic-variables.md)).
 - **A `$` before a name is a variable,** as in Raku, in a rule and in
   double quotes. This can stop a grammar compiling: `"$k"`, `"$*k"` and

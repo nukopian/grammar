@@ -388,3 +388,27 @@ grammar Postcode {
 	// Output:
 	// LS1 4DY
 }
+
+// A variable set in a branch that fails goes back to what it was, so set
+// it in every branch.
+func ExampleGrammar_Parse_variableUndone() {
+	salary := grammar.MustCompile(`
+grammar Salary {
+    token TOP { [ '£' :my $*PER = 'year'; <n> k || '£' <n> ] <per> }
+    token n   { \d+ }
+    token per { ' a ' $*PER }
+}`)
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP { [ '£' :my $*PER = 'year'; <n> k || '£' :my $*PER = 'day'; <n> ] <per> }
+    token n   { \d+ }
+    token per { ' a ' $*PER }
+}`)
+	for _, text := range []string{"£45k a year", "£300 a year", "£300 a day"} {
+		fmt.Println(text, salary.Parse(text).Defined(), pay.Parse(text).Defined())
+	}
+	// Output:
+	// £45k a year true true
+	// £300 a year false false
+	// £300 a day false true
+}

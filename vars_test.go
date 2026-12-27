@@ -57,8 +57,8 @@ func TestVariableErrors(t *testing.T) {
 	}
 }
 
-// A :my that a match backtracks past is undone, which Raku's isn't: what's
-// left can't depend on which ways of matching were tried. Every kind of
+// A :my that a match backtracks past is undone, which Raku's isn't, so a
+// rule never reads a value that no part of the match set. Every kind of
 // node that commits to a match, or tries more than one, is here, with the
 // fast paths on and off, and with failures tracked.
 func TestVariablesUndone(t *testing.T) {

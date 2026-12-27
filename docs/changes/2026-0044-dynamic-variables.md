@@ -81,9 +81,18 @@ reference's gap is gone.
   out in turn. Several went unnoticed at first, so harder cases were added,
   until taking out any of the 11 makes a test fail.
 - **A new difference:** Raku doesn't undo a `:my` when it backtracks past
-  it; grammar does. What was left would otherwise depend on which paths
-  were tried, which grammar's speed-ups change. D8 left out assigning in a
-  block for the same reason.
+  it; grammar does. Iain settled on keeping it so, on 2026-12-27. A value
+  left by a branch that failed is one no part of the match set, so a rule
+  can match on it with nothing to show why: `[ '£' :my $*PER = 'year'; <n> k
+  || '£' <n> ] <per>` matches "£300 a year" in Raku. D8 left out assigning
+  in a block for the same reason.
+- **What copying Raku would take:** by reading the code, not by trying it,
+  changing the variable in place, and taking out what puts it back, about
+  an S (2). It would cost grammars without variables nothing. `|` would
+  still differ, as grammar tries every branch where Raku picks by
+  declarative prefix, so 2026-0020 to 2026-0022 would have to come first.
+  The speed-ups aren't an obstacle: the one that skips a `|`'s branches is
+  already off where a `:my` is in them.
 - **A fault in Rakudo 2025.11 isn't copied:** when it backtracks into a
   `regex`, the variables that rule declared have lost their values. It's
   the one 2026-0043 found with arguments, and is listed with it.

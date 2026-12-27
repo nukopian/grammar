@@ -72,6 +72,7 @@ var referenceTexts = map[string]recipeRaku{
 	"ExampleCompile_ruleInClass":             {texts: []string{"Offices at LS1 4DY and M1 2OV."}},
 	"ExampleGrammar_ParseErr_missingBracket": {texts: []string{"Senior Engineer (Remote, FTC", "Senior Engineer (Remote, FTC)"}},
 	"ExampleGrammar_FindErr_furthest":        {texts: []string{"£45 or £46 - TBC", "£45 or £46", "Salary: competitive", "Pay: £45 - £46"}},
+	"ExampleGrammar_Parse_variableUndone":    {skip: "Raku leaves the variable set, which TestDifferencesFromRaku runs in both"},
 	"ExampleGrammar_Find_noMatch":            {texts: []string{"Salary negotiable", "Salary £30"}},
 }
 

@@ -37,6 +37,13 @@ func compiled(src string) string {
 	return "compiles"
 }
 
+const (
+	undonePer = ` token n { \d+ }; token per { ' a ' $*PER }`
+	undoneG   = `token TOP { [ '£' :my $*PER = 'year'; <n> k || '£' <n> ] <per> };` + undonePer
+	undoneH   = `token TOP { [ '£' :my $*PER = 'year'; <n> k || '£' :my $*PER = 'day'; <n> ] <per> };` + undonePer
+	undoneI   = `token TOP { [ a :my $*C = 'x'; z || a ] "[$*C]" }`
+)
+
 var rakuDifferences = []rakuDifference{
 	{
 		row:        "A grammar that calls a rule it doesn't have is an error,",
@@ -165,14 +172,17 @@ say (try ~G.parse('axxxy')) // 'dies', ' ', so(H.parse('axxxy')), ' ', so(I.pars
 	},
 	{
 		row: "A variable set on a path the match gave up goes back to what it was.",
-		raku: `grammar G { token TOP { [ a :my $*C = 'x'; z || a ] "[$*C]" } }
-say so(G.parse('a[x]')), ' ', so(G.parse('a[]'))`,
-		rakuPrints: "True False",
+		// G and H are the reference's, under Variables: H sets it in every
+		// branch, so the two agree. I matches here and not in Raku.
+		raku: "grammar G { " + undoneG + " }; grammar H { " + undoneH + " }; grammar I { " + undoneI + ` }
+say so(G.parse('£45k a year')), ' ', so(G.parse('£300 a year')), ' ', so(H.parse('£300 a year')), ' ', so(H.parse('£300 a day')), ' ', so(I.parse('a[]'))`,
+		rakuPrints: "True True False True False",
 		grammar: func() string {
-			g := grammar.MustCompile(`grammar G { token TOP { [ a :my $*C = 'x'; z || a ] "[$*C]" } }`)
-			return fmt.Sprint(g.Parse("a[x]").Defined(), " ", g.Parse("a[]").Defined())
+			g, h, i := grammar.MustCompile("grammar G { "+undoneG+" }"), grammar.MustCompile("grammar H { "+undoneH+" }"), grammar.MustCompile("grammar I { "+undoneI+" }")
+			return fmt.Sprint(g.Parse("£45k a year").Defined(), " ", g.Parse("£300 a year").Defined(), " ", h.Parse("£300 a year").Defined(), " ",
+				h.Parse("£300 a day").Defined(), " ", i.Parse("a[]").Defined())
 		},
-		prints: "false true",
+		prints: "true false false true true",
 	},
 	{
 		row: "A variable in a lookbehind is read forwards.",
@@ -341,7 +351,7 @@ func TestDifferencesFromRaku(t *testing.T) {
 			continue
 		}
 		wg.Go(func() {
-			out, err := exec.Command("raku", "-e", d.raku).CombinedOutput()
+			out, err := exec.Command("raku", "-e", d.raku).Output() // not its warnings
 			if got[i] = strings.TrimSpace(string(out)); err != nil {
 				got[i] += fmt.Sprintf(" (%v)", err)
 			}
