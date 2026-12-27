@@ -80,7 +80,7 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [Each branch's declarative prefix](2026-0020-each-branchs-declarative-prefix.md),
-  with the decisions for 2026-0021 and 2026-0022 (roadmap 2026-0020), open
+  with the decisions for 2026-0021 and 2026-0022 (roadmap 2026-0020), in progress
 - [`:my` and dynamic variables](2026-0044-dynamic-variables.md)
   (roadmap 2026-0044, shipped in v0.8.0)
 - [Rule parameters](2026-0043-rule-parameters.md)

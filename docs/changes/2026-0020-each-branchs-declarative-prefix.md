@@ -1,11 +1,15 @@
 # 2026-0020. Each branch's declarative prefix
 
-**Status:** open
+**Status:** in progress, on `experiment/2026-0020-longest-token`
 
-**Decisions:** D1 to D7 open, each with a recommendation: one branch for
-all three items; follow Rakudo's prefixes exactly; whether a word list
-ends one; the order first and the automaton second; what counts as worth
-shipping; failure reports; and the version it goes in.
+**Decisions:** all settled on 2026-12-27, as recommended. D1: one branch
+for all three items. D2: Rakudo's prefixes, exactly. D3: a word list
+doesn't end one, a difference to list. D4: the order first, then the
+automaton. D5: what counts as worth shipping. D6: `Trace` shows what's
+tried, and `ParseErr` still reports every branch. D7: v0.9.0, with no
+option to turn it off.
+
+**Started:** 2026-12-27, from c8f7e5f
 
 **Origin:** roadmap 2026-0020, split from 2026-0007 (true longest-token
 matching). This record keeps the decisions and measurements for
@@ -14,42 +18,44 @@ as none is of use without the others.
 
 ## Decisions
 
-- [ ] **D1.** One branch for all three? Recommended: yes,
+All settled on 2026-12-27, each as recommended.
+
+- [x] **D1.** One branch for all three? Settled: yes,
   `experiment/2026-0020-longest-token`, brought into `develop` only once
   2026-0022 passes D5. The first two change nothing anyone would see, so
   if the third doesn't pay, none of it should be there to maintain.
-- [ ] **D2.** Whose prefixes? Recommended: Rakudo 2025.11's, exactly,
+- [x] **D2.** Whose prefixes? Settled: Rakudo 2025.11's, exactly,
   as the table below has them, each row a case in `rakuCases`. That
   takes in what looks like an oddity: `a ** 1` ends the prefix, where
   `a ** 1..2` and `\w ** 2` don't.
-- [ ] **D3.** Does a word list end the prefix? In Rakudo an array does:
+- [x] **D3.** Does a word list end the prefix? In Rakudo an array does:
   `[ @y | @z ]` takes "ab" from `@y`, though `@z` has "abcd". Here a list
-  is measured, and the longest phrase wins. Recommended: keep that, for
+  is measured, and the longest phrase wins. Settled: keep that, for
   lists alone, and list it as a difference. A list is only text, so it
   could be declarative, and following Rakudo would change what
-  `[ @cues | @others ]` matches without a word. The other choice is to
+  `[ @cues | @others ]` matches without a word. The other choice was to
   follow Rakudo, and have such grammars put the longer list first.
   Pattern lists, `<@pats>`, are regexes, so they'd end it either way.
-- [ ] **D4.** In what order is it built? Recommended: the order first.
+- [x] **D4.** In what order is it built? Settled: the order first.
   Once prefixes are known (2026-0020), a branch's can be measured by
   matching it alone, which is enough to try branches as Raku does. That
   gives Raku's answers without an automaton. The automaton (2026-0021)
   then has only to be faster than that, behind a switch, and compared
   with it, so what it's worth is measured apart from what being faithful
   costs.
-- [ ] **D5.** What's worth shipping? Recommended: every Raku case and
+- [x] **D5.** What's worth shipping? Settled: every Raku case and
   random grammar agrees; `[ … ]` of 20 literals is at least twice as
   fast; no existing benchmark is more than 2 percent slower; and
   jdc-lab reads facts no slower. If the order passes and the automaton
   doesn't, ship the order without it, provided it costs no more than 2
   percent, and drop 2026-0021.
-- [ ] **D6.** What do `ParseErr` and `Trace` show? Raku tries branches
+- [x] **D6.** What do `ParseErr` and `Trace` show? Raku tries branches
   in order and stops at the first that matches, so a losing branch is
-  never tried. Recommended: `Trace` shows what's tried, which brings it
+  never tried. Settled: `Trace` shows what's tried, which brings it
   closer to Raku's tracer. `ParseErr` picks the same branch, but still
   tries the others when it fails, so a report names everything that
   could have matched there, as now.
-- [ ] **D7.** What does it go in? Recommended: v0.9.0, with no option to
+- [x] **D7.** What does it go in? Settled: v0.9.0, with no option to
   turn it off. An existing grammar can match differently, where a
   branch's longest match and its longest prefix disagree, so jdc-lab's
   output is compared before it ships, and each change in it explained.
@@ -113,7 +119,7 @@ alternations or many variants. It isn't jdc-lab's speed.
 
 ## The plan
 
-Written once the decisions are settled. In outline, on the branch:
+On the branch:
 
 1. **Baseline:** save the benchmarks, with the table's shapes added to
    them, and jdc-lab's output and time.

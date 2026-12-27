@@ -54,14 +54,6 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
-
-## Next
-
-Nothing yet.
-
-## Later
-
 ### 2026-0020. Each branch's declarative prefix
 
 **Serves:** Raku, speed
@@ -70,14 +62,18 @@ Nothing yet.
 
 **Split from:** 2026-0007 (true longest-token matching)
 
-**Decisions:** open, in its
-[record](docs/changes/2026-0020-each-branchs-declarative-prefix.md), which
-has what it could gain and serves 2026-0021 and 2026-0022 too.
+Work out the part of each `|` branch and proto candidate before anything
+that ends it, as Rakudo does, and try the branches in the order of how
+much of the text it matches. It's on an experiment branch, with 2026-0021
+and 2026-0022 to follow there. Its
+[record](docs/changes/2026-0020-each-branchs-declarative-prefix.md) has the
+plan, the decisions for all three, and what they could gain.
 
-Work out the part of each
-`|` branch and proto candidate before anything that could backtrack or
-run code, as Rakudo does in NQP. Roadmap 2026-0025's branch starts, kept on each
-alternation, are its first character.
+## Next
+
+Nothing yet.
+
+## Later
 
 ### 2026-0021. An automaton from the prefixes
 
