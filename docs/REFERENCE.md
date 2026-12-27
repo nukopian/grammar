@@ -1870,12 +1870,25 @@ fast](MAINTAINING.md#how-the-matcher-is-fast), for anyone changing it.
 
 ## Errors
 
+When a grammar doesn't match, there are four things to ask, and a call
+for each:
+
+| Question | Call |
+|---|---|
+| Did it match? | `Defined()` on what `Parse` or `Find` gave you |
+| Why didn't this text match? | `ParseErr`, or `SubparseErr` |
+| Why was nothing found in it? | `FindErr`, or `FindAllErr` |
+| How did the parse get there? | the `Trace` option |
+
+A text that doesn't match is ordinary, so it never panics. A mistake in
+the grammar does, and so does a match that runs away, unless you use a
+call that returns an error.
+
 ### When text doesn't match
 
-`Parse` returns undef when text doesn't match, as do `Subparse` and
-`Find`. Reading through it gives undef, so
-`Pay.Parse("negotiable").At("min.~").Or("none")` gives "none", and the
-result stays undef, as it does in Raku:
+`Parse`, `Subparse` and `Find` give you undef when the text doesn't
+match. You can read through it as if it were a match, and give a default
+with `Or`, so you needn't check first:
 
 <!-- recipe: ExampleGrammar_Find_noMatch -->
 ```go
@@ -1922,219 +1935,327 @@ grammar Pay {
 
 </details>
 
-That's because the undef is locked with scalar's `Lock`. Any other undef
-in scalar would autovivify into a hash when read through, as in Perl, and
-`Defined()` would then report a match. Writing into it panics
-(`scalar: Not a HASH reference`); there's nothing to write to.
+The result is still undef afterwards, as in Raku. Reading through any
+other undef in scalar would turn it into a hash, as in Perl, so grammar
+locks this one, with scalar's `Lock`. Writing into it panics, as there's
+nothing there to write to.
 
-`ParseErr` returns the same, plus an error saying where the grammar got
-furthest and what it expected there.
+`ParseErr` gives you the same match, and an error when there isn't one:
+where the grammar got furthest, and what it expected there. Everything
+before that place matched something, so it's usually where the mistake
+is. The guide's [Where it failed](HOWTO.md#where-it-failed) shows what it
+says about pay written three ways.
 
-For "£45k - 55,000" and the guide's pay grammar, that's `line 1, column
-8: expected <money>, found "55,000"`; [Where it
-failed](HOWTO.md#where-it-failed) shows more.
+**What it expected** is written as the grammar writes it:
 
-That point is usually where the mistake is, as everything before it
-matched something. A bare word in a rule is matched as one literal, so a
-misspelt word is reported whole: `expected 'annum', 'year', 'hour' or
-'day'`. What's expected is written as the grammar writes it: a
-rule that couldn't start there by name (`<money>`), and otherwise the
-pieces that could have come next (`'k'`, `\d`, `<[a..z]>`, `@units`, `end
-of text`). A few failures are left out as no news: those inside
-lookarounds and `<ws>`, and a class repeat such as `\s*` stopping, as it's
-free to.
+- **A rule** that couldn't start there is given by name, as `<money>`.
+- **Anything else** is given as itself: `'annum'`, `\d`, `<[a..z]>`,
+  `@units`, or `end of text`. A bare word is one piece, so a misspelt
+  word is reported whole, not by its first wrong letter.
+- **A lookaround** is given as what it looked for, `'b'` for
+  `<?before b>`, and `not 'b'` for `<!before b>`. How far it got inside
+  isn't reported.
+- **A repeat that stops,** such as `\s*`, isn't reported, as it's free to.
+- **Under `:i`,** what's expected is followed by "(ignoring case)".
 
-A closing bracket written with goal matching, `'(' ~ ')' <qualifiers>`,
-is reported with the bracket it was for, and where that was: a title
-such as "Senior Engineer (Remote, FTC" fails with `expected ', ' or ')'
-to close '(' from line 1, column 17`, which points at the cause, not just
-the end of the text. Goal matching is otherwise just `'(' <qualifiers>
-')'`: as in Raku, a missing closer fails like anything else, so another
-branch can still match. In a `rule`, each part keeps the space written
-after it, so `rule TOP { '(' ~ ')' <w> }` matches "( ab )".
+A failed `<.ws>` isn't reported either, and nor is the space between the
+parts of a `rule`. That's usually no news, but it's unhelpful when the
+missing space is the whole problem: `rule TOP { up to <n> }` given "upto
+5" says only `line 1, column 1: expected something else`. It's in [the
+gaps](#engineering).
 
-The error is a `*ParseError`, whose fields (`Line`, `Column`, `Offset`,
-`Expected`, `Found`, and `From`, where the parse started) give the same
-facts for a program to use: logging
-which rule postings fail at, for instance, to see what a grammar is
-missing. Working the report out costs a little, so `Parse` doesn't; use
-`ParseErr` when you want to know why.
+A closing bracket written as `'(' ~ ')'` is reported with the bracket it
+was to close, which is where the mistake is, rather than the end of the
+text, where it was noticed:
+
+<!-- recipe: ExampleGrammar_ParseErr_missingBracket -->
+```go
+g := grammar.MustCompile(`
+grammar Title {
+    token TOP  { <name> [ '(' ~ ')' [ <tag>+ % ', ' ] ]? }
+    token name { [ \w+ ' ' ]+ }
+    token tag  { \w+ }
+}`)
+_, err := g.ParseErr("Senior Engineer (Remote, FTC")
+fmt.Println(err)
+```
+
+```
+grammar Title: line 1, column 29: expected ', ' or ')' to close '(' from line 1, column 17, found end of text
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A bracket that's never closed is reported with where it opened.
+func main() {
+	g := grammar.MustCompile(`
+grammar Title {
+    token TOP  { <name> [ '(' ~ ')' [ <tag>+ % ', ' ] ]? }
+    token name { [ \w+ ' ' ]+ }
+    token tag  { \w+ }
+}`)
+	_, err := g.ParseErr("Senior Engineer (Remote, FTC")
+	fmt.Println(err)
+}
+```
+
+</details>
+
+The error is a `*ParseError`, so a program can act on it, for instance to
+count which rules your postings fail at, and see what a grammar is
+missing. Its fields:
+
+| Field | What it holds |
+|---|---|
+| `Grammar` | the grammar's name |
+| `Line`, `Column` | where it got furthest, each from 1 |
+| `Offset` | the same, in characters from the start of the text |
+| `Expected` | what would have matched there, one string for each |
+| `Found` | what's there instead, to the end of the line, and at most 20 characters |
+| `From` | where the attempt started, in characters |
+
+Working this out slows a parse, so `Parse` doesn't. Use `ParseErr` when
+you want to know why.
 
 ### Why nothing was found: `FindErr` and `FindAllErr`
 
-`FindErr` is `Find`, and `FindAllErr` is `FindAll`, with a `*ParseError`
-when nothing at all is found: the question with a posting is usually why
-pay wasn't found anywhere in it, not why one string didn't parse. Raku
-has nothing like them.
-
-The guide's [When a search finds
+With a whole posting, the question is usually why no pay was found
+anywhere in it. `FindErr` is `Find`, and `FindAllErr` is `FindAll`, with
+a `*ParseError` when they find nothing. Raku has nothing like them. The
+guide's [When a search finds
 nothing](HOWTO.md#when-a-search-finds-nothing) shows both.
 
-A search tries the grammar at each position in turn, and the report is
-`ParseErr`'s for one of those attempts: the one that got furthest past
-where it started, the earlier of any that got equally far. `From` is
-where it started, which the message gives after the rest. Two things
-that might seem simpler would mislead:
+A search tries the grammar at one position after another, and most fail
+at once. The error is about the attempt that got furthest past where it
+started, or the first of them if several got equally far. The message
+ends with where that attempt began, which is `From` in the error:
 
-- **The furthest place in the text,** as `ParseErr` reports, would
-  favour attempts that started late. In "£45 - x, £46 - y", the attempt
-  at "£46" stops further on in the text, but the one at "£45" got as
-  far, and is reported, as the first.
-- **Every attempt's failures together** would merge attempts that happen
-  to stop at the same place: one expecting `<period>` after
-  "£45k - £55k", another expecting `<sep>` after "£55k", into
-  `expected <period> or <sep>`.
+<!-- recipe: ExampleGrammar_FindErr_furthest -->
+```go
+g := grammar.MustCompile(`
+grammar Range {
+    token TOP   { <money> ' - ' <money> }
+    token money { '£' \d+ }
+}`)
+for _, text := range []string{"£45 or £46 - TBC", "£45 or £46", "Salary: competitive"} {
+	_, err := g.FindErr(text)
+	fmt.Println(err)
+}
+```
 
-Most positions fail at once, on the grammar's first character, and,
-having got nowhere, they're never reported over one that got somewhere.
-Where no position could start a match at all, such as "Salary:
-competitive" for `Pay`, the report is from an attempt at the first
-position (or `Pos`): `expected <money>`. The report tries the positions
-a text's [needs](#speed) rule out too, so a text rejected by them still
-gets the report from the attempt that got furthest.
+```
+grammar Range: line 1, column 14: expected <money>, found "TBC" (trying from line 1, column 8)
+grammar Range: line 1, column 4: expected ' - ', found " or £46" (trying from line 1, column 1)
+grammar Range: line 1, column 1: expected <money>, found "Salary: competitive" (trying from line 1, column 1)
+```
 
-Both take the options `Find` and `FindAll` do, and return the same
-matches. Running out of steps or depth is an error, as from `ParseErr`.
-The report costs a second search, with failures tracked, so it's made
-only when nothing was found, and costs nothing when something is; `Find`
-and `FindAll` never make it. A `Trace` shows the first search only.
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A search reports the attempt that got furthest past where it started,
+// and the first of any that got equally far.
+func main() {
+	g := grammar.MustCompile(`
+grammar Range {
+    token TOP   { <money> ' - ' <money> }
+    token money { '£' \d+ }
+}`)
+	for _, text := range []string{"£45 or £46 - TBC", "£45 or £46", "Salary: competitive"} {
+		_, err := g.FindErr(text)
+		fmt.Println(err)
+	}
+}
+```
+
+</details>
+
+In the first, the attempt from "£46" got as far as the hyphen. In the
+second, neither got past its figure, so the first is reported, though
+the other stopped further on in the text. In the third, no attempt got
+anywhere, so the error is about the first position.
+
+Both take the options that `Find` and `FindAll` do, and return the same
+matches. The error costs a second search, made only when the first finds
+nothing. A `Trace` shows the first search only.
 
 ### Watching a parse: `Trace`
 
-`ParseErr` says where a parse got furthest. To see how it got there,
-`Trace(w)` writes each rule to `w` as it's entered, indented by depth,
-then `* MATCH` and the text it matched, or `* FAIL`, in the style of
-Raku's `Grammar::Tracer`.
+`ParseErr` says where a parse got to. `Trace(w)` shows how: it writes
+each rule to `w` as it's tried, indented by how deep it is, then
+`* MATCH` with the text it matched, or `* FAIL`. It's written as Raku's
+`Grammar::Tracer` writes it. The guide's [Watching a
+parse](HOWTO.md#watching-a-parse) shows one and how to read it.
 
-The guide's [Watching a parse](HOWTO.md#watching-a-parse) shows a trace.
+It's an option to every call that matches. `Find`, `FindAll` and `Split`
+trace each position they try, leaving out those where no match can start.
 
-A rule's result is printed at its caller's depth, so the rules it
-called sit between its name and its result. Every way of matching takes it:
-`Parse`, `Subparse`, `ParseErr`, `SubparseErr`, and `Find`, `FindAll`
-and `Split`, which trace each position they try, leaving out those
-where no match can start. As in `Grammar::Tracer`:
+Some things to know when you read one:
 
-- **Each call is traced once.** When matching backtracks into a rule
-  that has matched, to try another way, nothing more is printed for it.
-  The rules it calls as it tries again are traced beside it, at its own
-  depth, and the rules after it are traced again as they're retried.
-- **The last line is TOP's,** which can be `* MATCH` though `Parse`
-  fails: TOP matched, but not to the end of the text.
-- **Built-in rules aren't traced,** such as `<ws>`, which every `rule`
-  calls between its parts, and `<alpha>`, unless the grammar defines its
-  own. Word lists, pattern lists and `Re` aren't rules, so they aren't
-  traced either. Rules called in lookarounds are.
-- **The text is cut** to 60 characters, less three for each level of
-  depth, and quoted as Raku quotes a string, so a tab is `\t` and a
-  control character `\x[1B]`. Past 20 levels there's no room for it.
+- **The last line can be `* MATCH` though `Parse` fails.** `TOP` matched,
+  but not to the end of the text.
+- **Only the grammar's own rules are shown.** Built-in rules, such as
+  `<ws>` and `<alpha>`, aren't, unless the grammar defines its own. Nor
+  are word lists, pattern lists and `Re`, which aren't rules. Rules
+  called in a lookaround are.
+- **Each call is shown once.** When a `regex` goes back into a rule to
+  match it another way, the rule isn't shown again. Those it calls on the
+  way are, at its own depth, and so are the rules after it.
+- **`|` and a proto try every branch,** to find the longest, so each is
+  shown, and in a `regex` the winner is shown twice. Raku's tracer can
+  differ here: see [Differences from Raku](#differences-from-raku).
+- **Long matches are cut** to 60 characters, less three for each level of
+  depth, so past 20 levels there's no text. It's quoted as Raku quotes a
+  string: a tab is `\t`, and a control character `\x[1B]`.
 
-It shows what `grammar` does, which isn't always what Raku's tracer
-shows (see [Differences from Raku](#differences-from-raku)): `|` and a
-proto try every branch to find the longest, so each is traced, and in
-a `regex` the winner is matched, and traced, again.
-
-Tracing changes no result, which `FuzzMatch` checks, and each rule it
-opens is closed, once. A match that runs past `StepLimit` or
-`DepthLimit` while traced stops with the rule it was in still open, at
-the end of the trace, and the error names it, as `ParseErr`'s does (see
-[Runaway matches](#runaway-matches)). Without it, it costs a check per rule call, too
-little to measure (see the [record](changes/2026-0001-a-trace-of-a-parse.md)).
-With it, a parse is much slower, so it's for debugging, not for
-production. What `w` returns is ignored, so a failing writer doesn't
-stop the parse.
+Tracing never changes the result, but it makes a parse much slower, so
+keep it for debugging. If `w` returns an error it's ignored, and the
+parse goes on.
 
 ### Runaway matches
 
-A `regex` rule backtracks, so a badly written one can take a very long time
-on a text it nearly matches. `regex TOP { [ a+ ]+ $ }` tries every way of
-sharing the a's out between the repeats before giving up, so each extra
-`a` doubles the time: 30 of them, then a `b`, would take minutes. To stop
-one odd posting from hanging a whole run, every call counts the matcher's
-steps (a repeat taking an item, an alternation, a rule call, a lookbehind
-trying a start), and gives up past `grammar.StepLimit`: 10 million by
-default, about a second. `Find`, `FindAll` and `Split` count across every
-position they try, so the limit is for the whole call. Only what's tried
-counts: positions a search skips, a text rejected by its needs, and
-alternation branches that can't start with the next character, take no
-steps (see [Speed](#speed)).
+A `regex` goes back and tries another way when what follows doesn't
+match, and some have a great many ways. `regex TOP { [ a+ ]+ $ }` tries
+every way of sharing a run of a's between its two repeats, so each `a`
+more doubles the work. A match can also go too deep: matching recurses
+as it goes, and Go ends the whole program when the stack runs out, with
+no chance to recover.
 
-Past the limit, `Parse`, `Subparse`, `Find`, `FindAll` and `Split` panic
-with a `*StepLimitError`, as a `scalar` regex panics past
-`scalar.RegexTimeout`; `ParseErr` and `SubparseErr` return it as their
-error. A program reading texts it can't trust can recover it and go on to
-the next text, as the guide's [Runaway
-matches](HOWTO.md#runaway-matches) does. Steps are counted rather
-than timed, so a text that runs out runs out every time, on any machine.
+So one odd posting can't hang or end your program, each call has two
+limits:
 
-A word list with `JoinedSpacing` counts too: its search for a joined
-spelling counts a step for each place it tries, as a phrase with a long
-run of spacing (a few thousand tabs, which the fuzzer found) can take
-seconds otherwise.
+| Limit | What it counts | Default |
+|---|---|---|
+| `grammar.StepLimit` | the matcher's steps, over the whole call | 10 million, about half a second's work on an Apple M2 |
+| `grammar.DepthLimit` | how deep the matching goes | 250,000, enough for `.*` to match about 125,000 characters |
 
-The job-posting grammars in this repository take at most a few hundred
-thousand steps a call; counting costs nothing measurable
-(`BenchmarkFindAll`). Set `StepLimit` at startup, before matching; zero
-or less means no limit.
+`[ a+ ]+ $` reaches the first at 22 a's and a `b`. The guide's [Runaway
+matches](HOWTO.md#runaway-matches) reaches both, and has the usual cure:
+write a `token`, which never goes back, wherever the grammar doesn't need
+to.
 
-A match can also go too deep. Matching recurses as it goes, a level or so
-for each item matched, so a long enough match runs out of stack, such as
-`a*` over a million a's, or `'' ** 2111111`, which the fuzzer found. Go
-ends the program when a goroutine's stack passes its limit (1 GB on
-64-bit systems), and nothing can recover from that. So every call also
-counts how deep it is, and past `grammar.DepthLimit` it panics with a
-`*DepthLimitError`, which can be recovered, and which `ParseErr` and
-`SubparseErr` return, as for `StepLimit`.
+**Past a limit,** `Parse`, `Subparse`, `Find`, `FindAll` and `Split`
+panic, with a `*StepLimitError` or a `*DepthLimitError`. `ParseErr`,
+`SubparseErr`, `FindErr` and `FindAllErr` return it as their error. If
+you read texts you can't trust, use those, or recover from the panic,
+and go on to the next text.
 
-From `ParseErr` and `SubparseErr`, both errors also say where: the rule
-that was matching when the limit was reached, and the line and column
-where that rule's match started, as in "gave up after 100000 steps, in
-amount from line 1, column 9". For a proto, it's the variant, such as
-`amount:sym<range>`. That's the rule to look at first, though the steps
-may have been spent anywhere since the match began. The other calls
-say where too while they're traced with `Trace`, from the trace's own
-stack of rules, which leaves out built-in rules such as `<ws>`. Untraced,
-they leave `Rule` empty and the place 0, as knowing it costs every match
-a little; when one stops at a limit, run the same text through
-`ParseErr`, or with `Trace`, to see where.
+**To find the rule to blame,** run the text through `ParseErr` or
+`SubparseErr`, or trace it. The error's `Rule`, `Line` and `Column` then
+say which rule was matching when the limit was reached, and where it
+started, as in "gave up after 100000 steps, in amount from line 1, column
+9". Look at that rule first, though the steps may have been spent
+anywhere since the match began. For a proto, it's the variant, such as
+`amount:sym<range>`. Other calls leave `Rule` empty and the place 0, as
+knowing it slows every match a little.
 
-The default, 250,000 levels, comes from measuring how much stack a level
-takes, by running grammars of different shapes until they ran out:
+**What takes a step** is a repeat matching an item, an alternation, a
+call to a rule, a lookbehind trying a start, and a list with
+`JoinedSpacing` trying a place for a joined spelling. What a search skips
+takes none (see [Speed](#speed)). Steps are counted rather than timed, so
+a text that reaches the limit reaches it every time, on any machine.
 
-| Shape | Stack a level |
-|---|---|
-| `token TOP { a* }`, and `'' ** n` | 572 bytes |
-| `token TOP { a <TOP>? }` (a rule calling itself) | 685 bytes |
-| `regex TOP { [ <x> [ <y> \| <z> ] <.ws> ]* }` | 633 bytes |
-| `regex TOP { [ ( ( ( ( 'a' ) ) ) ) ]* }` (nested captures) | 585 bytes |
-| `regex TOP { [ 'a' 'b' 'c' 'd' 'e' 'f' 'g' 'h' ]* }` | 1,047 bytes |
-
-Every node that recurses into another counts a level, so no shape can
-take much more than the largest of these, and 250,000 levels stay within
-a quarter of the stack. That still lets `.*` match about 125,000
-characters; the longest paragraph `grammarsections` sees is about 2,000.
-A program that raises Go's limit with `debug.SetMaxStack` can raise
-`DepthLimit` in proportion. Counting costs nothing measurable either.
+**To change a limit,** set it as the program starts, before anything
+matches. Zero or less turns it off. Raise `DepthLimit` only if you raise
+Go's own limit too, with `debug.SetMaxStack`:
+[MAINTAINING.md](MAINTAINING.md#the-depth-limit) has how much stack a
+level takes.
 
 ### Mistakes in grammars
 
-`Compile` returns an error for bad syntax, with the line and column,
-including a rule or declaration that doesn't end its line (see
-[Rules](#rules)), for a
-call to a rule that doesn't exist, for a name it can't find (a grammar or
-role after `is` or `does`, or a word list after `@`), and for a
-left-recursive rule: one that can call itself again before matching any
-text, such as `token list { <list>? ',' <item> }`, which would recurse for
-ever. Write such rules with a quantifier instead: `token list { <item>+ %
-',' }`. A call after a `Re` that can match no text counts too, as with
-`Re("(?=x)")` or ``Re(`\b`)``, though neither matches an empty string on
-its own: `Check` asks whether the regex could match empty text anywhere,
-by leaving its assertions out. As in Raku, a quantifier on an anchor,
-`<?>`, `<!>` or a code assertion is an error, as each matches no text:
-`^*`, `<?>?` and `<?{ name($/) }>+` don't compile. `MustCompile` panics
-where `Compile` returns an error; use it
-for grammars in package-level variables, so a bad one fails as the program
-starts. Grammars built in Go are checked when they're first used, and
-panic, as a bad regex does in `scalar`.
+`Compile` reads a whole grammar before anything is matched, and returns
+an error for the first mistake it finds, with the line and column where
+it's a matter of how it's written:
+
+<!-- recipe: ExampleCompile_mistakes -->
+```go
+for _, body := range []string{
+	`token TOP { £ \d+ - £ \d+ }`,
+	`token TOP { <amount> }`,
+	`token TOP { \d+ ' per ' @units }`,
+	`token TOP { <list> }; token list { <list>? ',' \w+ }`,
+	`token TOP { ^* \d+ }`,
+} {
+	_, err := grammar.Compile("grammar Pay { " + body + " }")
+	fmt.Println(err)
+}
+```
+
+```
+grammar: line 1, column 27: '£' must be quoted, as '£', or escaped, as \£
+grammar Pay: rule TOP calls <amount>, which doesn't exist
+grammar: line 1, column 45: no word list @units: pass it to Compile
+grammar Pay: rule list is left-recursive: list → list calls itself again before matching any text
+grammar: line 1, column 28: ^ matches no text, so it can't be repeated, as Raku says: "Can only quantify a construct that produces a match"
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// What Compile says of some common mistakes.
+func main() {
+	for _, body := range []string{
+		`token TOP { £ \d+ - £ \d+ }`,
+		`token TOP { <amount> }`,
+		`token TOP { \d+ ' per ' @units }`,
+		`token TOP { <list> }; token list { <list>? ',' \w+ }`,
+		`token TOP { ^* \d+ }`,
+	} {
+		_, err := grammar.Compile("grammar Pay { " + body + " }")
+		fmt.Println(err)
+	}
+}
+```
+
+</details>
+
+- **Punctuation and symbols** must be quoted or escaped, as in Raku.
+- **A name must exist:** a rule that's called, a list after `@`, and a
+  grammar or role after `is` or `does`.
+- **A rule mustn't be left-recursive,** calling itself before it has
+  matched any text, as it would never stop. Write it with a quantifier
+  instead: `token list { <skill>+ % ',' }`. A call after a `Re` counts too if
+  the regex could match no text, as ``Re(`\b`)`` does.
+- **What matches no text can't be repeated:** an anchor, `<?>`, `<!>` or a
+  code assertion. Raku refuses it too.
+- **Each rule and declaration must end its line,** or be followed by `;`
+  (see [Rules](#rules)).
+
+`MustCompile` panics instead of returning the error. Use it for a grammar
+in a package-level variable, so that a mistake stops the program as it
+starts.
+
+A grammar built in Go is checked when it's first used, and a mistake
+panics then. `Check` finds the same mistakes when you ask it to, as the
+guide's [Finding mistakes sooner](HOWTO.md#finding-mistakes-sooner)
+shows.
 
 ## Differences from Raku
 
@@ -2285,6 +2406,7 @@ it), or *by design* (it's deliberate; change it only for a good reason).
 | **Word lists: no stemming or fuzzy matching.** (`JoinedSpacing` covers "frontend" against "front end", and `Plurals` regular plurals.) | Synonym data that doesn't list every form of a word: "visiting" for "visit". | Stemming could follow `Plurals`, making forms in `Add`, but English stems are irregular enough to need a real stemmer, such as Porter's (effort 2–3). Fuzzy matching belongs elsewhere: compare embeddings for near misses, and send the rest to the LLM (effort 3+). | yes | 2–3 |
 | **Word lists can't change while in use.** | Refreshing synonyms in a long-running service. | Build a new list and grammar, and swap them in with an `atomic.Pointer`. Needs no change here. | yes | 1 |
 | **The Raku-syntax parser is hand-written,** not built with the package's own builder as first planned. | Only if the syntax grows much larger. | Rewrite it as a grammar of Raku regex syntax, with actions building nodes. | yes | 3 |
+| **A missing space isn't reported.** When `<.ws>` fails, or the space between the parts of a `rule`, `ParseErr` leaves it out, so if nothing got further, the error is `line 1, column 1: expected something else`: `rule TOP { up to <n> }` given "upto 5". | Finding out why a `rule` doesn't match text with a space missing. | Record a failed `<ws>` as `expected space`, with the failure tracker's `failAs`, where it's reached: `fail` drops it now, as `ws` puts the tracker in `quiet`. Only the reports should change. | yes | 1 |
 | **Untraced, only `ParseErr`'s limit errors say where.** From `Parse`, `Find` and the rest, a `StepLimitError` or `DepthLimitError` names the grammar and the limit, not the rule that was running or the place in the text, unless they're traced with `Trace`; `ParseErr` and `SubparseErr` name both, from the failure tracker's stack of rules. | Finding the rule that backtracks badly in a long run of `Find` or `FindAll`, without running the text again through `ParseErr` or with `Trace`. | Keep the innermost rule in `state` for every match: set it in `call.match`, and put the caller's back around the continuation and on return, as the tracker does. Tried and reverted (2026-10-26): it cost `BenchmarkParse` 2.3%, `BenchmarkFindAll` 1.2% and `BenchmarkLookbehind` 4.5–6.2%, with a deferred restore or explicit ones alike, for an error that's rarely seen. Done instead while tracing ([roadmap 2026-0001's record](changes/2026-0001-a-trace-of-a-parse.md)), which keeps its own stack. [Roadmap 2026-0002's record](changes/2026-0002-limit-errors-that-say-where.md) has the measurements. | yes | 1 |
 
 ### Handing a grammar on

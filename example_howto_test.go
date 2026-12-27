@@ -1046,7 +1046,7 @@ func ExampleGrammar_Regex_syntaxInGo() {
 // recurse; past either, ParseErr returns an error that says where.
 func ExampleStepLimit_runaway() {
 	defer func(steps, depth int) { grammar.StepLimit, grammar.DepthLimit = steps, depth }(grammar.StepLimit, grammar.DepthLimit)
-	grammar.StepLimit = 100_000 // lowered so the example is quick: the default is about a second's work
+	grammar.StepLimit = 100_000 // lowered so the example is quick: the default is about half a second's work
 	grammar.DepthLimit = 1_000
 
 	// Each word can be split into smaller words in many ways, and with no

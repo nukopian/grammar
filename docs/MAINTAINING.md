@@ -383,6 +383,29 @@ each change's numbers, and what was tried and reverted. scalar v0.6.4 then
 made a match's hash values in one allocation, which took a pay parse
 to 5.0 µs, with 86 allocations rather than 126.
 
+### The depth limit
+
+Matching recurses, and Go ends the program when a goroutine's stack
+passes its limit, 1 GB on 64-bit systems. `DepthLimit`'s default,
+250,000 levels, comes from measuring how much stack a level takes, by
+running grammars of different shapes until they ran out:
+
+| Shape | Stack a level |
+|---|---|
+| `token TOP { a* }`, and `'' ** n` | 572 bytes |
+| `token TOP { a <TOP>? }` (a rule calling itself) | 685 bytes |
+| `regex TOP { [ <x> [ <y> \| <z> ] <.ws> ]* }` | 633 bytes |
+| `regex TOP { [ ( ( ( ( 'a' ) ) ) ) ]* }` (nested captures) | 585 bytes |
+| `regex TOP { [ 'a' 'b' 'c' 'd' 'e' 'f' 'g' 'h' ]* }` | 1,047 bytes |
+
+Every node that recurses into another counts a level, so no shape can
+take much more than the largest of these, and 250,000 levels stay within
+about a quarter of the stack. A program that raises Go's limit with
+`debug.SetMaxStack` can raise `DepthLimit` in proportion. Counting levels
+and steps costs nothing measurable (`BenchmarkFindAll`). The fuzzer found
+the need for both: `'' ** 2111111` ran out of stack, and a phrase with a
+few thousand tabs, in a list with `JoinedSpacing`, took seconds.
+
 ## Taking up a new scalar
 
 When grammar needs something new in scalar, release scalar first (its

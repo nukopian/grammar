@@ -59,17 +59,19 @@ var referenceTexts = map[string]recipeRaku{
 			return len(m.At("cur").AV().Items()) > 0 || m.At("period").Defined()
 		}, "cur", "period")},
 	},
-	"ExampleJoinedSpacing_spellings":       {skip: "its word list folds case and loosens spacing, which Raku's arrays don't"},
-	"ExamplePlurals_regular":               {skip: "its word list folds case and makes plurals, which Raku's arrays don't"},
-	"ExampleNewWordList_madeValues":        {skip: "its word list folds case and makes canonical values, which Raku's arrays don't"},
-	"ExampleListOption_effects":            {skip: "its word lists have options, which Raku's arrays don't"},
-	"ExampleGrammar_Find_roleCallsBack":    {texts: []string{"Salary: £30,000 per annum"}},
-	"ExampleGrammar_Find_protoExtended":    {texts: []string{"£40000 pa", "£600 pw", "£18 ph", "£18 per hour"}},
-	"ExampleGrammar_Extend_sharedParent":   {texts: []string{"£18 a hour", "£18 per year", "£18 per hour"}},
-	"ExampleGrammar_Parse_whatAMatchHolds": {texts: []string{"45", "45 per day AB CD"}},
-	"ExampleGrammar_Find_accents":          {texts: []string{"Our café is open", "Our café is open"}},
-	"ExampleGrammar_CheckPath_lists":       {texts: []string{"£30-£40"}},
-	"ExampleGrammar_Find_noMatch":          {texts: []string{"Salary negotiable", "Salary £30"}},
+	"ExampleJoinedSpacing_spellings":         {skip: "its word list folds case and loosens spacing, which Raku's arrays don't"},
+	"ExamplePlurals_regular":                 {skip: "its word list folds case and makes plurals, which Raku's arrays don't"},
+	"ExampleNewWordList_madeValues":          {skip: "its word list folds case and makes canonical values, which Raku's arrays don't"},
+	"ExampleListOption_effects":              {skip: "its word lists have options, which Raku's arrays don't"},
+	"ExampleGrammar_Find_roleCallsBack":      {texts: []string{"Salary: £30,000 per annum"}},
+	"ExampleGrammar_Find_protoExtended":      {texts: []string{"£40000 pa", "£600 pw", "£18 ph", "£18 per hour"}},
+	"ExampleGrammar_Extend_sharedParent":     {texts: []string{"£18 a hour", "£18 per year", "£18 per hour"}},
+	"ExampleGrammar_Parse_whatAMatchHolds":   {texts: []string{"45", "45 per day AB CD"}},
+	"ExampleGrammar_Find_accents":            {texts: []string{"Our café is open", "Our café is open"}},
+	"ExampleGrammar_CheckPath_lists":         {texts: []string{"£30-£40"}},
+	"ExampleGrammar_ParseErr_missingBracket": {texts: []string{"Senior Engineer (Remote, FTC", "Senior Engineer (Remote, FTC)"}},
+	"ExampleGrammar_FindErr_furthest":        {texts: []string{"£45 or £46 - TBC", "£45 or £46", "Salary: competitive", "Pay: £45 - £46"}},
+	"ExampleGrammar_Find_noMatch":            {texts: []string{"Salary negotiable", "Salary £30"}},
 }
 
 func TestReferenceMatchesRaku(t *testing.T) {
@@ -297,9 +299,7 @@ func TestReferenceLinksToRecipes(t *testing.T) {
 // text is read, which is no feature to use, and has its example there.
 var noRecipe = []string{"What you might assume", "Writing a grammar", "Errors", "Accented letters: text is read in NFC"}
 
-var referenceLinksNotYet = []string{
-	"Mistakes in grammars",
-}
+var referenceLinksNotYet = []string{}
 
 var (
 	link     = regexp.MustCompile(`\]\(([^)\s]+)\)`)

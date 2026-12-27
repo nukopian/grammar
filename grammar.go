@@ -469,12 +469,13 @@ func walk(n Node, f func(Node)) {
 // scalar.RegexTimeout does for scalar's regexes. A step is a repeat taking
 // an item, an alternation, a rule call, a lookbehind trying a start, or a
 // word list's search for a joined spelling trying a place. Past
-// the limit, the call panics with a *StepLimitError; ParseErr and
-// SubparseErr return it instead. Zero or less means no limit. Set it at
-// startup, before matching.
+// the limit, the call panics with a *StepLimitError; ParseErr, SubparseErr,
+// FindErr and FindAllErr return it instead. Zero or less means no limit. Set
+// it at startup, before matching.
 //
-// A step takes about 100ns, so the default is about a second. The job-posting
-// grammars here take at most a few hundred thousand steps a call.
+// A step takes 30 to 70ns on an Apple M2, so the default is about half a
+// second. The job-posting grammars here take at most a few hundred thousand
+// steps a call.
 var StepLimit = 10_000_000
 
 // DepthLimit caps how deeply one call of Parse, Subparse, Find, FindAll,
@@ -483,8 +484,8 @@ var StepLimit = 10_000_000
 // as a* over a few hundred thousand a's, would run out of stack, and Go
 // ends the program when that happens, with no chance to recover. Past the
 // limit, the call panics with a *DepthLimitError instead, as StepLimit's
-// does; ParseErr and SubparseErr return it. Zero or less means no limit.
-// Set it at startup, before matching.
+// does; ParseErr, SubparseErr, FindErr and FindAllErr return it. Zero or
+// less means no limit. Set it at startup, before matching.
 //
 // Each level takes at most about 1 KB of stack, measured over a range of
 // grammars, so the default, 250,000 levels, stays within a quarter of Go's

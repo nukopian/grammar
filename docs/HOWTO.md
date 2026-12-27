@@ -3937,15 +3937,15 @@ matches that overlap, and starting somewhere other than the beginning.
 A regex rule that can split a text in many ways, and then fails at the
 end, tries every way before giving up. On a long enough text that's
 longer than you'd wait. grammar counts the steps each call takes, and
-stops at `StepLimit`, about a second's work by default; it stops at
-`DepthLimit` too, before deep recursion runs out of stack, which Go
+stops at `StepLimit`, about half a second's work by default; it stops
+at `DepthLimit` too, before deep recursion runs out of stack, which Go
 can't recover from. `ParseErr` returns either as an error, saying which
 rule it was in.
 
 <!-- recipe: ExampleStepLimit_runaway -->
 ```go
 defer func(steps, depth int) { grammar.StepLimit, grammar.DepthLimit = steps, depth }(grammar.StepLimit, grammar.DepthLimit)
-grammar.StepLimit = 100_000 // lowered so the example is quick: the default is about a second's work
+grammar.StepLimit = 100_000 // lowered so the example is quick: the default is about half a second's work
 grammar.DepthLimit = 1_000
 
 // Each word can be split into smaller words in many ways, and with no
@@ -3999,7 +3999,7 @@ import (
 // recurse; past either, ParseErr returns an error that says where.
 func main() {
 	defer func(steps, depth int) { grammar.StepLimit, grammar.DepthLimit = steps, depth }(grammar.StepLimit, grammar.DepthLimit)
-	grammar.StepLimit = 100_000 // lowered so the example is quick: the default is about a second's work
+	grammar.StepLimit = 100_000 // lowered so the example is quick: the default is about half a second's work
 	grammar.DepthLimit = 1_000
 
 	// Each word can be split into smaller words in many ways, and with no

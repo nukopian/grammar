@@ -321,3 +321,55 @@ func ExampleGrammar_Find_accents() {
 	// Output:
 	// true 4 8
 }
+
+// A bracket that's never closed is reported with where it opened.
+func ExampleGrammar_ParseErr_missingBracket() {
+	g := grammar.MustCompile(`
+grammar Title {
+    token TOP  { <name> [ '(' ~ ')' [ <tag>+ % ', ' ] ]? }
+    token name { [ \w+ ' ' ]+ }
+    token tag  { \w+ }
+}`)
+	_, err := g.ParseErr("Senior Engineer (Remote, FTC")
+	fmt.Println(err)
+	// Output:
+	// grammar Title: line 1, column 29: expected ', ' or ')' to close '(' from line 1, column 17, found end of text
+}
+
+// A search reports the attempt that got furthest past where it started,
+// and the first of any that got equally far.
+func ExampleGrammar_FindErr_furthest() {
+	g := grammar.MustCompile(`
+grammar Range {
+    token TOP   { <money> ' - ' <money> }
+    token money { '£' \d+ }
+}`)
+	for _, text := range []string{"£45 or £46 - TBC", "£45 or £46", "Salary: competitive"} {
+		_, err := g.FindErr(text)
+		fmt.Println(err)
+	}
+	// Output:
+	// grammar Range: line 1, column 14: expected <money>, found "TBC" (trying from line 1, column 8)
+	// grammar Range: line 1, column 4: expected ' - ', found " or £46" (trying from line 1, column 1)
+	// grammar Range: line 1, column 1: expected <money>, found "Salary: competitive" (trying from line 1, column 1)
+}
+
+// What Compile says of some common mistakes.
+func ExampleCompile_mistakes() {
+	for _, body := range []string{
+		`token TOP { £ \d+ - £ \d+ }`,
+		`token TOP { <amount> }`,
+		`token TOP { \d+ ' per ' @units }`,
+		`token TOP { <list> }; token list { <list>? ',' \w+ }`,
+		`token TOP { ^* \d+ }`,
+	} {
+		_, err := grammar.Compile("grammar Pay { " + body + " }")
+		fmt.Println(err)
+	}
+	// Output:
+	// grammar: line 1, column 27: '£' must be quoted, as '£', or escaped, as \£
+	// grammar Pay: rule TOP calls <amount>, which doesn't exist
+	// grammar: line 1, column 45: no word list @units: pass it to Compile
+	// grammar Pay: rule list is left-recursive: list → list calls itself again before matching any text
+	// grammar: line 1, column 28: ^ matches no text, so it can't be repeated, as Raku says: "Can only quantify a construct that produces a match"
+}

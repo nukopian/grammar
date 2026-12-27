@@ -42,6 +42,11 @@ release's entry when `main` is moved to it and tagged
   measured again; how each speed-up was made has moved to
   [MAINTAINING.md](docs/MAINTAINING.md#how-the-matcher-is-fast) (roadmap
   2026-0040).
+- Docs: the reference's "Errors" is rewritten, with tested examples of a
+  bracket that's never closed, which attempt a search reports and common
+  mistakes in grammars. It no longer says that a failed lookaround isn't
+  reported, or that the default `StepLimit` is about a second's work:
+  it's about half that (roadmap 2026-0040).
 
 ## v0.6.1 (2026-12-13)
 

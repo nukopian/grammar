@@ -216,4 +216,27 @@ it, and nothing the reference says is only in its old form.
 - **Coverage now:** every name has a place, and "Mistakes in grammars"
   links to no recipe.
 
+### 2026-0040: "Errors", the same day
+
+- **Rewritten,** opening with which call answers which question, with
+  `ParseError`'s fields and the two limits in tables, and three new
+  tested examples: a bracket never closed, which attempt a search
+  reports, and what `Compile` says of five mistakes. How much stack a
+  level takes is now MAINTAINING.md's "The depth limit", as D3 did for
+  speed.
+- **Two claims were wrong.** The old section said a failed lookaround
+  isn't reported: it is, as what it looked for, and only what's inside
+  is left out. And the default `StepLimit` was said to be about a
+  second's work, from before the matcher was made faster: four runaway
+  grammars took 0.32 to 0.69 s on an Apple M2. The guide and the code's
+  comments said so too, and now say about half a second. The comments
+  also left out that `FindErr` and `FindAllErr` return a limit's error.
+- **A gap found:** a missing space isn't reported, so "upto 5" against
+  `rule TOP { up to <n> }` gives only "expected something else", at
+  column 1. It's in the reference's gaps, not fixed here.
+- **Coverage now:** every name and piece of syntax has a place, and every
+  feature's section links to a recipe: the not-yet lists are empty. What's
+  left is a lighter pass over the opening table, the differences, the
+  tests and the gaps.
+
 [voice]: https://github.com/nukopian/claude-practice/blob/main/VOICE.md
