@@ -21,16 +21,6 @@ type param struct {
 	def      val  // its default, or nil
 }
 
-func (p param) String() string {
-	switch {
-	case p.def != nil:
-		return "$" + p.name + " = " + p.def.String()
-	case p.optional:
-		return "$" + p.name + "?"
-	}
-	return "$" + p.name
-}
-
 // arg is a value a variable holds as a rule matches: v, whose text is rs.
 // An optional parameter with no argument, or a capture that didn't match,
 // has none, and ok is false.
@@ -130,13 +120,22 @@ func valueOf(x any) val {
 		return j
 	case Node:
 		panic("grammar: only a Var, a Backref, a Lit or a Seq of them can be passed to a rule, as only text can")
+	case bool:
+		panic("grammar: true and false can't be passed to a rule, as only text and numbers can")
 	case *scalar.SV:
 		if !x.Defined() {
 			return textVal{}
 		}
+		if x.Ref() != "" {
+			panic("grammar: a list or a match can't be passed to a rule, as only text and numbers can: pass a match's text, as m.At(\"~\")")
+		}
 		return text(x.Str())
 	}
-	return textVal{arg{rs: []rune(nfc(scalar.Value(x).Str())), v: x, ok: true}}
+	sv := scalar.Value(x)
+	if sv.Ref() != "" {
+		panic(fmt.Sprintf("grammar: a %T can't be passed to a rule, as only text and numbers can", x))
+	}
+	return textVal{arg{rs: []rune(nfc(sv.Str())), v: x, ok: true}}
 }
 
 func valuesOf(xs []any) []val {
@@ -597,6 +596,9 @@ func (p *parser) hasParam(name string) bool {
 // args reads a call's arguments, after the rule's name: (…), or : and what
 // comes before the >. It's nil if there are none.
 func (p *parser) args() []val {
+	if (p.peek("(") || p.peek(":")) && isSpace(p.src[p.i-1]) {
+		p.fail("a call's arguments come straight after its name, with no space, as Raku needs")
+	}
 	closer := ")"
 	if !p.eat("(") {
 		if !p.eat(":") {
@@ -685,7 +687,7 @@ func (p *parser) numeral() val {
 		p.fail("%s has too many digits: quote it", s)
 	}
 	n := valueOf(f).(textVal)
-	n.rs = []rune(strconv.FormatFloat(f, 'f', -1, 64))
+	n.rs = []rune(strconv.FormatFloat(f+0, 'f', -1, 64)) // + 0, as -0.0 is "0"
 	return n
 }
 

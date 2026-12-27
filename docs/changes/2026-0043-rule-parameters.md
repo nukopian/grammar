@@ -85,3 +85,10 @@ grammars without parameters are no slower; and the documents have it.
   brackets, `$open [ <nest($open)> | \w ]*`, would be refused. A rule given
   an empty string can so call itself for ever, and stops at `DepthLimit`.
 - **What's left:** `:my` and dynamic variables, 2026-0044.
+- **The wash-up before v0.8.0** found four faults in this, none released. A
+  slice or a match given to `Args`, or to anything else that takes a value,
+  was passed as "ARRAY(0x…)", so the match failed and nothing said why; it
+  panics now, and says what to pass. `"$x.b.c()"`, `"$x.^b()"` and `"$x.[0]"`
+  were text, where Raku calls or indexes; they're errors, as `"$x.b()"` was.
+  `<f ('a')>`, with a space, was taken, where Raku refuses it. And `-0.0` was
+  passed as "-0", where Raku has "0".

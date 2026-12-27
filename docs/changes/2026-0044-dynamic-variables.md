@@ -102,3 +102,8 @@ reference's gap is gone.
 - **More than was planned:** a dynamic parameter, `token f($*CUR)`; `~$<q>`
   as a value; and `*VariableError`, the error D5 asks for.
 - **What's left:** the gap for more kinds of parameter and variable.
+- **The wash-up before v0.8.0** found that searching for a list's phrases
+  had slowed by 5 percent, which the benchmarks here missed. It was the
+  check for a `:my` in `mode`'s match, which every grammar with an adverb
+  or a pattern list goes through. Its path is now a method of its own,
+  and the search is as fast as in v0.7.0.

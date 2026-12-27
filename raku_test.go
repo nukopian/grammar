@@ -195,6 +195,8 @@ var rakuCases = []rakuCase{
 	{Src: `grammar WithCI { token TOP { :i <a('x')> <a('y')> }; token a($c) { $c } }`, Inputs: []string{"xy", "XY"}},
 	{Src: `grammar WithBase { token TOP { <a('x')> }; token a($c) { $c } }; grammar WithExtend is WithBase { token a($c, $d = $c) { $c $d } }`, Inputs: []string{"xx", "x"}},
 	{Src: `grammar WithCapped { token TOP { <a('x')> }; token a($c) { (<b($c)>) (<b('y')>)+ }; token b($c) { $c } }`, Inputs: []string{"xyy", "yy"}},
+	{Src: `grammar WithStringEscapes { token TOP { "a\rb\x41\x[42]\x[43,44]\e\0\a\b\f" } }`, Inputs: []string{"a\rbABCD\x1b\x00\a\b\f", "arnb"}},
+	{Src: `grammar WithNoSign { token TOP { <a(-0.0)>+ }; token a($n) { "$n" } }`, Inputs: []string{"00", "-0"}},
 	{Src: `grammar WithNames { token TOP { <a('ab')> }; token a($c) { $<k>=$c+ $<j>="$c!"? $<i>=$c? } }`, Inputs: []string{"abab", "ababab!", "ab"}},
 	// Naming a backreference names each of its matches too.
 	{Src: `grammar NamedBackref { token TOP { (x) $<k>=$0+ $<q>=y $<j>=$<q>* $<i>=$0? } }`, Inputs: []string{"xxxyyy", "xxy", "xxyx"}},

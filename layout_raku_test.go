@@ -13,6 +13,18 @@ import (
 // } that ends a rule or a grammar, so some it refuses; grammar refuses
 // the same ones.
 var layouts = []string{
+	// Arguments straight after the name, and escapes in double quotes.
+	"grammar G { token TOP { <f('a')> <f: 'a'> <k=f('a')> }; token f($x) { $x } }",
+	"grammar G { token TOP { <f ('a')> }; token f($x) { $x } }",
+	"grammar G { token TOP { <f : 'a'> }; token f($x) { $x } }",
+	"grammar G { token TOP { <k=f ('a')> }; token f($x) { $x } }",
+	"grammar G { token TOP { <.f ('a')> }; token f($x) { $x } }",
+	`grammar G { token TOP { "\q" } }`,
+	`grammar G { token TOP { "\d" } }`,
+	`grammar G { token TOP { "\x" } }`,
+	`grammar G { token TOP { "\x[4" } }`,
+	`grammar G { token TOP { "\_" } }`,
+	`grammar G { token TOP { '\d' } }`,
 	"grammar G { token TOP { a } }",
 	"grammar G { token TOP { <b> }; token b { b } }",
 	"grammar G { token TOP { <b> } token b { b } }",

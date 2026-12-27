@@ -1845,9 +1845,14 @@ func (n *mode) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if n.ratchet != nil {
 		e.ratchet = *n.ratchet
 	}
-	if !n.guard {
-		return step(n.inner, st, pos, c, e, k)
+	if n.guard {
+		return n.matchGuarded(st, pos, c, e, k)
 	}
+	return step(n.inner, st, pos, c, e, k)
+}
+
+// matchGuarded is match for a mode that puts the variables back.
+func (n *mode) matchGuarded(st *state, pos int, c *capList, e env, k cont) bool {
 	before := st.vars
 	if n.inner.match(st, pos, c, e, k) { // as it would match unwrapped, not as an atom
 		return true

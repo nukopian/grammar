@@ -36,6 +36,11 @@ release's entry when `main` is moved to it and tagged
   could never match, is an error too.
 - In double quotes, a `\` before punctuation gives the punctuation, as in
   Raku: `"\$"` was `\$`.
+- In double quotes, `\r`, `\x41`, `\x[41, 42]`, `\0`, `\a`, `\b`, `\e` and
+  `\f` are the characters they are in Raku. They were a backslash and a
+  letter, so `"\r\n"` never matched a Windows line ending, and nothing said
+  why. Any other letter after a `\` is an error, as in Raku: this can stop
+  a grammar compiling, where `"\d"` needs to be `"\\d"` or in single quotes.
 - `$<k>=$<q>+` and `$<k>=$0+` capture each match under `k`, as Raku does.
   They captured the whole run once.
 

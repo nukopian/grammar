@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Compile compiles grammars and roles written in Raku syntax, and returns
@@ -983,6 +984,8 @@ func (p *parser) quoted() val {
 				b.WriteRune('\t')
 			case e == q || e == '\\' || q == '"' && !isWord(e):
 				b.WriteRune(e)
+			case q == '"':
+				p.stringEscape(e, &b)
 			default:
 				b.WriteRune('\\')
 				b.WriteRune(e)
@@ -991,6 +994,46 @@ func (p *parser) quoted() val {
 			b.WriteRune(r)
 		}
 	}
+}
+
+// stringEscape writes what \ and then e, a word character, mean in double
+// quotes, as in Raku. One that Raku doesn't have is an error there too.
+func (p *parser) stringEscape(e rune, b *strings.Builder) {
+	if i := strings.IndexRune("r0eabf", e); i >= 0 {
+		b.WriteByte("\r\x00\x1b\a\b\f"[i])
+		return
+	}
+	if e != 'x' {
+		p.fail(`\%c isn't an escape in double quotes: write \\%c for a backslash, or use single quotes`, e, e)
+	}
+	hex := func() {
+		start := p.i
+		for !p.eof() && isHexDigit(p.src[p.i]) {
+			p.i++
+		}
+		n, err := strconv.ParseUint(string(p.src[start:p.i]), 16, 32)
+		if err != nil || !utf8.ValidRune(rune(n)) {
+			p.fail(`\x needs a character's number in hexadecimal, as \x41 or \x[41, 42]`)
+		}
+		b.WriteRune(rune(n))
+	}
+	if !p.eat("[") {
+		hex()
+		return
+	}
+	for {
+		p.ws()
+		hex()
+		p.ws()
+		if !p.eat(",") {
+			break
+		}
+	}
+	p.expect("]")
+}
+
+func isHexDigit(r rune) bool {
+	return isASCIIDigit(r) || r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F'
 }
 
 // interpolated reads the variable or the capture a $ in a string in double
@@ -1004,18 +1047,38 @@ func (p *parser) interpolated() val {
 	if v == nil {
 		return nil
 	}
-	method := p.peek(".") && p.i+1 < len(p.src) && isAlpha(p.src[p.i+1])
-	if method {
-		at := p.i
-		p.i++
-		p.ident()
-		method = p.peek("(")
-		p.i = at
-	}
-	if method || p.peek("[") || p.peek("<") || p.peek("{") || p.peek("«") || p.peek("(") {
+	if p.methodCall() || p.peek("[") || p.peek("<") || p.peek("{") || p.peek("«") || p.peek("(") {
 		p.fail(`Raku reads %c after %s in a string as part of it: put a \ before it`, p.src[p.i], v)
 	}
 	return v
+}
+
+// methodCall reports whether what comes next is what Raku reads in a string
+// as a method call or a subscript on the variable before it: .name(…), with
+// more names before the brackets or an operator such as ^ or ?, or .[…]. A
+// name with no brackets is text there.
+func (p *parser) methodCall() bool {
+	at := p.i
+	defer func() { p.i = at }()
+	for p.eat(".") {
+		if p.eof() {
+			return false
+		}
+		if strings.ContainsRune("[<{(«", p.src[p.i]) {
+			return true
+		}
+		if strings.ContainsRune("^?&+*", p.src[p.i]) {
+			p.i++
+		}
+		if p.eof() || !isAlpha(p.src[p.i]) {
+			return false
+		}
+		p.ident()
+		if p.peek("(") {
+			return true
+		}
+	}
+	return false
 }
 
 // escape reads what follows a backslash, as a class of one or more

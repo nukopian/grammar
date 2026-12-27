@@ -257,3 +257,59 @@ func TestTraceParams(t *testing.T) {
 		t.Errorf("trace:\n%s", b.String())
 	}
 }
+
+// Only text can be passed: a slice's text would be ARRAY(0x…), and a
+// match's HASH(0x…), which match nothing and say nothing.
+func TestOnlyTextIsPassed(t *testing.T) {
+	m := MustCompile(`grammar G { token TOP { <f> }; token f { a } }`).Parse("a")
+	for _, x := range []any{[]string{"a"}, []int{1}, map[string]int{"a": 1}, struct{ A int }{1}, true, m, m.At("f"), scalar.Value([]int{1})} {
+		for name, pass := range map[string]func(){
+			"Args":       func() { Args(x) },
+			"With":       func() { With("X", x) },
+			"My":         func() { My("x", x) },
+			"CallWith":   func() { CallWith("f", x) },
+			"AssertWith": func() { AssertWith("f", nil, x) },
+		} {
+			func() {
+				defer func() {
+					if r := fmt.Sprint(recover()); !strings.Contains(r, "can't be passed") {
+						t.Errorf("%s(%T): panic %q", name, x, r)
+					}
+				}()
+				pass()
+			}()
+		}
+	}
+	g := MustCompile(`grammar G { token TOP($x) { $x } }`)
+	for _, x := range []any{"5", 5, 5.0, uint8(5), scalar.Value(5), []byte("5")} {
+		if !g.Parse("5", Args(x)).Defined() {
+			t.Errorf("Args(%T) didn't match 5", x)
+		}
+	}
+	if !g.Parse("a", Args(m.At("f.~"))).Defined() {
+		t.Error("a match's text didn't match")
+	}
+}
+
+// Raku reads all of these after a variable in a string as part of it, so
+// they're errors here, not text.
+func TestStringMethodChains(t *testing.T) {
+	for _, s := range []string{`$x.b()`, `$x.b.c()`, `$x.b-c()`, `$x.^b()`, `$x.?b()`, `$x.[0]`, `$x.<a>`, `$x.{0}`, `$x.()`, `$x[0]`} {
+		if _, err := Compile(`grammar G { token TOP($x) { "` + s + `" } }`); err == nil || !strings.Contains(err.Error(), "as part of it") {
+			t.Errorf("%q: %v", s, err)
+		}
+	}
+	for s, want := range map[string]string{`$x.b`: "a.b", `$x.b.c`: "a.b.c", `$x.`: "a.", `$x. (b)`: "a. (b)", `$x.5`: "a.5", `$x\.b()`: "a.b()"} {
+		if !MustCompile(`grammar G { token TOP($x) { "`+s+`" } }`).Parse(want, Args("a")).Defined() {
+			t.Errorf("%q didn't match %q", s, want)
+		}
+	}
+}
+
+// Windows line endings, in double quotes. Raku counts one as a character,
+// so it isn't in rakuCases.
+func TestStringLineEnding(t *testing.T) {
+	if !MustCompile(`grammar G { token TOP { a "\r\n" b } }`).Parse("a\r\nb").Defined() {
+		t.Error(`"\\r\\n" didn't match a line ending`)
+	}
+}
