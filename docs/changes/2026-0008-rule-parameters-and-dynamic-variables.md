@@ -1,56 +1,64 @@
 # 2026-0008. Rule parameters and dynamic variables
 
-**Status:** open
+**Status:** split into 2026-0043 and 2026-0044, and retired
 
-**Decisions:** all open. D1: one item or two? D2: what a value can be.
-D3: how a code assertion sees variables. D4: a capture passed without
-`{}`. D5: a mismatched call, or a variable that isn't there. D6: values
-from Go. D7: the names in Go. D8: what's left out.
+**Decisions:** all settled on 2026-12-27, as recommended. D1: two items.
+D2: a value is a string, a number, a variable, a capture or an
+interpolated string. D3: code assertions take variables as arguments. D4:
+a capture passed without `{}` is a compile error. D5: mistakes are compile
+errors, but for a missing `$*X`. D6: Go can supply both. D7: the names in
+Go. D8: `<$x>`, `** {$n}`, named and typed parameters, arrays and
+assignment are left out.
 
-**Origin:** roadmap 2026-0008
+**Origin:** roadmap 2026-0008. It was split, as D1 says, into
+[2026-0043](2026-0043-rule-parameters.md), rule parameters, and
+2026-0044, `:my` and dynamic variables, which has a record of its own once
+work on it starts. This one keeps the decisions for both.
 
 ## Decisions
 
-- [ ] **D1.** Is it one item or two? Recommended: two, each M (3), with
+All settled on 2026-12-27, each as recommended.
+
+- [x] **D1.** Is it one item or two? Settled: two, each M (3), with
   2026-0008 retired. First parameters, which bring variables, values and
   the stack they live on. Then `:my`, for both `$x` and `$*X`, which adds
   a way to declare them and looks them up through the rules that called.
   Each is useful alone, and the first proves the cost before the second
   is built on it.
-- [ ] **D2.** What can a value be, in a call or after `:my … =`?
-  Recommended: a quoted string, a number, a variable, a capture
+- [x] **D2.** What can a value be, in a call or after `:my … =`?
+  Settled: a quoted string, a number, a variable, a capture
   (`$<q>`, `$0`), and a double-quoted string with variables in it, as
   `<list("$indent  ")>`, which is what indentation needs. A variable in
   a rule matches its value as literal text, as in Raku, so "a+" matches
   "a+". This changes what `"a$c"` means in an existing grammar: it's the
   text `$c` today, and an undeclared variable in Raku. Any other Raku
   expression is an error, as other code is now.
-- [ ] **D3.** How does a code assertion see variables? Recommended: only
+- [x] **D3.** How does a code assertion see variables? Settled: only
   as arguments, `<?{ atMost($/, $max) }>`, which is the same source in
   Raku with a `sub atMost($/, $max)`. A Raku sub could read `$*MAX` for
   itself; a Go function has nowhere to read it from, so it's passed too.
-- [ ] **D4.** What if a capture is passed without an empty block before
+- [x] **D4.** What if a capture is passed without an empty block before
   it? In Raku, `<q> \w+ <close($<q>)>` fails, as `$/` isn't up to date
-  until a block runs: `<q> \w+ {} <close($<q>)>` matches. Recommended:
+  until a block runs: `<q> \w+ {} <close($<q>)>` matches. Settled:
   accept `{}`, and make leaving it out a compile error that says to add
   it. The other choices are to match nothing, as Raku does, which is a
   trap, or to work without it, which is a grammar that fails in Raku.
-- [ ] **D5.** When is a mistake reported? Raku reports each as it
-  matches. Recommended: too many or too few arguments is a compile error,
+- [x] **D5.** When is a mistake reported? Raku reports each as it
+  matches. Settled: too many or too few arguments is a compile error,
   as a missing rule is, and so is a `$x` that isn't declared. A `$*X`
   can't be known until the parse, as Go may supply it (D6), so it's
   reported as a limit is: `Parse` panics, and `ParseErr` returns an error
   naming it and the rule.
-- [ ] **D6.** Can Go supply values? Recommended: yes, both, as options:
+- [x] **D6.** Can Go supply values? Settled: yes, both, as options:
   arguments for the rule a parse starts at, Raku's `:args`, and dynamic
   variables, as a `my $*CUR` around Raku's `.parse` is. That's what lets
   one compiled grammar serve each currency.
-- [ ] **D7.** What are the names in Go? Recommended: `Args("£")` and
+- [x] **D7.** What are the names in Go? Settled: `Args("£")` and
   `With("CUR", "£")` for the options; `CallWith("amount", …)`,
   `Var("cur")`, `Params(body, "cur")` and `My("CUR", value)` for grammars
   built in Go; and `AssertionWith(name, fn)`, whose function also takes
   the arguments. `Assertion` stays as it is.
-- [ ] **D8.** What's left out? Recommended, each an error that says so:
+- [x] **D8.** What's left out? Recommended, each an error that says so:
   - `<$x>`, a pattern in a variable, which would be compiled as it
     matches. Pattern lists do most of it, and Rakudo 2025.11 itself
     refuses it for a parameter or a `:my $x`, taking only `<$*X>`.
@@ -122,8 +130,4 @@ closes that.
 
 ## The plan
 
-Written when work starts, once the decisions are settled. In outline, for
-each item: the Raku cases first; the parser and its errors; the matcher,
-with benchmarks showing that grammars without variables pay nothing;
-`FuzzCompile` and `FuzzMatch` taught the syntax; the builder; a recipe,
-the reference and the differences; and the gap closed.
+Each item's record has its own.

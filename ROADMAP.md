@@ -34,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0042.
+commits is 2026-0007. Last id: 2026-0044.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -54,37 +54,43 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
-
-## Next
-
-Nothing yet.
-
-## Later
-
-### 2026-0008. Rule parameters and dynamic variables
+### 2026-0043. Rule parameters
 
 **Serves:** Raku
 
 **Size:** M (3)
 
-**What:** `token amount($cur)` and `$*CURRENCY`: arguments in the
-syntax and on a rule call, and dynamic variables visible to the rules
-a rule calls, as in Raku.
+**Split from:** 2026-0008
 
-**Why:** parsing that depends on context, such as a currency that
-changes how amounts read, where inheritance and roles would need a
-grammar for each context. Measured on 2026-11-02: a frame pointer on
-every call costs 2.1% on every grammar, where a stack on the state,
-checked at each call as failure tracking is, costs 0.2%, within noise.
+A rule that takes arguments, as Raku's do: `token field($label) { … }`,
+called as `<field('Salary')>`. One rule then serves every labelled field,
+a list nested by indentation, or a limit that differs from call to call.
+Its [record](docs/changes/2026-0043-rule-parameters.md) has the plan.
 
-**Decisions:** eight are open, each with a recommendation, in its
-[record](docs/changes/2026-0008-rule-parameters-and-dynamic-variables.md).
-The first is whether to split it in two.
+## Next
 
-**Done when** both work as Raku's do, with cases in the Raku tests; the
-design questions are answered in the reference; and the reference's
-gap is gone.
+### 2026-0044. `:my` and dynamic variables
+
+**Serves:** Raku
+
+**Size:** M (3)
+
+**Split from:** 2026-0008. **Depends on:** 2026-0043
+
+**What:** `:my $x = …` in a rule, and `:my $*CUR = …`, which every rule
+it calls can see, as in Raku, with `With("CUR", "£")` to supply one from
+Go.
+
+**Why:** a value that many rules need, such as a currency, without
+passing it through each one between. Protos need it too, as Raku doesn't
+pass their arguments on.
+
+**Done when** both work as Raku's do, with cases in the Raku tests, a
+dynamic variable that isn't there is an error that says so, and the
+reference's gap is gone. The decisions are settled, in
+[2026-0008's record](docs/changes/2026-0008-rule-parameters-and-dynamic-variables.md).
+
+## Later
 
 ### 2026-0011. Stemming in word lists
 
