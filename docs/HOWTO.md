@@ -745,8 +745,8 @@ one that goes beyond Raku, which says so.
 
 A regex's `|` takes the first alternative that matches, so the order
 you write them in matters, and "remote" can win over "remote first". A
-grammar's `|` takes whichever matches the most text, wherever it is in
-the list, so you can write alternatives in any order. When you do want
+grammar's `|` tries whichever could match the most text first, wherever
+it is in the list, so you can write alternatives in any order. When you do want
 the first, as a regex has it, write `||`.
 
 <!-- recipe: ExampleGrammar_FindAll_longestOrFirst -->
@@ -3348,8 +3348,8 @@ fold case and make canonical values, this recipe isn't run in Raku.
 
 Hours come in several shapes: "37.5 hours per week", "9am – 5:30pm",
 "12-hour shifts". A proto is a family of rules for one thing, a variant
-for each shape, named `hours:sym<…>`. A call to `<hours>` tries every
-variant and keeps the longest match.
+for each shape, named `hours:sym<…>`. A call to `<hours>` tries the
+variants as `|` does, the one that could match the most text first.
 
 <!-- recipe: ExampleGrammar_FindAll_workingHours -->
 ```go
@@ -5467,10 +5467,8 @@ lists' canonical values and options, `FindErr`'s reasons, `CheckPath`,
 `Outermost` and `Re`. A few are choices made on purpose: a call to a
 rule that doesn't exist, a bad pattern in a pattern list and an unknown
 Unicode property are errors when the grammar compiles, where Raku would
-fail later or not at all. And a few are behaviour you might meet: `|`
-picks the branch whose match is longest, where Raku picks by the longest
-declarative prefix, which rarely differs; and actions run once the
-match succeeds, rather than as each rule matches. The reference lists
+fail later or not at all. And one is behaviour you might meet: actions
+run once the match succeeds, rather than as each rule matches. The reference lists
 every one, with when it matters:
 [Differences from Raku](REFERENCE.md#differences-from-raku).
 

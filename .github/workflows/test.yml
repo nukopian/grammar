@@ -57,7 +57,7 @@ jobs:
       # those four.
       - name: go test -race
         run: |
-          slow="FastPaths BranchSkips Needs Starts"
+          slow="FastPaths PrefixTables Needs Starts"
           go test -race -c -o /dev/null . # built once, not by all five
           pids=()
           for t in $slow; do

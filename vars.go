@@ -195,39 +195,6 @@ func hasMy(n Node) bool {
 	return slices.ContainsFunc(children(n), hasMy)
 }
 
-// matchVars is alt's match where a :my is in it: each branch starts with
-// the variables as they were, and the one chosen leaves its own.
-func (n *alt) matchVars(st *state, pos int, c *capList, e env, k cont) bool {
-	type cand struct {
-		b    Node
-		end  int
-		caps *capList
-		vars *vars
-	}
-	before := st.vars
-	var cands []cand
-	for _, b := range n.branches {
-		if p, cc, ok := once(b, st, pos, c, e); ok {
-			cands = append(cands, cand{b, p, cc, st.vars})
-			st.vars = before
-		}
-	}
-	slices.SortStableFunc(cands, func(a, b cand) int { return b.end - a.end })
-	if e.ratchet {
-		if len(cands) == 0 {
-			return false
-		}
-		st.vars = cands[0].vars
-		return k(cands[0].end, cands[0].caps) // guarded puts them back if it fails
-	}
-	for _, cd := range cands {
-		if cd.b.match(st, pos, c, e, k) {
-			return true
-		}
-	}
-	return false
-}
-
 // With gives the grammar a dynamic variable for this match, as a my $*CUR
 // around Raku's .parse does: g.Parse(text, With("CUR", "£")) has $*CUR be
 // "£" in every rule, but where one that's matching declares its own. The

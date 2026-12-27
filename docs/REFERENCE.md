@@ -27,7 +27,7 @@ Rakudo, Raku's compiler, which `TestAssumptionsMatchRaku` checks.
 | You might expect | What happens | For what you expected |
 |---|---|---|
 | `token TOP { \d+ 5 }` matches "125", as a regex would | A `token` never backtracks: `\d+` takes "125", gives none of it back, and there's nothing left for `5`, so it doesn't match. That's what keeps tokens fast, and easy to follow | Write a `regex`, which backtracks: `regex TOP { \d+ 5 }` matches "125". Or say exactly what you mean, as `\d ** 2 5` does |
-| `a \| ab` tries `a` first, as in a regex | `\|` takes the alternative that matches the most text, so `a \| ab` matches "ab" | `\|\|` tries the alternatives in order and takes the first that matches. In a token it keeps it, so `token { a \|\| ab }` matches only the "a" of "ab" |
+| `a \| ab` tries `a` first, as in a regex | `\|` tries the alternative that could match the most text first, so `a \| ab` matches "ab" | `\|\|` tries the alternatives in order and takes the first that matches. In a token it keeps it, so `token { a \|\| ab }` matches only the "a" of "ab" |
 | A space in a pattern matches a space | In a `token` or a `regex`, spaces in the pattern mean nothing, so `token { a b }` matches "ab", not "a b". Rakudo warns about it | Use a `rule`, in which each space in the pattern matches any whitespace in the text (see [Spaces in rules](#spaces-in-rules)), or match it: `\s`, `' '` or `'a b'` |
 | `Parse` finds the pattern in the text | `Parse` must match the whole text, as Raku's `.parse` does, and `Subparse` from its start: a `'£' \d+` grammar doesn't `Parse` "£45 pa" | `Find` and `FindAll` search the text, as a regex search does: `Find` finds "£45" in "Salary £45 pa" |
 | A capture is one match | A capture that can match more than once, `<x>*`, `<x>+` or `<x>` written twice, is always an array, even of one match, or none. `<x>?` is one match, or missing | Read an array capture with `At("x").AV()`, or `To`, which fills a slice field from it |
@@ -275,10 +275,25 @@ once](HOWTO.md#two-conditions-at-once) show them.
 | In Raku's syntax | In Go | Matches |
 |---|---|---|
 | `x y` | `Seq(x, y)` | x, then y |
-| `x \| y` | `Alt(x, y)` | whichever of the two matches more text, and the first if they match the same |
+| `x \| y` | `Alt(x, y)` | whichever could match more text, if it does, and otherwise the other (see below) |
 | `x \|\| y` | `First(x, y)` | x if it matches, and otherwise y |
 | `x & y`, `x && y` | `Conj(x, y)` | both x and y, over the same text |
 | `[ … ]` | nest the nodes | what's inside, as one piece |
+
+An alternation tries its branches in order of their declarative prefixes,
+as Raku does, and takes the first that matches. A branch's prefix is how
+far into the text it could match before the first thing in it that takes
+more than looking at characters. It goes on through literals, classes,
+repeats, groups, calls to rules and code assertions, and ends at `{}`,
+`<ws>`, and so at a space in a `rule`, a lookaround, a backreference, a
+variable, a `<@name>`, a `&`, and a property such as `<:Lu>`. So
+`[ a {} bcd | ab ]` takes "ab" from "abcd": the first branch's prefix is
+only "a". Of two prefixes as long, the one that starts with the longer
+literal is tried first, so that `[ \w+ | pay ]` takes `pay` from "pay",
+and then the one written first.
+
+In a `token`, the first branch that matches is kept. In a `regex`, if what
+follows fails, the next is tried. To have your own order, write `||`.
 
 Every branch of a conjunction starts at the same place and must end at
 the same place. So `@titles & [ <:Lu> \S* ]+ % ' '` is a phrase from a
@@ -1524,11 +1539,12 @@ grammar PayUK is Pay {
 for it, with a name of its own after `:sym`. `PayUK` adds `week`. Its
 `hour` replaces `Pay`'s, as the names are the same.
 
-**Which variant matches.** A call to `<period>` tries every variant that
-the grammar has, from its own rules, its parents' and its roles', and
-takes the one that matches the most text, or the first declared of any
-that match as much. Then it keeps it, as in Raku: if what follows fails,
-no other is tried, even in a `regex`.
+**Which variant matches.** A call to `<period>` tries the variants that
+the grammar has, from its own rules, its parents' and its roles', in the
+order an alternation tries its branches: the one with the longest
+[declarative prefix](#one-thing-or-another-or-both) first, or the first
+declared of any as long. It takes the first that matches, and keeps it,
+as in Raku: if what follows fails, no other is tried, even in a `regex`.
 
 **What comes back.** The match is captured as `period`, whichever variant
 it was. The variant's action runs, and the proto's own, if you wrote one,
@@ -2511,7 +2527,10 @@ why it can't be run in Raku.
 | **A pattern list's bad pattern is an error when the list is made.** Raku fails only when it comes to match it. | Never for patterns that compile. | — | by design | — |
 | **An unknown Unicode property is an error.** Raku's `<:Bogus>` matches nothing, silently. | Never for a property that exists. A misspelt one fails when the grammar compiles, rather than making a rule that can never match. | — | by design | — |
 | **`Caps` puts captures at the same place in name order.** Raku's `.caps` leaves them in hash order, which changes from run to run. | Never for captures at different places. An alias and its rule's name, or two empty captures at one spot, come in a fixed order here and a varying one in Raku. | — | by design | — |
-| **`\|`, and a call to a proto, pick the branch whose first match is longest,** and of equal ones, the first. Raku picks by the longest declarative prefix, roughly the part of each branch before anything that could backtrack. | Rarely: they agree on ordinary alternations of words and phrases. They can differ when branches share a start and something after it decides. | [True longest-token matching](#missing-raku-features). | yes | 5 |
+| **A branch that Raku loses sight of is still tried,** after the rest. Rakudo 2025.11 never tries a branch whose prefix the text doesn't show, and it doesn't always see what a prefix could match: past the first branch of a `\|\|`, past `x* % y`, or where a grammar has an `ident` or `alpha` of its own. So `[ [ x \|\| y ] a \| bc ]` doesn't match "ya" there. | A grammar that matches here, and not in Raku. Put a `{}` before such a part, which ends the prefix, and the grammar runs in both. | — | by design | — |
+| **A literal counts only towards a prefix it's in.** Of two prefixes as long, the one that starts with the longer literal is tried first. Rakudo 2025.11 also counts a literal the text matches beyond where the prefix ends, but only when it happens to look at the literal first: in `[ a \| a [ b \d \| {} ] ]` on "abx" it tries the second branch first, for its `b`, and with the inner branches swapped, the first. | Which of two branches as long as each other is tried first, and only where a longer way through one of them starts to match and then fails. | — | by design | — |
+| **A word list is part of a branch's prefix,** as long as the phrase it matches, so `[ @short \| @long ]` takes the longer phrase whichever list it's in. In Raku, an array ends the prefix, so the first list that matches wins. | Two lists that share a start, in one alternation, with the shorter phrase's first. Put the longer's first, and the grammar runs in both. | — | by design | — |
+| **An alternation straight after `~` picks by longest prefix too,** as any other does. Rakudo 2025.11 takes the first branch that matches there, as if it were `\|\|`, so `'(' ~ ')' [ a \| ab ]` doesn't match "(ab)". | An alternation between brackets, as in `'(' ~ ')' [ … ]`, with a shorter branch before a longer. Give it a rule of its own, and the grammar runs in both. | — | by design | — |
 | **Actions run after the whole match succeeds,** innermost first, but for the matches a code assertion reads, whose actions run when it reads them, which may be on a path the parse then abandons. Raku runs each as its rule matches, including for every match it later backtracks out of. | Only for actions with side effects, such as counting or logging. | Run actions in `call`'s `finish`, keeping their values on the `mnode`. Running after is easier to reason about, so keep it unless something needs the other. | by design | 2 |
 | **A code assertion calls a Go function by name,** `<?{ name($/) }>` or, with values, `<?{ name($/, $max) }>`, passed to `Compile` as an `Assertion` or an `AssertionWith`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A call with too few arguments, or too many, is an error,** when the grammar compiles. Raku fails only if the rule is called. | Never for calls that suit the rule. | — | by design | — |
@@ -2529,7 +2548,7 @@ why it can't be run in Raku.
 | **Positions count runes, not graphemes,** in NFC. Text is read in NFC, so an accented letter that has a composed form is one character, as in Raku. One that doesn't, such as q with a combining tilde (q̃), is two here, and one grapheme in Raku, so `.` can match half of it. | Rare in job postings: languages whose letters have no composed form, and emoji sequences. | Segment the input with `rivo/uniseg` and match on graphemes. | yes | 3 |
 | **A literal under `:i` folds case a character at a time,** so `:i 'ẙ'` doesn't match `Y̊`, a capital with no composed form. Word lists compare such letters decomposed, so they match (see [Accented letters](#accented-letters-text-is-read-in-nfc)). Rakudo 2025.11 agrees that the two are equal under `fc`, but matches only one way round with a literal, and neither way with an array. | Almost never: a handful of letters, such as Y and W with a ring above, J with a caron, and some Greek capitals with accents, none of them in English or most European languages. | Fold literals as word lists do, a decomposed character at a time. | yes | 1 |
 | **`Subparse` returns undef when nothing matches,** as `Parse` does. Raku's `.subparse` returns a failed `Match`, which is defined but false: reading it gives `Nil`, and its text is `""`. | Only for Raku code that tests a subparse result with `.defined` rather than by its truth, which grammar's undef agrees with. In Go, one check, `Defined()`, works for every way of finding nothing. | Return a locked `""`, which is defined, false and reads through to undef, but then `Subparse` callers would have to check `Bool()` where every other method's callers check `Defined()`, and `To`, `Values` and `SubparseErr` would need special cases. | by design | — |
-| **`Trace` shows what `grammar` tries, not what Raku's `Grammar::Tracer` would.** Both print the rules called in the same form, but for `\|` and protos, `grammar` matches every branch to find the longest, so each is traced, where Raku's tracer shows the branches it tried in order. `Grammar::Tracer` also changes what Raku matches: wrapping a rule stops it being declarative, so `<h> \| <hours>` on "hours" matches "hour" traced and "hours" not. | Only when comparing a trace with Raku's, line for line: the rules a branch calls are the same. | — | by design | — |
+| **`Trace` shows what `grammar` tries, not what Raku's `Grammar::Tracer` would.** Both print the rules called in the same form, but `Grammar::Tracer` changes what Raku matches: wrapping a rule stops it being declarative, so `<h> \| <hours>` on "hours" matches "hour" traced and "hours" not. Here, tracing changes nothing. | Only when comparing a trace with Raku's, line for line: the rules a branch calls are the same. | — | by design | — |
 
 ### Additions to Raku
 
@@ -2636,7 +2655,6 @@ it), or *by design* (it's deliberate; change it only for a good reason).
 | Feature | When you'd need it | What it would take | Fixable | Effort |
 |---|---|---|---|---|
 | **Code blocks**: `{ make … }` | Making values in the grammar itself. | Actions do this. Not worth adding unless grammars are written by people who won't write Go. | by design | — |
-| **True longest-token matching** for `\|` | When `Alt`'s approximation (see [Differences from Raku](#differences-from-raku)) gives a different answer from Raku, which the Raku tests will show; and to speed up large alternations and protos. | Work out each branch's declarative prefix (the part before anything that could backtrack or run code), build an automaton (NFA, then DFA) from the prefixes, and try branches in order of how much of the text their prefix matches. This is what Rakudo does in NQP. A first step is in: an alternation skips a branch that can't start with the next character, from its starts, kept on the alternation for each grammar that uses it (`skipBranches`; [roadmap 2026-0025's record](changes/2026-0025-a-faster-matcher.md)), which is where an automaton would be kept too. A proto's variants aren't skipped yet. | yes | 5 |
 | **Exhaustive matching**: `:ex` | Every way a pattern can match at each position, not only the first, as `Overlap` gives: "aaaa" with `regex { a+ }` gives "aaaa", "aaa", "aa" and "a" from the start. For a word list, or a token, which never gives anything back, Raku's `:ex` is the same as `:ov`, so word lists don't need it. | A `FindAll` option whose continuation records each match and returns false, so the matcher tries every other way; the state's failure tracking and step counting must cope with matches that are then thrown back. The Raku tests would need `:ex` cases. | yes | 2 |
 | **More kinds of parameter and variable**: named (`:$cur`), typed (`Int $n`) and arrays (`@words`), a count from one, `\d ** {$n}`, and assigning in a block, `{ $*CUR = ~$0 }` | Grammars brought from Raku that use them. For the last, a `:my` after the capture usually does. | Each is small beside what's there. Strings, numbers and defaults cover most of what a grammar passes, and a word list covers an array. | yes | 2 |
 | **Interpolated patterns**: `<$regex>`, `<{ … }>` | Patterns chosen at run time. A variable, `$name`, matches as text. | Word lists cover literal phrases, pattern lists (`<@name>`) patterns from data, and `Re` regex strings. | partly | 2 |
@@ -2667,7 +2685,6 @@ see [Speed](#speed).
 | **A code assertion builds the match so far at each call,** as scalar data: its own hash and text, and every capture, or those its `Assertion` names. On a text of figures, mostly not pay, a pay grammar checking for a currency or a period with `<?{ pay($/) }>` searched in 1.85 ms building every capture (`BenchmarkAssert`), 1.44 ms naming the two it reads (`BenchmarkAssertReads`), and 1.14 ms with the same check made on its matches afterwards (2026-11-02). With actions, the match is also copied, as the result shares its captures, to stay read-only. | Grammars whose assertions are reached at many positions, at high volumes. | Kept: no copy when the parse has no actions, which took the search from 2.3 ms to 1.87 ms; and naming the captures read, which took it to 1.44 ms, −22% time, −20% bytes and −26% allocations ([roadmap 2026-0024's record](changes/2026-0024-building-only-what-a-code-assertion-reads.md)). Tried and reverted: each capture a lazy value from scalar (a `Lazy` tried on a branch, and dropped from scalar as this paid better), built when it's read, which needs nothing named but saved only 13% time, 9% bytes and 10% allocations (against 23%, 22% and 28% on the same scalar, before the wash-up gave the named match its undef `made`), as each lazy capture makes three allocations of its own, nearly what a small capture costs to build; it would also have made every read in scalar check for a lazy value. What's left is the match's own hash and text, made at each call, which the function may not read. | partly | 2 |
 | **Each match's text is a copy.** A match's `~` is rebuilt from the runes of the text, rather than being a slice of the original string. | Never, as measured. | Tried and measured, then reverted: sharing the original string (when it's valid UTF-8, with a cursor from rune positions to byte offsets) saved about 1% of allocations, made a parse no faster, and made `FindAll` on a 4 KB posting 20% slower, through checking the whole text was UTF-8 and walking the cursor to each match. Copying a match's few characters was always cheap, and storing text in a scalar allocates either way. | no | — |
 | **No memoisation.** A rule may be tried at the same position more than once. | Rarely, as measured (2026-10-16): of 37,400 token calls across three programs reading titles, pay and other facts from postings, 18 were repeats at the same position, and `BenchmarkParse` and `BenchmarkFindAll` have none. Only `regex` rules that backtrack heavily through tokens repeat much, and `StepLimit` bounds those. | Cache each token's result by rule and position in `state` (a token has at most one result there), skipped under `ParseErr`, which must record every failure. Not worth it for these grammars: it would add a map lookup to every call to save almost none. Worth reconsidering, perhaps as an option, for a grammar whose profile shows repeats. | yes | 2 |
-| **Nested alternations in a `regex` double their work at each level.** `\|` matches each branch to measure it, then matches the winner again for real. In a `token` the second match is skipped, as the first is final. | Deeply nested alternations inside `regex` rules, which are rare. | Part of true longest-token matching (above), which decides from prefixes without matching branches in full. | yes | 5 |
 | **`extendable` is worked out at every step.** | Never, as measured (2026-10-16): profiling `BenchmarkParse`, it's under 1% of the samples, and about 2% of the parse's own time, so a cache could save no more. | A cache would need a map lookup per step, as `seq` is a slice with nowhere to keep one, which costs about what working it out does. Not worth doing; the allocations in the row above are where a parse's time goes. | no | — |
 
 ### Handing a grammar on

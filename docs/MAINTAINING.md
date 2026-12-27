@@ -315,16 +315,29 @@ how a phrase is written, and `TestNeedsChangeNothing`, which turns both
 kinds of needs off, every Raku case (`skipPhrases` turns off these
 alone).
 
-An alternation, `|`, skips the same way: a branch that can't start with
-the next character isn't tried. For `token TOP { <pay> | <hours> |
-<pattern> }`, most positions rule out two of the three. Each branch's
-starts are worked out as the grammar's are, once for the alternation, and
-kept, so this took searching each line of a posting for facts
-(`BenchmarkFindLines`) 27% faster, and a pay parse 8%. A skipped branch
-takes no steps, so a call can count fewer against `StepLimit` than with
-skipping off (`skipBranches`); `TestBranchSkipsChangeNothing` checks
-that every result and failure report is the same either way, and that
-the steps are never more.
+An alternation, `|`, and a proto try their branches in the order of their
+declarative prefixes, as Raku does, and `prefix.go` finds it as Raku does,
+with a finite automaton. `prefixer` builds the states of each rule and
+branch step for step as NQP's `QRegex::NFA` does (`src/QRegex/NFA.nqp`),
+since where a prefix ends in Raku is whatever that code makes of it,
+accidents included. `ranker` then follows every branch's states through the
+text at once, and stops as soon as the order can't change, often after one
+character. Where that gets to is kept as a table, so most characters cost
+one look-up. The tables grow as texts need them, up to `maxPoints` for an
+alternation. So only the branch that matches is matched, however many there
+are: 20 words that start alike are found 2.5 times as fast as in v0.8.0,
+and alternations nested 12 deep in a `regex`, which doubled the work at
+each level, 400 times ([roadmap 2026-0020's
+record](changes/2026-0020-each-branchs-declarative-prefix.md)).
+
+A word list or a regex terminal takes more than a character at a time, so
+where one could match, and it matters whether it does, the order is worked
+out for that text alone (`ranker.follow`). That's slower, but rare: a
+list's first characters rule it out in most places.
+`TestPrefixTablesChangeNothing` checks the tables against `follow`, with
+`prefixTables` off, on every Raku case. `prefixThrough` has a case for each
+thing that ends a prefix or doesn't: when a new Rakudo changes one,
+`TestMatchesRaku` says so.
 
 A grammar whose every match starts with `^`, as one reading a line's
 opening past any bullet does, can start with almost any character, so

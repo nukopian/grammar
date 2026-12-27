@@ -11,7 +11,19 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
-Nothing yet.
+- **`|` and protos try their branches in Raku's order,** by longest
+  declarative prefix, and take the first that matches, where they took the
+  one whose match was longest. **A grammar can match differently:** where a
+  branch goes on past something that ends its prefix, such as a lookahead,
+  `<ws>` or `{}`, as `[ a {} bcd | ab ]` does, which takes "ab" from "abcd"
+  now. And of two branches that match as much, one that starts with a
+  longer literal wins, so `[ \w+ | pay ]` takes `pay`. The order is found
+  by an automaton, so only the branch that matches is tried: 20 words that
+  start alike are found 2.5 times as fast, and 100, 8 times, as an
+  alternation or a proto; and alternations inside one another in a `regex`
+  no longer double the work at each level. `Trace` shows only the branches
+  tried (roadmap 2026-0020 to 2026-0022;
+  [record](docs/changes/2026-0020-each-branchs-declarative-prefix.md)).
 
 ## v0.8.0 (2026-12-27)
 

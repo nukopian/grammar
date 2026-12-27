@@ -862,13 +862,13 @@ func (p *parser) atom() Node {
 	case r == '\'' || r == '"':
 		v := p.quoted()
 		if t, ok := v.(textVal); ok {
-			return lit{t.rs}
+			return lit{rs: t.rs}
 		}
 		return &textOf{v}
 	case p.eat("["):
 		n := p.regex()
 		p.expect("]")
-		return n
+		return alone(n)
 	case p.eat("("):
 		n := p.regex()
 		p.expect(")")
@@ -879,7 +879,7 @@ func (p *parser) atom() Node {
 		start := p.i - 1
 		p.newline = false
 		in := p.escape()
-		return class{in: in, desc: string(p.src[start:p.i]), raku: &rakuClass{crlf: p.crlf(in)}}
+		return class{in: in, desc: string(p.src[start:p.i]), raku: &rakuClass{crlf: p.crlf(in), lit: !isWord(p.src[start+1])}}
 	case p.eat("^^"):
 		return LineStart
 	case p.eat("^"):
@@ -1145,7 +1145,7 @@ func (p *parser) assertion() Node {
 		name := p.ident()
 		args := p.args()
 		p.expect(">")
-		return &look{inner: &call{name: name, id: ruleID(name), args: args}, neg: neg}
+		return &look{inner: &call{name: name, id: ruleID(name), args: args}, neg: neg, rule: true}
 	}
 	if p.eat("@") {
 		name := p.ident()
@@ -1231,6 +1231,9 @@ func (p *parser) code() Node {
 	return &code{name: name, fn: a.fn, with: a.with, args: args, neg: neg, reads: a.reads}
 }
 
+// anyPart is any character, after a lookahead.
+var anyPart = []classPart{{in: func(rune) bool { return true }}}
+
 // builtinClasses are the built-in rules that match one character, which a
 // character class can test for without a call.
 var builtinClasses = map[string]func(rune) bool{
@@ -1282,9 +1285,13 @@ func (p *parser) classExpr() Node {
 	p.newline = false
 	var f, fci func(rune) bool // the class so far, and it under :i
 	var n Node                 // what it's become, once there's a rule in it
-	asClass := func(f, fci func(rune) bool, from, to int) Node {
+	var parts []classPart      // what Raku makes of the class so far; see prefixer.class
+	asClass := func(f, fci func(rune) bool, from, to int, parts []classPart) Node {
 		written := strings.TrimSpace(string(p.src[from:to]))
-		return class{in: f, desc: "<" + written + ">", raku: &rakuClass{inCI: fci, crlf: p.crlf(f)}}
+		if len(parts) == 1 && !parts[0].fate {
+			parts = nil // it's the class
+		}
+		return class{in: f, desc: "<" + written + ">", raku: &rakuClass{inCI: fci, crlf: p.crlf(f), parts: parts}}
 	}
 	for {
 		end := p.i
@@ -1297,7 +1304,7 @@ func (p *parser) classExpr() Node {
 		case n != nil:
 			return n
 		case f != nil:
-			return asClass(f, fci, start, end)
+			return asClass(f, fci, start, end, parts)
 		}
 		p.ws()
 		if n != nil {
@@ -1306,29 +1313,52 @@ func (p *parser) classExpr() Node {
 		at := p.i
 		var g, gci func(rune) bool
 		var called Node
+		part := classPart{fate: true}
+		kind, first, property := oneTest, f == nil && n == nil, false
 		switch {
 		case p.eat("["):
-			g = p.set()
+			g, kind = p.set()
 			gci = folded(g)
+			part.fate = sign == '-' && kind == manyTests
+			if part.in, part.inCI = g, gci; sign == '-' {
+				part.in, part.inCI = not(g), not(gci)
+			}
 		case p.eat(":"):
 			g = p.property()
 			gci = g
+			property = true
 		default:
 			name := p.ident()
 			if g = p.builtinClass(name); g == nil {
 				called = Silent(name)
 			}
 			gci = g
+			part = classPart{in: g, inCI: g}
+			if sign == '-' {
+				part.fate = true
+			} else if name != "alpha" {
+				part.call = name
+			}
 		}
 		if n == nil && called == nil {
 			f, fci = combine(f, g, sign), combine(fci, gci, sign)
+			switch {
+			case !first && (sign == '-' || kind == notEscape):
+				// To take a part away, or add \W, Raku looks ahead first.
+				parts = []classPart{{fate: true, then: parts}}
+			case first && sign == '-' && part.fate && !property:
+				part.then = anyPart
+				fallthrough
+			default:
+				parts = append(parts, part)
+			}
 			continue
 		}
 		if n == nil && f != nil {
-			n = asClass(f, fci, start, end)
+			n = asClass(f, fci, start, end, parts)
 		}
 		if called == nil {
-			called = asClass(g, gci, at, p.i)
+			called = asClass(g, gci, at, p.i, []classPart{part})
 		}
 		switch {
 		case sign == '-' && n == nil:
@@ -1341,6 +1371,23 @@ func (p *parser) classExpr() Node {
 			n = Alt(n, called)
 		}
 	}
+}
+
+// alone marks n, all there is in a pair of brackets, if it's a literal.
+func alone(n Node) Node {
+	switch l := n.(type) {
+	case lit:
+		l.alone = true
+		return l
+	case class:
+		if l.raku != nil && l.raku.lit {
+			raku := *l.raku
+			raku.alone = true
+			l.raku = &raku
+			return l
+		}
+	}
+	return n
 }
 
 // combine adds g to the class f, or takes it away, by sign; f is nil at
@@ -1397,8 +1444,11 @@ func (p *parser) property() func(rune) bool {
 // set reads the inside of [ ... ]: characters, ranges such as a..z, and
 // escapes, with whitespace ignored. A # is a character here, as in Raku,
 // not the start of a comment: <[+#]> matches either.
-func (p *parser) set() func(rune) bool {
+//
+// It also says what Raku makes of it.
+func (p *parser) set() (func(rune) bool, setKind) {
 	var parts []func(rune) bool
+	tests, chars, kind := 0, 0, oneTest
 	for {
 		p.spaces()
 		if p.eof() {
@@ -1409,6 +1459,17 @@ func (p *parser) set() func(rune) bool {
 		}
 		var lo rune
 		if p.eat(`\`) {
+			switch e := p.src[min(p.i, len(p.src)-1)]; {
+			case strings.ContainsRune("dsw", e):
+				tests++
+			case strings.ContainsRune("DSW", e):
+				tests++
+				kind = notEscape
+			case unicode.IsUpper(e):
+				tests++
+			default:
+				chars = 1
+			}
 			f := p.escape()
 			parts = append(parts, f)
 			continue
@@ -1425,11 +1486,27 @@ func (p *parser) set() func(rune) bool {
 			hi := p.src[p.i]
 			p.i++
 			parts = append(parts, func(r rune) bool { return r >= lo && r <= hi })
+			tests++
 			continue
 		}
+		chars = 1
 		parts = append(parts, func(r rune) bool { return r == lo })
+	}
+	if tests+chars > 1 {
+		kind = manyTests
 	}
 	return func(r rune) bool {
 		return slices.ContainsFunc(parts, func(f func(rune) bool) bool { return f(r) })
-	}
+	}, kind
 }
+
+// setKind is what Raku makes of a set, [ ... ], in a character class: a test
+// of one character, or of several in turn, as each range and each escape
+// such as \d is one, and the characters on their own are one more.
+type setKind int
+
+const (
+	oneTest setKind = iota
+	manyTests
+	notEscape // one test, \D, \S or \W
+)

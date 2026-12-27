@@ -106,9 +106,9 @@ func TestTrace(t *testing.T) {
 |  * FAIL
 * MATCH "y"
 `, true},
-		// Raku's tracer, wrapping each rule, stops Raku deciding | by
-		// longest token, so it tries <h>, matches "hour", and stops. Alt
-		// matches each branch to find the longest, so both are traced.
+		// Only the branches tried are traced, the one with the longest
+		// prefix first. Raku's tracer, wrapping each rule, stops Raku
+		// deciding | by longest token, so it tries <h> and stops there.
 		{"alternation", `grammar U {
 			token TOP { <unit> }
 			token unit { <h> | <hours> }
@@ -116,15 +116,13 @@ func TestTrace(t *testing.T) {
 			token hours { 'hours' }
 		}`, "hours", `TOP
 |  unit
-|  |  h
-|  |  * MATCH "hour"
 |  |  hours
 |  |  * MATCH "hours"
 |  * MATCH "hours"
 * MATCH "hours"
 `, false},
-		// Raku calls only the variant its longest-token matching picks; a
-		// proto here matches every variant to find the longest.
+		// As in Raku, only the variant with the longest prefix is called, if
+		// it matches.
 		{"proto", `grammar P {
 			token TOP { <amount> }
 			proto token amount {*}
@@ -139,10 +137,6 @@ func TestTrace(t *testing.T) {
 |  |  |  n
 |  |  |  * MATCH "12"
 |  |  * MATCH "10-12"
-|  |  amount:sym<one>
-|  |  |  n
-|  |  |  * MATCH "10"
-|  |  * MATCH "10"
 |  * MATCH "10-12"
 * MATCH "10-12"
 `, false},

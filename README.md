@@ -239,7 +239,9 @@ redistribute it and/or modify it under the terms of the Artistic License
 matches with `scalar`, which borrows Perl's way with data: thanks to both
 communities for decades of thought about parsing text. `Trace`'s output
 follows Jonathan Worthington's `Grammar::Tracer`, from
-[Grammar::Debugger](https://github.com/jnthn/grammar-debugger).
+[Grammar::Debugger](https://github.com/jnthn/grammar-debugger), and the
+order `|` tries its branches in follows [NQP](https://github.com/Raku/nqp)'s
+`QRegex::NFA`, step for step.
 
 `grammar` was directed by Iain Campbell (nukopian) and created in
 collaboration with Claude, Anthropic's AI model. How that worked is in

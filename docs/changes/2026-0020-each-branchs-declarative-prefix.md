@@ -132,3 +132,59 @@ On the branch:
    every case and in the fuzz tests. Measure: the second.
 5. **Close the gaps:** the reference's differences and gaps, the how-to,
    the CHANGELOG and jdc-lab's output.
+
+## What happened
+
+- **NQP's source replaced steps 2 and 3.** Rakudo's rules for where a prefix
+  ends are whatever `QRegex::NFA` makes of the code it's given, so
+  `prefix.go` builds the same states in the same way, rather than following
+  the table above. That meant having the automaton from the start: the order
+  and the speed came together, not one after the other as D4 had it. The
+  check D4 wanted is still there: with `prefixTables` off, every order is
+  worked out afresh for the text, and the results are compared.
+- **The last line of "What Raku does" is wrong.** A literal does gain over a
+  class: of prefixes as long, the one that starts with the longer literal is
+  first, so `[ \w\w | ab ]` takes the second. The probe had put each in a
+  capture, and a capture isn't a literal.
+- **More oddities than `a ** 1`.** `<:Lu>` ends a prefix and `<[A..Z]>`
+  doesn't; `<x=alpha>` does and `<alpha>` doesn't; and once a prefix has
+  ended in one place, a second ending goes back to the first and carries on,
+  so in `[ [ x {} | a ] {} bc | ab ]` the first is tried first. Each is a
+  case in `prefixThrough` or found by the random grammars.
+- **Rakudo can lose sight of a branch altogether,** and then never tries it,
+  so `[ [ x || y ] a | bc ]` doesn't match "ya". It does the same past
+  `x* % y`, and where a grammar has its own `ident` or `alpha`. Following it
+  there would have made grammars that work stop matching, so such a branch
+  is tried here after the rest: a difference D2 didn't foresee, now listed.
+  So is an alternation straight after `~`, which Rakudo reads as `||`.
+- **Word lists are part of the automaton** (D3), and a phrase is a literal.
+  The first version matched every list at every place, which made
+  `BenchmarkFindLines` 80 percent slower. Now a list is matched for the
+  order only where its first characters fit and it could change the order.
+- **Rules are added to the automaton as the text reaches them.** Rakudo adds
+  them all at the start, which doubles the states for each level of rules
+  that call the next in two branches.
+- **`ParseErr` no longer doubles its work** at each level of nested
+  alternations either (D6), as it matches the losing branches once.
+- **Compared with Rakudo** on about 6,000 random grammars, some 40,000
+  matches, a few of which still differed at the end of the first pass.
+  Running those down found three mistakes in the port, each now a case in
+  `prefixThrough`: `<+upper+[ab]>` calls `upper`, so ends the prefix where a
+  call does; a literal alone in its brackets, as in `[ab] c`, isn't joined
+  to the one after; and `<[a..c]-[b]> ** 1..2` adds nothing after its first
+  ending.
+- **An accident not copied:** Rakudo counts a literal towards a prefix that
+  ends before it, if it looks at the literal first, so
+  `[ a | a [ b \d | {} ] ]` and `[ a | a [ {} | b \d ] ]` go different ways
+  on "abx". It's listed as a difference. That and the backtracking below
+  account for the differences left in the random grammars. A tenth of the grammars crash Rakudo's
+  own automaton ("Invalid to edge 0 in NFA statelist"), so weren't compared.
+- **An older difference turned up,** nothing to do with order: in Rakudo a
+  `rule` can backtrack, so `rule { .* x }` matches "a x", where here it
+  never does; nor does Raku's `token` hold on to what `x+ %% y` took.
+  Rakudo also backtracks into a `regex` that a proto chose, so
+  `regex TOP { <p> a }` matches "aba" where `p:sym<a>` is `\w+`; here a
+  proto's choice is kept, as it was in v0.8.0.
+  It's for an item of its own.
+- **jdc-lab's output is the same** over 29,597 ads, and it reads facts 2.6
+  percent faster (6 runs each, interleaved).

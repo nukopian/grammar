@@ -93,15 +93,42 @@ say ~G.parse('y')`,
 		prints: "a b",
 	},
 	{
-		// The lookahead ends a branch's declarative prefix in Raku, so the
-		// first branch's is "a", and the second's, "ab", is longer.
-		row:        "`\\|`, and a call to a proto, pick the branch whose first match is longest,",
-		raku:       `grammar G { token TOP { [ a <?before b> bc | ab ] } }; say ~G.subparse('abc')`,
+		row:        "A branch that Raku loses sight of is still tried,",
+		raku:       `grammar G { token TOP { [ [ x || y ] a | bc ] } }; say ~(G.parse('ya') // 'no match')`,
+		rakuPrints: "no match",
+		grammar: func() string {
+			return grammar.MustCompile(`grammar G { token TOP { [ [ x || y ] a | bc ] } }`).Parse("ya").At("~").Str()
+		},
+		prints: "ya",
+	},
+	{
+		row:        "A literal counts only towards a prefix it's in.",
+		raku:       `grammar G { token TOP { [ a <x> | a [ b \d | {} ] <y> ] }; token x { '' }; token y { '' } }; say G.subparse('abx')<x>:exists`,
+		rakuPrints: "False",
+		grammar: func() string {
+			g := grammar.MustCompile(`grammar G { token TOP { [ a <x> | a [ b \d | {} ] <y> ] }; token x { '' }; token y { '' } }`)
+			return fmt.Sprint(g.Subparse("abx").Exists("x"))
+		},
+		prints: "true",
+	},
+	{
+		row:        "A word list is part of a branch's prefix,",
+		raku:       `my @short = 'ab'; my @long = 'abcd'; grammar G { token TOP { [ @short | @long ] } }; say ~G.subparse('abcd')`,
 		rakuPrints: "ab",
 		grammar: func() string {
-			return grammar.MustCompile(`grammar G { token TOP { [ a <?before b> bc | ab ] } }`).Subparse("abc").At("~").Str()
+			short, long := grammar.NewWordList("short").Add("ab"), grammar.NewWordList("long").Add("abcd")
+			return grammar.MustCompile(`grammar G { token TOP { [ @short | @long ] } }`, short, long).Subparse("abcd").At("~").Str()
 		},
-		prints: "abc",
+		prints: "abcd",
+	},
+	{
+		row:        "An alternation straight after `~` picks by longest prefix too,",
+		raku:       `grammar G { token TOP { '(' ~ ')' [ a | ab ] } }; say ~(try G.parse('(ab)') // 'no match')`,
+		rakuPrints: "no match",
+		grammar: func() string {
+			return grammar.MustCompile(`grammar G { token TOP { '(' ~ ')' [ a | ab ] } }`).Parse("(ab)").At("~").Str()
+		},
+		prints: "(ab)",
 	},
 	{
 		row: "Actions run after the whole match succeeds,",
@@ -296,8 +323,6 @@ my $m = G.parse('9 to 5'); say ~$m<from>, ' ', ~$m<to>`,
 			return b.String()
 		},
 		prints: `TOP
-|  h
-|  * MATCH "hour"
 |  hours
 |  * MATCH "hours"
 * MATCH "hours"`,

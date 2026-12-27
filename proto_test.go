@@ -90,14 +90,3 @@ func TestProtoAnalysis(t *testing.T) {
 		t.Errorf("left recursion through a variant: %v", err)
 	}
 }
-
-// Of variants matching the same length, the first declared wins: this
-// package's stand-in for Raku's longest-token rules, as for |.
-func TestProtoTie(t *testing.T) {
-	g := MustCompile(`grammar T { token TOP { <x> }; proto token x {*}
-    token x:sym<one> { $<one>=[ a ] b }
-    token x:sym<two> { a $<two>=[ . ] } }`)
-	if m := g.Parse("ab"); !m.At("x.one").Defined() || m.At("x.two").Defined() {
-		t.Errorf("x = %v, want the first declared, x:sym<one>", m.At("x"))
-	}
-}

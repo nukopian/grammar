@@ -593,14 +593,24 @@ func (l *WordList) width() (lo, hi int) {
 }
 
 func (n words) match(st *state, pos int, c *capList, e env, k cont) bool {
-	in, l := st.in, n.l
 	if n.span {
 		then := k
 		k = func(p int, cc *capList) bool {
 			return then(p, &capList{listSpan, &mnode{from: pos, to: p}, cc})
 		}
 	}
-	fold := l.fold || e.ci
+	end := n.end(st, pos, e.ci)
+	if end < 0 {
+		st.fail(pos, n, e)
+		return false
+	}
+	return k(end, c)
+}
+
+// end is where the longest phrase starting at pos ends, or -1.
+func (n words) end(st *state, pos int, ci bool) int {
+	in, l := st.in, n.l
+	fold := l.fold || ci
 	if l.joined || l.acro && fold {
 		// The search that branches: past spacing the text leaves out, or
 		// to an acronym's capitals as well as to lower case.
@@ -608,19 +618,14 @@ func (n words) match(st *state, pos int, c *capList, e env, k cont) bool {
 		if !(l.whole && midWord(in, pos)) {
 			end, _ = l.longest(in, pos, fold, st)
 		}
-		if end < 0 {
-			st.fail(pos, n, e)
-			return false
-		}
-		return k(end, c)
+		return end
 	}
 	t, i, end := l.root, pos, -1
 	if fold {
 		t = l.rootFold
 	}
 	if l.whole && midWord(in, pos) {
-		st.fail(pos, n, e)
-		return false
+		return -1
 	}
 	for t != nil {
 		if t.end && !(l.whole && midWord(in, i)) {
@@ -643,11 +648,7 @@ func (n words) match(st *state, pos int, c *capList, e env, k cont) bool {
 		}
 		i += width
 	}
-	if end < 0 {
-		st.fail(pos, n, e)
-		return false
-	}
-	return k(end, c)
+	return end
 }
 
 // longest returns where the longest phrase starting at in[pos] ends, and

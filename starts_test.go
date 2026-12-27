@@ -247,59 +247,6 @@ func TestReStartsTimeout(t *testing.T) {
 	}
 }
 
-// Skipping an alternation's branches that can't start with the next
-// character changes no result, not even a failure report, and never takes
-// more steps: checked over every Raku case and the package's test grammars,
-// each input also searched for inside some surrounding text. Somewhere, it
-// must take fewer, or it skipped nothing.
-func TestBranchSkipsChangeNothing(t *testing.T) {
-	defer func() { skipBranches = true }()
-	acronyms := NewWordList("acro", FoldCase(), WholeWords(), Plurals(), ExactAcronyms()).Add("IT").Add("NHS trust").Add("pay")
-	grammars := []*Grammar{pay, payErr, shapes, MustCompile(`grammar Acro { token TOP { @acro | IT \d } }`, acronyms)}
-	var texts []string
-	for _, c := range rakuCases {
-		g, err := Compile(c.Src, c.uses()...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		grammars = append(grammars, g)
-		texts = append(texts, c.Inputs...)
-	}
-	for _, in := range slicesClone(texts) {
-		texts = append(texts, "xx "+in+" ;"+in, strings.ToUpper(in)+"\n"+in)
-	}
-	texts = append(texts, "Salary: £45k – £55,000 per annum, plus £5k bonus", "", "££", "£", "£ 1",
-		"IT and it, an NHS Trust, nhs trust, PAY and pay, ITs, IT4", "£45,000 - £55,000 per annum")
-	fewer := 0
-	for _, g := range grammars {
-		for _, text := range texts {
-			skipBranches = true
-			with := results(g, text)
-			skipBranches = false
-			without := results(g, text)
-			last := len(with) - 1 // the steps
-			for i := range last {
-				if with[i] != without[i] {
-					t.Errorf("%s on %q:\n with: %s\n without: %s", g.Name(), text, with[i], without[i])
-				}
-			}
-			var stepsWith, stepsWithout int
-			fmt.Sscanf(with[last], "steps %d", &stepsWith)
-			fmt.Sscanf(without[last], "steps %d", &stepsWithout)
-			if stepsWith > stepsWithout {
-				t.Errorf("%s on %q: %d steps skipping branches, %d without", g.Name(), text, stepsWith, stepsWithout)
-			}
-			if stepsWith < stepsWithout {
-				fewer++
-			}
-		}
-	}
-	if fewer == 0 {
-		t.Fatal("no branch was ever skipped")
-	}
-	t.Logf("fewer steps for %d texts", fewer)
-}
-
 // TestBranchStartsDontGrow checks that a search's state doesn't grow with
 // the alternations made elsewhere in the program: they were once kept on
 // the state by a number counted across every grammar, so that after

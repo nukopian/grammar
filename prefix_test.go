@@ -1,0 +1,239 @@
+package grammar
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// prefixThrough are pieces of a branch that match "ab", or start to, in
+// 2026-0020's record's table of what ends a declarative prefix in Raku, and
+// more: some a prefix goes on through, and some that end it.
+var prefixThrough = []string{
+	`a b`, `\w b`, `<[a]> b`, `. b`, `<-[b]> b`, `<[a..c]> b`, `<[a..c x]> b`, `[ :i A B ]`,
+	`a b?`, `a b+`, `a b*`, `a b+?`, `ab??`, `\w ** 2`, `a b ** 1..2`, `a ** 1 b`, `a ** 1..1 b`, `a+ % x b`,
+	`a+ %% x b`, `a ** 1..2 % x b`, `[ a | x ] b`, `[ x || a ] b`, `[ a || x ] b`, `( a ) b`, `a $<k>=[ b ]`, `a: b`,
+	`a <b>`, `a <.b>`, `a <k=b>`, `a <k=.b>`, `a <rb>`, `a <p>`, `a <par('b')>`, `<nest>`, `<rec>`, `a <own>`,
+	`a <?before b> b`, `a <!before x> b`, `a <?after a> b`, `<?before a> ab`, `<?b> || ab`, `a <?b> b`, `a <!x> b`,
+	`<?alpha> ab`, `<alpha> b`, `<.alpha> b`, `<k=alpha> b`, `<k=.alpha> b`, `<upper>? ab`, `<lower> b`,
+	`a {} b`, `[ [ x {} | a ] {} b ]`, `[ a <.ws> ] ** 1..2 b`, `[ ^ | x ] ab`, `<< a b`, `a <?> b`, `a b [ $ | <?> ]`, `a <.ws> b`,
+	`a [ b & \w ]`, `a [ b && \w ]`, `$<q>=[ x? ] $<q> ab`, `$*E ab`, `"$*E" ab`, `:my $n = 1; ab`, `'a' ~ 'b' x?`,
+	`<:Ll> b`, `<-:Lu> b`, `<[a..c]-[b]> b`, `<[a]+[x]> b`, `<[a]+:Lu> b`, `<:Lu+[a]> b`, `<+alpha+[0..9]> b`,
+	`<+upper+[a]> b`, `<+upper+[ab]> <?before \w??>`, `<+upper+[ab]> {} \w`, `<+[ab]+upper> <?before \w> b`, `<+upper+lower> {} b`,
+	`<[a..c]-[b]> ** 1..2`, `<-upper> ** 2..3`, `[ <[a..c]-[b]> ] ** 1..2 b`, `[ [a] b \d | a ]`, `[ a [b] \d | a ]`, `[ [a] \- | \w ] b`, `<-alpha>? ab`, `<-[x..z_]> b`, `<-[x..z]> b`, `<[a..c \d]> b`, `<[\w]> b`, `<[\W a]> b`, `a <[b]-[x]>`,
+}
+
+func prefixCases() []rakuCase {
+	var cases []rakuCase
+	for i, some := range slices.Collect(slices.Chunk(prefixThrough, 13)) {
+		src := fmt.Sprintf("grammar Prefix%d { token TOP { :my $*E = ''; ", i)
+		rules := ""
+		for j, x := range some {
+			src += fmt.Sprintf("<x%d> ' ' ", j)
+			rules += fmt.Sprintf(" token x%d { [ $<two>=[ ab ] | $<one>=[ [ %s ] c ] ] \\w* };", j, x)
+		}
+		src += "};" + rules + ` token b { b }; token x { x }; regex rb { b }; token nest { a <b> }; token par($z) { $z };
+	token rec { a <rec>? b }; token own { <b> | <x> }; proto token p {*}; token p:sym<b> { <sym> }; token p:sym<x> { <sym> } }`
+		cases = append(cases, rakuCase{Src: src, Inputs: []string{strings.Repeat("abcd ", len(some))}})
+	}
+	return append(cases,
+		// Of branches with prefixes as long, the one that starts with the
+		// longer literal is first, and then the one written first. A capture
+		// isn't a literal, and nor is what follows one, or a quantifier.
+		rakuCase{Src: `grammar PrefixTies { token TOP { <a> ' ' <b> ' ' <c> ' ' <d> ' ' <e> ' ' <f> ' ' <g> }
+	token a { \w\w <e1> | ab <e2> }
+	token b { \w\w <e1> | $<k>=[ ab ] <e2> }
+	token c { \w b <e1> | a \w <e2> | [ a ] [ b ] <e3> }
+	token d { \w\w <e1> | [ a | b ] b <e2> }
+	token e { \w\w <e1> | [ a | b? ] b <e2> }
+	token f { \w\w <e1> | a? b <e2> | <w> <e3> }
+	token g { :i \w\w <e1> | AB <e2> }
+	token w { ab }
+	token e1 { '' }; token e2 { '' }; token e3 { '' } }`, Inputs: []string{strings.TrimSpace(strings.Repeat("ab ", 7))}},
+		rakuCase{Src: `grammar PrefixProtoTie { token TOP { <x> } ; proto token x {*}
+	token x:sym<one> { $<one>=[ a ] b } ; token x:sym<two> { a $<two>=[ . ] } }`, Inputs: []string{"ab", "ax"}},
+		// Texts that differ only in the literals they start with, all through
+		// the same states.
+		rakuCase{Src: `grammar PrefixLits { token TOP { [ [ ab | \w\w ] c <e1> | [ a \w | \w\w ] c <e2> ] } ; token e1 { '' } ; token e2 { '' } }`,
+			Inputs: []string{"abc", "axc", "xyc", "abc"}},
+		// If the first to try fails, the next longest is tried, and in a
+		// regex, if what follows does.
+		rakuCase{Src: `grammar PrefixNext { token TOP { [ abc {} x <e1> | ab <e2> | a <e3> ] .* } ; token e1 { '' } ; token e2 { '' } ; token e3 { '' } }`,
+			Inputs: []string{"abcx", "abcd", "ax"}},
+		rakuCase{Src: `grammar PrefixBack { regex TOP { [ abc <e1> | ab <e2> | a <e3> ] c? d } ; token e1 { '' } ; token e2 { '' } ; token e3 { '' } }`,
+			Inputs: []string{"abcd", "abd", "ad", "abcc"}},
+		// An array ends the prefix, as a pattern list does.
+		rakuCase{Src: `grammar PrefixPatterns { token TOP { [ $<one>=[ <@ends> c ] | $<two>=[ ab ] ] .* } }`,
+			Inputs: []string{"abc", "abd"}, Patterns: map[string][]string{"ends": {`\w b`, `x`}}},
+	)
+}
+
+func init() { rakuCases = append(rakuCases, prefixCases()...) }
+
+// Rakudo loses sight of what these branches could match, so it never tries
+// them where the rest of the text doesn't show their prefix. Here each is
+// tried, after any that Raku would try.
+func TestBranchesRakuMisses(t *testing.T) {
+	for _, c := range []struct{ body, text, want string }{
+		{`[ [ x || y ] a | bc ]`, "ya", "ya"},
+		{`[ [ x || y ] a | \w ]`, "ya", "y"},
+		{`[ a* % b c | a d ]`, "abac", "abac"},
+		{`[ <ident> | xy ]`, "1a", "1a"},
+		{`[ <alpha> | \d\d ]`, "1", "1"},
+	} {
+		g := MustCompile("grammar G { token TOP { " + c.body + " } ; token ident { \\d \\w } ; token alpha { \\d } }")
+		if got := g.Subparse(c.text).At("~").Str(); got != c.want {
+			t.Errorf("%s on %q: %q, want %q", c.body, c.text, got, c.want)
+		}
+	}
+}
+
+// A word list is measured by the phrase it matches, and is a literal, as
+// its phrases are, where in Raku an array ends the prefix. So is a regex
+// terminal measured.
+func TestListsInOrder(t *testing.T) {
+	short := NewWordList("short").Add("ab")
+	long := NewWordList("long", FoldCase(), WholeWords()).Add("ab cd").Add("ab")
+	base := New("Base").Token("re", Re(`ab cd|^$`))
+	joined := NewWordList("joined", JoinedSpacing()).Add("ab cd")
+	for _, c := range []struct{ body, text, want string }{
+		{`<x=s> | <y=l>`, "ab cd", "y"},
+		{`<x=s> | <y=l>`, "ab cde", "x"},
+		{`<x=w> | <y=s>`, "ab", "y"},
+		{`<x=s> | <y=w>`, "ab", "x"},
+		{`<x=s> | <y=j> | <z=w>`, "abcd", "y"},
+		{`<x=w> | <y=j>`, "abcde", "x"},
+		{`<x=s> | <y=re>`, "ab cd", "y"},
+		{`<x=s> | <y=re>`, "abcd", "x"},
+		{`<x=re> | <y=nl>`, "\r\n", "y"},
+		{`[ <s> ' ' ]? <x=s> | [ <l> \s+ ]+ <y=l>`, "ab ab  AB", "y"},
+	} {
+		g := MustCompile("grammar G is Base { regex TOP { "+c.body+` } ; token s { @short } ; token l { @long } ;
+			token j { @joined } ; token w { \w+ } ; token nl { \n } }`, short, long, joined, base)
+		if m := g.Subparse(c.text); !m.At(c.want).Defined() {
+			t.Errorf("%s on %q: %s, want %s", c.body, c.text, m.Dump(), c.want)
+		}
+	}
+}
+
+// Rules that call the next in each of two branches would need
+// 2 ** 40 states if they were all added at the start.
+func TestPrefixStatesAsNeeded(t *testing.T) {
+	src := "grammar Deep { token TOP { <r0> x | <r0> y } "
+	for i := range 40 {
+		src += fmt.Sprintf("; token r%d { a <r%d> | b <r%d> } ", i, i+1, i+1)
+	}
+	g := MustCompile(src + "; token r40 { a } }")
+	if !g.Parse(strings.Repeat("ab", 20) + "ay").Defined() {
+		t.Error("no match")
+	}
+	// And a repeat of a repeat of a repeat ends the prefix, not the memory.
+	g = MustCompile("grammar Many { token TOP { [ [ [ a ** 0..999 b? ] ** 0..999 c? ] ** 0..999 | d ] } }")
+	if !g.Parse("d").Defined() || !g.Parse("aabac").Defined() {
+		t.Error("no match for a big repeat")
+	}
+}
+
+// sharedStarts is n words that all start alike, so that an alternation of
+// them can't rule any out by its first character: qaaq, qabq and on.
+func sharedStarts(n int) []string {
+	words := make([]string, n)
+	for i := range words {
+		words[i] = fmt.Sprintf("q%c%cq", 'a'+i/26, 'a'+i%26)
+	}
+	return words
+}
+
+// BenchmarkAlternation matches words in turn with an alternation of 5, 20
+// and 100 that start alike; BenchmarkProto does with as many variants.
+func BenchmarkAlternation(b *testing.B) {
+	benchmarkBranches(b, func(words []string) string {
+		return "token word { " + strings.Join(words, " | ") + " }"
+	})
+}
+
+func BenchmarkProto(b *testing.B) {
+	benchmarkBranches(b, func(words []string) string {
+		rules := "proto token word {*}"
+		for i, w := range words {
+			rules += fmt.Sprintf("; token word:sym<w%d> { %s }", i, w)
+		}
+		return rules
+	})
+}
+
+func benchmarkBranches(b *testing.B, rules func([]string) string) {
+	for _, n := range []int{5, 20, 100} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			words := sharedStarts(n)
+			g := MustCompile("grammar Words { token TOP { [ <.word> ' ' ]+ }; " + rules(words) + " }")
+			var text strings.Builder
+			for i := range 20 {
+				text.WriteString(words[i*7%n] + " ")
+			}
+			for b.Loop() {
+				if !g.Parse(text.String()).Defined() {
+					b.Fatal("no match")
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkNested matches alternations one inside another in a regex, each
+// with a second branch that starts as the first does and ends short of it.
+func BenchmarkNested(b *testing.B) {
+	for _, depth := range []int{4, 8, 12} {
+		b.Run(fmt.Sprint(depth), func(b *testing.B) {
+			src := "a"
+			for range depth {
+				src = "[ " + src + " b | a ]"
+			}
+			g := MustCompile("grammar Nested { regex TOP { " + src + " } }")
+			text := "a" + strings.Repeat("b", depth)
+			for b.Loop() {
+				if !g.Parse(text).Defined() {
+					b.Fatal("no match")
+				}
+			}
+		})
+	}
+}
+
+// The tables of what each character leads to change no result, not even a
+// failure report: checked over every Raku case and the
+// package's test grammars, each input also searched for inside some
+// surrounding text.
+func TestPrefixTablesChangeNothing(t *testing.T) {
+	defer func() { prefixTables = true }()
+	acronyms := NewWordList("acro", FoldCase(), WholeWords(), Plurals(), ExactAcronyms()).Add("IT").Add("NHS trust").Add("pay")
+	grammars := []*Grammar{pay, payErr, shapes, MustCompile(`grammar Acro { token TOP { @acro | IT \d | \w+ } }`, acronyms)}
+	var texts []string
+	for _, c := range rakuCases {
+		g, err := Compile(c.Src, c.uses()...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grammars = append(grammars, g)
+		texts = append(texts, c.Inputs...)
+	}
+	for _, in := range slicesClone(texts) {
+		texts = append(texts, "xx "+in+" ;"+in, strings.ToUpper(in)+"\n"+in)
+	}
+	texts = append(texts, "Salary: £45k – £55,000 per annum, plus £5k bonus", "", "££", "£", "£ 1",
+		"IT and it, an NHS Trust, nhs trust, PAY and pay, ITs, IT4", "£45,000 - £55,000 per annum")
+	for _, g := range grammars {
+		for _, text := range texts {
+			prefixTables = true
+			with := results(g, text)
+			prefixTables = false
+			without := results(g, text)
+			for i := range len(with) - 1 { // the last is the steps
+				if with[i] != without[i] {
+					t.Errorf("%s on %q:\n with: %s\n without: %s", g.Name(), text, with[i], without[i])
+				}
+			}
+		}
+	}
+}

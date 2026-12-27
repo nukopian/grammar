@@ -579,10 +579,17 @@ func extendable(n Node) bool {
 
 // Literals and character classes.
 
-type lit struct{ rs []rune }
+type lit struct {
+	rs []rune
+
+	// alone is whether it's all there is in its brackets, as in [ab] c:
+	// Raku joins literals in a row into one, but not that one; see
+	// prefixer.concat.
+	alone bool
+}
 
 // Lit matches s exactly, or ignoring case inside IgnoreCase.
-func Lit(s string) Node { return lit{[]rune(nfc(s))} }
+func Lit(s string) Node { return lit{rs: []rune(nfc(s))} }
 
 func (n lit) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if p, ok := n.at(st, pos, e); ok {
@@ -642,6 +649,23 @@ type rakuClass struct {
 	// crlf is whether \r\n is one of its characters, as it is for \n and
 	// <[\n]>, which take both.
 	crlf bool
+
+	// lit is whether it's a literal in Raku, as \- is, and parts are what
+	// Raku makes of one that isn't one test of one character, or nil; see
+	// prefixer.class.
+	lit   bool
+	alone bool // as for lit
+	parts []classPart
+}
+
+// classPart is one part of a class written in more than one, as Raku puts
+// them together: a test, a call, or something that ends a declarative
+// prefix.
+type classPart struct {
+	in, inCI func(rune) bool
+	fate     bool
+	call     string      // the rule Raku calls for it, as it does upper
+	then     []classPart // what follows, for one that looks ahead first
 }
 
 // takesCRLF reports whether n takes \r\n whole.
@@ -825,8 +849,18 @@ func groupEnd(rs []rune, start int) int {
 }
 
 func (n re) match(st *state, pos int, c *capList, e env, k cont) bool {
+	end := n.end(st, pos, e.ci)
+	if end < 0 {
+		st.fail(pos, n, e)
+		return false
+	}
+	return k(end, c)
+}
+
+// end is where the pattern's match at pos ends, or -1.
+func (n re) end(st *state, pos int, ci bool) int {
 	rx := n.rx
-	if e.ci {
+	if ci {
 		rx = n.rxI
 	}
 	m, err := rx.FindRunesMatchStartingAt(st.in, pos)
@@ -834,10 +868,9 @@ func (n re) match(st *state, pos int, c *capList, e env, k cont) bool {
 		panic("grammar: " + err.Error())
 	}
 	if m == nil || m.Index != pos {
-		st.fail(pos, n, e)
-		return false
+		return -1
 	}
-	return k(pos+m.Length, c)
+	return pos + m.Length
 }
 
 // Anchors.
@@ -984,139 +1017,88 @@ func atomAt(n Node, st *state, pos int, e env) (int, bool) {
 
 type alt struct {
 	branches []Node
-	starts   atomic.Pointer[altStarts] // see branchStarts
-	vars     bool                      // a :my is in it; see guarded
-}
-
-// altStarts are an alternation's branches' starts, as one grammar sees
-// them, with or without :i, at one generation; next are the others kept
-// at that generation, as an alternation can be shared between grammars.
-// Once made, they're never changed.
-type altStarts struct {
-	g      *Grammar
-	ci     bool
-	gen    uint64
-	starts []*starts
-	next   *altStarts
+	ranks    atomic.Pointer[ranker] // see state.ranks
+	vars     bool                   // a :my is in it; see guarded
 }
 
 func newAlt(branches []Node) *alt { return &alt{branches: branches} }
 
-// Alt is Raku's |: the branch that matches the most text wins, and the
-// earlier branch wins a tie. Raku decides by each branch's declarative
-// prefix; Alt approximates that by the length of each branch's first match.
+// Alt is Raku's |. The branches are tried in the order of their declarative
+// prefixes, the longest first, and the first that matches is the match. A
+// prefix is how far a branch could match before the first thing in it that
+// takes more than looking at characters, such as <ws> or a lookahead. Of two
+// as long, the one that starts with the longer literal is first, then the one
+// written first.
 func Alt(nodes ...Node) Node { return newAlt(nodes) }
 
-// skipBranches turns on skipping an alternation's branches that can't
-// start with the next character, so tests can check that it changes no
-// results. As with skipStarts, a branch skipped takes no steps, so the
-// steps counted against StepLimit can be fewer.
-var skipBranches = true
-
-// branchStarts are what each of n's branches can start with, under ci, as
-// st's grammar sees them, or nil for a branch that could start with
-// anything or match nothing. They're worked out once and kept on n, for
-// each grammar that uses it, until a grammar changes. Kept on the state,
-// by a number given each alternation, they made every new state as big
-// as the number of alternations the program had made.
-func (st *state) branchStarts(n *alt, ci bool) []*starts {
-	gen := generation.Load()
-	old := n.starts.Load()
-	for a := old; a != nil; a = a.next {
-		if a.g == st.g && a.ci == ci && a.gen == gen {
-			return a.starts
-		}
-	}
-	out := make([]*starts, len(n.branches))
-	f := &startFinder{g: st.g, rules: map[string]*ruleStarts{}}
-	for j, b := range n.branches {
-		s := &starts{runes: map[rune]bool{}}
-		if !f.add(b, ci, s) && !s.any && len(s.res) == 0 {
-			s.table()
-			out[j] = s
-		}
-	}
-	for {
-		a := &altStarts{g: st.g, ci: ci, gen: gen, starts: out}
-		if old != nil && old.gen == gen {
-			a.next = old
-		}
-		if n.starts.CompareAndSwap(old, a) {
-			return out
-		}
-		old = n.starts.Load()
-	}
-}
-
-// mayStart reports whether n's branch j could start at pos, as far as its
-// starts say; see branchStarts.
-func (n *alt) mayStart(st *state, starts []*starts, j, pos int) bool {
-	s := starts[j]
-	return s == nil || pos < len(st.in) && s.has(st.in[pos])
-}
-
+// match tries the branches in the order of their declarative prefixes, as
+// Raku does (see prefix.go), until one matches.
 func (n *alt) match(st *state, pos int, c *capList, e env, k cont) bool {
 	st.tick()
 	st.deeper()
 	defer st.shallower()
-	if n.vars {
-		return n.matchVars(st, pos, c, e, k)
+	if st.tr != nil {
+		return n.matchAll(st, pos, c, e, k)
 	}
-	if e.ratchet && fastPaths {
-		// The longest first match, the earliest on a tie, as below, without
-		// a list of candidates.
-		end := -1
-		var caps *capList
-		var bs []*starts
-		if skipBranches && st.tr == nil {
-			bs = st.branchStarts(n, e.ci)
-		}
-		for j, b := range n.branches {
-			if bs != nil && !n.mayStart(st, bs, j, pos) {
-				continue
+	before := st.vars
+	for _, i := range st.ranks(n, e.ci).order(st, pos) {
+		b := n.branches[i]
+		if !e.ratchet {
+			if b.match(st, pos, c, e, k) {
+				return true
 			}
-			if p, cc, ok := once(b, st, pos, c, e); ok && p > end {
-				end, caps = p, cc
+		} else if p, cc, ok := once(b, st, pos, c, e); ok {
+			return k(p, cc) // a token commits to its first match
+		}
+		if n.vars {
+			st.vars = before
+		}
+	}
+	return false
+}
+
+// matchAll is match for a failure report: it takes the same branch, but
+// tries every one, so that the report has what each expected.
+func (n *alt) matchAll(st *state, pos int, c *capList, e env, k cont) bool {
+	before := st.vars
+	order := st.ranks(n, e.ci).order(st, pos)
+	if !e.ratchet {
+		won := -1
+		for i, b := range order {
+			if n.branches[b].match(st, pos, c, e, k) {
+				won = i
+				break
+			}
+			st.vars = before
+		}
+		// The rest are matched only once, whatever they're in, so that
+		// alternations one inside another don't double the work.
+		after := st.vars
+		for i, b := range n.branches {
+			if at := slices.Index(order, int32(i)); at < 0 || won >= 0 && at > won {
+				st.vars = before
+				once(b, st, pos, c, e)
 			}
 		}
-		return end >= 0 && k(end, caps)
+		st.vars = after
+		return won >= 0
 	}
-	type cand struct {
-		i, end int
-		caps   *capList
+	type result struct {
+		end  int
+		caps *capList
+		vars *vars
+		ok   bool
 	}
-	var cands []cand
-	var bs []*starts
-	if skipBranches && st.tr == nil {
-		bs = st.branchStarts(n, e.ci)
-	}
+	results := make([]result, len(n.branches))
 	for i, b := range n.branches {
-		if bs != nil && !n.mayStart(st, bs, i, pos) {
-			continue
-		}
-		if p, cc, ok := once(b, st, pos, c, e); ok {
-			cands = append(cands, cand{i, p, cc})
-		}
+		p, cc, ok := once(b, st, pos, c, e)
+		results[i] = result{p, cc, st.vars, ok}
+		st.vars = before
 	}
-	if e.ratchet {
-		// A token commits to the winner's first match, which once has just
-		// found, so there's no need to match it again. Matching it again
-		// would double the work at each level of nested alternations.
-		if len(cands) == 0 {
-			return false
-		}
-		best := cands[0]
-		for _, cd := range cands[1:] {
-			if cd.end > best.end {
-				best = cd
-			}
-		}
-		return k(best.end, best.caps)
-	}
-	slices.SortStableFunc(cands, func(a, b cand) int { return b.end - a.end })
-	for _, cd := range cands {
-		if n.branches[cd.i].match(st, pos, c, e, k) {
-			return true
+	for _, i := range order {
+		if r := results[i]; r.ok {
+			st.vars = r.vars
+			return k(r.end, r.caps)
 		}
 	}
 	return false
@@ -1553,9 +1535,9 @@ func captureTwice(key, alias string, m mnode, c *capList) *capList {
 	return &x.a
 }
 
-// matchProto matches a call to a proto: each variant the grammar can see
-// is matched once, and the longest wins, the first declared on a tie. As
-// in Raku, the call commits to it: if what follows fails, no other variant
+// matchProto matches a call to a proto: the variants the grammar can see are
+// tried in order, as an alternation's branches are, and the first that
+// matches wins. As in Raku, the call commits to it: if what follows fails, no other variant
 // is tried, even in a regex. Its match is the variant's, under the name
 // the call captures with, so its action is the variant's.
 func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule) bool {
@@ -1564,11 +1546,8 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 	if t != nil {
 		t.enter(f)
 	}
-	var best *rule
-	var bestCaps *capList
-	end := -1
 	callers := st.vars
-	for _, v := range r.variants {
+	try := func(v *rule) (int, *capList, bool) {
 		// The variant's frame is inside the proto's, so a failure report,
 		// which names the outermost rule, still names the proto; a limit
 		// error names the variant.
@@ -1599,20 +1578,38 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 		if t != nil {
 			t.leave(vf)
 		}
-		if ok && p > end {
-			best, bestCaps, end = v, inner, p
-		}
+		return p, inner, ok
 	}
-	if t != nil {
-		t.leave(f)
-	}
-	if best == nil {
-		if t != nil && r.name == "ws" {
-			st.failSpace(pos, r)
+	order := st.ranks(r.body.(*alt), false).order(st, pos)
+	if t == nil {
+		for _, i := range order {
+			if p, inner, ok := try(r.variants[i]); ok {
+				return k(p, n.captured(c, r.variants[i], pos, p, inner))
+			}
 		}
 		return false
 	}
-	return k(end, n.captured(c, best, pos, end, bestCaps))
+	// For a failure report, every variant is tried, as in alt.matchAll.
+	type result struct {
+		end   int
+		inner *capList
+		ok    bool
+	}
+	results := make([]result, len(r.variants))
+	for i, v := range r.variants {
+		p, inner, ok := try(v)
+		results[i] = result{p, inner, ok}
+	}
+	t.leave(f)
+	for _, i := range order {
+		if res := results[i]; res.ok {
+			return k(res.end, n.captured(c, r.variants[i], pos, res.end, res.inner))
+		}
+	}
+	if r.name == "ws" {
+		st.failSpace(pos, r)
+	}
+	return false
 }
 
 // symText is <sym> in a variant's body, until the variant is added, when it
@@ -1705,6 +1702,7 @@ type look struct {
 	neg    bool
 	behind bool
 	code   bool // a code assertion is in it, outside any rule or group; see start
+	rule   bool // it's written <?rule>, not <?before <rule>>
 }
 
 // newLook is a lookaround, with whether it needs a mark; see mark.
