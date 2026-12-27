@@ -34,7 +34,7 @@ Rakudo, Raku's compiler, which `TestAssumptionsMatchRaku` checks.
 | `<alias=name>` captures only as `alias` | It captures under both names, `alias` and `name` | `<alias=.name>` captures only as `alias` |
 | `'e'` matches the e of "é" typed as e plus an accent | Text is read in NFC, so e followed by a combining accent becomes the one character é, which `'e'` doesn't match. `from` and `to` count characters of the text as read, not bytes | Write the accented letter: a grammar's literals are read in NFC too. See [Accented letters](#accented-letters-text-is-read-in-nfc) |
 | A check that rejects "224 hours" rejects the figure | In a search, `Find` and `FindAll` try the next position, so a [code assertion](#code-assertions) rejecting 224 leaves them to find "24 hours" inside it | A left boundary: `<!after \d> \d+` can't start inside a number |
-| `.` stops at the end of a line | `.` matches any character, a newline included | `\N` matches any character but a newline |
+| `.` stops at the end of a line | `.` matches any character, a newline included | `\N` matches any character but a line's ending, `\r\n` included |
 | A literal ignores case, as the word lists do | `'Ab'` matches only "Ab". Word lists ignore case only with `FoldCase` | `:i` ignores case for the rest of the rule or group: `token { :i 'Ab' }` matches "ab" |
 
 ## Writing a grammar
@@ -173,7 +173,7 @@ finds prices with them.
 | `\-`, `\[` | `Lit("-")` | that punctuation character |
 | `.` | `AnyChar` | any character, a new line included |
 | `\d` `\w` `\s` | `Digit`, `Word`, `Space` | a digit, a word character (a letter, a digit or `_`) and whitespace, in any script |
-| `\h` `\v` `\n` `\t` | `Class(…)` | a space or tab within a line, a character that ends a line or a page, a new line (`\n` only, where [Raku's takes more](#differences-from-raku)), and a tab |
+| `\h` `\v` `\n` `\t` | `Class(…)` | a space or tab within a line, a character that ends a line or a page, a line's ending (any that `\v` matches, with `\r\n` taken whole), and a tab |
 | `\D` `\W` `\S` `\N` … | `Class(…)` | any character but one of those |
 | `<[a..z 0..9 _]>` | `Class(func(rune) bool)` | one character from the set |
 | `<-[aeiou]>` | `Class(…)` | one character that isn't in the set |
@@ -279,7 +279,7 @@ behind](HOWTO.md#looking-ahead-and-behind) use both.
 | In Raku's syntax | In Go | Matches at |
 |---|---|---|
 | `^` `$` | `Start`, `End` | the start and the end of the text |
-| `^^` `$$` | `LineStart`, `LineEnd` | the start and the end of a line |
+| `^^` `$$` | `LineStart`, `LineEnd` | the start and the end of a line, whichever ending it has. After the text's last one, there's no line, so neither matches |
 | `<<` `>>` | `WordStart`, `WordEnd` | the start and the end of a word |
 | `<?before x>`, `<!before x>` | `Before(x)`, `NotBefore(x)` | a place with x after it, or without |
 | `<?after x>`, `<!after x>` | `After(x)`, `NotAfter(x)` | a place with x before it, or without |
@@ -2155,14 +2155,15 @@ panic, with a `*StepLimitError` or a `*DepthLimitError`. `ParseErr`,
 you read texts you can't trust, use those, or recover from the panic,
 and go on to the next text.
 
-**To find the rule to blame,** run the text through `ParseErr` or
-`SubparseErr`, or trace it. The error's `Rule`, `Line` and `Column` then
-say which rule was matching when the limit was reached, and where it
+**To find the rule to blame,** run the text through one of
+those four, or trace it. The error's `Rule`, `Line` and `Column` then say
+which rule was matching when the limit was reached, and where it
 started, as in "gave up after 100000 steps, in amount from line 1, column
 9". Look at that rule first, though the steps may have been spent
 anywhere since the match began. For a proto, it's the variant, such as
-`amount:sym<range>`. Other calls leave `Rule` empty and the place 0, as
-knowing it slows every match a little.
+`amount:sym<range>`. A panic leaves `Rule` empty and the place 0, as
+knowing it slows every match a little: `FindErr` and `FindAllErr` find it
+by searching again, once a limit is reached.
 
 **What takes a step** is a repeat matching an item, an alternation, a
 call to a rule, a lookbehind trying a start, and a list with
@@ -2279,7 +2280,7 @@ why it can't be run in Raku.
 | **A code assertion calls a Go function by name,** `<?{ name($/) }>`, passed to `Compile` as an `Assertion`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A repeat of something that matches no text stops repeating,** so `<?before a>* a`, `<?alpha>+` and `[ ^ ]*` match. Raku loops for ever on each, never returning, though it takes `?` and `** 2` of them. The forms Raku won't compile, a quantifier straight after an anchor, `<?>`, `<!>` or a code assertion, are errors here too. | Never for a grammar that runs in Raku: one that loops there won't have been written. | — | by design | — |
 | **Text is read as UTF-8, a rune at a time.** A byte that isn't valid UTF-8 becomes U+FFFD (`�`), as Go's `[]rune(text)` does, so a match's `~` holds `�` where the text held the bad byte. Raku can't hold such text at all: it fails to decode it. | Scraped text with bad bytes in it, when the exact bytes matter. | Clean or decode the text first, or match byte strings as `scalar` does (each byte a character from 0 to 255). | by design | 2 |
-| **A line ends only at `\n`,** for `\n`, `\N`, `^^` and `$$`. In Raku, it ends at any vertical whitespace, `\r` included, and `\r\n` is one character. | Text with Windows line endings: `$$` doesn't match before `\r\n`, and `\N+` takes in the `\r`. | Replace `\r\n` with `\n` in the text first. To match as Raku does, the text would be read with `\r\n` as one character, as graphemes would need (next row). | yes | 2 |
+| **`\r\n` is two characters,** where Raku reads it as one, so `.`, `\s` and `\v` match half of it, and `from` and `to` count both. `\n`, `\N`, `^^` and `$$` do as Raku's do: each knows it as one line ending. | Text with Windows line endings, when a pattern counts characters across a line's end: `a . b` doesn't match "a\r\nb". | Match `\n` rather than `.` or `\s`, or replace `\r\n` with `\n` in the text first. To match as Raku does, the text would be read with `\r\n` as one character, as graphemes would need (below), and positions would no longer count the text's own. | yes | 2 |
 | **A character class takes only built-in rules,** such as `<+alpha>`; a rule of your own in one, as `<+vowel>`, is an error when the grammar compiles. Raku takes any rule. | When a set of characters has a name of its own and is combined with others. | Write the characters in the set, or use an alternation or a lookahead: `[ <vowel> \| <[0..9]> ]`, `<!vowel> \w`. To support it, a class would call the rule at each character. | yes | 2 |
 | **A capture can't be called `from`, `to` or `made`,** as a match keeps its own values under those names: it's an error when the grammar compiles. In Raku, they're methods, apart from the captures, so any name will do. | When a rule has one of those names, as `<from> - <to>` might for a range. | Capture under another name: `<start=.from>`. | by design | — |
 | **Positions count runes, not graphemes,** in NFC. Text is read in NFC, so an accented letter that has a composed form is one character, as in Raku. One that doesn't, such as q with a combining tilde (q̃), is two here, and one grapheme in Raku, so `.` can match half of it. | Rare in job postings: languages whose letters have no composed form, and emoji sequences. | Segment the input with `rivo/uniseg` and match on graphemes. | yes | 3 |
@@ -2407,7 +2408,7 @@ These are gaps in the package itself, rather than in its Raku:
 | **Word lists: no stemming or fuzzy matching.** (`JoinedSpacing` covers "frontend" against "front end", and `Plurals` regular plurals.) | Synonym data that doesn't list every form of a word: "visiting" for "visit". | Stemming could follow `Plurals`, making forms in `Add`, but English stems are irregular enough to need a real stemmer, such as Porter's (effort 2–3). Fuzzy matching belongs elsewhere: compare embeddings for near misses, and send the rest to the LLM (effort 3+). | yes | 2–3 |
 | **Word lists can't change while in use.** | Refreshing synonyms in a long-running service. | Build a new list and grammar, and swap them in with an `atomic.Pointer`. Needs no change here. | yes | 1 |
 | **The Raku-syntax parser is hand-written,** not built with the package's own builder as first planned. | Only if the syntax grows much larger. | Rewrite it as a grammar of Raku regex syntax, with actions building nodes. | yes | 3 |
-| **Untraced, only `ParseErr`'s limit errors say where.** From `Parse`, `Find` and the rest, a `StepLimitError` or `DepthLimitError` names the grammar and the limit, not the rule that was running or the place in the text, unless they're traced with `Trace`; `ParseErr` and `SubparseErr` name both, from the failure tracker's stack of rules. | Finding the rule that backtracks badly in a long run of `Find` or `FindAll`, without running the text again through `ParseErr` or with `Trace`. | Keep the innermost rule in `state` for every match: set it in `call.match`, and put the caller's back around the continuation and on return, as the tracker does. Tried and reverted (2026-10-26): it cost `BenchmarkParse` 2.3%, `BenchmarkFindAll` 1.2% and `BenchmarkLookbehind` 4.5–6.2%, with a deferred restore or explicit ones alike, for an error that's rarely seen. Done instead while tracing ([roadmap 2026-0001's record](changes/2026-0001-a-trace-of-a-parse.md)), which keeps its own stack. [Roadmap 2026-0002's record](changes/2026-0002-limit-errors-that-say-where.md) has the measurements. | yes | 1 |
+| **A limit's panic doesn't say where.** From `Parse`, `Find` and the others that panic, a `StepLimitError` or `DepthLimitError` names the grammar and the limit, not the rule that was running or the place in the text, unless they're traced with `Trace`. Those that return an error name both: `ParseErr` and `SubparseErr` from the failure tracker's stack of rules, and `FindErr` and `FindAllErr` by searching again with it. | Finding the rule that backtracks badly in a long run of `Find` or `FindAll`, without running the text again through `FindErr` or with `Trace`. | Keep the innermost rule in `state` for every match: set it in `call.match`, and put the caller's back around the continuation and on return, as the tracker does. Tried and reverted (2026-10-26): it cost `BenchmarkParse` 2.3%, `BenchmarkFindAll` 1.2% and `BenchmarkLookbehind` 4.5–6.2%, with a deferred restore or explicit ones alike, for an error that's rarely seen. Done instead while tracing ([roadmap 2026-0001's record](changes/2026-0001-a-trace-of-a-parse.md)), which keeps its own stack. [Roadmap 2026-0002's record](changes/2026-0002-limit-errors-that-say-where.md) has the measurements. | yes | 1 |
 
 The rest are about speed, and most aren't worth closing, as measured.
 What was tried and reverted is here with its numbers, so that nobody

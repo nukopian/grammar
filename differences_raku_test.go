@@ -137,16 +137,14 @@ G.parse('12y', :actions(A)); say $n`,
 		prints: "a\ufffd",
 	},
 	{
-		row:        "A line ends only at `\\n`,",
-		raku:       `my $s = "a\r\nb"; say so($s ~~ /a $$/), ' ', ($s ~~ /^ \N+/).chars, ' ', so($s ~~ /^ a \n b $/)`,
-		rakuPrints: "True 1 True",
+		row:        "`\\r\\n` is two characters,",
+		raku:       `say so("a\r\nb" ~~ /a . b/), ' ', ("a\r\nb" ~~ /b/).from`,
+		rakuPrints: "True 2",
 		grammar: func() string {
-			const s = "a\r\nb"
-			g := grammar.MustCompile(`grammar G { token TOP { a $$ } ; token line { \N+ } ; token both { a \n b } }`)
-			return fmt.Sprint(g.Find(s).Defined(), " ", g.Find(s, grammar.Rule("line")).At("to"), " ",
-				g.Parse(s, grammar.Rule("both")).Defined())
+			g := grammar.MustCompile(`grammar G { token TOP { a . b }; token b { b } }`)
+			return fmt.Sprint(g.Find("a\r\nb").Defined(), " ", g.Find("a\r\nb", grammar.Rule("b")).At("from"))
 		},
-		prints: "false 2 false",
+		prints: "false 3",
 	},
 	{
 		row:        "A character class takes only built-in rules,",

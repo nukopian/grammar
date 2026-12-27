@@ -133,6 +133,32 @@ func TestLimitErrorsSayWhere(t *testing.T) {
 			var e *StepLimitError
 			errors.As(err, &e)
 			check("ParseErr", e)
+			// FindErr and FindAllErr search again to say where.
+			e = nil
+			_, err = g.FindErr(c.text)
+			errors.As(err, &e)
+			check("FindErr", e)
+			e = nil
+			_, err = g.FindAllErr("- "+c.text, Pos(2), Overlap())
+			errors.As(err, &e)
+			if e != nil && e.Line == 1 {
+				e.Column -= 2
+			}
+			if e != nil {
+				e.Offset -= 2
+			}
+			check("FindAllErr", e)
+		}
+		// The limit is reached after two matches, and the actions, which
+		// may do more than make values, run only in the first search.
+		g := MustCompile(`grammar A { token TOP { <n> | <bad> }; token n { \d }; regex bad { [ a+ ]+ $ } }`)
+		runs := 0
+		_, err := g.FindAllErr("1 2 "+near, Actions(map[string]func(*scalar.SV) any{
+			"n": func(*scalar.SV) any { runs++; return nil },
+		}))
+		var e *StepLimitError
+		if !errors.As(err, &e) || (limitPlace{e.Rule, e.Offset, e.Line, e.Column}) != (limitPlace{"bad", 4, 1, 5}) || runs != 2 {
+			t.Errorf("FindAllErr after matches: %v, with %d actions run, want in bad from column 5, and 2", err, runs)
 		}
 	})
 

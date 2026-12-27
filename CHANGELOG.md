@@ -11,6 +11,15 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+- **Lines end where Raku's do,** for `\n`, `\N`, `^^` and `$$`: at `\r\n`,
+  taken whole, at a lone `\r`, and at the rarer endings such as U+2028.
+  So text with Windows line endings now works: `$$` matches before
+  `\r\n`, and `\N+` stops there. This can change what an existing grammar
+  matches: `\n` takes more than it did, and `$$` no longer matches at the
+  end of a text whose last character is a line ending, as in Raku (roadmap
+  2026-0041; [record](docs/changes/2026-0041-line-endings-as-raku-has-them.md)).
+- `FindErr` and `FindAllErr` say which rule was matching, and where, when
+  they reach `StepLimit` or `DepthLimit`, as `ParseErr` does.
 - `ParseErr`, and the others that say why, report a space that's missing.
   For "upto 5", `rule TOP { up to <n> }` gives "line 1, column 3: expected
   space", where it gave "line 1, column 1: expected something else".

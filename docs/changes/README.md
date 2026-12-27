@@ -79,6 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Line endings as Raku has them](2026-0041-line-endings-as-raku-has-them.md)
+  (roadmap 2026-0041, unreleased)
 - [The reference as the map](2026-0039-the-reference-as-the-map.md)
   (roadmap 2026-0039 and 2026-0040, unreleased)
 - [A grammar or a parser generator](2026-0038-a-grammar-or-a-parser-generator.md)

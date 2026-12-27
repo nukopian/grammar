@@ -138,7 +138,7 @@ func (c claim) in() (string, error) {
 	return strings.Join(out, " "), nil
 }
 
-const assumptionsScript = `
+const claimsScript = `
 use MONKEY-SEE-NO-EVAL;
 my @names = 'Ab';
 sub small($/) { +$/ <= 100 }
@@ -190,6 +190,12 @@ func TestAssumptionsMatchRaku(t *testing.T) {
 	for _, a := range assumptions {
 		claims = append(claims, a.claims...)
 	}
+	checkClaims(t, claims)
+}
+
+// checkClaims checks each claim in grammar and in Raku.
+func checkClaims(t *testing.T, claims []claim) {
+	t.Helper()
 	for _, c := range claims {
 		if got, err := c.in(); err != nil || got != c.Want {
 			t.Errorf("%s, %s of %q: grammar gives %q (%v), not %q", c.Rules, c.How, c.Text, got, err, c.Want)
@@ -204,7 +210,7 @@ func TestAssumptionsMatchRaku(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("raku", "-e", assumptionsScript)
+	cmd := exec.Command("raku", "-e", claimsScript)
 	cmd.Stdin = bytes.NewReader(in)
 	out, err := cmd.Output()
 	if err != nil {

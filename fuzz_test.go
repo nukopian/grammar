@@ -65,6 +65,8 @@ var fuzzMatchSeeds = [][2]string{
 	{`:i @w+ % <.ws>`, "AB a-b X"},
 	{`( \d+ ) $<k>=[ k ]? <!before \w>`, "45k "},
 	{`^^ <a> $$ \n?`, "x\nx"},
+	{`[ ^^ \N* $$ \n ]+ <-[\n]>`, "x\r\n\r\nx\ry"},
+	{`\n+ \n <?after \n> .`, "\r\n\r\nx"},
 	{`[ <?after x> y ]* <<x>>`, "xyx"},
 	{`<c> <?after <[a..c]> ** 2> \s* <?after <c> \s?> a`, "abc a"},
 	{`:s a b`, "a  b"},

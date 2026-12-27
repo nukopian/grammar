@@ -163,15 +163,6 @@ An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
 
-### 2026-0041. Line endings as Raku has them
-
-**Added:** 2026-12-27
-
-**Size:** S (2)
-
-`\n`, `\N`, `^^` and `$$` end a line only at `\n`, where Raku ends one at
-`\r\n` and any other vertical whitespace. So on text with Windows line
-endings `$$` doesn't match before `\r\n`, and `\N+` takes in the `\r`,
-without a word. Scraped postings may well have them.
+None yet.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions

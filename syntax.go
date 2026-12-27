@@ -117,6 +117,9 @@ type parser struct {
 	// letter; see atom.
 	single bool
 
+	// newline is set by a \n or \N in a character class; see crlf.
+	newline bool
+
 	// nothing is the atom just read, as written, if it matches no text and
 	// isn't in brackets, so can't be quantified; see quantifier.
 	nothing string
@@ -834,8 +837,9 @@ func (p *parser) atom() Node {
 		return AnyChar
 	case p.eat(`\`):
 		start := p.i - 1
+		p.newline = false
 		in := p.escape()
-		return class{in: in, desc: string(p.src[start:p.i])}
+		return class{in: in, desc: string(p.src[start:p.i]), crlf: p.crlf(in)}
 	case p.eat("^^"):
 		return LineStart
 	case p.eat("^"):
@@ -929,10 +933,11 @@ func (p *parser) escape() func(rune) bool {
 	p.i++
 	classes := map[rune]func(rune) bool{
 		'd': isDigit, 'w': isWord, 's': isSpace, 'h': isHSpace, 'v': isVSpace,
-		'n': func(r rune) bool { return r == '\n' }, 't': func(r rune) bool { return r == '\t' },
+		'n': isVSpace, 't': func(r rune) bool { return r == '\t' },
 		'r': func(r rune) bool { return r == '\r' }, 'e': func(r rune) bool { return r == 0x1b },
 	}
 	if f, ok := classes[unicode.ToLower(r)]; ok {
+		p.newline = p.newline || r == 'n' || r == 'N'
 		if unicode.IsUpper(r) {
 			return not(f)
 		}
@@ -944,14 +949,22 @@ func (p *parser) escape() func(rune) bool {
 	return func(c rune) bool { return c == r }
 }
 
+// crlf reports whether in, a class just read, takes \r\n whole: one
+// written with \n, or <-[\N]>, that has both. Others, such as \s, take it a
+// character at a time.
+func (p *parser) crlf(in func(rune) bool) bool {
+	return p.newline && in('\r') && in('\n')
+}
+
 // assertion reads what follows a <.
 func (p *parser) assertion() Node {
 	switch {
 	case p.peek("[") || p.peek("-") || p.peek("+") || p.peek(":"):
 		start := p.i - 1 // the <
+		p.newline = false
 		f, fci := p.classExpr()
 		p.expect(">")
-		return class{in: f, desc: string(p.src[start:p.i]), inCI: fci}
+		return class{in: f, desc: string(p.src[start:p.i]), inCI: fci, crlf: p.crlf(f)}
 	case p.peek("?before") || p.peek("!before") || p.peek("?after") || p.peek("!after"):
 		neg := p.eat("!")
 		p.eat("?")

@@ -494,16 +494,16 @@ var StepLimit = 10_000_000
 // debug.SetMaxStack can raise this too.
 var DepthLimit = 250_000
 
-// DepthLimitError says a match recursed past DepthLimit. From ParseErr
-// and SubparseErr, it also says where: the rule being matched, and where
+// DepthLimitError says a match recursed past DepthLimit. When it's
+// returned, as from ParseErr, it also says where: the rule being matched, and where
 // in the text its match started.
 type DepthLimitError struct {
 	Grammar string
 	Limit   int
 
 	// Rule is the rule being matched, such as amount, or amount:sym<range>
-	// for a proto's variant. It's empty, and the place 0, except from
-	// ParseErr and SubparseErr: knowing it costs every match a little.
+	// for a proto's variant. It's empty, and the place 0, in a panic, unless
+	// the match was traced: knowing it costs every match a little.
 	Rule   string
 	Offset int // characters (runes) from the start of the text
 	Line   int // from 1
@@ -515,8 +515,8 @@ func (e *DepthLimitError) Error() string {
 		e.Grammar, e.Limit, limitWhere(e.Rule, e.Line, e.Column))
 }
 
-// StepLimitError says a match ran past StepLimit. From ParseErr and
-// SubparseErr, it also says where: the rule being matched, and where in
+// StepLimitError says a match ran past StepLimit. When it's returned, as
+// from ParseErr, it also says where: the rule being matched, and where in
 // the text its match started. That's the rule to look at first, but the
 // steps may have been spent anywhere since the match began.
 type StepLimitError struct {
@@ -524,8 +524,8 @@ type StepLimitError struct {
 	Limit   int
 
 	// Rule is the rule being matched, such as amount, or amount:sym<range>
-	// for a proto's variant. It's empty, and the place 0, except from
-	// ParseErr and SubparseErr: knowing it costs every match a little.
+	// for a proto's variant. It's empty, and the place 0, in a panic, unless
+	// the match was traced: knowing it costs every match a little.
 	Rule   string
 	Offset int // characters (runes) from the start of the text
 	Line   int // from 1
@@ -864,7 +864,7 @@ func limitErr(r any) error {
 func (g *Grammar) FindErr(text string, opts ...Option) (match *scalar.SV, err error) {
 	defer func() {
 		if e := limitErr(recover()); e != nil {
-			match, err = noMatch(), e
+			match, err = noMatch(), g.limitWhere(e, text, opts, false)
 		}
 	}()
 	if m := g.Find(text, opts...); m.Defined() {
@@ -878,13 +878,57 @@ func (g *Grammar) FindErr(text string, opts ...Option) (match *scalar.SV, err er
 func (g *Grammar) FindAllErr(text string, opts ...Option) (all *scalar.AV, err error) {
 	defer func() {
 		if e := limitErr(recover()); e != nil {
-			all, err = scalar.Array(), e
+			all, err = scalar.Array(), g.limitWhere(e, text, opts, true)
 		}
 	}()
 	if all = g.FindAll(text, opts...); all.Length() > 0 {
 		return all, nil
 	}
 	return all, g.whyNotFound(text, opts)
+}
+
+// limitWhere is e, an error for a limit that Find or FindAll reached, with
+// the rule and the place it was reached, as ParseErr's has. Find doesn't
+// know them, as knowing costs every match a little, so this searches again,
+// tracking them, unless e has them already, as when it was traced. It keeps
+// e if the second search reaches no limit, as it could if an assertion's
+// function doesn't always answer the same.
+func (g *Grammar) limitWhere(e error, text string, opts []Option, all bool) (where error) {
+	switch e := e.(type) {
+	case *StepLimitError:
+		if e.Rule != "" {
+			return e
+		}
+	case *DepthLimitError:
+		if e.Rule != "" {
+			return e
+		}
+	}
+	defer func() {
+		if again := limitErr(recover()); again != nil {
+			where = again
+		}
+	}()
+	o, in := g.prepare(opts), []rune(nfc(text))
+	o.trace = nil // the first search was traced already
+	sc := g.scanner(o.rule, in)
+	st := g.newState(in)
+	st.tr = &tracker{}
+	for from := o.pos; from <= sc.last; {
+		var m *mnode
+		if sc.can(from) {
+			m = g.runState(st, from, false, o)
+		}
+		switch {
+		case m == nil || all && o.overlap:
+			from++
+		case all:
+			from = max(m.to, from+1)
+		default:
+			return e
+		}
+	}
+	return e
 }
 
 // whyNotFound searches text again, tracking failures from each position
@@ -958,9 +1002,9 @@ type ParseError struct {
 
 func newParseError(name string, in []rune, at int, expected []string) *ParseError {
 	e := &ParseError{Grammar: name, Offset: at, Expected: slices.Clone(expected), atEnd: at >= len(in)}
-	e.Line, e.Column = lineColumn(in, at)
+	e.Line, e.Column = lineCol(in, at)
 	rest := in[at:]
-	if i := slices.Index(rest, '\n'); i >= 0 {
+	if i := slices.IndexFunc(rest, isVSpace); i >= 0 {
 		rest = rest[:i]
 	}
 	e.Found = string(rest[:min(len(rest), 20)])
@@ -971,21 +1015,8 @@ func newParseError(name string, in []rune, at int, expected []string) *ParseErro
 // that started at from.
 func (e *ParseError) searched(in []rune, from int) *ParseError {
 	e.From, e.search = from, true
-	e.fromLine, e.fromColumn = lineColumn(in, from)
+	e.fromLine, e.fromColumn = lineCol(in, from)
 	return e
-}
-
-// lineColumn is the line and column of in[at], each from 1.
-func lineColumn(in []rune, at int) (line, column int) {
-	line, column = 1, 1
-	for _, r := range in[:at] {
-		if r == '\n' {
-			line, column = line+1, 1
-		} else {
-			column++
-		}
-	}
-	return line, column
 }
 
 func (e *ParseError) Error() string {

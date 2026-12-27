@@ -435,7 +435,8 @@ func (q *Quant) loopable() bool {
 }
 
 // atomItem reports whether q is a greedy repeat, with no separator, of a
-// class or a non-empty literal, whose items each match one width of text,
+// class or a non-empty literal, whose items each match one width of text
+// (a class that takes \r\n whole doesn't),
 // so that backtrack can give them back without matching them again.
 func (q *Quant) atomItem() bool {
 	if q.sep != nil || q.frugal {
@@ -443,7 +444,7 @@ func (q *Quant) atomItem() bool {
 	}
 	switch item := q.item.(type) {
 	case class:
-		return true
+		return !item.crlf
 	case lit:
 		return len(item.rs) > 0
 	}
@@ -619,6 +620,10 @@ type class struct {
 	// Raku does: :i <[a..z] - :Ll> is <[A..Z]>. Without it, under :i a
 	// character matches if any case of it is in.
 	inCI func(rune) bool
+
+	// crlf is whether \r\n is one of its characters, as it is for \n and
+	// <[\n]>, which take both.
+	crlf bool
 }
 
 // Class matches one character for which in returns true.
@@ -638,17 +643,17 @@ func (n class) at(st *state, pos int, e env) (int, bool) {
 		return 0, false
 	}
 	r := st.in[pos]
-	if e.ci && n.inCI != nil {
-		if !n.inCI(r) {
-			st.fail(pos, n, e)
-			return 0, false
-		}
-		return pos + 1, true
+	if n.crlf && r == '\r' && midCRLF(st.in, pos+1) {
+		return pos + 2, true
 	}
-	ok := n.in(r)
-	if !ok && e.ci {
+	in, fold := n.in, e.ci
+	if e.ci && n.inCI != nil {
+		in, fold = n.inCI, false
+	}
+	ok := in(r)
+	if !ok && fold {
 		for f := unicode.SimpleFold(r); f != r && !ok; f = unicode.SimpleFold(f) {
-			ok = n.in(f)
+			ok = in(f)
 		}
 	}
 	if !ok {
@@ -850,9 +855,9 @@ func (n anchor) at(st *state, pos int, e env) bool {
 	case aEnd:
 		ok = pos == len(in)
 	case aLineStart:
-		ok = pos == 0 || in[pos-1] == '\n' && pos < len(in)
+		ok = lineStartsAt(in, pos)
 	case aLineEnd:
-		ok = pos == len(in) || in[pos] == '\n'
+		ok = lineEndsAt(in, pos)
 	case aWordStart:
 		ok = !wordBefore && wordAfter
 	case aWordEnd:
@@ -1125,19 +1130,6 @@ func (n *goal) closeAt(st *state, start, pos int, c *capList, e env, k cont) boo
 		st.failAs(pos, fmt.Sprintf("%s to close %s from line %d, column %d", describe(n.close, e.ci), describe(n.open, e.ci), line, col))
 	}
 	return ok
-}
-
-// lineCol returns the line and column of position at in in, both from 1.
-func lineCol(in []rune, at int) (line, col int) {
-	line, col = 1, 1
-	for _, r := range in[:at] {
-		if r == '\n' {
-			line, col = line+1, 1
-		} else {
-			col++
-		}
-	}
-	return line, col
 }
 
 type conj []Node
