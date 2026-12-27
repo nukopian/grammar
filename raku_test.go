@@ -22,16 +22,20 @@ type rakuCase struct {
 	// of its code assertions, and $*ACTS set to its actions, if it has any.
 	// Checks and Acts are the same in Go, and Reads names the captures each
 	// check reads, if it names them.
-	Raku   string                           `json:"raku,omitempty"`
-	Checks map[string]func(*scalar.SV) bool `json:"-"`
-	Reads  map[string][]string              `json:"-"`
-	Acts   map[string]func(*scalar.SV) any  `json:"-"`
+	Raku   string                                          `json:"raku,omitempty"`
+	Checks map[string]func(*scalar.SV) bool                `json:"-"`
+	Reads  map[string][]string                             `json:"-"`
+	With   map[string]func(*scalar.SV, ...*scalar.SV) bool `json:"-"` // checks given values too
+	Acts   map[string]func(*scalar.SV) any                 `json:"-"`
 }
 
 // uses is what the case's grammar is compiled with: its lists, patterns
 // and code assertions.
 func (c rakuCase) uses() []Use {
 	uses := caseUses(c.Lists, c.Patterns)
+	for name, fn := range c.With {
+		uses = append(uses, AssertionWith(name, fn))
+	}
 	for name, fn := range c.Checks {
 		uses = append(uses, Assertion(name, fn, c.Reads[name]...))
 	}
@@ -161,6 +165,49 @@ var rakuCases = []rakuCase{
 	{Src: `grammar InClass18 { token TOP { <+vowel +[x..z] +two +run> <+vowel> }; token vowel { <[aeiou]> }; token two { ab }; regex run { a+ } }`, Inputs: []string{"abe", "aae", "xe", "aa"}},
 	{Src: `grammar InClass19 { token TOP { <[abc] +run -[x..z]> b }; regex run { a+ } }`, Inputs: []string{"aab", "ab", "bb"}},
 	{Src: `grammar InClass20 { regex TOP { <[a] +two +three> b? c }; token two { ab }; token three { abc } }`, Inputs: []string{"abc", "abcc", "ac"}},
+	// Rule parameters. What's passed is text, whatever characters are in it;
+	// a rule sees its own, and its caller's are back when it's done, however
+	// the match backtracks.
+	{Src: `grammar WithField { token TOP { <field('Salary')> \n <field('Hours', '=')> }; token field($label, $sep = ':') { $label $sep \h* $<value>=[\N+] } }`, Inputs: []string{"Salary: £45k\nHours= 37", "Salary= £45k\nHours: 37", "Salary: £45k\nHours: 37"}},
+	{Src: `grammar WithText { token TOP { <a('a+')> }; token a($p) { $p } }`, Inputs: []string{"a+", "aa"}},
+	{Src: `grammar WithColon { token TOP { <a: 'x', 2> <b:'y'> }; token a($c, $n) { $c $n }; token b($c) { $c } }`, Inputs: []string{"x2y", "x2"}},
+	{Src: `grammar WithOptional { token TOP { <a> <a('z')> }; token a($c?) { x [ <?before z> $c ]? } }`, Inputs: []string{"xxz", "xzxz"}},
+	{Src: `grammar WithNoValue { token TOP { <a> x }; token a($c?) { $c } }`, Inputs: []string{"x", "xx"}},
+	{Src: `grammar WithNoValueIn { token TOP { <a> x }; token a($c?) { "a$c" } }`, Inputs: []string{"ax", "x"}},
+	{Src: `grammar WithDefault { token TOP { <a('x')> <a('x', 'y')> }; token a($c, $d = $c, $e = "$c$d") { $c $d $e } }`, Inputs: []string{"xxxxxyxy", "xxxxxyxx"}},
+	{Src: `grammar WithNumber { token TOP { <a(1.50)> <a(-5)> <a(24)> <a(1.0)> }; token a($c) { $c } }`, Inputs: []string{"1.5-5241", "1.50-5241"}},
+	{Src: `grammar WithIn { token TOP { <a('EUR')> <b(',')> }; token a($c) { :i "x$c: " $c }; token b($s) { \w+ % $s } }`, Inputs: []string{"xeur: Eura,b", "xeur Eura"}},
+	{Src: `grammar WithEscapes { token TOP { <a('x')> }; token a($c) { "\$c\@\{\-$c\.\ " } }`, Inputs: []string{"$c@{-x. ", "xx"}},
+	{Src: `grammar WithQuant { token TOP { <a('ab')>+ % '-' }; token a($c) { [ $c+ ]? '!' $c ** 1..2 } }`, Inputs: []string{"abab!ab-!abab", "abab!abb"}},
+	{Src: `grammar WithBack { regex TOP { <a('x')> <a('y')> }; regex a($c) { \w+ $c } }`, Inputs: []string{"axxbyy", "axxxyy"}},
+	{Src: `grammar WithBackIn { regex TOP { <a('x', 'y')> $<rest>=[ .* ] z }; regex a($c, $d) { \w+ <b($d)> $c }; regex b($c) { $c+ } }`, Inputs: []string{"ayyxxz", "aayyxyxzz"}},
+	{Src: `grammar WithNest { token TOP { <n('(', ')')> }; token n($o, $c) { $o [ <n($o, $c)> | <n('[', ']')> | \w ]* $c } }`, Inputs: []string{"(a(b)c)", "(a[b(c)])", "(a(b", "([)]"}},
+	{Src: `grammar WithIndent { token TOP { <l('')>+ }; token l($i) { $i $<item>=[\w+] \n <l("$i  ")>* } }`, Inputs: []string{"a\n  b\n    c\n  d\ne\n", "a\n b\n"}},
+	{Src: `grammar WithCapture { token TOP { <q> {} \w+ <close($<q>)> }; token q { <['"]> }; token close($c) { $c } }`, Inputs: []string{"\"ab\"", "'ab\""}},
+	{Src: `grammar WithCapturePos { regex TOP { (\w+) {} '-' <a($0)> \w* "!$0" }; token a($c) { $c } }`, Inputs: []string{"ab-abc!ab", "ab-acc!ab"}},
+	{Src: `grammar WithCaptureIn { token TOP { $<q>=\W {} [ \w "$<q>$<q>" ]? <?before <a($<q>)>> . }; token a($c) { $c } }`, Inputs: []string{"!a!!!", "!!", "!a!"}},
+	{Src: `grammar WithRuleBlock { rule TOP { <q> {} \w <a($<q>)> }; token q { \W }; token a($c) { $c } }`, Inputs: []string{"\" b \"", "\"b\"", "\"b!"}},
+	{Src: `grammar WithCaptureOptional { token TOP { <w>? {} [ <a($<w>)> | x ] }; token w { \d }; token a($c) { $c } }`, Inputs: []string{"x", "11", "1x", "12"}},
+	{Src: `grammar WithKinds { token TOP { <.a('x')> <?a('y')> <!a('z')> <p=a('y')> <q=.a('z')> $<r>=<a('w')> $<s>=<a('v')>+ }; token a($c) { $c } }`, Inputs: []string{"xyzwvv", "xyzw"}},
+	{Src: `grammar WithRuleKind { rule TOP { <a('up to')> \d+ }; rule a($c) { $c x } }`, Inputs: []string{"up to x 5", "up tox 5"}},
+	{Src: `grammar WithGoal { token TOP { <a('(', ')')> }; token a($o, $c) { $o ~ $c \w $<k>=$c? } }`, Inputs: []string{"(a)", "(a"}},
+	{Src: `grammar WithBehind { token TOP { <a('b')> }; token a($c) { ab <?after a $c> <!after "x$c"> c } }`, Inputs: []string{"abc"}},
+	{Src: `grammar WithCI { token TOP { :i <a('x')> <a('y')> }; token a($c) { $c } }`, Inputs: []string{"xy", "XY"}},
+	{Src: `grammar WithBase { token TOP { <a('x')> }; token a($c) { $c } }; grammar WithExtend is WithBase { token a($c, $d = $c) { $c $d } }`, Inputs: []string{"xx", "x"}},
+	{Src: `grammar WithCapped { token TOP { <a('x')> }; token a($c) { (<b($c)>) (<b('y')>)+ }; token b($c) { $c } }`, Inputs: []string{"xyy", "yy"}},
+	{Src: `grammar WithNames { token TOP { <a('ab')> }; token a($c) { $<k>=$c+ $<j>="$c!"? $<i>=$c? } }`, Inputs: []string{"abab", "ababab!", "ab"}},
+	// Naming a backreference names each of its matches too.
+	{Src: `grammar NamedBackref { token TOP { (x) $<k>=$0+ $<q>=y $<j>=$<q>* $<i>=$0? } }`, Inputs: []string{"xxxyyy", "xxy", "xxyx"}},
+	{Src: `grammar WithCheck { regex TOP { <n(24)> }; regex n($max) { (\d+) <?{ atMost($/, $max) }> <!{ atMost($/, 9) }> \d* }; }`, Inputs: []string{"12", "245", "95", "31"},
+		Raku: `sub atMost($/, $n) { $0 <= $n }`,
+		With: map[string]func(*scalar.SV, ...*scalar.SV) bool{"atMost": func(m *scalar.SV, args ...*scalar.SV) bool {
+			return scalar.NumCmp(m.At("0.~"), args[0]) <= 0
+		}}},
+	{Src: `grammar WithCheckCap { regex TOP { <lo=n> '-' <hi=n> <?{ below($/, $<lo>, $<hi>) }> \d* }; token n { \d ** 1..2 } }`, Inputs: []string{"5-12", "12-5", "5-1234"},
+		Raku: `sub below($/, $a, $b) { $a < $b }`,
+		With: map[string]func(*scalar.SV, ...*scalar.SV) bool{"below": func(_ *scalar.SV, args ...*scalar.SV) bool {
+			return scalar.NumCmp(args[0], args[1]) < 0
+		}}},
 	{Src: `grammar NotNewline { token TOP { (\N+) \n (<-[\n]>+) } }`, Inputs: []string{"£1 x\nyz"}},
 	// A frugal quantifier extends under ratchet through brackets, named
 	// brackets and :i, but not through a capture, a call, an alternation or

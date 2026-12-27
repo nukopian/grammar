@@ -62,6 +62,7 @@ type rule struct {
 	sc      *scope
 	words   *WordList // the list the body is, if it's nothing else
 	code    bool      // a code assertion is in the body; see start
+	params  []param   // nil if it takes none; see params.go
 
 	// A proto, proto token period {*}, has variants: rules named
 	// period:sym<…>, base period and sym what's between the brackets. A
@@ -249,6 +250,17 @@ func (g *Grammar) add(name string, body Node, ratchet bool) *Grammar {
 		panic(fmt.Sprintf("grammar %s: %s is a proto: its variants are named %s:sym<…>", g.name, name, name))
 	}
 	sym = nfc(sym)
+	var params []param
+	if ps, ok := body.(*paramsOf); ok {
+		if variant && len(ps.params) > 0 {
+			panic(fmt.Sprintf("grammar: %s can't take parameters, as Raku doesn't pass a proto's arguments on to its variants", name))
+		}
+		body = ps.inner
+		if len(ps.params) > 0 {
+			params = ps.params
+		}
+	}
+	checkValues(body, params, false)
 	body, _ = distinct(body, map[*group]bool{}, sym)
 	if !variant {
 		walk(body, func(n Node) {
@@ -259,7 +271,7 @@ func (g *Grammar) add(name string, body Node, ratchet bool) *Grammar {
 	}
 	list, body := wordsIn(body)
 	g.rules[name] = &rule{name: name, body: body, ratchet: ratchet, sc: newScope(body), words: list,
-		code: hasCode(body), base: base, sym: sym, seq: ruleSeq.Add(1)}
+		code: hasCode(body), params: params, base: base, sym: sym, seq: ruleSeq.Add(1)}
 	delete(g.fromRole, name)
 	generation.Add(1)
 	return g
@@ -312,7 +324,8 @@ func (g *Grammar) protoRule(name string) *rule {
 	return r
 }
 
-// Check reports the first call to a rule that doesn't exist, and the first
+// Check reports the first call to a rule that doesn't exist, or with more
+// or fewer arguments than it takes, and the first
 // left-recursive rule: one that can call itself again, directly or through
 // other rules, before matching any text, and so would recurse for ever. A
 // role may call rules it doesn't have, so Check doesn't check roles.
@@ -324,8 +337,14 @@ func (g *Grammar) Check() error {
 	for _, name := range names {
 		var err error
 		walk(g.lookup(name).body, func(n Node) {
-			if c, ok := n.(*call); ok && err == nil && g.lookup(c.name) == nil {
+			c, ok := n.(*call)
+			if !ok || err != nil {
+				return
+			}
+			if r := g.lookup(c.name); r == nil {
 				err = fmt.Errorf("grammar %s: rule %s calls <%s>, which doesn't exist", g.name, name, c.name)
+			} else if wrong := r.wrongArgs(len(c.args)); wrong != "" {
+				err = fmt.Errorf("grammar %s: rule %s calls %s", g.name, name, wrong)
 			}
 		})
 		if err != nil {
@@ -426,7 +445,11 @@ func canBeEmpty(n Node, empty map[string]bool) bool {
 	case *group, *named, *mode, commit:
 		return canBeEmpty(children(n)[0], empty)
 	}
-	return false // class, words
+	// A class, or words. A variable could be empty too, but it's only a
+	// guess, and a rule for nested brackets, $open [ <nest($open, $close)> |
+	// \w ]* $close, would be called left-recursive for it. One that is, as
+	// it's called with nothing, reaches DepthLimit.
+	return false
 }
 
 // leftCalls appends the rules n can call at the position it starts.
@@ -556,6 +579,7 @@ type options struct {
 	overlap   bool // Overlap, or Outermost
 	outermost bool // Outermost
 	trace     io.Writer
+	args      []val // Args
 }
 
 // Pos starts matching n characters into the text (of its NFC form, as
@@ -755,8 +779,14 @@ func (g *Grammar) prepare(opts []Option) options {
 		}
 		g.checked.Store(gen)
 	}
-	if g.lookup(o.rule) == nil {
+	r := g.lookup(o.rule)
+	if r == nil {
 		panic(fmt.Sprintf("grammar %s: no rule %s", g.name, o.rule))
+	}
+	if r.params != nil || o.args != nil {
+		if wrong := r.wrongArgs(len(o.args)); wrong != "" {
+			panic(fmt.Sprintf("grammar %s: this starts at %s: give them with Args", g.name, wrong))
+		}
 	}
 	return o
 }
@@ -800,6 +830,9 @@ func (g *Grammar) done(st *state) {
 	if !fastPaths || st.tr != nil || st.trace != nil {
 		return
 	}
+	if st.top != nil {
+		st.top.args = nil
+	}
 	*st = state{g: g, slots: st.slots, top: st.top, topK: st.topK, rules: st.rules, rulesGen: st.rulesGen}
 	g.states.Put(st)
 }
@@ -811,7 +844,7 @@ func (g *Grammar) runState(st *state, from int, whole bool, o options) *mnode {
 	st.act = o.actions
 	if !fastPaths {
 		var m *mnode
-		(&call{name: o.rule, capture: true}).match(st, from, nil, env{}, func(p int, c *capList) bool {
+		(&call{name: o.rule, capture: true, args: o.args}).match(st, from, nil, env{}, func(p int, c *capList) bool {
 			if whole && p != len(st.in) {
 				st.fail(p, aEnd, env{})
 				return false
@@ -834,7 +867,7 @@ func (g *Grammar) runState(st *state, from int, whole bool, o options) *mnode {
 			return true
 		}
 	}
-	st.whole, st.found = whole, nil
+	st.whole, st.found, st.top.args = whole, nil, o.args
 	st.top.match(st, from, nil, env{}, st.topK)
 	m := st.found
 	st.found = nil

@@ -125,6 +125,10 @@ type parser struct {
 	// newline is set by a \n or \N in a character class; see crlf.
 	newline bool
 
+	// params are the parameters of the rule being read, which are all the
+	// variables it can use.
+	params []param
+
 	// nothing is the atom just read, as written, if it matches no text and
 	// isn't in brackets, so can't be quantified; see quantifier.
 	nothing string
@@ -330,6 +334,9 @@ func (p *parser) rules(g *Grammar) {
 			if _, dup := g.rules[pname]; dup {
 				p.fail("%s is declared twice", pname)
 			}
+			if p.peek("(") {
+				p.fail("a proto can't take parameters, as Raku doesn't pass its arguments on to its variants")
+			}
 			if !p.protoBody() {
 				p.fail("a proto's body is {*}: its variants are rules named %s:sym<…>", pname)
 			}
@@ -352,11 +359,21 @@ func (p *parser) rules(g *Grammar) {
 		if _, dup := g.rules[rname]; dup {
 			p.fail("%s is declared twice", rname)
 		}
+		p.ws()
+		p.params = nil
+		if p.eat("(") {
+			p.signature()
+		}
 		p.expect("{")
 		p.sig = sig
 		body := p.regex()
 		p.sig = false
 		p.expect("}")
+		p.protect(rname, func() { checkValues(body, p.params, true) })
+		if p.params != nil {
+			body = &paramsOf{body, p.params}
+			p.params = nil
+		}
 		p.add(g, rname, body, ratchet)
 		p.statementEnd("rule " + rname)
 		p.ws()
@@ -659,8 +676,8 @@ func (p *parser) quantified() (Node, bool) {
 		}
 	}
 	if capName != "" && !bracket && namesEach(atom) {
-		// As in Raku, $<k>=( … )*, $<k>=<name>*, $<k>=@list* and
-		// $<k>=<@list>* name each match, and the quantifier repeats the
+		// As in Raku, $<k>=( … )*, $<k>=<name>*, $<k>=@list*, $<k>=<@list>*,
+		// $<k>=$name* and $<k>=$0* name each match, and the quantifier repeats the
 		// named capture; on anything else, as $<k>=[ … ]*, the quantifier
 		// is inside the capture.
 		atom, capName = Named(capName, atom), ""
@@ -688,14 +705,15 @@ func matchesNothing(n Node) bool {
 
 // namesEach reports whether $<k>= before atom names each of its matches,
 // with a quantifier after it repeating the named capture, as it does in
-// Raku for a ( … ) group, a call, a word list or a pattern list.
+// Raku for a ( … ) group, a call, a word list, a pattern list, a variable or
+// a backreference.
 func namesEach(atom Node) bool {
 	switch atom := atom.(type) {
 	case *group:
 		return atom.name == ""
 	case *call:
 		return atom.alias == ""
-	case words, patterns:
+	case words, patterns, backref, *textOf:
 		return true
 	}
 	return false
@@ -829,7 +847,11 @@ func (p *parser) atom() Node {
 	}
 	switch r := p.src[p.i]; {
 	case r == '\'' || r == '"':
-		return Lit(p.quoted())
+		v := p.quoted()
+		if t, ok := v.(textVal); ok {
+			return lit{t.rs}
+		}
+		return &textOf{v}
 	case p.eat("["):
 		n := p.regex()
 		p.expect("]")
@@ -854,6 +876,12 @@ func (p *parser) atom() Node {
 		return Backref(strconv.Itoa(p.number()))
 	case p.eat("$$"):
 		return LineEnd
+	case p.peek("$") && !p.peek("$<"):
+		if v := p.dollar(); v != nil {
+			return &textOf{v}
+		}
+		p.eat("$")
+		return End
 	case p.eat("$"):
 		return End
 	case p.eat("<<"), p.eat("«"):
@@ -886,8 +914,14 @@ func (p *parser) atom() Node {
 		}
 		p.i = end
 		return Lit(string(p.src[start:end]))
-	case r == '{':
-		p.fail("code blocks aren't supported: use actions")
+	case p.eat("{"):
+		// An empty block does nothing, but in Raku has what's captured so
+		// far ready to pass; see valueCheck.
+		p.ws()
+		if !p.eat("}") {
+			p.fail("code blocks aren't supported, but for an empty one, {}: use actions")
+		}
+		return aBlock
 	case r == '%':
 		p.fail("%% needs a quantifier before it, as in <item>+ %% ','")
 	}
@@ -895,19 +929,38 @@ func (p *parser) atom() Node {
 	return nil
 }
 
-func (p *parser) quoted() string {
+// quoted reads a string. One in double quotes can have variables in it,
+// and captures, as in Raku.
+func (p *parser) quoted() val {
 	q := p.src[p.i]
 	p.i++
 	var b strings.Builder
+	var parts []val
 	for {
 		if p.eof() {
 			p.fail("unterminated string")
 		}
 		r := p.src[p.i]
+		if q == '"' && r == '$' {
+			if v := p.interpolated(); v != nil {
+				if b.Len() > 0 {
+					parts = append(parts, text(b.String()))
+					b.Reset()
+				}
+				parts = append(parts, v)
+				continue
+			}
+		}
 		p.i++
 		switch {
 		case r == q:
-			return b.String()
+			if parts == nil {
+				return text(b.String())
+			}
+			if b.Len() > 0 {
+				parts = append(parts, text(b.String()))
+			}
+			return joinVal{parts}
 		case r == '\\' && !p.eof():
 			e := p.src[p.i]
 			p.i++
@@ -916,7 +969,7 @@ func (p *parser) quoted() string {
 				b.WriteRune('\n')
 			case q == '"' && e == 't':
 				b.WriteRune('\t')
-			case e == q || e == '\\':
+			case e == q || e == '\\' || q == '"' && !isWord(e):
 				b.WriteRune(e)
 			default:
 				b.WriteRune('\\')
@@ -926,6 +979,31 @@ func (p *parser) quoted() string {
 			b.WriteRune(r)
 		}
 	}
+}
+
+// interpolated reads the variable or the capture a $ in a string in double
+// quotes starts, or is nil if it's only a $. Raku reads what looks like a
+// subscript or a method call after it as one, which can't be done here.
+func (p *parser) interpolated() val {
+	if p.peek("$/") {
+		p.fail(`$/ in a string isn't supported: write \$/ for the text`)
+	}
+	v := p.dollar()
+	if v == nil {
+		return nil
+	}
+	method := p.peek(".") && p.i+1 < len(p.src) && isAlpha(p.src[p.i+1])
+	if method {
+		at := p.i
+		p.i++
+		p.ident()
+		method = p.peek("(")
+		p.i = at
+	}
+	if method || p.peek("[") || p.peek("<") || p.peek("{") || p.peek("«") || p.peek("(") {
+		p.fail(`Raku reads %c after %s in a string as part of it: put a \ before it`, p.src[p.i], v)
+	}
+	return v
 }
 
 // escape reads what follows a backslash, as a class of one or more
@@ -990,8 +1068,9 @@ func (p *parser) assertion() Node {
 			return &look{inner: seq(nil), neg: neg}
 		}
 		name := p.ident()
+		args := p.args()
 		p.expect(">")
-		return &look{inner: Silent(name), neg: neg}
+		return &look{inner: &call{name: name, id: ruleID(name), args: args}, neg: neg}
 	}
 	if p.eat("@") {
 		name := p.ident()
@@ -1016,22 +1095,16 @@ func (p *parser) assertion() Node {
 		p.fail("<%s> calls the proto, not the variant, in Raku: write <%s>, or call the variant's rules by names of their own", variant, name)
 	}
 	p.ws()
-	var n Node
-	switch {
-	case !silent && p.eat("="):
+	c := &call{name: name, capture: !silent}
+	if !silent && p.eat("=") {
 		p.ws()
-		if p.eat(".") {
-			n = AliasOnly(name, p.ident())
-		} else {
-			n = Alias(name, p.ident())
-		}
-	case silent:
-		n = Silent(name)
-	default:
-		n = Call(name)
+		c.alias, c.capture = name, !p.eat(".")
+		c.name = p.ident()
 	}
+	c.id = ruleID(c.name)
+	c.args = p.args()
 	p.expect(">")
-	return n
+	return c
 }
 
 // code reads a code assertion, <?{ name($/) }> or <!{ name($/) }>, after
@@ -1053,12 +1126,17 @@ func (p *parser) code() Node {
 	p.ws()
 	ok = ok && p.eat("$/")
 	p.ws()
+	var args []val
+	for ok && p.eat(",") {
+		args = append(args, p.value())
+		p.ws()
+	}
 	ok = ok && p.eat(")")
 	p.ws()
 	if !ok || !p.eat("}") {
 		p.i = at
-		p.fail("a code assertion here can only call a Go function with the match, as <?{ name($/) }>, " +
-			"the function passed to Compile as grammar.Assertion(\"name\", fn)")
+		p.fail("a code assertion here can only call a Go function with the match, as <?{ name($/) }>, or " +
+			"with values after it, as <?{ name($/, $max) }>, the function passed to Compile as grammar.Assertion(\"name\", fn)")
 	}
 	p.expect(">")
 	a, found := p.checks[name]
@@ -1067,7 +1145,11 @@ func (p *parser) code() Node {
 		p.i = start
 		p.fail("there's no function %s for %s: pass grammar.Assertion(%q, fn) to Compile", name, written, name)
 	}
-	return &code{name: name, fn: a.fn, neg: neg, reads: a.reads}
+	if len(args) > 0 && a.with == nil {
+		p.i = start
+		p.fail("%s takes only the match: pass it to Compile as grammar.AssertionWith(%q, fn) to give it values too", name, name)
+	}
+	return &code{name: name, fn: a.fn, with: a.with, args: args, neg: neg, reads: a.reads}
 }
 
 // builtinClasses are the built-in rules that match one character, which a

@@ -89,6 +89,11 @@ type state struct {
 	// they were at generation rulesGen; see ruleOf.
 	rules    []*rule
 	rulesGen uint64
+
+	// vars are the variables of the rule being matched, if it has
+	// parameters. In a rule with none they're a caller's, which it can't
+	// name.
+	vars *vars
 }
 
 // deeper counts one more level of the matcher's recursion: every node that
@@ -279,11 +284,13 @@ func describe(n Node, ci bool) string {
 		return "$<" + n.key + ">"
 	case patterns:
 		return "<@" + n.l.name + ">"
+	case *textOf:
+		return n.v.String()
 	case *code:
 		if n.neg {
-			return "<!{ " + n.name + "($/) }>"
+			return "<!{ " + n.name + "(" + n.argList() + ") }>"
 		}
-		return "<?{ " + n.name + "($/) }>"
+		return "<?{ " + n.name + "(" + n.argList() + ") }>"
 	case *look:
 		if inner, ok := n.inner.(seq); ok && len(inner) == 0 {
 			return "" // <?> or <!>: nothing the text could have had
@@ -841,6 +848,7 @@ const (
 	aWordStart
 	aWordEnd
 	aNotWithinWord // <!ww>, as <ws> uses
+	aBlock         // {}, which always holds; see valueCheck
 )
 
 var anchorNames = map[anchor]string{
@@ -883,6 +891,8 @@ func (n anchor) at(st *state, pos int, e env) bool {
 		ok = wordBefore && !wordAfter
 	case aNotWithinWord:
 		ok = !(wordBefore && wordAfter)
+	case aBlock:
+		ok = true
 	}
 	if !ok {
 		st.fail(pos, n, e)
@@ -1348,6 +1358,7 @@ type call struct {
 	id      int    // the name's number, for ruleOf; see ruleID
 	capture bool   // false for <.name>
 	alias   string // <alias=name>
+	args    []val  // <name(…)>; see params.go
 }
 
 // ruleIDs number rule names as calls to them are made, from 1, so that a
@@ -1417,6 +1428,9 @@ func (n *call) match(st *state, pos int, c *capList, e env, k cont) bool {
 	r := st.ruleOf(n)
 	if r == nil {
 		panic("grammar: no rule " + n.name + " in " + st.g.name)
+	}
+	if r.params != nil {
+		return n.matchWith(st, pos, c, e, k, r)
 	}
 	if st.trace != nil && traced(r) {
 		return n.matchTraced(st, pos, c, e, k, r)
@@ -1632,7 +1646,7 @@ func Named(name string, n Node) Node {
 		}
 	case *call:
 		if n.alias == "" {
-			return &call{name: n.name, id: n.id, capture: n.capture, alias: name}
+			return &call{name: n.name, id: n.id, capture: n.capture, alias: name, args: n.args}
 		}
 	}
 	l, n := wordsIn(n)
@@ -1841,6 +1855,8 @@ func children(n Node) []Node {
 		return []Node{n.inner}
 	case commit:
 		return []Node{n.inner}
+	case *paramsOf:
+		return []Node{n.inner}
 	}
 	return nil // leaves, including words
 }
@@ -1908,6 +1924,8 @@ func distinct(n Node, seen map[*group]bool, sym string) (Node, bool) {
 		return &m, true
 	case commit:
 		return commit{copied[0]}, true
+	case *paramsOf:
+		return &paramsOf{copied[0], n.params}, true
 	}
 	return n, false
 }

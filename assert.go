@@ -41,7 +41,18 @@ func Assertion(name string, fn func(m *scalar.SV) bool, reads ...string) Use {
 type assertion struct {
 	name  string
 	fn    func(*scalar.SV) bool
+	with  func(*scalar.SV, ...*scalar.SV) bool // AssertionWith's, in place of fn
 	reads []string
+}
+
+// AssertionWith is Assertion for a function that takes values as well as
+// the match: <?{ atMost($/, $max) }> calls the function passed as
+// AssertionWith("atMost", fn) with the match so far and the value of $max.
+// They're as they would be passed to a rule: strings and numbers,
+// variables, and captures, as the text they matched. One with no value is
+// undef.
+func AssertionWith(name string, fn func(m *scalar.SV, args ...*scalar.SV) bool) Use {
+	return &assertion{name: name, with: fn}
 }
 
 func (a *assertion) useName() string { return a.name }
@@ -58,17 +69,51 @@ func AssertNot(name string, fn func(m *scalar.SV) bool, reads ...string) Node {
 	return &code{name: name, fn: fn, neg: true, reads: reads}
 }
 
+// AssertWith is <?{ name($/, …) }>, and AssertNotWith <!{ name($/, …) }>:
+// Assert and AssertNot for a function that takes values too, which are
+// given as CallWith's are.
+func AssertWith(name string, fn func(m *scalar.SV, args ...*scalar.SV) bool, args ...any) Node {
+	return &code{name: name, with: fn, args: valuesOf(args)}
+}
+
+// AssertNotWith is <!{ name($/, …) }>; see AssertWith.
+func AssertNotWith(name string, fn func(m *scalar.SV, args ...*scalar.SV) bool, args ...any) Node {
+	return &code{name: name, with: fn, args: valuesOf(args), neg: true}
+}
+
 // code is a code assertion.
 type code struct {
 	name  string
 	fn    func(*scalar.SV) bool
+	with  func(*scalar.SV, ...*scalar.SV) bool // in place of fn, if it's given args
+	args  []val
 	neg   bool
 	reads []string // nil: every capture
 }
 
+// argList is what the assertion passes its function, as it's written.
+func (n *code) argList() string {
+	s := "$/"
+	for _, a := range n.args {
+		s += ", " + a.String()
+	}
+	return s
+}
+
 func (n *code) match(st *state, pos int, c *capList, e env, k cont) bool {
 	st.tick()
-	if n.call(st.sofar(pos, c, e, n.reads)) == n.neg {
+	m := st.sofar(pos, c, e, n.reads)
+	var ok bool
+	if n.with != nil {
+		args := make([]*scalar.SV, len(n.args))
+		for i, v := range n.args {
+			args[i] = scalar.Value(v.eval(st, c).v)
+		}
+		ok = n.with(m, args...)
+	} else {
+		ok = n.call(m)
+	}
+	if ok == n.neg {
 		st.fail(pos, n, e)
 		return false
 	}
