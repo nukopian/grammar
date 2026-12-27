@@ -90,9 +90,9 @@ type state struct {
 	rules    []*rule
 	rulesGen uint64
 
-	// vars are the variables of the rule being matched, if it has
-	// parameters. In a rule with none they're a caller's, which it can't
-	// name.
+	// vars are the variables of the rule being matched, if it has any. In
+	// a rule with none they're its nearest caller's that has, whose dynamic
+	// ones it can use. See vars.go.
 	vars *vars
 }
 
@@ -299,9 +299,13 @@ func describe(n Node, ci bool) string {
 			return "not " + describe(n.inner, ci)
 		}
 		return describe(n.inner, ci)
+	case *myVar:
+		return n.String()
 	case seq:
-		if len(n) > 0 {
-			return describe(n[0], ci)
+		for _, c := range n {
+			if _, my := c.(*myVar); !my && c != Node(aBlock) {
+				return describe(c, ci)
+			}
 		}
 	case *goal:
 		return describe(n.open, ci)
@@ -422,7 +426,7 @@ var fastPaths = true
 // needs to catch a first match.
 func oneWay(n Node) bool {
 	switch n.(type) {
-	case lit, class, anchor, re, backref, *code:
+	case lit, class, anchor, re, backref, *code, *myVar:
 		return true
 	}
 	return false
@@ -432,7 +436,7 @@ func oneWay(n Node) bool {
 // no separator, of an item that commits to its first match under ratchet,
 // which so takes as many items as it can and never gives one back.
 func (q *Quant) loopable() bool {
-	if q.sep != nil || q.frugal {
+	if q.sep != nil || q.frugal || q.vars {
 		return false
 	}
 	if lit, isLit := q.item.(lit); isLit {
@@ -981,6 +985,7 @@ func atomAt(n Node, st *state, pos int, e env) (int, bool) {
 type alt struct {
 	branches []Node
 	starts   atomic.Pointer[altStarts] // see branchStarts
+	vars     bool                      // a :my is in it; see guarded
 }
 
 // altStarts are an alternation's branches' starts, as one grammar sees
@@ -1054,6 +1059,9 @@ func (n *alt) match(st *state, pos int, c *capList, e env, k cont) bool {
 	st.tick()
 	st.deeper()
 	defer st.shallower()
+	if n.vars {
+		return n.matchVars(st, pos, c, e, k)
+	}
 	if e.ratchet && fastPaths {
 		// The longest first match, the earliest on a tie, as below, without
 		// a list of candidates.
@@ -1131,9 +1139,14 @@ func (n *goal) match(st *state, pos int, c *capList, e env, k cont) bool {
 	st.deeper()
 	defer st.shallower()
 	return step(n.open, st, pos, c, e, func(p int, cc *capList) bool {
-		return step(n.inner, st, p, cc, e, func(p int, cc *capList) bool {
+		before := st.vars
+		if step(n.inner, st, p, cc, e, func(p int, cc *capList) bool {
 			return n.closeAt(st, pos, p, cc, e, k)
-		})
+		}) {
+			return true
+		}
+		st.vars = before // the open may try again
+		return false
 	})
 }
 
@@ -1189,7 +1202,8 @@ func (n conj) rest(i int, st *state, start, end int, c *capList, e env, k cont) 
 	if i == len(n) {
 		return k(end, c)
 	}
-	return step(n[i], st, start, c, e, func(p int, cc *capList) bool {
+	before := st.vars
+	if step(n[i], st, start, c, e, func(p int, cc *capList) bool {
 		if p != end {
 			if st.tr != nil {
 				st.failAs(min(p, end), describe(n[0], e.ci)+" and "+describe(n[i], e.ci)+" to match the same text")
@@ -1197,7 +1211,11 @@ func (n conj) rest(i int, st *state, start, end int, c *capList, e env, k cont) 
 			return false
 		}
 		return n.rest(i+1, st, start, end, cc, e, k)
-	})
+	}) {
+		return true
+	}
+	st.vars = before // n[0] may try again
+	return false
 }
 
 type backref struct{ key string }
@@ -1254,6 +1272,7 @@ type Quant struct {
 	sep      Node
 	trailing bool // %%: a separator may follow the last item
 	frugal   bool
+	vars     bool // a :my is in it; see guarded
 }
 
 // Opt is n?.
@@ -1348,7 +1367,15 @@ func (q *Quant) iter(st *state, pos int, c *capList, e env, count int, k cont) b
 	if q.frugal {
 		return done() || more()
 	}
-	return more() || done()
+	if !q.vars {
+		return more() || done()
+	}
+	before := st.vars
+	if more() {
+		return true
+	}
+	st.vars = before
+	return done()
 }
 
 // Calls and captures.
@@ -1429,7 +1456,7 @@ func (n *call) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if r == nil {
 		panic("grammar: no rule " + n.name + " in " + st.g.name)
 	}
-	if r.params != nil {
+	if r.vars != nil {
 		return n.matchWith(st, pos, c, e, k, r)
 	}
 	if st.trace != nil && traced(r) {
@@ -1540,6 +1567,7 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 	var best *rule
 	var bestCaps *capList
 	end := -1
+	callers := st.vars
 	for _, v := range r.variants {
 		// The variant's frame is inside the proto's, so a failure report,
 		// which names the outermost rule, still names the proto; a limit
@@ -1554,7 +1582,11 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 			tr.enter(vf)
 			tr.depth++
 		}
+		if v.vars != nil {
+			st.vars = newVars(v, callers)
+		}
 		p, inner, ok := once(v.body, st, pos, start(v.code, pos), env{ratchet: v.ratchet, sc: v.sc})
+		st.vars = callers
 		if tr != nil {
 			tr.leave()
 			tr.depth--
@@ -1795,6 +1827,7 @@ type mode struct {
 	inner   Node
 	ci      *bool
 	ratchet *bool
+	guard   bool // puts the variables back if what's in it fails; see guarded
 }
 
 // IgnoreCase is :i over n.
@@ -1812,7 +1845,15 @@ func (n *mode) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if n.ratchet != nil {
 		e.ratchet = *n.ratchet
 	}
-	return step(n.inner, st, pos, c, e, k)
+	if !n.guard {
+		return step(n.inner, st, pos, c, e, k)
+	}
+	before := st.vars
+	if n.inner.match(st, pos, c, e, k) { // as it would match unwrapped, not as an atom
+		return true
+	}
+	st.vars = before
+	return false
 }
 
 // commit is a possessive quantifier, such as \d+: — no backtracking into it.
@@ -1894,40 +1935,45 @@ func distinct(n Node, seen map[*group]bool, sym string) (Node, bool) {
 	if !changed {
 		return n, false
 	}
+	return rebuilt(n, copied), true
+}
+
+// rebuilt is n, which isn't a group, with kids in place of its children.
+func rebuilt(n Node, copied []Node) Node {
 	switch n := n.(type) {
 	case seq:
-		return seq(copied), true
+		return seq(copied)
 	case conj:
-		return conj(copied), true
+		return conj(copied)
 	case *goal:
-		return &goal{copied[0], copied[1], copied[2]}, true
+		return &goal{copied[0], copied[1], copied[2]}
 	case *alt:
-		return newAlt(copied), true
+		return newAlt(copied)
 	case first:
-		return first(copied), true
+		return first(copied)
 	case *Quant:
 		q := *n
 		q.item = copied[0]
 		if n.sep != nil {
 			q.sep = copied[1]
 		}
-		return &q, true
+		return &q
 	case *named:
-		return &named{n.name, copied[0], n.words}, true
+		return &named{n.name, copied[0], n.words}
 	case *look:
 		l := *n
 		l.inner = copied[0]
-		return &l, true
+		return &l
 	case *mode:
 		m := *n
 		m.inner = copied[0]
-		return &m, true
+		return &m
 	case commit:
-		return commit{copied[0]}, true
+		return commit{copied[0]}
 	case *paramsOf:
-		return &paramsOf{copied[0], n.params}, true
+		return &paramsOf{copied[0], n.params}
 	}
-	return n, false
+	return n
 }
 
 // methodName is the Go method an action for rule is: amount is Amount, and

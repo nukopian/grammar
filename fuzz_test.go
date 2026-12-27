@@ -23,7 +23,8 @@ func FuzzCompile(f *testing.F) {
 	}
 	for _, src := range []string{`grammar G { token TOP { <[a..`, `grammar G { rule TOP { a ** 3..1 } }`, `role R {`,
 		`grammar G { token TOP { a <?{ f($/) }> <!{f( $/ )}> } }`, `grammar G { token TOP { <?{ f($/`,
-		`grammar G { token TOP { <a(`, `grammar G { token a($c, $d = "$c`, `grammar G { token TOP { "$<q>$0$*x" {} } }`} {
+		`grammar G { token TOP { <a(`, `grammar G { token a($c, $d = "$c`, `grammar G { token TOP { "$<q>$0$*x" {} } }`,
+		`grammar G { token TOP { :my $x = ~$<q>; :my $*y`, `grammar G { token a($*c?) { [ :my $*x; ] } }`} {
 		f.Add(src)
 	}
 	f.Fuzz(func(t *testing.T, src string) {
@@ -107,6 +108,10 @@ var fuzzMatchSeeds = [][2]string{
 	{`<c> {} '-' <v($<c>, "$<c>!")>`, "ab-abab!"},
 	{`:i <v("\$a")> | <t('b')> $`, "abcb"},
 	{`(\w) {} <v($0)>? "$0"* <?{ g($/, $0, 'x') }>`, "aaabaa"},
+	// Variables: <d> uses $*D, which <m> has its own of, as TOP has.
+	{`<d> <m>+ [ :my $*D = 'b'; <d> || :my $*D = "$*D+"; <d> ]`, "aabccba"},
+	{`[ [ \w <?{ f($/) }> :my $x = "b$*D"; "$x" ] | :my $x = ~$*D; ]? <r> <?{ g($/, $x) }> $*D?`, "aabbxab"},
+	{`.*? <?before :my $*D = 'c'; <d>> [ <m> :my $x = 'b'; ]+? $x`, "xcacb"},
 }
 
 // fuzzGrammar is FuzzMatch's grammar around a fuzzed rule body. Its
@@ -114,11 +119,12 @@ var fuzzMatchSeeds = [][2]string{
 // tries again after matching, with little to try. <e> is a regex terminal,
 // with lookbehind, so a search skips to where it next matches.
 func fuzzGrammar(body string) (*Grammar, error) {
-	g, err := Compile("grammar F { token TOP { "+body+" }; token a { x }; rule b { y z }; token c { <[a..c]>+ }; "+
+	g, err := Compile("grammar F { token TOP { :my $*D = 'a'; "+body+" }; token a { x }; rule b { y z }; token c { <[a..c]>+ }; "+
 		"proto token p {*}; token p:sym<x> { <sym> }; token p:sym<xy> { xy <c>? }; "+
 		"regex r { <a> <c> || <a> <?{ f($/) }> }; regex s { <r> <c> }; token e { x }; "+
 		"token v($c, $d = 'b') { $c <w($d, $c)>? $d }; token w($c, $e) { \"$e$c\" | $e }; "+
-		"regex t($c) { <u($c)> \\w? $c }; regex u($d) { <[a..c]>+ $d? } }", fuzzList(), fuzzPatterns, fuzzAssertion, fuzzAssertionWith)
+		"regex t($c) { <u($c)> \\w? $c }; regex u($d) { <[a..c]>+ $d? }; "+
+		"token d { $*D }; regex m { :my $*D = 'c'; <d>? \\w <d>? } }", fuzzList(), fuzzPatterns, fuzzAssertion, fuzzAssertionWith)
 	if err != nil {
 		return nil, err
 	}
@@ -148,10 +154,11 @@ func FuzzMatch(f *testing.F) {
 			return
 		}
 		// Running past StepLimit or DepthLimit is a panic by design, as for
-		// '' ** 2111111; nothing else is.
+		// '' ** 2111111, and so is using a $*X that isn't there; nothing
+		// else is.
 		defer func() {
 			switch r := recover().(type) {
-			case nil, *StepLimitError, *DepthLimitError:
+			case nil, *StepLimitError, *DepthLimitError, *VariableError:
 			default:
 				panic(r)
 			}
@@ -305,7 +312,7 @@ func FuzzWords(f *testing.F) {
 		StepLimit = 200_000
 		defer func() {
 			switch r := recover().(type) {
-			case nil, *StepLimitError, *DepthLimitError:
+			case nil, *StepLimitError, *DepthLimitError, *VariableError:
 			default:
 				panic(r)
 			}

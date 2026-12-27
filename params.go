@@ -11,8 +11,8 @@ import (
 )
 
 // Rule parameters: token field($label, $sep = ':') { … }, called as
-// <field('Salary')>, as in Raku. A rule's parameters are the variables its
-// body can use; no other rule sees them.
+// <field('Salary')>, as in Raku. A rule's parameters are variables its body
+// can use, as those it declares are; see vars.go.
 
 // param is one of a rule's parameters.
 type param struct {
@@ -40,14 +40,6 @@ type arg struct {
 	ok bool
 }
 
-// vars are the variables of the rule being matched. They're never changed
-// once its body has started: a call makes its own, and puts the caller's
-// back for what follows it; see matchWith.
-type vars struct {
-	params []param
-	args   []arg
-}
-
 // val is a value as a grammar writes one: a string or a number, a
 // variable, a capture, or a string with those in it.
 type val interface {
@@ -57,7 +49,7 @@ type val interface {
 
 type (
 	textVal struct{ arg }         // 'text', or 24
-	varVal  struct{ name string } // $name
+	varVal  struct{ name string } // $name, or $*NAME, whose name is *NAME
 	capVal  struct{ key string }  // $<name>, or $0
 	joinVal struct{ parts []val } // "$name: "
 )
@@ -71,16 +63,7 @@ func (v textVal) String() string {
 	return string(v.rs)
 }
 
-func (v varVal) eval(st *state, _ *capList) arg {
-	if st.vars != nil {
-		for i, p := range st.vars.params {
-			if p.name == v.name {
-				return st.vars.args[i]
-			}
-		}
-	}
-	return arg{}
-}
+func (v varVal) eval(st *state, _ *capList) arg { return st.vars.get(v.name) }
 
 func (v varVal) String() string { return "$" + v.name }
 
@@ -101,7 +84,7 @@ func (v capVal) String() string { return describe(backref(v), false) }
 func (v joinVal) eval(st *state, c *capList) arg {
 	var b strings.Builder
 	for _, p := range v.parts {
-		b.WriteString(string(p.eval(st, c).rs))
+		b.WriteString(string(st.there(p.eval(st, c)).rs))
 	}
 	return text(b.String()).arg
 }
@@ -196,15 +179,15 @@ func varsIn(v val, out []string) []string {
 // textOf matches a value's text: $label, or "$label: ".
 type textOf struct{ v val }
 
-// Var is $name in a rule that takes a parameter of that name; see Params.
-// It matches the value the rule was called with, as text, whatever
-// characters are in it, or ignoring case inside IgnoreCase. A parameter
-// that was given no value matches nothing. Var can also be passed on to
-// another rule; see CallWith.
+// Var is $name in a rule that takes a parameter of that name, or declares
+// a variable; see Params and My. Var("*CUR") is the dynamic variable $*CUR.
+// It matches the variable's value as text, whatever characters are in it,
+// or ignoring case inside IgnoreCase. A variable with no value matches
+// nothing. Var can also be passed on to another rule; see CallWith.
 func Var(name string) Node { return &textOf{varVal{strings.TrimPrefix(name, "$")}} }
 
 func (n *textOf) match(st *state, pos int, c *capList, e env, k cont) bool {
-	a := n.v.eval(st, c)
+	a := st.there(n.v.eval(st, c))
 	ok := a.ok && pos+len(a.rs) <= len(st.in)
 	for i := 0; ok && i < len(a.rs); i++ {
 		ok = runeEq(st.in[pos+i], a.rs[i], e.ci)
@@ -332,12 +315,12 @@ func (r *rule) wrongArgs(n int) string {
 	return fmt.Sprintf("<%s> with %s, but it %s", r.name, what, takes)
 }
 
-// matchWith matches a call to r, which has parameters. Its body sees them
+// matchWith matches a call to r, which has variables. Its body sees them
 // in place of the caller's, which are put back for what follows the call,
 // and r's own again if matching backtracks into it.
 func (n *call) matchWith(st *state, pos int, c *capList, e env, k cont, r *rule) bool {
 	callers := st.vars
-	mine := &vars{params: r.params, args: make([]arg, len(r.params))}
+	mine := newVars(r, callers)
 	for i, v := range n.args {
 		mine.args[i] = v.eval(st, c)
 	}
@@ -348,10 +331,13 @@ func (n *call) matchWith(st *state, pos int, c *capList, e env, k cont, r *rule)
 		}
 	}
 	after := func(p int, cc *capList) bool {
+		own := st.vars // with what its body declared
 		st.vars = callers
-		ok := k(p, cc)
-		st.vars = mine
-		return ok
+		if k(p, cc) {
+			return true
+		}
+		st.vars = own
+		return false
 	}
 	var ok bool
 	if st.trace != nil && traced(r) {
@@ -359,7 +345,9 @@ func (n *call) matchWith(st *state, pos int, c *capList, e env, k cont, r *rule)
 	} else {
 		ok = n.run(st, pos, c, e, after, r)
 	}
-	st.vars = callers
+	if !ok {
+		st.vars = callers
+	}
 	return ok
 }
 
@@ -380,7 +368,8 @@ func with(m map[string]bool, more map[string]bool) map[string]bool {
 }
 
 // valueCheck checks the values in a rule's body: that the variables they
-// read are its parameters, and that the captures have been made.
+// read are its parameters, or declared before, and that the captures have
+// been made.
 //
 // In Raku, a rule's $/, which $<name> reads, is brought up to date only
 // when a block runs, so <q> \w+ <close($<q>)> passes nothing, and
@@ -388,10 +377,14 @@ func with(m map[string]bool, more map[string]bool) map[string]bool {
 // nothing, and the match fails; blocks has that reported. It's off for a
 // grammar built in Go, which has no {}.
 type valueCheck struct {
-	params []param
+	names  *declared
 	sc     *scope
 	blocks bool
 }
+
+// declared are the names of a rule's variables, at a point in its body,
+// and of the dynamic ones used by then that aren't its own.
+type declared struct{ own, others []string }
 
 func (vc *valueCheck) capture(s *seen, key string) {
 	s.made = with(s.made, map[string]bool{key: true})
@@ -405,8 +398,11 @@ func (vc *valueCheck) capture(s *seen, key string) {
 
 func (vc *valueCheck) use(s seen, v val) {
 	for _, name := range varsIn(v, nil) {
-		if !slices.ContainsFunc(vc.params, func(p param) bool { return p.name == name }) {
-			panic(undeclared(name))
+		if !slices.Contains(vc.names.own, name) {
+			if !isDynamic(name) {
+				panic(undeclared(name))
+			}
+			vc.names.others = append(vc.names.others, name)
 		}
 	}
 	for _, c := range capsIn(v, nil) {
@@ -425,7 +421,8 @@ func (vc *valueCheck) use(s seen, v val) {
 }
 
 func undeclared(name string) string {
-	return fmt.Sprintf("grammar: $%s isn't declared: a rule's variables are its parameters, as in token field($%s) { … }", name, name)
+	return fmt.Sprintf("grammar: $%s isn't declared: a rule's variables are its parameters, as in token field($%s) { … }, "+
+		"and those it has declared before, as :my $%s = 'x'; does", name, name, name)
 }
 
 // walk checks n, given what's seen before it, and returns what's seen
@@ -456,7 +453,7 @@ func (vc *valueCheck) walk(n Node, s seen) seen {
 		}
 		return after
 	case *group:
-		inner := &valueCheck{params: vc.params, sc: n.sc, blocks: vc.blocks}
+		inner := &valueCheck{names: vc.names, sc: n.sc, blocks: vc.blocks}
 		inner.walk(n.inner, seen{outside: with(s.made, s.outside)})
 		key := n.name
 		if key == "" {
@@ -482,6 +479,11 @@ func (vc *valueCheck) walk(n Node, s seen) seen {
 		vc.walk(n.inner, seen{ready: s.ready, outside: s.outside})
 	case *textOf:
 		vc.use(s, n.v)
+	case *myVar:
+		if n.v != nil {
+			vc.use(s, n.v)
+		}
+		vc.names.declare(n.name)
 	case *code:
 		// Its own block, so everything made is ready in it, and after it.
 		s.ready = s.made
@@ -520,7 +522,7 @@ func checkValues(body Node, params []param, blocks bool) {
 	uses := false
 	walk(body, func(n Node) {
 		switch n := n.(type) {
-		case *textOf, *paramsOf:
+		case *textOf, *paramsOf, *myVar:
 			uses = true
 		case *call:
 			uses = uses || len(n.args) > 0
@@ -529,15 +531,26 @@ func checkValues(body Node, params []param, blocks bool) {
 		}
 	})
 	if uses {
-		vc := &valueCheck{params: params, sc: newScope(body), blocks: blocks}
+		vc := &valueCheck{names: &declared{}, sc: newScope(body), blocks: blocks}
+		for _, p := range params {
+			if p.def != nil {
+				vc.use(seen{}, p.def)
+			}
+			vc.names.own = append(vc.names.own, p.name)
+		}
+		walk(body, func(n Node) {
+			if my, ok := n.(*myVar); ok && slices.ContainsFunc(params, func(p param) bool { return p.name == my.name }) {
+				panic(fmt.Sprintf("grammar: $%s is a parameter, so it can't be declared again", my.name))
+			}
+		})
 		vc.walk(body, seen{})
 	}
 }
 
 // Reading them.
 
-const notAParam = "a parameter here is $name, $name? if it can be left out, or $name = with a value: " +
-	"named (:$name), typed, array and dynamic ($*name) ones aren't supported"
+const notAParam = "a parameter here is $name or $*name, with ? after it if it can be left out, or = and a value: " +
+	"named (:$name), typed and array ones aren't supported"
 
 // signature reads a rule's parameters, after the (, into p.params.
 func (p *parser) signature() {
@@ -547,11 +560,11 @@ func (p *parser) signature() {
 		if p.eat(")") {
 			return
 		}
-		if !p.peek("$") || p.i+1 >= len(p.src) || !isAlpha(p.src[p.i+1]) {
+		name, ok := p.varName()
+		if !ok {
 			p.fail(notAParam)
 		}
-		p.eat("$")
-		q := param{name: p.ident()}
+		q := param{name: name}
 		if p.hasParam(q.name) {
 			p.fail("$%s is declared twice", q.name)
 		}
@@ -575,7 +588,7 @@ func (p *parser) signature() {
 }
 
 func (p *parser) hasParam(name string) bool {
-	return slices.ContainsFunc(p.params, func(q param) bool { return q.name == name })
+	return slices.ContainsFunc(p.params, func(q param) bool { return q.name == name }) || slices.Contains(p.mys, name)
 }
 
 // args reads a call's arguments, after the rule's name: (…), or : and what
@@ -615,6 +628,15 @@ func (p *parser) value() val {
 	switch r := p.src[p.i]; {
 	case r == '\'' || r == '"':
 		return p.quoted()
+	case r == '~':
+		// Its text, which is "" when there's nothing there, as Raku's is.
+		p.i++
+		p.ws()
+		if p.peek("$") {
+			if v := p.dollar(); v != nil {
+				return joinVal{[]val{v}}
+			}
+		}
 	case r == '$':
 		if v := p.dollar(); v != nil {
 			return v
@@ -685,7 +707,7 @@ func (p *parser) dollar() val {
 		return varVal{name}
 	case next == '*' && isAlpha(at(2)):
 		p.eat("$*")
-		p.fail("dynamic variables, such as $*%s, aren't supported: pass it as an argument", p.ident())
+		return varVal{"*" + p.ident()}
 	case next == '<' && isAlpha(at(2)):
 		p.eat("$<")
 		name := p.ident()

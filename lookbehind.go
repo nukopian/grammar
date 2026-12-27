@@ -58,7 +58,7 @@ func (g *Grammar) width(n Node, calling map[string]bool) (lo, hi int) {
 			return 1, 2
 		}
 		return 1, 1
-	case anchor, *look, *code:
+	case anchor, *look, *code, *myVar:
 		return 0, 0
 	case seq:
 		for _, c := range n {

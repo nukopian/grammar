@@ -205,7 +205,7 @@ func (f *startFinder) add(n Node, ci bool, s *starts) bool {
 			}
 		}
 		return false
-	case anchor, *look, *code:
+	case anchor, *look, *code, *myVar:
 		return true // they match no text, so what follows starts the match
 	case *goal:
 		return f.add(n.seq(), ci, s)
@@ -405,7 +405,7 @@ func (f *anchorFinder) rule(name string) bool {
 // it starts where it does: an anchor, a lookaround or a code assertion.
 func matchesNoText(n Node) bool {
 	switch n.(type) {
-	case anchor, *look, *code:
+	case anchor, *look, *code, *myVar:
 		return true
 	}
 	return false

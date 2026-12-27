@@ -63,6 +63,7 @@ type rule struct {
 	words   *WordList // the list the body is, if it's nothing else
 	code    bool      // a code assertion is in the body; see start
 	params  []param   // nil if it takes none; see params.go
+	vars    []string  // its parameters' names and those it declares, or nil; see vars.go
 
 	// A proto, proto token period {*}, has variants: rules named
 	// period:sym<…>, base period and sym what's between the brackets. A
@@ -269,9 +270,10 @@ func (g *Grammar) add(name string, body Node, ratchet bool) *Grammar {
 			}
 		})
 	}
+	body = guarded(body)
 	list, body := wordsIn(body)
 	g.rules[name] = &rule{name: name, body: body, ratchet: ratchet, sc: newScope(body), words: list,
-		code: hasCode(body), params: params, base: base, sym: sym, seq: ruleSeq.Add(1)}
+		code: hasCode(body), params: params, vars: varNames(params, body), base: base, sym: sym, seq: ruleSeq.Add(1)}
 	delete(g.fromRole, name)
 	generation.Add(1)
 	return g
@@ -425,7 +427,7 @@ func canBeEmpty(n Node, empty map[string]bool) bool {
 		return len(n.rs) == 0
 	case re:
 		return n.empty
-	case anchor, *look, *code, backref:
+	case anchor, *look, *code, *myVar, backref:
 		return true // a backreference's capture may have matched nothing
 	case seq:
 		return !slices.ContainsFunc(n, func(c Node) bool { return !canBeEmpty(c, empty) })
@@ -580,6 +582,7 @@ type options struct {
 	outermost bool // Outermost
 	trace     io.Writer
 	args      []val // Args
+	vars      *vars // With
 }
 
 // Pos starts matching n characters into the text (of its NFC form, as
@@ -841,7 +844,7 @@ func (g *Grammar) runState(st *state, from int, whole bool, o options) *mnode {
 	if o.trace != nil && st.trace == nil {
 		st.trace = &tracer{w: o.trace}
 	}
-	st.act = o.actions
+	st.act, st.vars = o.actions, o.vars
 	if !fastPaths {
 		var m *mnode
 		(&call{name: o.rule, capture: true, args: o.args}).match(st, from, nil, env{}, func(p int, c *capList) bool {
@@ -920,6 +923,8 @@ func limitErr(r any) error {
 		return e
 	case *DepthLimitError:
 		return e
+	case *VariableError:
+		return e
 	default:
 		panic(e)
 	}
@@ -970,6 +975,10 @@ func (g *Grammar) limitWhere(e error, text string, opts []Option, all bool) (whe
 			return e
 		}
 	case *DepthLimitError:
+		if e.Rule != "" {
+			return e
+		}
+	case *VariableError:
 		if e.Rule != "" {
 			return e
 		}

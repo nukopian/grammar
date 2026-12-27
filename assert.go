@@ -107,7 +107,7 @@ func (n *code) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if n.with != nil {
 		args := make([]*scalar.SV, len(n.args))
 		for i, v := range n.args {
-			args[i] = scalar.Value(v.eval(st, c).v)
+			args[i] = scalar.Value(st.there(v.eval(st, c)).v)
 		}
 		ok = n.with(m, args...)
 	} else {

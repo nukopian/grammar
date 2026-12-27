@@ -208,6 +208,46 @@ var rakuCases = []rakuCase{
 		With: map[string]func(*scalar.SV, ...*scalar.SV) bool{"below": func(_ *scalar.SV, args ...*scalar.SV) bool {
 			return scalar.NumCmp(args[0], args[1]) < 0
 		}}},
+	// Variables a rule declares. It has one set of them, whatever group each
+	// is declared in, and a dynamic one is seen by every rule it calls, until
+	// it's done, however the match backtracks.
+	{Src: `grammar MyLex { token TOP { :my $x = 'a+'; $x b "$x!" } }`, Inputs: []string{"a+ba+!", "aba!"}},
+	{Src: `grammar MyFirst { token TOP { :my $*C = '£'; <a>+ % ',' }; token a { $*C \d+ | "-$*C" } }`, Inputs: []string{"£4,-£", "£4,$5"}},
+	{Src: `grammar MyShadow { token TOP { :my $*X = 'a'; <x> <in> <x> }; token in { :my $*X = 'b'; <x> }; token x { $*X } }`, Inputs: []string{"aba", "abb"}},
+	{Src: `grammar MyAfter { token TOP { :my $*C = 'o'; <a> <v> }; token a { :my $*C = 'x'; $*C }; token v { $*C } }`, Inputs: []string{"xo", "xx"}},
+	{Src: `grammar MyIn { token TOP { [ :my $x = 'a'; $x ] ( $x :my $y = 'b'; ) <?before c :my $z = 'c'; > $x? $y? $z $x $y } }`, Inputs: []string{"aacab", "aac"}},
+	{Src: `grammar MyHides { token TOP { :my $*C = 'a'; <v> <m> <v> }; token m { <v>? '-' :my $*C = 'b'; <v> }; token v { $*C } }`, Inputs: []string{"a-ba", "aa-ba"}},
+	{Src: `grammar MyBranch { regex TOP { [ :my $*C = 'x'; <u> || :my $*C = 'y'; <u> ] <u> }; token u { $*C } }`, Inputs: []string{"xx", "yy", "xy"}},
+	{Src: `grammar MyLoop { token TOP { [ <q=.w> {} :my $x = 'n'; $x ]+ }; token w { \d } }`, Inputs: []string{"1n2n", "1n2"}},
+	{Src: `grammar MyKeeps { token TOP { [ :my $x; \d {} "$x-" :my $x = 'q'; ]+ } }`, Inputs: []string{"1-2q-", "1-2-"}},
+	{Src: `grammar MyBack { regex TOP { :my $*C = 'o'; <a> <v> z }; regex a { :my $*C = 'x'; <b>+ }; token b { $*C }; token v { x? $*C } }`, Inputs: []string{"xxoz", "xoz", "xxz"}},
+	{Src: `grammar MyBackAgain { regex TOP { :my $*C = 'o'; <a> z \w* }; regex a { :my $*C = 'x'; \w+ $*C } }`, Inputs: []string{"axzxx", "aozox"}},
+	{Src: `grammar MyLongest { token TOP { [ a :my $*C = 'x'; | ab :my $*C = 'y'; ] <v> }; token v { $*C } }`, Inputs: []string{"ax", "aby", "abx"}},
+	{Src: `grammar MyCapture { token TOP { <q> {} :my $*Q = $<q>; <in> $*Q }; token q { \W }; token in { [ <!before $*Q> . ]+ } }`, Inputs: []string{"\"it's\"", "'it's'"}},
+	{Src: `grammar MyTilde { token TOP { <q>? {} :my $a = ~$<q>; x $a <b(~$<q>)> <b(~$a)> }; token q { \d }; token b($c) { $c } }`, Inputs: []string{"x", "1x111", "1x"}},
+	{Src: `grammar MyNoCapture { token TOP { <q>? {} :my $a = $<q>; x $a? '-' "[$a]" }; token q { \d } }`, Inputs: []string{"x-[]", "1x1-[1]", "1x-[]"}},
+	{Src: `grammar MyNoValue { token TOP { :my $x; :my $*y; a [ $x || $*y || b ] "$x" <c> }; token c { $*y || c } }`, Inputs: []string{"abc", "ac"}},
+	{Src: `grammar MyPass { token TOP { :my $*C = 'ab'; <f($*C)> "$*C!" <f("$*C?")> }; token f($c, $e = $*C) { :my $d = $c; :my $*D = "$d$e"; <g> }; token g { $*D } }`, Inputs: []string{"ababab!ab?ab", "abab"}},
+	{Src: `grammar MyAgain { token TOP { :my $*C = 'a'; $*C :my $*C = "$*C-"; $*C <v> }; token v { $*C } }`, Inputs: []string{"aa-a-", "aa-a"}},
+	{Src: `grammar MyParam { token TOP { <a('x')> <a> }; token a($*C = 'y') { <b> }; token b { $*C } }`, Inputs: []string{"xy", "xx"}},
+	{Src: `grammar MyParamOpt { token TOP { <a> }; token a($*C?) { <b> }; token b { "[$*C]" } }`, Inputs: []string{"[]", "[a]"}},
+	{Src: `grammar MyProto { token TOP { :my $*P = 'x'; <c>+ }; proto token c {*}; token c:sym<a> { a $*P }; token c:sym<b> { :my $*P = 'y'; b <d> }; token d { $*P } }`, Inputs: []string{"axby", "ay", "bx"}},
+	{Src: `grammar MyProtoAfter { token TOP { :my $*P = 'x'; [ <c> <d> ]+ }; proto token c {*}; token c:sym<a> { :my $*P = 'y'; a }; token c:sym<b> { [ a | b ] <d> }; token d { $*P } }`, Inputs: []string{"axx", "bxxaxx", "ay", "ayx"}},
+	{Src: `grammar MyRule { rule TOP { :my $*C = 'b'; <v> :my $*D = '+'; $*D '-':my $x = '+'; $x }; token v { $*C } }`, Inputs: []string{"b + -+", "b+-+", " b + -+", "b + - +"}},
+	{Src: `grammar MyEnds { token TOP { :my $x = 'a' ; :my $y='b' ;[ $x :my $z = 'c' ] $y $z :my $w = 1 } }`, Inputs: []string{"abc", "ab"}},
+	{Src: `grammar MyCI { token TOP { :i :my $*C = 'ab'; $*C <v> :my $x = 'c'; $x }; token v { $*C } }`, Inputs: []string{"ABabC", "ABABC"}},
+	{Src: `grammar MyNumber { token TOP { :my $*n = 1.50; :my $m = -24; $*n $m $*n+ $<k>=$m+ } }`, Inputs: []string{"1.5-241.51.5-24-24", "1.50-24"}},
+	{Src: `grammar MyLooks { token TOP { :my $*C = 'a'; <?before <v>> <v> <!before <v>> <w> }; token v { $*C }; token w { <?after $*C> b } }`, Inputs: []string{"ab", "aab"}},
+	{Src: `grammar MyGoal { token TOP { :my $*o = '('; :my $c = ')'; $*o ~ $c <in> }; token in { [ <!before $*o> \w | <TOP> ]+ } }`, Inputs: []string{"(a(b)c)", "(a(b)"}},
+	{Src: `grammar MyBase { token TOP { :my $*C = 'a'; <v> }; token v { $*C } }; grammar MyExtend is MyBase { token v { '-' $*C } }`, Inputs: []string{"-a", "a"}},
+	{Src: `grammar MyConj { regex TOP { :my $*C = 'ab'; [ \w+ && $*C :my $x = 'c'; ] $x } }`, Inputs: []string{"abc", "ab"}},
+	{Src: `grammar MyFrugal { token TOP { :my $*C = 'x'; .*? $*C :my $*C = 'y'; .*? <v> .* }; token v { $*C } }`, Inputs: []string{"axxbyx", "ayx"}},
+	{Src: `grammar MyUnused { token TOP { a [ b $*nope || <c($*nope)> :my $x = $*nope; c ] }; token c($c) { c } }`, Inputs: []string{"acc", "ac"}},
+	{Src: `grammar MyCheck { regex TOP { :my $*MAX = 24; <n> }; regex n { (\d+) <?{ atMost($/, $*MAX) }> \d* } }`, Inputs: []string{"12", "245", "95"},
+		Raku: `sub atMost($/, $n) { $0 <= $n }`,
+		With: map[string]func(*scalar.SV, ...*scalar.SV) bool{"atMost": func(m *scalar.SV, args ...*scalar.SV) bool {
+			return scalar.NumCmp(m.At("0.~"), args[0]) <= 0
+		}}},
 	{Src: `grammar NotNewline { token TOP { (\N+) \n (<-[\n]>+) } }`, Inputs: []string{"£1 x\nyz"}},
 	// A frugal quantifier extends under ratchet through brackets, named
 	// brackets and :i, but not through a capture, a call, an alternation or

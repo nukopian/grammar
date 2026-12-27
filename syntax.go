@@ -125,9 +125,15 @@ type parser struct {
 	// newline is set by a \n or \N in a character class; see crlf.
 	newline bool
 
-	// params are the parameters of the rule being read, which are all the
-	// variables it can use.
+	// params are the parameters of the rule being read, and mys the names
+	// of the variables it has declared so far with :my. They're all it can
+	// use, but for dynamic ones.
 	params []param
+	mys    []string
+
+	// pattern is whether a pattern list's pattern is being read, which has
+	// no rule for a :my to be in.
+	pattern bool
 
 	// nothing is the atom just read, as written, if it matches no text and
 	// isn't in brackets, so can't be quantified; see quantifier.
@@ -360,7 +366,7 @@ func (p *parser) rules(g *Grammar) {
 			p.fail("%s is declared twice", rname)
 		}
 		p.ws()
-		p.params = nil
+		p.params, p.mys = nil, nil
 		if p.eat("(") {
 			p.signature()
 		}
@@ -552,6 +558,10 @@ func (p *parser) sequence() Node {
 		if p.commitColon() {
 			p.fail("a : on its own stops backtracking into the atom before it, and there's no atom before this one")
 		}
+		if p.atMy() {
+			items = append(items, p.my())
+			continue
+		}
 		if p.peek(":") {
 			m, sig := p.adverbs()
 			if sig != nil {
@@ -623,7 +633,7 @@ func (p *parser) spacedTerm() Node {
 func (p *parser) adverbs() (*mode, *bool) {
 	m := &mode{}
 	var sig *bool
-	for p.ws(); p.eat(":"); p.ws() {
+	for p.ws(); !p.atMy() && p.eat(":"); p.ws() {
 		on := !p.eat("!")
 		switch name := p.ident(); name {
 		case "i", "ignorecase":
@@ -632,6 +642,8 @@ func (p *parser) adverbs() (*mode, *bool) {
 			m.ratchet = &on
 		case "s", "sigspace":
 			sig = &on
+		case "our", "let", "temp", "state", "constant":
+			p.fail(":%s isn't supported: declare a variable with :my", name)
 		default:
 			p.fail("unknown adverb :%s", name)
 		}
@@ -1082,6 +1094,10 @@ func (p *parser) assertion() Node {
 			p.fail("@%s is a word list, of phrases to match as text, with @%s; <@%s> is for a grammar.PatternList", name, name, name)
 		}
 		p.fail("there's no pattern list @%s: pass a grammar.PatternList to Compile", name)
+	}
+	if p.peek("$") || p.peek("{") {
+		p.fail("<%c…>, a pattern made as the text is matched, isn't supported: a variable, $name, matches its value as text, "+
+			"and a grammar.PatternList has patterns that are data", p.src[p.i])
 	}
 	silent := p.eat(".")
 	name := p.ident()

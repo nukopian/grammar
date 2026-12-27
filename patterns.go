@@ -56,7 +56,7 @@ func (l *PatternList) useName() string { return l.name }
 
 // compilePattern reads one pattern as the body of a regex.
 func compilePattern(pat string) (n Node, err error) {
-	p := &parser{src: []rune(nfc(pat)), grammars: map[string]*Grammar{}, lists: map[string]*WordList{}}
+	p := &parser{src: []rune(nfc(pat)), grammars: map[string]*Grammar{}, lists: map[string]*WordList{}, pattern: true}
 	defer func() {
 		if r := recover(); r != nil {
 			pe, ok := r.(parseError)

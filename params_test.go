@@ -32,15 +32,12 @@ func TestParamErrors(t *testing.T) {
 		{`token TOP { "a$c" }`, "$c isn't declared"},
 		{`token TOP { <a('x')> $c }; token a($c) { $c }`, "$c isn't declared"},
 		{`token a($c) { $c }; token TOP { $c }`, "$c isn't declared"},
-		{`token TOP { $*CUR }`, "dynamic variables, such as $*CUR, aren't supported"},
-		{`token TOP { "$*CUR" }`, "dynamic variables, such as $*CUR, aren't supported"},
 		// Parameters.
 		{`token TOP { x }; token a($c, $c) { $c }`, "$c is declared twice"},
 		{`token TOP { x }; token a($c?, $d) { $c }`, "$d must come before the parameters that can be left out"},
 		{`token TOP { x }; token a(:$c) { $c }`, "a parameter here is $name"},
 		{`token TOP { x }; token a(Str $c) { $c }`, "a parameter here is $name"},
 		{`token TOP { x }; token a(@c) { x }`, "a parameter here is $name"},
-		{`token TOP { x }; token a($*c) { x }`, "a parameter here is $name"},
 		{`token TOP { x }; token a($c where 1) { x }`, "a parameter here is $name"},
 		{`token TOP { x }; token a($c = $d, $d = 1) { x }`, "$d isn't declared"},
 		{`token TOP { x }; token a($c = $<q>) { x }`, "$<q> can't be a default"},
@@ -75,7 +72,7 @@ func TestParamErrors(t *testing.T) {
 		{`token TOP { { say 1 } x }`, "code blocks aren't supported, but for an empty one, {}"},
 		{`token TOP { x {}+ }`, "{} matches no text, so it can't be repeated"},
 		// A pattern in a variable.
-		{`token TOP { x }; token a($c) { <$c> }`, "expected a name"},
+		{`token TOP { x }; token a($c) { <$c> }`, "<$…>, a pattern made as the text is matched, isn't supported"},
 	} {
 		_, err := Compile("grammar G { "+c.src+" }", atMost)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
