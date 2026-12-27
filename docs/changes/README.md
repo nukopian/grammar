@@ -80,7 +80,7 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [Rule parameters](2026-0043-rule-parameters.md)
-  (roadmap 2026-0043), in progress
+  (roadmap 2026-0043), unreleased
 - [Rule parameters and dynamic variables](2026-0008-rule-parameters-and-dynamic-variables.md),
   the decisions (roadmap 2026-0008), split into 2026-0043 and 2026-0044
 - [A rejected search allocates nothing](2026-0027-a-rejected-search-allocates-nothing.md)

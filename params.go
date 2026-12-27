@@ -95,7 +95,7 @@ func (v capVal) eval(st *state, c *capList) arg {
 	return arg{}
 }
 
-func (v capVal) String() string { return describe(backref{v.key}, false) }
+func (v capVal) String() string { return describe(backref(v), false) }
 
 // eval joins the parts; one with no value adds nothing, as in Raku.
 func (v joinVal) eval(st *state, c *capList) arg {
@@ -136,7 +136,7 @@ func valueOf(x any) val {
 	case lit:
 		return text(string(x.rs))
 	case backref:
-		return capVal{x.key}
+		return capVal(x)
 	case *textOf:
 		return x.v
 	case seq:

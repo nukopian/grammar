@@ -48,6 +48,7 @@ guide says a grammar prints something, it does.
   - [Brackets that belong together](#brackets-that-belong-together)
   - [Captures by position](#captures-by-position)
   - [Matching the same text again](#matching-the-same-text-again)
+  - [A rule that takes arguments](#a-rule-that-takes-arguments)
   - [Naming a capture once](#naming-a-capture-once)
   - [A capture that's always there](#a-capture-thats-always-there)
   - [Giving back: tokens and regexes](#giving-back-tokens-and-regexes)
@@ -80,6 +81,7 @@ guide says a grammar prints something, it does.
   - [Watching a parse](#watching-a-parse)
 - [Grammars built in Go](#grammars-built-in-go)
   - [A grammar in Go](#a-grammar-in-go)
+  - [Parameters in Go](#parameters-in-go)
   - [Finding mistakes sooner](#finding-mistakes-sooner)
   - [Roles, protos and extensions in Go](#roles-protos-and-extensions-in-go)
   - [Every piece of the syntax in Go](#every-piece-of-the-syntax-in-go)
@@ -1393,6 +1395,260 @@ grammar Quoted {
 'Analyst" opens with one kind of quote and closes with the other, so it
 isn't a title.
 
+### A rule that takes arguments
+
+A posting is full of labelled fields: salary, hours, location. Rather than
+write a rule for each, write one that's told the label.
+
+<!-- recipe: ExampleCompile_parameters -->
+```go
+g := grammar.MustCompile(`
+grammar Posting {
+    token TOP { <salary=.field('Salary')> \n <hours=.field('Hours', ' =', 'hours')> }
+    token field($label, $sep = ':', $unit?) {
+        $label $sep \h* $<value>=[ \N+? ] [ \h* $unit ]? $$
+    }
+}`)
+m := g.Parse("Salary: £45k\nHours = 37.5 hours")
+fmt.Printf("%q\n", m.At("salary.value.~").Str())
+fmt.Printf("%q\n", m.At("hours.value.~").Str())
+```
+
+```
+"£45k"
+"37.5"
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A rule that takes arguments: field matches any labelled field, given its
+// label, what comes between the two if it isn't a colon, and a unit to
+// leave out of the value, if there is one.
+func main() {
+	g := grammar.MustCompile(`
+grammar Posting {
+    token TOP { <salary=.field('Salary')> \n <hours=.field('Hours', ' =', 'hours')> }
+    token field($label, $sep = ':', $unit?) {
+        $label $sep \h* $<value>=[ \N+? ] [ \h* $unit ]? $$
+    }
+}`)
+	m := g.Parse("Salary: £45k\nHours = 37.5 hours")
+	fmt.Printf("%q\n", m.At("salary.value.~").Str())
+	fmt.Printf("%q\n", m.At("hours.value.~").Str())
+}
+```
+
+</details>
+
+`field` has three parameters, and matches the text it's given for each.
+`$sep` has a default, so the salary's call leaves it out. `$unit`, with a
+`?`, can be left out too, and then matches nothing, so the brackets around
+it are skipped. The text can have any characters in it: "C++" as a label
+means C and two plus signs.
+
+A parameter can go in a string in double quotes too, which is how a rule
+passes on a little more than it was given. That's all it takes to read a
+list nested by its indentation:
+
+<!-- recipe: ExampleCompile_indentation -->
+```go
+g := grammar.MustCompile(`
+grammar Skills {
+    token TOP { <item('')>+ }
+    token item($indent) { $indent '- ' $<name>=[ \N+ ] \n <item("$indent  ")>* }
+}`)
+m := g.Parse(`- Languages
+  - Go
+  - Raku
+- Databases
+  - SQL
+    - Postgres
+`)
+var show func(items []*scalar.SV, depth int)
+show = func(items []*scalar.SV, depth int) {
+	for _, item := range items {
+		fmt.Printf("%d %s\n", depth, item.At("name.~"))
+		show(item.At("item").AV().Items(), depth+1)
+	}
+}
+show(m.At("item").AV().Items(), 1)
+```
+
+```
+1 Languages
+2 Go
+2 Raku
+1 Databases
+2 SQL
+3 Postgres
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// A list nested by its indentation: each level passes on its own, and two
+// spaces more, so an item belongs to the one it's indented under.
+func main() {
+	g := grammar.MustCompile(`
+grammar Skills {
+    token TOP { <item('')>+ }
+    token item($indent) { $indent '- ' $<name>=[ \N+ ] \n <item("$indent  ")>* }
+}`)
+	m := g.Parse(`- Languages
+  - Go
+  - Raku
+- Databases
+  - SQL
+    - Postgres
+`)
+	var show func(items []*scalar.SV, depth int)
+	show = func(items []*scalar.SV, depth int) {
+		for _, item := range items {
+			fmt.Printf("%d %s\n", depth, item.At("name.~"))
+			show(item.At("item").AV().Items(), depth+1)
+		}
+	}
+	show(m.At("item").AV().Items(), 1)
+}
+```
+
+</details>
+
+Each `item` matches the items below it with its own indent and two more
+spaces, so "Postgres" goes under "SQL", and "Databases", with no indent,
+starts again at the top.
+
+You can pass on what a rule has just matched, such as a mark that has to
+be matched again at the other end:
+
+<!-- recipe: ExampleCompile_passedCapture -->
+```go
+const quoted = `
+grammar Quoted {
+    token TOP { <open> $<title>=[ \w+ ] {} <close($<open>)> }
+    token open { '"' | '*' }
+    token close($mark) { $mark }
+}`
+g := grammar.MustCompile(quoted)
+fmt.Println(g.Find(`Role: "Analyst*, *Engineer*`).At("title.~"))
+_, err := grammar.Compile(strings.Replace(quoted, "{}", "", 1))
+fmt.Println(err)
+```
+
+```
+Engineer
+grammar: line 3, column 60: in TOP: $<open> isn't ready to use here, as in Raku: put {} between its capture and here
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// A capture passed to a rule, which needs an empty block, {}, between the
+// two, in Raku as here.
+func main() {
+	const quoted = `
+grammar Quoted {
+    token TOP { <open> $<title>=[ \w+ ] {} <close($<open>)> }
+    token open { '"' | '*' }
+    token close($mark) { $mark }
+}`
+	g := grammar.MustCompile(quoted)
+	fmt.Println(g.Find(`Role: "Analyst*, *Engineer*`).At("title.~"))
+	_, err := grammar.Compile(strings.Replace(quoted, "{}", "", 1))
+	fmt.Println(err)
+}
+```
+
+</details>
+
+The `{}` is an empty block of Raku code, which does nothing itself. Raku
+brings a rule's captures up to date only when it runs some code, so without
+one, `$<open>` would have nothing in it. Raku doesn't tell you; the match
+just fails. Here, the grammar won't compile until you add it.
+
+Go can pass a value too, to the rule a match starts at. This grammar finds
+pay in whichever currency you ask for:
+
+<!-- recipe: ExampleArgs -->
+```go
+pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP($currency) { $currency <amount> }
+    token amount { \d+ k? }
+}`)
+text := "£45k in London, €50k in Dublin or US$60k in Austin"
+for _, currency := range []string{"£", "€", "US$"} {
+	fmt.Println(currency, pay.Find(text, grammar.Args(currency)).At("amount.~"))
+}
+```
+
+```
+£ 45k
+€ 50k
+US$ 60k
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// One grammar for every currency: the rule a search starts at takes the
+// currency, and Args gives it.
+func main() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP($currency) { $currency <amount> }
+    token amount { \d+ k? }
+}`)
+	text := "£45k in London, €50k in Dublin or US$60k in Austin"
+	for _, currency := range []string{"£", "€", "US$"} {
+		fmt.Println(currency, pay.Find(text, grammar.Args(currency)).At("amount.~"))
+	}
+}
+```
+
+</details>
+
+You compile it once, and `Args` gives `TOP` its currency at each search.
+
 ### Naming a capture once
 
 You met `<min=money>` in the tour, and saw the match keep it under
@@ -1957,6 +2213,69 @@ grammar Band {
 captures it reads, `min` and `max`, so only those are built for it.
 The function reads text, so this recipe runs in Raku too, with the same
 check written as a Raku sub.
+
+If a rule takes arguments (see [A rule that takes
+arguments](#a-rule-that-takes-arguments)), its check can be given them.
+Make the function with `grammar.AssertionWith`, and pass them after the
+match:
+
+<!-- recipe: ExampleAssertionWith -->
+```go
+atMost := grammar.AssertionWith("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
+	return scalar.NumCmp(m.At("~"), args[0]) <= 0
+})
+g := grammar.MustCompile(`
+grammar Shifts {
+    token TOP { <hours=.number(24)> ' hours, ' <days=.number: 7> ' days' }
+    token number($max) { \d+ <?{ atMost($/, $max) }> }
+}`, atMost)
+for _, text := range []string{"12 hours, 4 days", "48 hours, 4 days", "8 hours, 9 days"} {
+	fmt.Printf("%-16s %v\n", text, g.Parse(text).Defined())
+}
+```
+
+```
+12 hours, 4 days true
+48 hours, 4 days false
+8 hours, 9 days  false
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// A check given values as well as the match: each call of number sets its
+// own limit, and atMost is told it.
+func main() {
+	atMost := grammar.AssertionWith("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
+		return scalar.NumCmp(m.At("~"), args[0]) <= 0
+	})
+	g := grammar.MustCompile(`
+grammar Shifts {
+    token TOP { <hours=.number(24)> ' hours, ' <days=.number: 7> ' days' }
+    token number($max) { \d+ <?{ atMost($/, $max) }> }
+}`, atMost)
+	for _, text := range []string{"12 hours, 4 days", "48 hours, 4 days", "8 hours, 9 days"} {
+		fmt.Printf("%-16s %v\n", text, g.Parse(text).Defined())
+	}
+}
+```
+
+</details>
+
+The same rule reads both numbers, with a limit of 24 for one and 7 for the
+other. `<days=.number: 7>` is Raku's other way to write a call with
+arguments, and does the same as `<days=.number(7)>`. Your function gets them after the match, in the order they're
+written.
 
 ## Getting values out
 
@@ -3571,6 +3890,78 @@ grammar Pay {
 `Class` takes any Go function from a character to a bool, so `\d` is
 `unicode.IsDigit` here. `Alias` is `<min=money>`, `Silent` is `<.sep>`,
 and `Named` is `$<k>=[ … ]`.
+
+### Parameters in Go
+
+A rule built in Go can take [arguments](#a-rule-that-takes-arguments) too.
+Wrap its body in `Params`, with the parameters as Raku writes them.
+
+<!-- recipe: ExampleParams -->
+```go
+atMost := func(m *scalar.SV, args ...*scalar.SV) bool {
+	return scalar.NumCmp(m.At("0.~"), args[0]) <= 0
+}
+g := grammar.New("Week").
+	Token("TOP", grammar.Seq(
+		grammar.CallWith("field", "Hours", 40), grammar.Lit(", "),
+		grammar.SilentWith("field", "Days", 7, 3))).
+	Token("field", grammar.Params(grammar.Seq(
+		grammar.Var("label"), grammar.Lit(": "), grammar.Capture(grammar.Plus(grammar.Digit)),
+		grammar.AssertWith("atMost", atMost, grammar.Var("max")),
+		grammar.AssertNotWith("atMost", atMost, grammar.Var("over")),
+	), "$label, $max, $over = 0"))
+for _, text := range []string{"Hours: 37, Days: 5", "Hours: 37, Days: 3", "Hours: 50, Days: 5"} {
+	fmt.Printf("%s: %q\n", text, g.Parse(text).At("field.0.~").Str())
+}
+```
+
+```
+Hours: 37, Days: 5: "37"
+Hours: 37, Days: 3: ""
+Hours: 50, Days: 5: ""
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+// The same in Go: Params says what a rule takes, as Raku writes it, Var is
+// one of them, and CallWith passes it.
+func main() {
+	atMost := func(m *scalar.SV, args ...*scalar.SV) bool {
+		return scalar.NumCmp(m.At("0.~"), args[0]) <= 0
+	}
+	g := grammar.New("Week").
+		Token("TOP", grammar.Seq(
+			grammar.CallWith("field", "Hours", 40), grammar.Lit(", "),
+			grammar.SilentWith("field", "Days", 7, 3))).
+		Token("field", grammar.Params(grammar.Seq(
+			grammar.Var("label"), grammar.Lit(": "), grammar.Capture(grammar.Plus(grammar.Digit)),
+			grammar.AssertWith("atMost", atMost, grammar.Var("max")),
+			grammar.AssertNotWith("atMost", atMost, grammar.Var("over")),
+		), "$label, $max, $over = 0"))
+	for _, text := range []string{"Hours: 37, Days: 5", "Hours: 37, Days: 3", "Hours: 50, Days: 5"} {
+		fmt.Printf("%s: %q\n", text, g.Parse(text).At("field.0.~").Str())
+	}
+}
+```
+
+</details>
+
+`Var` is one of the rule's parameters. `CallWith` calls a rule with
+arguments, and `SilentWith` does the same without capturing it, so `field`
+here is the hours. `AssertWith` goes on when its function says yes, and
+`AssertNotWith` when it says no: three days isn't over the three it's
+given, so the second text doesn't match.
 
 ### Finding mistakes sooner
 

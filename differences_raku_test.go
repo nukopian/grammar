@@ -117,7 +117,56 @@ G.parse('12y', :actions(A)); say $n`,
 		raku:       `grammar G { token TOP { \d+ <?{ $/ < 80 }> } }; say ~G.parse('40')`,
 		rakuPrints: "40",
 		grammar:    func() string { return compiled(`grammar G { token TOP { \d+ <?{ $/ < 80 }> } }`) },
-		prints:     `grammar: line 1, column 33: a code assertion here can only call a Go function with the match, as <?{ name($/) }>, the function passed to Compile as grammar.Assertion("name", fn)`,
+		prints:     `grammar: line 1, column 33: a code assertion here can only call a Go function with the match, as <?{ name($/) }>, or with values after it, as <?{ name($/, $max) }>, the function passed to Compile as grammar.Assertion("name", fn)`,
+	},
+	{
+		row:        "A call with too few arguments, or too many, is an error,",
+		raku:       `grammar G { token TOP { a || <b('x')> }; token b { b } }; say ~G.parse('a')`,
+		rakuPrints: "a",
+		grammar:    func() string { return compiled(`grammar G { token TOP { a || <b('x')> }; token b { b } }`) },
+		prints:     `grammar G: rule TOP calls <b> with 1 argument, but it takes none`,
+	},
+	{
+		row:        "A capture passed on before it's ready is an error.",
+		raku:       `grammar G { token TOP { <q> \w <c($<q>)> }; token q { \W }; token c($q) { $q } }; say so G.parse('"a"')`,
+		rakuPrints: "False",
+		grammar: func() string {
+			return compiled(`grammar G { token TOP { <q> \w <c($<q>)> }; token q { \W }; token c($q) { $q } }`)
+		},
+		prints: `grammar: line 1, column 43: in TOP: $<q> isn't ready to use here, as in Raku: put {} between its capture and here`,
+	},
+	{
+		row: "A `regex` that takes arguments can be backtracked into.",
+		raku: `grammar G { regex TOP { <a('x')> xy }; regex a($c) { \w+ $c } }
+say (try ~G.parse('axxxy')) // 'dies'`,
+		rakuPrints: "dies",
+		grammar: func() string {
+			return grammar.MustCompile(`grammar G { regex TOP { <a('x')> xy }; regex a($c) { \w+ $c } }`).Parse("axxxy").At("~").Str()
+		},
+		prints: "axxxy",
+	},
+	{
+		row: "A variable in a lookbehind is read forwards.",
+		raku: `grammar G { token TOP { <a('ab')> }; token a($c) { ab <?after $c> c } }
+grammar H { token TOP { <a('ba')> }; token a($c) { ab <?after $c> c } }
+say so(G.parse('abc')), ' ', so(H.parse('abc'))`,
+		rakuPrints: "False True",
+		grammar: func() string {
+			const a = ` }; token a($c) { ab <?after $c> c } }`
+			g, h := grammar.MustCompile(`grammar G { token TOP { <a('ab')>`+a), grammar.MustCompile(`grammar H { token TOP { <a('ba')>`+a)
+			return fmt.Sprint(g.Parse("abc").Defined(), " ", h.Parse("abc").Defined())
+		},
+		prints: "true false",
+	},
+	{
+		row:        "`{ … }` in double quotes is text,",
+		raku:       `grammar G { token TOP { "{1 + 1}" } }; say so(G.parse('2')), ' ', so(G.parse('{1 + 1}'))`,
+		rakuPrints: "True False",
+		grammar: func() string {
+			g := grammar.MustCompile(`grammar G { token TOP { "{1 + 1}" } }`)
+			return fmt.Sprint(g.Parse("2").Defined(), " ", g.Parse("{1 + 1}").Defined())
+		},
+		prints: "false true",
 	},
 	{
 		row:    "A repeat of something that matches no text stops repeating,",

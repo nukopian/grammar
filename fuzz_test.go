@@ -22,7 +22,8 @@ func FuzzCompile(f *testing.F) {
 		f.Add(c.Src)
 	}
 	for _, src := range []string{`grammar G { token TOP { <[a..`, `grammar G { rule TOP { a ** 3..1 } }`, `role R {`,
-		`grammar G { token TOP { a <?{ f($/) }> <!{f( $/ )}> } }`, `grammar G { token TOP { <?{ f($/`} {
+		`grammar G { token TOP { a <?{ f($/) }> <!{f( $/ )}> } }`, `grammar G { token TOP { <?{ f($/`,
+		`grammar G { token TOP { <a(`, `grammar G { token a($c, $d = "$c`, `grammar G { token TOP { "$<q>$0$*x" {} } }`} {
 		f.Add(src)
 	}
 	f.Fuzz(func(t *testing.T, src string) {
@@ -42,6 +43,15 @@ var fuzzAssertion = Assertion("f", func(m *scalar.SV) bool {
 	}
 	return n%2 == 0
 }, "c")
+
+// fuzzAssertionWith is one given values, <?{ g($/, $0, 'x') }>.
+var fuzzAssertionWith = AssertionWith("g", func(m *scalar.SV, args ...*scalar.SV) bool {
+	n := utf8.RuneCountInString(m.At("~").Str())
+	for _, a := range args {
+		n += utf8.RuneCountInString(a.Str())
+	}
+	return n%2 == 0
+})
 
 // fuzzList is a word list for fuzzed grammars to use, as @w.
 func fuzzList() *WordList {
@@ -91,6 +101,12 @@ var fuzzMatchSeeds = [][2]string{
 	// it, and a lookaround's.
 	{`[ <c> <?{ f($/) }> ]+ <!{ f($/) }>`, "abcab"},
 	{`( \w+ <?{ f($/) }> ) <?before <c> <?{ f($/) }>> \w`, "xyzab"},
+	// Rules with parameters: <v>, which passes its own on, and <u>, a regex
+	// that <t> backtracks into.
+	{`<v('x')>+ % ',' <.v: 'a+', 1>`, "xxb,xxba+a+1"},
+	{`<c> {} '-' <v($<c>, "$<c>!")>`, "ab-abab!"},
+	{`:i <v("\$a")> | <t('b')> $`, "abcb"},
+	{`(\w) {} <v($0)>? "$0"* <?{ g($/, $0, 'x') }>`, "aaabaa"},
 }
 
 // fuzzGrammar is FuzzMatch's grammar around a fuzzed rule body. Its
@@ -100,7 +116,9 @@ var fuzzMatchSeeds = [][2]string{
 func fuzzGrammar(body string) (*Grammar, error) {
 	g, err := Compile("grammar F { token TOP { "+body+" }; token a { x }; rule b { y z }; token c { <[a..c]>+ }; "+
 		"proto token p {*}; token p:sym<x> { <sym> }; token p:sym<xy> { xy <c>? }; "+
-		"regex r { <a> <c> || <a> <?{ f($/) }> }; regex s { <r> <c> }; token e { x } }", fuzzList(), fuzzPatterns, fuzzAssertion)
+		"regex r { <a> <c> || <a> <?{ f($/) }> }; regex s { <r> <c> }; token e { x }; "+
+		"token v($c, $d = 'b') { $c <w($d, $c)>? $d }; token w($c, $e) { \"$e$c\" | $e }; "+
+		"regex t($c) { <u($c)> \\w? $c }; regex u($d) { <[a..c]>+ $d? } }", fuzzList(), fuzzPatterns, fuzzAssertion, fuzzAssertionWith)
 	if err != nil {
 		return nil, err
 	}

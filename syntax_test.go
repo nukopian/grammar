@@ -80,6 +80,16 @@ var syntaxFeatures = []struct{ name, pattern, sample string }{
 	{"named capture ($<k>=)", `\$<\w+>=`, "token x { $<k>=[ a ] }"},
 	{"named capture with captures ($<k>=( … ))", `\$<\w+>=\(`, "token x { $<k>=( a ) }"},
 	{"backreference ($<k> $0)", `\$<\w+>([^=]|$)|\$\d`, "token x { $<q>=a $<q> }"},
+
+	// Rules that take arguments
+	{"parameters (token f($a))", `\b(token|regex|rule)\s+\w+\(\$`, "token x($a) { b }"},
+	{"parameter with a default ($a = …)", `[(,]\s*\$\w+ = `, "token x($a = 1) { b }"},
+	{"parameter that can be left out ($a?)", `[(,]\s*\$\w+\?`, "token x($a?) { b }"},
+	{"arguments (<f(…)>)", `<[.?!]?(\w+=\.?)?\w+\(`, "token x { <y(1)> }"},
+	{"arguments after a colon (<f: …>)", `<[.?!]?(\w+=\.?)?\w+: `, "token x { <y: 1> }"},
+	{"variable ($a)", `(^|[{\s])\$[A-Za-z]\w*($|[\s?*+])`, "token x($a) { $a }"},
+	{"variable in a string (\"$a\")", `"[^"]*\$[A-Za-z][^"]*"`, "token x($a) { \"b$a\" }"},
+	{"empty block ({})", `\{\}`, "token x { <y> {} b }"},
 }
 
 // syntaxNotYet is the syntax no recipe shows yet.
@@ -94,8 +104,10 @@ func TestSyntaxPatterns(t *testing.T) {
 	also := map[string][]string{
 		"token":                            nil, // every sample but regex and rule declares a token
 		"regex":                            {"possessive (+: :)", "ratchet (:r :!r)"},
-		"quoted text":                      {"separator (%)", "separator, trailing allowed (%%)", "goal (~)"},
-		"call (<name>)":                    {"proto variant (:sym<…>)", "lookahead call (<?name> <!name>)"},
+		"quoted text":                      {`variable in a string ("$a")`, "separator (%)", "separator, trailing allowed (%%)", "goal (~)"},
+		"optional (?)":                     {"parameter that can be left out ($a?)"},
+		"parameters (token f($a))":         {"parameter with a default ($a = …)", "parameter that can be left out ($a?)", "variable ($a)", `variable in a string ("$a")`},
+		"call (<name>)":                    {"empty block ({})", "proto variant (:sym<…>)", "lookahead call (<?name> <!name>)"},
 		"star (*)":                         {"proto"},
 		"plus (+)":                         {"separator (%)", "separator, trailing allowed (%%)", "possessive (+: :)"},
 		"group ([ … ])":                    {"named capture ($<k>=)", "always and never (<?> <!>)"},

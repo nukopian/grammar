@@ -1,11 +1,13 @@
 # 2026-0043. Rule parameters
 
-**Status:** in progress
+**Status:** shipped, unreleased
 
 **Decisions:** settled in [2026-0008's record](2026-0008-rule-parameters-and-dynamic-variables.md),
 which has what Raku does too.
 
 **Origin:** roadmap 2026-0043, split from 2026-0008
+
+**Finished:** 2026-12-27
 
 **Started:** 2026-12-27, on the branch `experiment/2026-0043-rule-parameters`,
 from `develop`
@@ -48,3 +50,37 @@ grammars without parameters are no slower; and the documents have it.
 
 ## What happened
 
+- **Outcome:** done, against its Done when. 29 grammars in `rakuCases` match
+  as Raku's do, and `TestParamErrors` has what 50 mistakes say.
+- **Grammars without parameters are about as fast as before,** on seven
+  benchmarks, six runs each: five are within noise, and two searches,
+  `FindProse` and `FindPhrases`, are about 1% slower. jdc-lab's pipeline
+  gives the same output over 29,597 ads, in the same time. The first
+  version was worse: `Parse` was
+  4.4% slower, from a function call added between a rule call and its
+  body. It's written out twice instead.
+- **Random grammars were compared with Raku:** about 1,765, with parameters
+  passed from rule to rule, and none differed. The first two attempts
+  proved nothing, as a planted bug went unnoticed: one was cut short, and
+  the other's grammars hardly used what they were passed. The third's texts
+  are made from the parameters, and the same bug showed in 97 of 400.
+  Raku looped for ever on two, which repeat something empty.
+- **Two faults in Rakudo 2025.11 aren't copied,** and are listed as
+  differences. It dies when it backtracks into a `regex` that takes
+  arguments, as it calls it again without them. And it reads a variable
+  in a lookbehind backwards, so `<?after $c>` finds "ab" when `$c` is
+  "ba".
+- **Found on the way:** `$<k>=$<q>+` captured once, not once for each match;
+  and `"\$"` kept its backslash. Both are fixed. `"{ … }"` is text, where
+  Raku runs it, which wasn't listed as a difference and is now.
+- **More names than D7 lists:** `SilentWith`, for `<.name(…)>`, and
+  `AssertWith` and `AssertNotWith`, as a function in a grammar built in Go
+  has no other way to be given a variable. `Params` takes the parameters as
+  Raku writes them, `"$label, $sep = ':'"`, so defaults needed no name.
+- **Stricter than D4:** a capture made more than once can't be passed, nor
+  one from outside the `( … )` it's used in. Raku allows the second. Each
+  is an error that says so.
+- **Left-recursion:** a variable counts as matching something, or nested
+  brackets, `$open [ <nest($open)> | \w ]*`, would be refused. A rule given
+  an empty string can so call itself for ever, and stops at `DepthLimit`.
+- **What's left:** `:my` and dynamic variables, 2026-0044.

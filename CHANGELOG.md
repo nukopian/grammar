@@ -11,7 +11,22 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
-Nothing yet.
+- **A rule can take arguments,** as in Raku: `token field($label, $sep =
+  ':') { … }`, called as `<field('Salary')>`. One rule then does for every
+  labelled field, or a list nested by its indentation. A capture can be
+  passed, after a `{}`, as Raku needs. `Args` gives them to the rule a
+  match starts at, `AssertionWith` to a code assertion's function, and
+  `Params`, `Var`, `CallWith`, `SilentWith`, `AssertWith` and
+  `AssertNotWith` do the same for a grammar built in Go (roadmap
+  2026-0043; [record](docs/changes/2026-0043-rule-parameters.md)).
+- **A `$` before a name is a variable,** as in Raku, in a rule and in
+  double quotes. This can stop a grammar compiling: `"$k"` and `"$5"` were
+  text, and need `"\$k"` or single quotes now. `token TOP { $c }`, which
+  could never match, is an error too.
+- In double quotes, a `\` before punctuation gives the punctuation, as in
+  Raku: `"\$"` was `\$`.
+- `$<k>=$<q>+` and `$<k>=$0+` capture each match under `k`, as Raku does.
+  They captured the whole run once.
 
 ## v0.7.0 (2026-12-27)
 

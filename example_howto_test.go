@@ -1515,3 +1515,134 @@ grammar Title {
 	// {Seniority: Title:Product Manager Team:Growth Arrangement:Onsite} <nil>
 	// {Seniority:Lead Title:Software Engineer Team: Arrangement:} <nil>
 }
+
+// A rule that takes arguments: field matches any labelled field, given its
+// label, what comes between the two if it isn't a colon, and a unit to
+// leave out of the value, if there is one.
+func ExampleCompile_parameters() {
+	g := grammar.MustCompile(`
+grammar Posting {
+    token TOP { <salary=.field('Salary')> \n <hours=.field('Hours', ' =', 'hours')> }
+    token field($label, $sep = ':', $unit?) {
+        $label $sep \h* $<value>=[ \N+? ] [ \h* $unit ]? $$
+    }
+}`)
+	m := g.Parse("Salary: £45k\nHours = 37.5 hours")
+	fmt.Printf("%q\n", m.At("salary.value.~").Str())
+	fmt.Printf("%q\n", m.At("hours.value.~").Str())
+	// Output:
+	// "£45k"
+	// "37.5"
+}
+
+// A list nested by its indentation: each level passes on its own, and two
+// spaces more, so an item belongs to the one it's indented under.
+func ExampleCompile_indentation() {
+	g := grammar.MustCompile(`
+grammar Skills {
+    token TOP { <item('')>+ }
+    token item($indent) { $indent '- ' $<name>=[ \N+ ] \n <item("$indent  ")>* }
+}`)
+	m := g.Parse(`- Languages
+  - Go
+  - Raku
+- Databases
+  - SQL
+    - Postgres
+`)
+	var show func(items []*scalar.SV, depth int)
+	show = func(items []*scalar.SV, depth int) {
+		for _, item := range items {
+			fmt.Printf("%d %s\n", depth, item.At("name.~"))
+			show(item.At("item").AV().Items(), depth+1)
+		}
+	}
+	show(m.At("item").AV().Items(), 1)
+	// Output:
+	// 1 Languages
+	// 2 Go
+	// 2 Raku
+	// 1 Databases
+	// 2 SQL
+	// 3 Postgres
+}
+
+// A capture passed to a rule, which needs an empty block, {}, between the
+// two, in Raku as here.
+func ExampleCompile_passedCapture() {
+	const quoted = `
+grammar Quoted {
+    token TOP { <open> $<title>=[ \w+ ] {} <close($<open>)> }
+    token open { '"' | '*' }
+    token close($mark) { $mark }
+}`
+	g := grammar.MustCompile(quoted)
+	fmt.Println(g.Find(`Role: "Analyst*, *Engineer*`).At("title.~"))
+	_, err := grammar.Compile(strings.Replace(quoted, "{}", "", 1))
+	fmt.Println(err)
+	// Output:
+	// Engineer
+	// grammar: line 3, column 60: in TOP: $<open> isn't ready to use here, as in Raku: put {} between its capture and here
+}
+
+// One grammar for every currency: the rule a search starts at takes the
+// currency, and Args gives it.
+func ExampleArgs() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP($currency) { $currency <amount> }
+    token amount { \d+ k? }
+}`)
+	text := "£45k in London, €50k in Dublin or US$60k in Austin"
+	for _, currency := range []string{"£", "€", "US$"} {
+		fmt.Println(currency, pay.Find(text, grammar.Args(currency)).At("amount.~"))
+	}
+	// Output:
+	// £ 45k
+	// € 50k
+	// US$ 60k
+}
+
+// A check given values as well as the match: each call of number sets its
+// own limit, and atMost is told it.
+func ExampleAssertionWith() {
+	atMost := grammar.AssertionWith("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
+		return scalar.NumCmp(m.At("~"), args[0]) <= 0
+	})
+	g := grammar.MustCompile(`
+grammar Shifts {
+    token TOP { <hours=.number(24)> ' hours, ' <days=.number: 7> ' days' }
+    token number($max) { \d+ <?{ atMost($/, $max) }> }
+}`, atMost)
+	for _, text := range []string{"12 hours, 4 days", "48 hours, 4 days", "8 hours, 9 days"} {
+		fmt.Printf("%-16s %v\n", text, g.Parse(text).Defined())
+	}
+	// Output:
+	// 12 hours, 4 days true
+	// 48 hours, 4 days false
+	// 8 hours, 9 days  false
+}
+
+// The same in Go: Params says what a rule takes, as Raku writes it, Var is
+// one of them, and CallWith passes it.
+func ExampleParams() {
+	atMost := func(m *scalar.SV, args ...*scalar.SV) bool {
+		return scalar.NumCmp(m.At("0.~"), args[0]) <= 0
+	}
+	g := grammar.New("Week").
+		Token("TOP", grammar.Seq(
+			grammar.CallWith("field", "Hours", 40), grammar.Lit(", "),
+			grammar.SilentWith("field", "Days", 7, 3))).
+		Token("field", grammar.Params(grammar.Seq(
+			grammar.Var("label"), grammar.Lit(": "), grammar.Capture(grammar.Plus(grammar.Digit)),
+			grammar.AssertWith("atMost", atMost, grammar.Var("max")),
+			grammar.AssertNotWith("atMost", atMost, grammar.Var("over")),
+		), "$label, $max, $over = 0"))
+	for _, text := range []string{"Hours: 37, Days: 5", "Hours: 37, Days: 3", "Hours: 50, Days: 5"} {
+		fmt.Printf("%s: %q\n", text, g.Parse(text).At("field.0.~").Str())
+	}
+	// Output:
+	// Hours: 37, Days: 5: "37"
+	// Hours: 37, Days: 3: ""
+	// Hours: 50, Days: 5: ""
+}

@@ -238,6 +238,20 @@ func TestParamsBacktrackAndShare(t *testing.T) {
 	wg.Wait()
 }
 
+// A rule that calls itself after a variable isn't called left-recursive,
+// as nested brackets, $open [ <nest($open)> | \w ]*, need. One given
+// nothing to match first does recurse, and reaches DepthLimit.
+func TestParamsRecurse(t *testing.T) {
+	g := MustCompile(`grammar G { token TOP { <n('(')> | <n('')> }; token n($o) { $o <n($o)>? \w } }`)
+	if _, err := g.ParseErr("((ab"); err == nil || !strings.Contains(err.Error(), "match too deep") {
+		t.Errorf("ParseErr = %v, want a DepthLimitError", err)
+	}
+	h := MustCompile(`grammar H { token TOP { <n('(')> }; token n($o) { $o <n($o)>? \w } }`)
+	if !h.Parse("((ab").Defined() {
+		t.Error("a rule that calls itself after a variable doesn't match")
+	}
+}
+
 // A trace shows a rule with parameters as any other, and changes nothing.
 func TestTraceParams(t *testing.T) {
 	g := MustCompile(`grammar G { token TOP { <a('x')> <a('y')> }; token a($c) { $c } }`)

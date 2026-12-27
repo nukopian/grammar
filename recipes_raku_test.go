@@ -121,6 +121,42 @@ var recipeTexts = map[string]recipeRaku{
 			return num(m.At("min")) <= num(m.At("max"))
 		}, "min", "max")},
 	},
+	"ExampleCompile_parameters":    {texts: []string{"Salary: £45k\nHours = 37.5 hours", "Salary: £45k\nHours: 37.5"}},
+	"ExampleCompile_indentation":   {texts: []string{"- Languages\n  - Go\n  - Raku\n- Databases\n  - SQL\n    - Postgres\n"}},
+	"ExampleCompile_passedCapture": {texts: []string{`Role: "Analyst*, *Engineer*`}},
+	"ExampleArgs":                  {skip: "its TOP takes an argument, which only Args gives; TestArgsMatchRaku runs it"},
+	"ExampleAssertionWith": {
+		texts: []string{"12 hours, 4 days", "48 hours, 4 days", "8 hours, 9 days"},
+		raku:  `sub atMost($/, $max) { $/ <= $max }`,
+		checks: []grammar.Use{grammar.AssertionWith("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
+			return scalar.NumCmp(m.At("~"), args[0]) <= 0
+		})},
+	},
+}
+
+// What Args gives a rule is what Raku's :args does.
+func TestArgsMatchRaku(t *testing.T) {
+	const src = `grammar Pay { token TOP($currency, $k = 'k') { $currency <amount> $k }; token amount { \d+ } }`
+	g := grammar.MustCompile(src)
+	var got []string
+	for _, c := range []struct {
+		text string
+		args []any
+	}{{"£45k", []any{"£"}}, {"£45k", []any{"€"}}, {"US$60K", []any{"US$", "K"}}, {"245k", []any{2}}} {
+		got = append(got, fmt.Sprint(g.Parse(c.text, grammar.Args(c.args...)).Defined()))
+	}
+	if s := strings.Join(got, " "); s != "true false true true" {
+		t.Errorf("grammar gives %s", s)
+	}
+	if _, err := exec.LookPath("raku"); err != nil {
+		t.Skip("raku isn't installed")
+	}
+	out, err := exec.Command("raku", "-e", src+`
+say (G("£45k", "£"), G("£45k", "€"), G('US$60K', 'US$', "K"), G("245k", 2)).join(" ").lc;
+sub G($t, *@a) { so Pay.parse($t, :args(@a)) }`).CombinedOutput()
+	if s := strings.TrimSpace(string(out)); err != nil || s != strings.Join(got, " ") {
+		t.Errorf("Raku gives %s (%v)", s, err)
+	}
 }
 
 func TestRecipesMatchRaku(t *testing.T) {

@@ -169,7 +169,7 @@ finds prices with them.
 
 | In Raku's syntax | In Go | Matches |
 |---|---|---|
-| `'£'`, `"a\tb"`, `abc` | `Lit("£")` | that text |
+| `'£'`, `"a\tb"`, `abc` | `Lit("£")` | that text. In double quotes, `\n` and `\t` are a new line and a tab, and `$name` is a [variable](#rule-parameters): write `\$` for a dollar sign |
 | `\-`, `\[` | `Lit("-")` | that punctuation character |
 | `.` | `AnyChar` | any character, a new line included |
 | `\d` `\w` `\s` | `Digit`, `Word`, `Space` | a digit, a word character (a letter, a digit or `_`) and whitespace, in any script |
@@ -368,6 +368,7 @@ lists](HOWTO.md#word-lists), [pattern lists](HOWTO.md#pattern-lists),
 | `<@name>` | | the longest match of any pattern in a [pattern list](#pattern-lists) |
 | | `Re(pattern)` | a regex in Perl's syntax, as one piece |
 | `<?{ name($/) }>`, `<!{ name($/) }>` | `Assert(name, fn, reads...)`, `AssertNot(name, fn, reads...)` | no text, going on only if a Go function says yes, or no; see [Code assertions](#code-assertions) |
+| `<?{ name($/, $max) }>`, `<!{ name($/, $max) }>` | `AssertWith(name, fn, Var("max"))`, `AssertNotWith(name, fn, Var("max"))` | the same, with values for the function as well as the match |
 
 ### Spaces in rules
 
@@ -490,7 +491,7 @@ brackets:
 |---|---|
 | `$<k>=[ … ]?`, `$<k>=\d+` | One `k`, always there, as the quantifier is inside the capture. When the group didn't match, `k` is an empty match. |
 | `[ $<k>=[ … ] ]?` | `k` only when it matched. |
-| `$<k>=( … )*`, `$<k>=<name>+`, `$<k>=@list ** 2` | A list of `k`, one for each match, as the quantifier repeats the capture. In Go, that's `Star(Named("k", Capture(x)))` and the like. |
+| `$<k>=( … )*`, `$<k>=<name>+`, `$<k>=@list ** 2`, `$<k>=$<q>+` | A list of `k`, one for each match, as the quantifier repeats the capture. In Go, that's `Star(Named("k", Capture(x)))` and the like. |
 | `$<k>=( … )?`, `$<k>=<name>?` | One `k`, or none. |
 
 The guide's [A capture that's always
@@ -499,6 +500,56 @@ there](HOWTO.md#a-capture-thats-always-there) uses the first.
 **Rules that are already there.** Every grammar has Raku's built-in
 rules: `<ws>`, `<alpha>` (a letter or `_`), `<digit>`, `<alnum>`,
 `<upper>`, `<lower>`, `<space>` and `<punct>`.
+
+### Rule parameters
+
+A rule can take arguments, so that one rule does for text that differs
+only in part: a label, a closing mark, an indent. The guide's [A rule that
+takes arguments](HOWTO.md#a-rule-that-takes-arguments) has four, and
+[Parameters in Go](HOWTO.md#parameters-in-go) builds some in Go.
+
+| In Raku's syntax | In Go | What it is |
+|---|---|---|
+| `token f($a, $b) { … }` | `Params(x, "$a, $b")` | a rule that takes two arguments |
+| `token f($a = 'x') { … }` | `Params(x, "$a = 'x'")` | one with a default. It can use the parameters before it |
+| `token f($a?) { … }` | `Params(x, "$a?")` | one that can be left out |
+| `$a` | `Var("a")` | the text of the value, whatever characters are in it |
+| `"$a: "` | `Seq(Var("a"), Lit(": "))` | the text, with the value in it |
+| `<f('x', 2)>`, `<f: 'x', 2>` | `CallWith("f", "x", 2)` | a call with arguments, captured as `f`. The other ways to call a rule, such as `<.f('x')>` and `<a=f('x')>`, take them too |
+| `<.f('x')>` | `SilentWith("f", "x")` | the same, not captured |
+| `{}` | | nothing: an empty block, which Raku needs before a capture is passed |
+
+**A value** is a string, a number, a variable, or a capture: `$<q>` or
+`$0`, whose text is passed. A number's text is as Raku writes it, so
+`1.50` is "1.5". Other Raku code is an error. In Go, a value is a string, a
+number, `Var("a")`, `Backref("q")`, or a `Seq` of those and `Lit`s, which
+are joined.
+
+**A variable follows `:i`,** as text does, though a backreference
+doesn't. It takes a quantifier, and `$<k>=$a+` captures a list of `k`, one
+for each match. A variable with no value, from a parameter that was left
+out, matches nothing, but in a string it's empty.
+
+**A rule sees only its own parameters.** To let a rule it calls have one,
+pass it on. An extension's version of a rule can take different ones, as
+long as every call still suits it.
+
+**A capture is ready to pass once some code has run,** in Raku, so
+`<q> \w+ {} <close($<q>)>` needs its `{}`. A [code
+assertion](#code-assertions) will do instead. Without either, Raku passes
+nothing, and the match fails; here, it's an error when the grammar
+compiles. So is passing a capture that's made more than once, as in
+`<q>+`, or one from outside the `( … )` the call is in. Grammars built in
+Go don't need the block.
+
+**Protos can't take arguments,** as Raku doesn't pass them on to the
+variants.
+
+**`Args` starts a match at a rule that takes arguments,** as Raku's
+`:args` does: `g.Find(text, Args("£"))`. Too few or too many panics.
+
+**In failure reports,** a variable is shown with its value: "expected '£'
+($currency)".
 
 ### Code assertions
 
@@ -647,6 +698,12 @@ search with a check like this one took 1.85 ms building every capture,
 and 1.44 ms naming two; [Engineering](#engineering) has more. A grammar
 with no assertions pays nothing for them, but for lookbehinds, which can
 be about 1% slower.
+
+**Values** can be passed after the match: `<?{ atMost($/, $max) }>`, with
+a function made by `AssertionWith("atMost", fn)`, which takes them as
+`args`. They're as they would be for [a rule](#rule-parameters), but a
+capture needs no `{}` first. A variable or a capture with no value is
+undef.
 
 **In a search, a rejected match isn't the end.** `Find` and `FindAll` go
 on to the next position, which may be inside the text the check turned
@@ -1768,6 +1825,7 @@ An `Option` after the text changes how one call matches. The guide's
 | Option | What it does |
 |---|---|
 | `Rule("name")` | Starts at that rule rather than `TOP`. A name the grammar hasn't got panics. |
+| `Args("£", 2)` | Gives the rule the match starts at its arguments. See [Rule parameters](#rule-parameters). |
 | `Pos(n)` | Starts n characters into the text. |
 | `Actions(a)` | Turns matches into values. See [Actions](#actions). |
 | `Overlap()` | Has `FindAll` find matches that overlap. |
@@ -2294,8 +2352,10 @@ func main() {
   matched any text, as it would never stop. Write it with a quantifier
   instead: `token list { <skill>+ % ',' }`. A call after a `Re` counts too if
   the regex could match no text, as ``Re(`\b`)`` does.
-- **What matches no text can't be repeated:** an anchor, `<?>`, `<!>` or a
-  code assertion. Raku refuses it too.
+- **A call's arguments must suit the rule,** and a variable must be one of
+  its rule's parameters.
+- **What matches no text can't be repeated:** an anchor, `<?>`, `<!>`, `{}`
+  or a code assertion. Raku refuses it too.
 - **Each rule and declaration must end its line,** or be followed by `;`
   (see [Rules](#rules)).
 
@@ -2331,6 +2391,11 @@ why it can't be run in Raku.
 | **`\|`, and a call to a proto, pick the branch whose first match is longest,** and of equal ones, the first. Raku picks by the longest declarative prefix, roughly the part of each branch before anything that could backtrack. | Rarely: they agree on ordinary alternations of words and phrases. They can differ when branches share a start and something after it decides. | [True longest-token matching](#missing-raku-features). | yes | 5 |
 | **Actions run after the whole match succeeds,** innermost first, but for the matches a code assertion reads, whose actions run when it reads them, which may be on a path the parse then abandons. Raku runs each as its rule matches, including for every match it later backtracks out of. | Only for actions with side effects, such as counting or logging. | Run actions in `call`'s `finish`, keeping their values on the `mnode`. Running after is easier to reason about, so keep it unless something needs the other. | by design | 2 |
 | **A code assertion calls a Go function by name,** `<?{ name($/) }>`, passed to `Compile` as an `Assertion`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
+| **A call with too few arguments, or too many, is an error,** when the grammar compiles. Raku fails only if the rule is called. | Never for calls that suit the rule. | — | by design | — |
+| **A capture passed on before it's ready is an error.** Raku passes nothing, and the match fails without a word. | When `{}` is missing before `<close($<q>)>`. | — | by design | — |
+| **A `regex` that takes arguments can be backtracked into.** Rakudo 2025.11 calls it again without its arguments, and dies, unless they all have defaults. | A `regex` that calls another with arguments, and has to try it again. Use a `token` for the one that takes them, and the grammar runs in both. | — | by design | — |
+| **A variable in a lookbehind is read forwards.** Rakudo 2025.11 reads it backwards, so `<?after $c>` finds "ab" before the "c" of "abc" only if `$c` is "ba". | A value of more than one character in a lookbehind. | — | by design | — |
+| **`{ … }` in double quotes is text,** where Raku runs it as code and matches what it gives. A `$` that starts no variable is text too, where Raku won't compile it. | Only for a grammar with code in a string. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A repeat of something that matches no text stops repeating,** so `<?before a>* a`, `<?alpha>+` and `[ ^ ]*` match. Raku loops for ever on each, never returning, though it takes `?` and `** 2` of them. The forms Raku won't compile, a quantifier straight after an anchor, `<?>`, `<!>` or a code assertion, are errors here too. | Never for a grammar that runs in Raku: one that loops there won't have been written. | — | by design | — |
 | **Text is read as UTF-8, a rune at a time.** A byte that isn't valid UTF-8 becomes U+FFFD (`�`), as Go's `[]rune(text)` does, so a match's `~` holds `�` where the text held the bad byte. Raku can't hold such text at all: it fails to decode it. | Scraped text with bad bytes in it, when the exact bytes matter. | Clean or decode the text first, or match byte strings as `scalar` does (each byte a character from 0 to 255). | by design | 2 |
 | **`\r\n` is two characters,** where Raku reads it as one, so `.`, `\s` and `\v` match half of it, and `from` and `to` count both. A search can find an empty match between the two. `\n`, `\N`, `^^` and `$$` do as Raku's do: each knows it as one line ending. | Text with Windows line endings, when a pattern counts characters across a line's end: `a . b` doesn't match "a\r\nb". | Match `\n` rather than `.` or `\s`, or replace `\r\n` with `\n` in the text first. To match as Raku does, the text would be read with `\r\n` as one character, as graphemes would need (below), and positions would no longer count the text's own. | yes | 2 |
@@ -2448,8 +2513,9 @@ it), or *by design* (it's deliberate; change it only for a good reason).
 | **Code blocks**: `{ make … }` | Making values in the grammar itself. | Actions do this. Not worth adding unless grammars are written by people who won't write Go. | by design | — |
 | **True longest-token matching** for `\|` | When `Alt`'s approximation (see [Differences from Raku](#differences-from-raku)) gives a different answer from Raku, which the Raku tests will show; and to speed up large alternations and protos. | Work out each branch's declarative prefix (the part before anything that could backtrack or run code), build an automaton (NFA, then DFA) from the prefixes, and try branches in order of how much of the text their prefix matches. This is what Rakudo does in NQP. A first step is in: an alternation skips a branch that can't start with the next character, from its starts, kept on the alternation for each grammar that uses it (`skipBranches`; [roadmap 2026-0025's record](changes/2026-0025-a-faster-matcher.md)), which is where an automaton would be kept too. A proto's variants aren't skipped yet. | yes | 5 |
 | **Exhaustive matching**: `:ex` | Every way a pattern can match at each position, not only the first, as `Overlap` gives: "aaaa" with `regex { a+ }` gives "aaaa", "aaa", "aa" and "a" from the start. For a word list, or a token, which never gives anything back, Raku's `:ex` is the same as `:ov`, so word lists don't need it. | A `FindAll` option whose continuation records each match and returns false, so the matcher tries every other way; the state's failure tracking and step counting must cope with matches that are then thrown back. The Raku tests would need `:ex` cases. | yes | 2 |
-| **Rule parameters and dynamic variables**: `token amount($cur)`, `$*CURRENCY` | Parsing that depends on context, such as a currency that changes how amounts read. | Arguments in the syntax and on `call`, and a stack of dynamic variables in `state`, visible to called rules. Inheritance and roles usually do the job more simply. | yes | 3 |
-| **Interpolation**: `$var`, `<$regex>`, `<{ … }>` | Patterns chosen at run time. Backreferences, `$<name>` and `$0`, are supported. | Word lists cover literal phrases, pattern lists (`<@name>`) patterns from data, and `Re` regex strings. Variables would come with rule parameters (above). | partly | 2 |
+| **Dynamic variables**: `:my $x`, `:my $*CURRENCY` | A value that many rules need, such as a currency, without [passing it](#rule-parameters) through each one between; and for protos, which can't take arguments. | A way to declare them, and a chain from each rule's variables to its caller's, for `$*name` to be looked up in. It's on the [roadmap](../ROADMAP.md) (2026-0044). | yes | 3 |
+| **More kinds of parameter**: named (`:$cur`), typed (`Int $n`) and arrays (`@words`), and a count from one, `\d ** {$n}` | Grammars brought from Raku that use them. | Each is small beside what's there. Strings, numbers and defaults cover most of what a grammar passes, and a word list covers an array. | yes | 2 |
+| **Interpolated patterns**: `<$regex>`, `<{ … }>` | Patterns chosen at run time. A variable, `$name`, matches as text. | Word lists cover literal phrases, pattern lists (`<@name>`) patterns from data, and `Re` regex strings. | partly | 2 |
 | **Backtracking control beyond `:`**: `::`, `:::`, `<commit>`, `<cut>` | Taming slow, heavily backtracking `regex` rules. `:` after an atom (`[ a \| ab ]:`, `<w>:`) is supported, as Rakudo supports it. | Rakudo doesn't implement these either (2025.11: `::` and `:::` are "not yet implemented", and `<commit>` and `<cut>` are taken as calls to rules of those names), so there's nothing to check them against, and a grammar using them wouldn't run in Raku; `Compile` rejects `::` and `:::`. They need the matcher to unwind to a marked point, which continuation-passing makes awkward. `:`, tokens and `StepLimit` usually do the job. | partly | 3 |
 
 ### Engineering

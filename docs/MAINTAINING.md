@@ -198,6 +198,13 @@ How the package is put together:
   when called, so overriding works), the capture scopes worked out from
   each rule (`newScope`: which captures are arrays), turning matches into
   scalar data (`build`), and actions.
+- **[params.go](../params.go)** has rules that take arguments: the values
+  a call passes, the variables that match them, and how both are read. A
+  call to such a rule (`matchWith`) puts its variables on the state, and
+  the caller's back for what follows. `checkValues` checks, as a rule is
+  added, that what each value reads is there, and that a capture has had
+  the `{}` Raku needs. A call checks only whether its rule has parameters:
+  one more function call there cost `Parse` 4%.
 - **[assert.go](../assert.go)** has code assertions, and the match so far
   they're given (`sofar`), built from the scope's captures since the
   mark `start` put on its capture list where it started. Only a rule,

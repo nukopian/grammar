@@ -54,18 +54,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0043. Rule parameters
-
-**Serves:** Raku
-
-**Size:** M (3)
-
-**Split from:** 2026-0008
-
-A rule that takes arguments, as Raku's do: `token field($label) { … }`,
-called as `<field('Salary')>`. One rule then serves every labelled field,
-a list nested by indentation, or a limit that differs from call to call.
-Its [record](docs/changes/2026-0043-rule-parameters.md) has the plan.
+Nothing yet.
 
 ## Next
 
@@ -75,7 +64,7 @@ Its [record](docs/changes/2026-0043-rule-parameters.md) has the plan.
 
 **Size:** M (3)
 
-**Split from:** 2026-0008. **Depends on:** 2026-0043
+**Split from:** 2026-0008.
 
 **What:** `:my $x = …` in a rule, and `:my $*CUR = …`, which every rule
 it calls can see, as in Raku, with `With("CUR", "£")` to supply one from
