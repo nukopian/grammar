@@ -54,30 +54,19 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
-
-## Next
-
 ### 2026-0044. `:my` and dynamic variables
 
 **Serves:** Raku
 
-**Size:** M (3)
+`:my $x = …` in a rule, and `:my $*CUR = …`, which every rule it calls can
+see, as in Raku, with `With("CUR", "£")` to supply one from Go. It's for a
+value that many rules need, such as a currency, and for protos, whose
+arguments Raku doesn't pass on.
+[Its record](docs/changes/2026-0044-dynamic-variables.md) has the plan.
 
-**Split from:** 2026-0008.
+## Next
 
-**What:** `:my $x = …` in a rule, and `:my $*CUR = …`, which every rule
-it calls can see, as in Raku, with `With("CUR", "£")` to supply one from
-Go.
-
-**Why:** a value that many rules need, such as a currency, without
-passing it through each one between. Protos need it too, as Raku doesn't
-pass their arguments on.
-
-**Done when** both work as Raku's do, with cases in the Raku tests, a
-dynamic variable that isn't there is an error that says so, and the
-reference's gap is gone. The decisions are settled, in
-[2026-0008's record](docs/changes/2026-0008-rule-parameters-and-dynamic-variables.md).
+Nothing yet.
 
 ## Later
 
