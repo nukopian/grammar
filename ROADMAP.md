@@ -54,10 +54,6 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
-
-## Next
-
 ### 2026-0040. The reference as the map
 
 **Serves:** learning
@@ -66,23 +62,15 @@ Nothing yet.
 
 **Split from:** 2026-0037
 
-**What:** rewrite the reference to sit beside the how-to guide: the
-guide is the tour, and the reference the map, with each feature in
-depth, what it does at the edges, how it differs from Raku, and a link
-to the recipe that shows it. It's for the guide's readers, who may be
-new to grammars, to Go, and to Raku and Perl, so a term is explained
-where it's first used, or links to where the guide explains it, and each
-section opens with a sentence a newcomer can follow before the detail.
-How each fast path was made moves to `docs/MAINTAINING.md`. The
-decisions behind it, all settled, are in the
-[record](docs/changes/2026-0039-the-reference-as-the-map.md) it shares
-with 2026-0039.
+The reference rewritten to sit beside the how-to guide: the guide is the
+tour, and the reference the map, with each feature in depth, what it does
+at the edges, how it differs from Raku, and a link to the recipe that
+shows it. It goes section by section, "Writing a grammar" first. The plan
+and what's done are in its
+[record](docs/changes/2026-0039-the-reference-as-the-map.md), which it
+shares with 2026-0039.
 
-**Why:** the reference was written beside documents the guide has
-replaced, and repeats what the guide now shows.
-
-**Done when** the not-yet lists of 2026-0039's coverage tests are empty,
-and its record's plan is met.
+## Next
 
 ### 2026-0027. A rejected search allocates nothing
 

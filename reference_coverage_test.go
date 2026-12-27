@@ -247,15 +247,9 @@ func TestEveryNameInTheReference(t *testing.T) {
 }
 
 var referenceNamesNotYet = []string{
-	"Grammar.Name",
-	"IsRole",
 	"ListOption",
-	"New",
-	"Node",
 	"Option",
 	"PatternList.Name",
-	"Quant",
-	"Use",
 	"WordList",
 	"WordList.Name",
 }
@@ -304,11 +298,6 @@ func TestReferenceLinksToRecipes(t *testing.T) {
 var noRecipe = []string{"What you might assume", "Writing a grammar", "Errors"}
 
 var referenceLinksNotYet = []string{
-	"Rules",
-	"Inside a rule",
-	"Spaces in rules",
-	"Calling rules and capturing",
-	"Code assertions",
 	"Roles",
 	"Protos",
 	"Several parents",

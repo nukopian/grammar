@@ -137,6 +137,27 @@ G.parse('12y', :actions(A)); say $n`,
 		prints: "a\ufffd",
 	},
 	{
+		row:        "A line ends only at `\\n`,",
+		raku:       `my $s = "a\r\nb"; say so($s ~~ /a $$/), ' ', ($s ~~ /^ \N+/).chars, ' ', so($s ~~ /^ a \n b $/)`,
+		rakuPrints: "True 1 True",
+		grammar: func() string {
+			const s = "a\r\nb"
+			g := grammar.MustCompile(`grammar G { token TOP { a $$ } ; token line { \N+ } ; token both { a \n b } }`)
+			return fmt.Sprint(g.Find(s).Defined(), " ", g.Find(s, grammar.Rule("line")).At("to"), " ",
+				g.Parse(s, grammar.Rule("both")).Defined())
+		},
+		prints: "false 2 false",
+	},
+	{
+		row:        "A character class takes only built-in rules,",
+		raku:       `grammar G { token TOP { <+vowel +[0..9]>+ }; token vowel { <[aeiou]> } }; say ~G.parse('a1')`,
+		rakuPrints: "a1",
+		grammar: func() string {
+			return compiled(`grammar G { token TOP { <+vowel +[0..9]>+ }; token vowel { <[aeiou]> } }`)
+		},
+		prints: `grammar: line 1, column 32: <vowel> can't be used in a character class`,
+	},
+	{
 		row:        "Positions count runes, not graphemes,",
 		raku:       `grammar G { token TOP { . } }; say G.subparse("q\x[303]").to, ' of ', "q\x[303]".chars`,
 		rakuPrints: "1 of 1",

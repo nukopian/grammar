@@ -478,6 +478,59 @@ var rakuCases = []rakuCase{
 	{Src: `grammar HashInClass {
 	    token TOP { <:L>+ <[+#]>+ | <[ a # b ]> }
 	}`, Sub: true, Inputs: []string{"C#", "C++", "F#!", "#", "b", "x"}},
+	// What the reference's "Writing a grammar" says of each piece of
+	// syntax (roadmap 2026-0040).
+	{Src: `grammar RefClasses {
+	    token TOP { [ <d> | <h> | <v> | <notd> ]* }
+	    token d { \d+ }
+	    token h { \h+ }
+	    token v { \v+ }
+	    token notd { \D }
+	}`, Inputs: []string{"12 \t\n٣é_", "a1\u00a0b"}},
+	{Src: `grammar RefDot { token TOP { a . b \N+ } }`, Inputs: []string{"a\nbcd", "a\nbc\nd"}},
+	{Src: `grammar RefSets { token TOP { <vowelless> <alphaDash>+ } ; token vowelless { <[a..z] - [aeiou]> } ; token alphaDash { <+alpha +[-]> } }`,
+		Inputs: []string{"bé-_a", "ab", "b1"}},
+	{Src: `grammar RefProps { token TOP { [ <up> | <dash> | <cur> | <cyr> | <lat> | <under> | <other> ]* }
+	    token up { <:Lu> }
+	    token dash { <:Pd> }
+	    token cur { <:Sc> }
+	    token cyr { <:Script<Cyrillic>> }
+	    token lat { <:Latin> }
+	    token under { <:L + [_]> }
+	    token other { <:!Lu> }
+	}`, Inputs: []string{"ÉЖжa–£_1", "Aa- ,"}},
+	{Src: `grammar RefPropNames { token TOP { <:Uppercase_Letter> <:Letter> <:Nd> <-:Lu> <[a..z] - :Lu> } }`, Inputs: []string{"Aa1bc", "Aa1Bc"}},
+	{Src: `grammar RefFoldSet { token TOP { :i <[A..Z]> } }`, Inputs: []string{"a", "A"}},
+	{Src: `grammar RefFoldProp { token TOP { :i <:Lu> } }`, Inputs: []string{"a", "A"}},
+	{Src: `grammar RefFoldNamed { token TOP { :i <+upper> } }`, Inputs: []string{"a", "A"}},
+	{Src: `grammar RefConjBack { regex TOP { [ \w+ && ab ] c } }`, Inputs: []string{"abc", "abd"}},
+	{Src: `grammar RefConjToken { token TOP { [ \w+ && ab ] c } }`, Inputs: []string{"abc"}},
+	{Src: `grammar RefConjNever { token TOP { <w> & <!stop> } ; token w { \w+ } ; token stop { the >> } }`, Inputs: []string{"cat", "the"}},
+	{Src: `grammar RefStopword { token TOP { <!stop> <w> } ; token w { \w+ } ; token stop { the >> } }`, Inputs: []string{"cat", "the", "then"}},
+	{Src: `grammar RefBinds { token TOP { a | <[ab]> & b } }`, Inputs: []string{"a", "b"}},
+	{Src: `grammar RefKeep { regex TOP { [ a | ab ]: b } }`, Inputs: []string{"ab", "abb"}},
+	{Src: `grammar RefFrom2 { token TOP { x ** 2..* y ** 3 } }`, Inputs: []string{"xxxxyyy", "xyyy", "xxyy"}},
+	{Src: `grammar RefSpaceStart { rule TOP { [ a | b ] c } }`, Inputs: []string{"a c", " a c", "a c ", "ac"}},
+	{Src: `grammar RefSpaceEach { rule TOP { a + b } }`, Inputs: []string{"a a b", "a b", "aab"}},
+	{Src: `grammar RefSpaceSep { rule TOP { <skill>+ % ',' } ; token skill { \w } }`, Inputs: []string{"x, y", "x , y", "x,y"}},
+	{Src: `grammar RefSpaceSepBoth { rule TOP { <skill> + % ',' } ; token skill { \w } }`, Inputs: []string{"x, y", "x , y", "x,y"}},
+	{Src: `grammar RefSpaceQuoted { rule TOP { 'a b' } }`, Inputs: []string{"a b", "a  b"}},
+	{Src: `grammar RefSpaceAnchor { rule TOP { ^ a } }`, Inputs: []string{" a", "a"}},
+	{Src: `grammar RefOwnSpace { rule TOP { a b } ; token ws { [ \s | '/*' .*? '*/' ]* } }`, Inputs: []string{"a /* x */ b", "ab"}},
+	{Src: `grammar RefSpaceOn { token TOP { a [ :s b c ] d } }`, Inputs: []string{"ab c d", "a b cd"}},
+	{Src: `grammar RefSpaceOff { rule TOP { a [ :!s b c ] d } }`, Inputs: []string{"a bc d", "a b c d"}},
+	{Src: `grammar RefNamedGroup { token TOP { $<title>=[ $<level>=[ Snr ] \s+ \w+ ] } }`, Inputs: []string{"Snr Dev"}},
+	{Src: `grammar RefNamedParens { token TOP { $<title>=( $<level>=[ Snr ] \s+ \w+ ) } }`, Inputs: []string{"Snr Dev"}},
+	{Src: `grammar RefNamedOpt { token TOP { a $<k>=[ b ]? [ $<l>=[ c ] ]? } }`, Inputs: []string{"a", "abc"}},
+	{Src: `grammar RefNamedLists { token TOP { $<k>=( a )* $<l>=<b>? $<m>=<b>**2 } ; token b { b } }`, Inputs: []string{"aabbb", "a"}},
+	{Src: `grammar RefQuote { token TOP { $<q>=<['"]> \w+ $<q> } }`, Inputs: []string{`"a"`, `"a'`}},
+	{Src: `grammar RefBuiltins { token TOP { <alpha> <digit> <alnum> <upper> <lower> <space> <punct> } }`, Inputs: []string{"_1aBc !", "a1aBc x"}},
+	{Src: `grammar RefBoundary { regex TOP { .*? <!after \d> <n> .* } ; token n { \d+ <!{ big($/) }> ' hours' } }`,
+		Inputs: []string{"up to 224 hours", "up to 24 hours"}, Raku: `sub big($/) { +$/ > 80 }`,
+		Checks: map[string]func(*scalar.SV) bool{"big": func(m *scalar.SV) bool { return m.At("~").Int() > 80 }}},
+	{Src: `grammar RefNoBoundary { regex TOP { .*? <n> .* } ; token n { \d+ <!{ big($/) }> ' hours' } }`,
+		Inputs: []string{"up to 224 hours"}, Raku: `sub big($/) { +$/ > 80 }`,
+		Checks: map[string]func(*scalar.SV) bool{"big": func(m *scalar.SV) bool { return m.At("~").Int() > 80 }}},
 }
 
 var units = map[string][]string{"units": {"year", "yr", "years", "wk", "a.b"}}

@@ -39,36 +39,63 @@ that catch nearly everyone once. Each row below behaves the same in
 
 ## Writing a grammar
 
-A grammar is written in Raku's syntax and compiled with `Compile`, or
-built in Go with the builder functions; both make the same grammar. The
-tables below give each piece both ways, with what it means. If you know
-regexes, read [What you might assume](#what-you-might-assume) first.
+A grammar is a set of named rules, each saying what it matches, that call
+one another. You write one in Raku's syntax and compile it with
+`Compile`, or build it from Go functions, and either way you get the same
+grammar. The tables below give each piece both ways: "In Raku's syntax"
+is what goes in the text you compile, and "In Go" the function that
+builds the same thing.
+
+If grammars are new to you, the guide's [tour](HOWTO.md#the-tour) builds
+one a step at a time. If you know regexes, read [What you might
+assume](#what-you-might-assume) first.
 
 ### Rules
 
-| Raku | Go builder | Meaning |
-|---|---|---|
-| `token name { … }` | `g.Token(name, node)` | A rule that doesn't backtrack: each part keeps its first match. Use this unless you need `regex`. |
-| `regex name { … }` | `g.Regex(name, node)` | A rule that backtracks, like a Perl regex. |
-| `rule name { … }` | `g.Token`, with `Silent("ws")` where the spaces go | A token in which spaces in the rule match spaces in the text. See [Spaces in rules](#spaces-in-rules). |
-| `grammar B is A { … }` | `a.Extend("B")` | B has A's rules; B's own rules replace A's of the same name, even where A's rules call them. |
-| `grammar C is A is B { … }` | `a.Extend("C", b)` | C has A's rules and B's, looked up in C3 order; see [Several parents](#several-parents). |
-| `proto token p {*}` | `g.Proto("p")` | A family of rules, its variants, that extensions and roles can add to. See [Protos](#protos). |
-| `token p:sym<x> { … }` | `g.Token("p:sym<x>", node)` | A variant of the proto `p`. `<sym>` (`Sym()`) inside it matches `x`. |
-| `role R { … }` | `grammar.NewRole("R")` | A library of rules for grammars to share. See [Roles](#roles). |
-| `grammar B does R { … }` | `b.Does(r)` | B gets R's rules as its own. |
+A rule has a name and a body, in braces: `token amount { \d+ }` is a rule
+called `amount`, which matches one or more digits. The word in front says
+what kind of rule it is. The kinds differ in two ways: whether spaces in
+the body match spaces in the text, and whether the rule backtracks, which
+means giving back some of what one part matched so that the next can
+match.
 
-Parsing starts at the rule `TOP`, or the rule named with
+| In Raku's syntax | In Go | Is |
+|---|---|---|
+| `token name { … }` | `g.Token(name, node)` | A rule that never backtracks: each part keeps its first match. Use this unless you need one of the others. |
+| `regex name { … }` | `g.Regex(name, node)` | A rule that backtracks, as a regex does in Perl and most languages. |
+| `rule name { … }` | `g.Token`, with `Silent("ws")` where the spaces go | A token in which spaces match spaces in the text. See [Spaces in rules](#spaces-in-rules). |
+| `proto token p {*}` | `g.Proto("p")` | A family of rules, called variants, that other grammars can add to. See [Protos](#protos). |
+| `token p:sym<x> { … }` | `g.Token("p:sym<x>", node)` | A variant of the proto `p`. Inside it, `<sym>`, or `Sym()`, matches `x`. |
+
+The guide's [Giving back: tokens and
+regexes](HOWTO.md#giving-back-tokens-and-regexes) shows what backtracking
+changes.
+
+Rules live in a grammar, or in a role, which is a set of rules for
+grammars to share:
+
+| In Raku's syntax | In Go | Is |
+|---|---|---|
+| `grammar A { … }` | `grammar.New("A")` | A grammar. |
+| `grammar B is A { … }` | `a.Extend("B")` | A grammar with A's rules as well as its own. Where both have a rule of the same name, B's is used, even when it's one of A's rules that calls it. |
+| `grammar C is A is B { … }` | `a.Extend("C", b)` | A grammar with the rules of both. See [Several parents](#several-parents). |
+| `role R { … }` | `grammar.NewRole("R")` | A role. See [Roles](#roles). |
+| `grammar B does R { … }` | `b.Does(r)` | A grammar that takes R's rules as its own. |
+
+A match starts at the rule called `TOP`, or at the one you name with
 `grammar.Rule("name")`.
 
-As in Raku, the `}` that ends a rule, a grammar or a role ends a line, or
-has a `;` or another `}` after it: `token a { x } token b { y }` on one
-line doesn't compile, and `token a { x }; token b { y }` does. Anything
-else after it, but spaces and a `#` comment, is an error.
+A rule, a grammar or a role ends its line, as in Raku: after its `}`
+comes a new line, a `;` or another `}`. So `token a { x }; token b { y }`
+compiles, and without the `;` it doesn't. Spaces and a `#` comment may
+follow the `}` too.
 
-One source can declare several roles and grammars; `Compile` returns the
-last. The source can refer by name to anything declared earlier in it, and
-to the grammars, roles and word lists passed to `Compile`:
+One source can declare several grammars and roles, and `Compile` returns
+the last. It can name anything declared earlier in it, and anything you
+pass to `Compile`. What you can pass is a `Use`: a grammar to extend, a
+role to take in, a [word list](#word-lists), a [pattern
+list](#pattern-lists) or an [assertion](#code-assertions). Here, a second
+grammar extends the first, and uses a word list:
 
 <!-- recipe: ExampleCompile_uses -->
 ```go
@@ -123,52 +150,178 @@ grammar Rate is Pay {
 
 ### Inside a rule
 
-Whitespace and `#` comments mean nothing, so space a rule out as you like.
-Letters, digits and `_` are literal; anything else must be quoted or
-escaped.
+A rule's body is a pattern, made of the pieces below, one after another.
+Letters, digits and `_` in it match themselves, and any other character
+that's to match itself is quoted or escaped: `a-b` is an error, and
+`a '-' b` matches "a-b". Outside a `rule`, spaces between the pieces mean
+nothing, and nor does a `#` comment, so lay a body out however it reads
+best.
 
-| Raku | Go builder | Matches |
+In the tables, `x` and `y` stand for any piece. The guide's [Every piece
+of the syntax in Go](HOWTO.md#every-piece-of-the-syntax-in-go) runs much
+of this both ways.
+
+#### Text and characters
+
+The simplest pieces match text as it's written, or one character of a
+kind. The guide's [Sets of characters](HOWTO.md#sets-of-characters)
+finds prices with them.
+
+| In Raku's syntax | In Go | Matches |
 |---|---|---|
 | `'£'`, `"a\tb"`, `abc` | `Lit("£")` | that text |
-| `.` | `AnyChar` | any character, newlines too |
-| `\d` `\w` `\s` `\h` `\v` `\n` `\t` | `Digit`, `Word`, `Space` | the usual classes (Unicode-aware); capitals, such as `\D`, negate |
 | `\-`, `\[` | `Lit("-")` | that punctuation character |
+| `.` | `AnyChar` | any character, a new line included |
+| `\d` `\w` `\s` | `Digit`, `Word`, `Space` | a digit, a word character (a letter, a digit or `_`) and whitespace, in any script |
+| `\h` `\v` `\n` `\t` | `Class(…)` | a space or tab within a line, a character that ends a line or a page, a new line (`\n` only, where [Raku's takes more](#differences-from-raku)), and a tab |
+| `\D` `\W` `\S` `\N` … | `Class(…)` | any character but one of those |
 | `<[a..z 0..9 _]>` | `Class(func(rune) bool)` | one character from the set |
-| `<-[aeiou]>`, `<[a..z] - [aeiou]>`, `<+alpha +[-]>` | `Class(…)` | a negated or combined set |
-| `<:Lu>`, `<:Letter>`, `<:Latin>`, `<:Script<Cyrillic>>`, `<:!Lu>` | `Class(func(r rune) bool { return unicode.Is(unicode.Lu, r) })` | a character with a Unicode property, or without it; see below |
-| `x y` | `Seq(x, y)` | x then y |
-| `x \| y` | `Alt(x, y)` | whichever of x or y matches more text |
-| `x \|\| y` | `First(x, y)` | x if it matches, otherwise y |
-| `x & y`, `x && y` | `Conj(x, y)` | x and y both, over the same text; see below |
-| `[ … ]` | (just nest nodes) | grouping, with no capture |
-| `x?` `x*` `x+` | `Opt(x)`, `Star(x)`, `Plus(x)` | quantifiers, greedy |
-| `x ** 2..5`, `x ** 3`, `x ** 2..*` | `Repeat(x, 2, 5)` | between 2 and 5 of x; `-1` for no limit |
-| `x+ % ','` | `Plus(x).Sep(Lit(","))` | x separated by commas |
-| `x+ %% ','` | `Plus(x).SepTrailing(Lit(","))` | the same, with an optional comma at the end |
-| `'(' ~ ')' x` | `Goal(Lit("("), Lit(")"), x)` | `'(' x ')'`, with the brackets written together; `ParseErr` names the `'('` a missing `')'` was for |
-| `x*?`, `x+?` | `Star(x).Frugal()` | as few as possible |
-| `x+:`, `x:` | | never give back what x first matched: a possessive repeat, or any atom committed, as in a token; `[ a \| ab ]: b` can't match "ab" |
-| `^` `$` | `Start`, `End` | start and end of the text |
-| `^^` `$$` | `LineStart`, `LineEnd` | start and end of a line |
-| `<<` `>>` | `WordStart`, `WordEnd` | start and end of a word |
-| `<?before x>`, `<!before x>` | `Before(x)`, `NotBefore(x)` | x follows (or doesn't), without matching it |
-| `<?after x>`, `<!after x>` | `After(x)`, `NotAfter(x)` | x comes just before (or doesn't) |
-| `<?>`, `<!>` | | always matches, never matches, matching no text: `$<none>=[ <?> ]` is an empty capture |
-| `<?{ name($/) }>`, `<!{ name($/) }>` | `Assert(name, fn, reads...)`, `AssertNot(name, fn, reads...)` | goes on only if the Go function, given the match so far, says yes (or no), matching no text; see [Code assertions](#code-assertions) |
-| `:i` | `IgnoreCase(x)` | ignore case, for the rest of the group |
-| `:r`, `:!r` | `Ratchet(x, on)` | stop or start backtracking, for the rest of the group |
-| `:s`, `:!s` | `Silent("ws")` where the spaces go | make spaces in the rule match spaces in the text, or stop, for the rest of the group, as in a `rule` |
-| `@name` | `Words(list)` | the longest phrase in a word list; see [Word lists](#word-lists) |
-| `<@name>` | | the longest match of a pattern list's patterns; see [Pattern lists](#pattern-lists) |
-| | `Re(pattern)` | a Perl-style regex, as `scalar`'s `M` takes, as one atom |
+| `<-[aeiou]>` | `Class(…)` | one character that isn't in the set |
+| `<[a..z] - [aeiou]>`, `<+alpha +[-]>` | `Class(…)` | one from a set less another, or from either of two; a built-in rule such as `alpha` can be one of them, though not a rule of your own |
+| `<:Lu>`, `<:!Lu>` | `Class(…)` | a character with a Unicode property, or without it |
+
+`Class` takes a Go function that says yes or no to a character, so
+`Class(unicode.IsUpper)` matches a capital.
+
+#### Unicode properties
+
+A Unicode property picks characters by what Unicode says they are, so a
+rule works in any language: `<:Lu>` is any capital letter, `É` and `Ж` as
+well as `A`, where `<[A..Z]>` is only the 26. The guide's [Sets of
+characters](HOWTO.md#sets-of-characters) uses one for currency signs. A
+property is one of these:
+
+- **A general category,** by its short or long name: `<:L>` or
+  `<:Letter>`, `<:Lu>` or `<:Uppercase_Letter>`, `<:Nd>` (a decimal
+  digit), `<:Pd>` (any dash: hyphen, en dash or em dash), `<:Zs>` (a
+  space) and `<:Sc>` (a currency sign), among others.
+- **A script:** `<:Latin>`, `<:Cyrillic>` or `<:Han>`, which can also be
+  written `<:Script<Latin>>`.
+- **A binary property:** `<:White_Space>`, `<:Dash>`, `<:Alpha>`,
+  `<:Upper>`, `<:Lower>`, and the others in Go's `unicode.Properties`.
+
+Case, spaces, hyphens and underscores in a name don't matter, so `<:lu>`
+and `<:uppercase-letter>` are both `<:Lu>`. `<:!Lu>`, or `<-:Lu>`, is any
+character without the property. Properties combine with sets, as in
+`<:L + [_]>` and `<[a..z] - :Lu>`. They come from Go's `unicode` tables,
+so they're as new as your Go. A property that doesn't exist is an error
+when the grammar compiles.
+
+Under `:i`, which ignores case, a set ignores case and a property
+doesn't, as in Raku: `:i <[A..Z]>` matches "a", and `:i <:Lu>` doesn't,
+as "a" isn't a capital, whatever the rule makes of case. Named classes
+are the same: `:i <+upper>` takes only capitals.
+
+#### One thing or another, or both
+
+An alternation matches one of several things, and a conjunction several
+things at once. The guide's [Longest or
+first](HOWTO.md#longest-or-first) and [Two conditions at
+once](HOWTO.md#two-conditions-at-once) show them.
+
+| In Raku's syntax | In Go | Matches |
+|---|---|---|
+| `x y` | `Seq(x, y)` | x, then y |
+| `x \| y` | `Alt(x, y)` | whichever of the two matches more text, and the first if they match the same |
+| `x \|\| y` | `First(x, y)` | x if it matches, and otherwise y |
+| `x & y`, `x && y` | `Conj(x, y)` | both x and y, over the same text |
+| `[ … ]` | nest the nodes | what's inside, as one piece |
+
+Every branch of a conjunction starts at the same place and must end at
+the same place. So `@titles & [ <:Lu> \S* ]+ % ' '` is a phrase from a
+list that's also written in title case. In a `regex`, the branches
+backtrack until they agree: `[ \w+ && ab ] c` matches "abc", as `\w+`
+gives back the "c". In a `token`, each keeps its first match, so the same
+pattern matches nothing. Every branch's captures are kept.
+
+A branch that matches no text, such as a lookahead, can never agree with
+one that matches some, so `<w> & <!stop>` never matches. To match a word
+that isn't a stopword, look ahead first: `<!stop> <w>`.
+
+`&` binds more tightly than `|`, and `&&` than `||`: `a | b & c` is
+`a | [ b & c ]`. Raku may try the branches of `&` in any order, and `&&`
+goes left to right. It makes no difference here, so both go left to
+right.
+
+#### Repeats
+
+A quantifier after a piece says how many of it to match. It takes as many
+as it can unless you say otherwise. The guide has recipes for [lists with
+separators](HOWTO.md#lists-with-separators), [lists that may end with
+one](HOWTO.md#lists-that-may-end-with-a-separator) and [taking as few as
+possible](HOWTO.md#as-few-as-possible).
+
+| In Raku's syntax | In Go | Matches |
+|---|---|---|
+| `x?` | `Opt(x)` | x, or nothing |
+| `x*` | `Star(x)` | any number of x, or none |
+| `x+` | `Plus(x)` | one x or more |
+| `x ** 3` | `Repeat(x, 3, 3)` | exactly three |
+| `x ** 2..5` | `Repeat(x, 2, 5)` | from two to five |
+| `x ** 2..*` | `Repeat(x, 2, -1)` | two or more |
+| `x+ % ','` | `Plus(x).Sep(Lit(","))` | x, with a comma between each and the next |
+| `x+ %% ','` | `Plus(x).SepTrailing(Lit(","))` | the same, and a comma at the end if there is one |
+| `x*?`, `x+?` | `Star(x).Frugal()` | as few as will do |
+| `x+:`, `x:` | `Ratchet(Plus(x), true)` | the same as without the `:`, but never giving any back |
+
+`:` matters only in a `regex`, as a token never gives anything back:
+`[ a | ab ]: b` can't match "ab", since `[ a | ab ]` takes both letters
+and keeps them.
+
+#### Places in the text
+
+Some pieces match a place rather than any text. An anchor matches the
+start or end of something. A lookaround checks what's on one side of
+where the match has got to, and leaves it unmatched. The guide's [Words
+and lines](HOWTO.md#words-and-lines) and [Looking ahead and
+behind](HOWTO.md#looking-ahead-and-behind) use both.
+
+| In Raku's syntax | In Go | Matches at |
+|---|---|---|
+| `^` `$` | `Start`, `End` | the start and the end of the text |
+| `^^` `$$` | `LineStart`, `LineEnd` | the start and the end of a line |
+| `<<` `>>` | `WordStart`, `WordEnd` | the start and the end of a word |
+| `<?before x>`, `<!before x>` | `Before(x)`, `NotBefore(x)` | a place with x after it, or without |
+| `<?after x>`, `<!after x>` | `After(x)`, `NotAfter(x)` | a place with x before it, or without |
+| `<?name>`, `<!name>` | `Before(Silent("name"))`, `NotBefore(Silent("name"))` | a place where the rule `name` would match, or wouldn't |
+| `<?>`, `<!>` | | any place, and no place: `$<none>=[ <?> ]` is an empty capture |
+
+#### Case, backtracking and spaces
+
+A modifier changes how the rest of its group, or its rule, matches. The
+guide's [Spaces that matter](HOWTO.md#spaces-that-matter) uses `:i` and
+`:s`, and [Giving back: tokens and
+regexes](HOWTO.md#giving-back-tokens-and-regexes) uses `:r`.
+
+| In Raku's syntax | In Go | From there on |
+|---|---|---|
+| `:i` | `IgnoreCase(x)` | case is ignored |
+| `:r`, `:!r` | `Ratchet(x, true)`, `Ratchet(x, false)` | nothing is given back, as in a token, or things are, as in a regex |
+| `:s`, `:!s` | `Silent("ws")` where the spaces go | spaces match spaces in the text, as in a `rule`, or don't |
+
+#### Brackets, lists, regexes and code
+
+These bring in what a pattern can't easily say for itself. The guide has
+a recipe for each: [brackets that belong
+together](HOWTO.md#brackets-that-belong-together), [word
+lists](HOWTO.md#word-lists), [pattern lists](HOWTO.md#pattern-lists),
+[regexes you already have](HOWTO.md#regexes-you-already-have) and
+[checks only code can make](HOWTO.md#checks-only-code-can-make).
+
+| In Raku's syntax | In Go | Matches |
+|---|---|---|
+| `'(' ~ ')' x` | `Goal(Lit("("), Lit(")"), x)` | `'(' x ')'`, with the brackets written together. When the `)` is missing, `ParseErr` says which `(` it was for |
+| `@name` | `Words(list)` | the longest phrase in a [word list](#word-lists) |
+| `<@name>` | | the longest match of any pattern in a [pattern list](#pattern-lists) |
+| | `Re(pattern)` | a regex in Perl's syntax, as one piece |
+| `<?{ name($/) }>`, `<!{ name($/) }>` | `Assert(name, fn, reads...)`, `AssertNot(name, fn, reads...)` | no text, going on only if a Go function says yes, or no; see [Code assertions](#code-assertions) |
 
 ### Spaces in rules
 
-In a `token` or `regex`, spaces in the rule mean nothing, so a phrase needs
-its spaces spelled out: `per \s+ annum`. In a `rule`, spaces mean "spaces
-may go here": each becomes a call to `<.ws>`, which matches any whitespace,
-or none between a word and punctuation, but not none between two words.
-So a rule reads like the text it matches:
+A `rule` is a token whose spaces count: a space in it matches the spaces
+in the text, so it reads like the text it matches. In a `token` or a
+`regex`, spaces mean nothing, and you spell them out: `per \s+ annum`.
+Here's one phrase both ways:
 
 <!-- recipe: ExampleGrammar_Parse_spacesInRules -->
 ```go
@@ -220,95 +373,90 @@ grammar Rate {
 
 </details>
 
-Where a space counts, exactly as in Raku:
+Each space that counts becomes a call to a rule named `ws`, written
+`<.ws>`. It matches any amount of whitespace. It matches none at all too,
+but not between two words, which is why "upto" fails above. Which spaces
+count is exactly as in Raku:
 
-| In the rule | Means |
+| In a `rule` | Means |
 |---|---|
-| `a b` | `a <.ws> b`: a space after something is `<.ws>` |
+| `a b` | `a <.ws> b`: a space after something counts |
 | `rule x { a }`, `[ a`, `\| a` | nothing: a space at the start of a rule, a group or an alternative doesn't count |
 | `a }`, `a ]` | `a <.ws>`: a space at the end does, so a rule takes the spaces after it |
 | `a+ b` | `a+ <.ws> b` |
-| `a + b` | `[ a <.ws> ]+ <.ws> b`: a space before a quantifier is repeated with the atom |
-| `<item>+ % ',' }` | `<item>+ % [ ',' <.ws> ]`: a space after a separator is part of it, so `"x, y"` matches but `"x , y"` doesn't; write `<item> + % ','` to allow both |
-| `'a b'` | the text `a b`, with exactly one space, as quoted text is literal |
-| `^ a` | `^ <.ws> a`, so leading spaces in the text are allowed |
+| `a + b` | `[ a <.ws> ]+ <.ws> b`: a space before a quantifier is repeated with what's before it |
+| `<skill>+ % ','` | the space after a separator is part of it, so "x, y" matches and "x , y" doesn't; write `<skill> + % ','` for both |
+| `'a b'` | "a b", with exactly one space, as quoted text is matched as it's written |
+| `^ a` | `^ <.ws> a`, so the text may start with spaces |
 
-`:s` switches this on for the rest of a group in a `token` or `regex`, and
-`:!s` switches it off in a `rule`. `<.ws>` is an ordinary rule, so a grammar
-can define its own `ws`, to skip comments as well as spaces, say, and every
-`rule` in it uses that.
+You can turn this on for part of a `token` or a `regex` with `:s`, and
+off for part of a `rule` with `:!s`. The guide's [Spaces that
+matter](HOWTO.md#spaces-that-matter) uses it.
 
-In Go there's no sigspace: put `grammar.Silent("ws")` where the spaces go.
+`ws` is a rule like any other, so a grammar can define its own, to skip
+comments as well as spaces, say, and every `rule` in it uses that. A
+grammar built in Go has no `rule`: put `grammar.Silent("ws")` where the
+spaces go.
 
 ### Calling rules and capturing
 
-| Raku | Go builder | Captured as |
+A rule calls another by its name in angle brackets, and what that rule
+matched is kept in the match under the name. That's a capture, and it's
+how you get the parts of a match out. Brackets capture too. The guide's
+[Reading a match](HOWTO.md#reading-a-match) reads some, and [Naming a
+capture once](HOWTO.md#naming-a-capture-once) and [Captures by
+position](HOWTO.md#captures-by-position) show the other ways to make
+them.
+
+| In Raku's syntax | In Go | Captured as |
 |---|---|---|
 | `<name>` | `Call("name")` | `name` |
 | `<.name>` | `Silent("name")` | nothing |
-| `<alias=name>` | `Alias("alias", "name")` | both `alias` and `name`, as in Raku |
+| `<alias=name>` | `Alias("alias", "name")` | both `alias` and `name` |
 | `<alias=.name>` | `AliasOnly("alias", "name")` | `alias` only |
-| `<?name>`, `<!name>` | `Before(Silent("name"))` | nothing; it only looks ahead |
-| `( … )` | `Capture(x)` | `0`, `1`, … in order, each a match with captures of its own |
-| `$<k>=[ … ]`, `$<k>=\d+` | `Named("k", x)` | `k`, the text only. A capture inside it belongs to the enclosing rule, as in Raku: in `$<title>=[ $<level>=@levels \s+ \w+ ]`, read `level.made`, beside `title`; `title.level.made` is undef. To keep it inside, use `$<k>=( … )` |
-| `$<k>=[ … ]?` | | `k`, always: an empty match when the group didn't match, as in Raku, for the quantifier is inside the capture. For `k` to be there only when it matched, put the capture inside: `[ $<k>=[ … ] ]?` |
-| `$<k>=( … )` | `Named("k", Capture(x))` | `k`, with captures of its own |
-| `$<k>=( … )*`, `$<k>=<name>?`, `$<k>=@list+`, `$<k>=<@list>**2` | `Star(Named("k", Capture(x)))` and the like | `k`, each match of the group, rule or list, as in Raku: the quantifier repeats the named capture, so `k` is a list under `*`, `+` or `**`, and under `?` a match, or missing. Only `[ … ]` and plain atoms, as `\d+`, have the quantifier inside the capture |
-| `$<k>`, `$0` | `Backref("k")`, `Backref("0")` | the text the capture last matched, again, exactly: `$<q>=<['"]> \w+ $<q>` closes a quote with the same mark |
+| `( … )` | `Capture(x)` | `0`, `1` and on, in order, each with the captures inside it |
+| `$<k>=[ … ]`, `$<k>=\d+` | `Named("k", x)` | `k`, the text only |
+| `$<k>=( … )` | `Named("k", Capture(x))` | `k`, with the captures inside it |
 
-Raku's built-in rules are there too: `<ws>` (optional whitespace, but not
-inside a word), `<alpha>` (a letter or `_`), `<digit>`, `<alnum>`,
+A capture can be matched again: `$<k>`, or `Backref("k")`, matches the
+text `k` last matched, exactly, and `$0`, or `Backref("0")`, that of the
+first `( … )`. So `$<q>=<['"]> \w+ $<q>` closes a quotation with the mark
+that opened it, as in the guide's [Matching the same text
+again](HOWTO.md#matching-the-same-text-again).
+
+**Captures inside a named group** belong to the rule, not to the group,
+as in Raku. In `$<title>=[ $<level>=@levels \s+ \w+ ]`, `level` is beside
+`title`, so you read `level.~`, and `title.level.~` is undef. To keep it
+inside, use round brackets: `$<title>=( … )`.
+
+**A quantifier after a named group** can fall inside the capture or
+outside it, and Raku's rule, which grammar follows, depends on the
+brackets:
+
+| In Raku's syntax | Captured as |
+|---|---|
+| `$<k>=[ … ]?`, `$<k>=\d+` | One `k`, always there, as the quantifier is inside the capture. When the group didn't match, `k` is an empty match. |
+| `[ $<k>=[ … ] ]?` | `k` only when it matched. |
+| `$<k>=( … )*`, `$<k>=<name>+`, `$<k>=@list ** 2` | A list of `k`, one for each match, as the quantifier repeats the capture. In Go, that's `Star(Named("k", Capture(x)))` and the like. |
+| `$<k>=( … )?`, `$<k>=<name>?` | One `k`, or none. |
+
+The guide's [A capture that's always
+there](HOWTO.md#a-capture-thats-always-there) uses the first.
+
+**Rules that are already there.** Every grammar has Raku's built-in
+rules: `<ws>`, `<alpha>` (a letter or `_`), `<digit>`, `<alnum>`,
 `<upper>`, `<lower>`, `<space>` and `<punct>`.
-
-**Unicode properties** pick characters by what Unicode says they are, so a
-rule works in any language: `<:Lu>` is any capital letter, `É` and `Ж` as
-well as `A`, where `<[A..Z]>` is only the 26. A property is:
-
-- a general category, by its short or long name: `<:L>` or `<:Letter>`,
-  `<:Lu>` or `<:Uppercase_Letter>`, `<:Nd>` (a decimal digit, in any
-  script), `<:Pd>` (any dash: hyphen, en dash, em dash), `<:Zs>`, `<:Sc>`
-  (a currency symbol);
-- a script: `<:Latin>`, `<:Cyrillic>`, `<:Han>`, or `<:Script<Latin>>`;
-- a binary property: `<:White_Space>`, `<:Dash>`, `<:Alpha>`
-  (`Alphabetic`), `<:Upper>`, `<:Lower>`, and the others in Go's
-  `unicode.Properties`.
-
-Names ignore case, spaces, hyphens and underscores, as Unicode's do, so
-`<:lu>` and `<:uppercase-letter>` are `<:Lu>`. `<:!Lu>` (or `<-:Lu>`) is
-anything but. Properties combine with sets and named classes, as in
-`<:L + [_]>` or `<[a..z] - :Lu>`. They come from Go's `unicode` tables, so
-they're the Unicode version Go has.
-
-Under `:i`, a set ignores case and a property doesn't, as in Raku:
-`:i <[A..Z]>` matches "a", but `:i <:Lu>` doesn't, as "a" isn't a capital
-whatever the case of the rule. The same goes for the named classes:
-`:i <+upper>` takes only capitals. A property that doesn't exist is an
-error when the grammar compiles.
-
-**Conjunctions**, `&` and `&&`, match text that every branch matches,
-all of it: each branch starts in the same place and must end in the same
-place. `@titles & [ <:Lu> \S* ]+ % ' '` is a phrase from a list that's
-also written in title case, and `<:Lu>+ & @acronyms` an acronym written
-in capitals. In a `regex`, the branches backtrack until they agree, so
-`[ \w+ && ab ] c` matches "abc", as `\w+` gives back the c; in a
-`token`, each takes its first match, and they must agree on that. The
-captures of every branch are kept. `&` binds tighter than `|`, and `&&`
-tighter than `||`, as in Raku; Raku may try `&`'s branches in any order,
-which can't make a difference here, so both go left to right.
-
-As every branch must cover the same text, a branch that matches nothing,
-such as a lookahead, can never agree with one that matches something:
-`<w> & <!stop>` never matches. To match a word that isn't a stopword,
-look ahead first: `<!stop> <w>`.
 
 ### Code assertions
 
 Some checks only code can make: that a pay range's minimum is no more
-than its maximum, that a year is plausible, that a word in a list isn't a
-stopword. `<?{ name($/) }>` calls a Go function with the match so far,
-and the match goes on only if it returns true; `<!{ name($/) }>` goes on
-only if it returns false. The function is passed to `Compile` as an
-`Assertion`:
+than its maximum, or that a year is plausible. A code assertion calls a
+Go function of yours in the middle of a match, and the match goes on only
+if the function agrees. `<?{ name($/) }>` goes on if it returns true, and
+`<!{ name($/) }>` if it returns false. You give the function its name
+with `Assertion`, and pass that to `Compile`. The guide's [Checks only
+code can make](HOWTO.md#checks-only-code-can-make) checks a pay range,
+and here's one in a `regex`:
 
 <!-- recipe: ExampleAssertion_backtracking -->
 ```go
@@ -357,21 +505,28 @@ grammar Rate {
 
 </details>
 
-The match so far is what Raku's `$/` is at that point:
+The first `max` it tries is 1234, and `hourly` says no. As a `regex`
+backtracks, `\d+` gives back a digit at a time until `max` is 12, and
+`hourly` says yes. In a `token`, nothing is given back, so the rule would
+fail there.
 
-- its text, `~`, runs from where the rule started, `from`, to where the
-  assertion is, `to`;
-- it holds the captures made so far, each with the `made` value its
-  action gave it, if the parse has `Actions`, so a check can read
-  `min.amount.made`;
-- inside `( … )`, it's the group's match, and inside a lookaround, the
-  lookaround's, from where it is, without the rule's captures;
-- it has no `made` value of its own, as its rule hasn't finished;
-- it's read-only: a capture it hasn't got reads as undef, and writing
-  panics.
+**What the function is given** is the match so far, as Raku's `$/` is at
+that point:
 
-A function that reads a few of a rule's captures can name them after it,
-and only those are built, with `~`, `from` and `to`:
+- Its text, `~`, runs from where the rule started to where the assertion
+  is, and `from` and `to` are those places.
+- It has the captures made so far, each with the `made` value its action
+  gave it, if you passed `Actions`. So a check can read
+  `min.amount.made`.
+- Inside `( … )` it's the group's match, and inside a lookaround the
+  lookaround's, without the rule's captures.
+- It has no `made` value of its own, as its rule hasn't finished.
+- It's read-only. A capture it hasn't got reads as undef, scalar's word
+  for no value, and writing to it panics.
+
+**Naming what it reads** makes an assertion cheaper. Each call builds the
+match so far, with every capture in it, unless you name the captures the
+function reads after it:
 
 <!-- recipe: ExampleAssertion_reads -->
 ```go
@@ -430,53 +585,65 @@ grammar Pay {
 
 </details>
 
-A named capture that hasn't matched reads as undef, or as an empty
-array where the rule can capture it more than once; what's below a named
-capture is all there. Reading a capture that isn't named panics, saying
-which assertion and what it names, so a function changed to read
-another can't be given undef without anyone noticing. Raku has nothing
-to name, as its sub reads what it likes: the grammar is the same in
-both.
+A named capture that hasn't matched reads as undef, or as an empty list
+where the rule can capture it more than once. What's inside a named
+capture is all there. Reading one you didn't name panics, saying which
+assertion it was and what it names, so a function that's changed to read
+another capture can't be misled by an undef. On a text full of figures, a
+search with a check like this one took 1.85 ms building every capture,
+and 1.44 ms naming two; [Engineering](#engineering) has more. A grammar
+with no assertions pays nothing for them, but for lookbehinds, which can
+be about 1% slower.
 
-In a `regex`, a false answer backtracks into what came before, so a
-reading that passes can still be found: above, `\d+` gives back digits
-until `max` is 12. In a `token`, nothing gives anything back, so the rule
-fails there, and `Find` moves on to the next position. Either way, a
-check in the grammar stops a wrong match before it's made, where one
-made afterwards can only throw it away: with `Outermost`, a long wrong
-match thrown away afterwards has already hidden the right one inside it.
+**In a search, a rejected match isn't the end.** `Find` and `FindAll` go
+on to the next position, which may be inside the text the check turned
+down. With `\d+ <!{ big($/) }> ' hours'` rejecting more than 80, "up to
+224 hours" gives "24 hours". Start such a rule with `<!after \d>`, so
+that it can't begin inside a number, and it finds nothing there. Raku
+does the same, both ways.
 
-In a search, a check that rejects a match leaves `Find` to try the
-next position, which may be inside the text it rejected: with
-`\d+ <!{ big($/) }> ' hours'` rejecting more than 80, "up to 224 hours"
-gives "24 hours". Give such a rule a left boundary, as
-`<!after \d> \d+` does, and it finds nothing there, as Raku does. A
-match made and thrown away afterwards hid this, as `Outermost` dropped
-the "24 hours" inside "224 hours"; a check in the grammar doesn't.
+**Why check in the grammar,** rather than afterwards? A check in the
+grammar stops a wrong match before it's made, and leaves room for a right
+one. Afterwards, you can only throw the match away, and with `Outermost`
+a long wrong match has already hidden the right one inside it.
 
-A grammar written so runs unchanged in Raku, given a
-`sub hourly($/) { +$<max> <= 100 }` declared before it. Any other code in
-the braces is an error when the grammar compiles, as is a name with no
-`Assertion` passed for it (see [Differences from Raku](#differences-from-raku)).
+**What the function should be.** It's called as the match reaches the
+assertion, which may be many times, and on paths the match goes on to
+abandon, so it should have no side effects. It runs on the goroutine
+that's matching, so if you use a grammar from several at once, so is
+your function. A panic in it isn't caught.
 
-The function is called as the parse reaches the assertion, which may be
-many times, on paths the parse goes on to abandon, so it should have no
-side effects; and from the goroutine that's parsing, so a grammar parsing
-on several at once calls it on each. A panic in it isn't caught. In the
-builder, `Assert(name, fn, reads...)` and `AssertNot(name, fn, reads...)`
-hold the function themselves, with the captures it reads, if named, the
-name being for failure reports, which show a failed assertion as
-`<?{ name($/) }>`.
+**The same grammar runs in Raku,** given a sub of the same name, here
+`sub hourly($/) { +$<max> <= 100 }`. Any other code in the braces is an
+error when the grammar compiles, and so is a name you didn't pass an
+`Assertion` for. See [Differences from Raku](#differences-from-raku).
 
-Each call builds the match so far as scalar data, so an assertion
-reached at many positions costs something: on a text of figures, a pay
-grammar's check took a search from 1.14 ms, made afterwards, to 1.85 ms
-building every capture, and 1.44 ms naming the two it reads (see
-[Engineering](#engineering)). Grammars without assertions don't
-pay for them: only a rule, group or lookaround with one directly inside
-marks where it started, for the match so far. Their parses cost what
-they did, with the same allocations, but for lookbehinds, which can be
-about 1% slower.
+In a grammar built in Go, `Assert(name, fn, reads...)` and
+`AssertNot(name, fn, reads...)` take the function itself. The name is for
+failure reports, which show the assertion as `<?{ name($/) }>`.
+
+### Grammars built in Go
+
+You can build a grammar from Go functions rather than text, which suits
+one that's made by a program, or that needs a piece the syntax hasn't
+got, such as `Re`. The guide's [A grammar in
+Go](HOWTO.md#a-grammar-in-go) builds the tour's, and [Roles, protos and
+extensions in Go](HOWTO.md#roles-protos-and-extensions-in-go) the rest.
+
+`grammar.New("Pay")` starts a grammar, and `Token` and `Regex` add rules
+to it. A rule's body is a `Node`, the Go type of every piece in the
+tables above, and nodes nest: `Seq(Lit("£"), Plus(Digit))` is
+`'£' \d+`. A quantifier, such as `Plus(x)`, is a `Quant`, which is a node
+that also has the methods `Sep`, `SepTrailing` and `Frugal`.
+
+`Compile` reports a mistake in a grammar at once. One built in Go is
+checked when it's first used, and panics, unless you call its `Check`
+method sooner, which returns the error, as the guide's [Finding mistakes
+sooner](HOWTO.md#finding-mistakes-sooner) does.
+
+However it was made, `Grammar.Name()` is its name, and `IsRole()` says
+whether it's a role, which matters if a source's last declaration might
+be one.
 
 ## Word lists
 
@@ -1767,6 +1934,8 @@ does what the row says, or which says why it can't be run in Raku.
 | **A code assertion calls a Go function by name,** `<?{ name($/) }>`, passed to `Compile` as an `Assertion`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A repeat of something that matches no text stops repeating,** so `<?before a>* a`, `<?alpha>+` and `[ ^ ]*` match. Raku loops for ever on each, never returning, though it takes `?` and `** 2` of them. The forms Raku won't compile, a quantifier straight after an anchor, `<?>`, `<!>` or a code assertion, are errors here too. | Never for a grammar that runs in Raku: one that loops there won't have been written. | — | by design | — |
 | **Text is read as UTF-8, a rune at a time.** A byte that isn't valid UTF-8 becomes U+FFFD (`�`), as Go's `[]rune(text)` does, so a match's `~` holds `�` where the text held the bad byte. Raku can't hold such text at all: it fails to decode it. | Scraped text with bad bytes in it, when the exact bytes matter. | Clean or decode the text first, or match byte strings as `scalar` does (each byte a character from 0 to 255). | by design | 2 |
+| **A line ends only at `\n`,** for `\n`, `\N`, `^^` and `$$`. In Raku, it ends at any vertical whitespace, `\r` included, and `\r\n` is one character. | Text with Windows line endings: `$$` doesn't match before `\r\n`, and `\N+` takes in the `\r`. | Replace `\r\n` with `\n` in the text first. To match as Raku does, the text would be read with `\r\n` as one character, as graphemes would need (next row). | yes | 2 |
+| **A character class takes only built-in rules,** such as `<+alpha>`; a rule of your own in one, as `<+vowel>`, is an error when the grammar compiles. Raku takes any rule. | When a set of characters has a name of its own and is combined with others. | Write the characters in the set, or use an alternation or a lookahead: `[ <vowel> \| <[0..9]> ]`, `<!vowel> \w`. To support it, a class would call the rule at each character. | yes | 2 |
 | **Positions count runes, not graphemes,** in NFC. Text is read in NFC, so an accented letter that has a composed form is one character, as in Raku. One that doesn't, such as q with a combining tilde (q̃), is two here, and one grapheme in Raku, so `.` can match half of it. | Rare in job postings: languages whose letters have no composed form, and emoji sequences. | Segment the input with `rivo/uniseg` and match on graphemes. | yes | 3 |
 | **A literal under `:i` folds case a character at a time,** so `:i 'ẙ'` doesn't match `Y̊`, a capital with no composed form. Word lists compare such letters decomposed, so they match (see [Accented letters](#accented-letters-text-is-read-in-nfc)). Rakudo 2025.11 agrees that the two are equal under `fc`, but matches only one way round with a literal, and neither way with an array. | Almost never: a handful of letters, such as Y and W with a ring above, J with a caron, and some Greek capitals with accents, none of them in English or most European languages. | Fold literals as word lists do, a decomposed character at a time. | yes | 1 |
 | **`Subparse` returns undef when nothing matches,** as `Parse` does. Raku's `.subparse` returns a failed `Match`, which is defined but false: reading it gives `Nil`, and its text is `""`. | Only for Raku code that tests a subparse result with `.defined` rather than by its truth, which grammar's undef agrees with. In Go, one check, `Defined()`, works for every way of finding nothing. | Return a locked `""`, which is defined, false and reads through to undef, but then `Subparse` callers would have to check `Bool()` where every other method's callers check `Defined()`, and `To`, `Values` and `SubparseErr` would need special cases. | by design | — |

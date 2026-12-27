@@ -1,6 +1,6 @@
 # 2026-0039. The reference as the map
 
-**Status:** 2026-0039 unreleased; 2026-0040 open
+**Status:** 2026-0039 unreleased; 2026-0040 in progress
 
 **Decisions:** D1 settled: "you", present tense, contractions as in the
 guide. D2 settled: two items, the tests, then the rewrite. D3 settled:
@@ -143,5 +143,24 @@ it, and nothing the reference says is only in its old form.
   place.
 - **What's left:** "What you might assume" says each of its rows
   behaves the same in Raku, and nothing checks that. It's for 2026-0040.
+
+### 2026-0040: "Writing a grammar", 2026-12-27
+
+- **The section is rewritten,** in D1's register, each part opening with
+  what it is before the tables. The one long table of what goes inside a
+  rule is now seven, by what the pieces do, each linked to its recipes.
+  Unicode properties and conjunctions, which sat under "Calling rules
+  and capturing", are with them. "Grammars built in Go" is new, and
+  gives `New`, `Node`, `Quant`, `Name` and `IsRole` a place.
+- **Its claims were checked in Raku first:** 32 new cases in `rakuCases`
+  cover what the section says of each piece. All matched.
+- **Two differences found that weren't listed,** by checking claims the
+  draft made: a line ends only at `\n` here, where Raku takes `\r\n` and
+  the rest, so `$$` doesn't match before a Windows line ending; and a
+  character class can't hold a rule of the grammar's own. Both are rows
+  now, with cases in `rakuDifferences`. Whether to close either is
+  Iain's to decide.
+- **Coverage now:** five names have no place, and six sections link to no
+  recipe.
 
 [voice]: https://github.com/nukopian/claude-practice/blob/main/VOICE.md
