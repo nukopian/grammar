@@ -154,7 +154,8 @@ func (st *state) tick() {
 // position at which anything failed, and exp what was expected there. calls
 // are the rules being matched, outermost first, so that a failure where a
 // rule started can be reported as that rule. quiet is above 0 where failures
-// aren't worth reporting: inside lookarounds and <ws>. opt are where the
+// aren't worth reporting: inside lookarounds, and inside <ws>, whose own
+// failure failSpace reports. opt are where the
 // optional repeats being tried began, innermost last: one more \s in \s* not
 // matching is no news.
 type tracker struct {
@@ -195,17 +196,40 @@ func (st *state) fail(pos int, n Node, e env) {
 	if _, isClass := n.(class); isClass && len(t.opt) > 0 && t.opt[len(t.opt)-1] == pos {
 		return // a class repeat such as \s* stopping, as it was free to
 	}
-	desc := ""
+	desc := t.startedAt(pos)
+	if desc == "" {
+		desc = describe(n, e.ci)
+	}
+	st.failAs(pos, desc)
+}
+
+// startedAt is the outermost rule that started at pos, other than the one
+// parsing started with, as <name>, or empty if none did.
+func (t *tracker) startedAt(pos int) string {
 	if len(t.calls) > 1 {
 		for _, f := range t.calls[1:] {
 			if f.pos == pos {
-				desc = "<" + f.rule + ">"
-				break
+				return "<" + f.rule + ">"
 			}
 		}
 	}
-	if desc == "" {
-		desc = describe(n, e.ci)
+	return ""
+}
+
+// failSpace records that r, a ws, didn't match at pos. What's inside it is
+// quiet, so this is all that's said of it: the built-in one fails only
+// inside a word, where a space was due, and a grammar's own is named.
+func (st *state) failSpace(pos int, r *rule) {
+	if pos < st.tr.far {
+		return
+	}
+	desc := st.tr.startedAt(pos)
+	switch {
+	case desc != "":
+	case traced(r):
+		desc = "<ws>"
+	default:
+		desc = "space"
 	}
 	st.failAs(pos, desc)
 }
@@ -1418,15 +1442,23 @@ func (n *call) run(st *state, pos int, c *capList, e env, k cont, r *rule) bool 
 	if r.ratchet {
 		p, inner, ok := once(r.body, st, pos, start(r.code, pos), ce)
 		t.leave(f)
+		if !ok && r.name == "ws" {
+			st.failSpace(pos, r)
+		}
 		return ok && finish(p, inner)
 	}
+	matched := false
 	ok := r.body.match(st, pos, start(r.code, pos), ce, func(p int, inner *capList) bool {
+		matched = true
 		t.leave(f)
 		res := finish(p, inner)
 		t.enter(f)
 		return res
 	})
 	t.leave(f)
+	if !matched && r.name == "ws" {
+		st.failSpace(pos, r)
+	}
 	return ok
 }
 
@@ -1518,6 +1550,9 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 		t.leave(f)
 	}
 	if best == nil {
+		if t != nil && r.name == "ws" {
+			st.failSpace(pos, r)
+		}
 		return false
 	}
 	return k(end, n.captured(c, best, pos, end, bestCaps))

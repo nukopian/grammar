@@ -11,6 +11,9 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+- `ParseErr`, and the others that say why, report a space that's missing.
+  For "upto 5", `rule TOP { up to <n> }` gives "line 1, column 3: expected
+  space", where it gave "line 1, column 1: expected something else".
 - The error for a rule with more than one capture called `from`, `to` or
   `made` names the same one every time. Which it named changed from run
   to run.

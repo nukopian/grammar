@@ -137,6 +137,35 @@ func TestParseErrNever(t *testing.T) {
 	}
 }
 
+// A space that a rule needs between two words, and isn't there, is
+// reported where it was due, not left out.
+func TestParseErrSpace(t *testing.T) {
+	for _, c := range []struct{ src, text, want string }{
+		{`rule TOP { up to <n> }; token n { \d+ }`, "upto 5", `line 1, column 3: expected space, found "to 5"`},
+		{`rule TOP { up to <n> }; token n { \d+ }`, "up to5", `line 1, column 6: expected space, found "5"`},
+		{`rule TOP { <n> hours }; token n { \d+ }`, "37hours", `line 1, column 3: expected space, found "hours"`},
+		{`token TOP { a <.ws> b }`, "ab", `line 1, column 2: expected space, found "b"`},
+		{`regex TOP { \w+ <.ws> '!' }`, "ab", `line 1, column 3: expected '!', found end of text`},
+		// A digit more was free to come, so only the space was due.
+		{`rule TOP { <n> k }; rule n { \d ** 1..2 }`, "4k", `line 1, column 2: expected space, found "k"`},
+		// Where there's space already, or none is needed, nothing changes.
+		{`rule TOP { up to }`, "up 2", `line 1, column 4: expected 'to', found "2"`},
+		{`rule TOP { '£' <n> k }; token n { \d+ }`, "£5 m", `line 1, column 4: expected 'k', found "m"`},
+		// Inside a lookaround, it's no news.
+		{`token TOP { a <!before <.ws> b> c }`, "ab", `line 1, column 2: expected 'c', found "b"`},
+		// A rule that starts with one is named, as for anything else.
+		{`token TOP { a <x> }; token x { <.ws> b }`, "ab", `line 1, column 2: expected <x>, found "b"`},
+		// A grammar's own ws is named, as it may need something else.
+		{`rule TOP { a b }; token ws { '_' }`, "a b", `line 1, column 2: expected <ws>, found " b"`},
+		{`regex TOP { a <.ws> b }; regex ws { '_'+ }`, "a__c", `line 1, column 4: expected 'b', found "c"`},
+	} {
+		_, err := MustCompile("grammar S { " + c.src + " }").ParseErr(c.text)
+		if want := "grammar S: " + c.want; err == nil || err.Error() != want {
+			t.Errorf("%s on %q:\n got %v\nwant %s", c.src, c.text, err, want)
+		}
+	}
+}
+
 // A goal's closer that's missing is reported with where its opener was, as
 // a title's bracket might be many words back.
 func TestParseErrGoal(t *testing.T) {

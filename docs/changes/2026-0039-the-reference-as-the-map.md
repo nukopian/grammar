@@ -233,7 +233,9 @@ it, and nothing the reference says is only in its old form.
   also left out that `FindErr` and `FindAllErr` return a limit's error.
 - **A gap found:** a missing space isn't reported, so "upto 5" against
   `rule TOP { up to <n> }` gives only "expected something else", at
-  column 1. It's in the reference's gaps, not fixed here.
+  column 1. It went into the reference's gaps, and was fixed the same
+  day, with Iain's agreement: it's now "expected space", at column 3. No
+  other report in the tests changed.
 - **Coverage now:** every name and piece of syntax has a place, and every
   feature's section links to a recipe: the not-yet lists are empty. What's
   left is a lighter pass over the opening table, the differences, the

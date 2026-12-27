@@ -1957,12 +1957,9 @@ says about pay written three ways.
   isn't reported.
 - **A repeat that stops,** such as `\s*`, isn't reported, as it's free to.
 - **Under `:i`,** what's expected is followed by "(ignoring case)".
-
-A failed `<.ws>` isn't reported either, and nor is the space between the
-parts of a `rule`. That's usually no news, but it's unhelpful when the
-missing space is the whole problem: `rule TOP { up to <n> }` given "upto
-5" says only `line 1, column 1: expected something else`. It's in [the
-gaps](#engineering).
+- **A space that's missing** is given as `space`: `rule TOP { up to <n> }`
+  expects one at column 3 of "upto 5". If the grammar has a `ws` of its
+  own, it's `<ws>`.
 
 A closing bracket written as `'(' ~ ')'` is reported with the bracket it
 was to close, which is where the mistake is, rather than the end of the
@@ -2406,7 +2403,6 @@ it), or *by design* (it's deliberate; change it only for a good reason).
 | **Word lists: no stemming or fuzzy matching.** (`JoinedSpacing` covers "frontend" against "front end", and `Plurals` regular plurals.) | Synonym data that doesn't list every form of a word: "visiting" for "visit". | Stemming could follow `Plurals`, making forms in `Add`, but English stems are irregular enough to need a real stemmer, such as Porter's (effort 2–3). Fuzzy matching belongs elsewhere: compare embeddings for near misses, and send the rest to the LLM (effort 3+). | yes | 2–3 |
 | **Word lists can't change while in use.** | Refreshing synonyms in a long-running service. | Build a new list and grammar, and swap them in with an `atomic.Pointer`. Needs no change here. | yes | 1 |
 | **The Raku-syntax parser is hand-written,** not built with the package's own builder as first planned. | Only if the syntax grows much larger. | Rewrite it as a grammar of Raku regex syntax, with actions building nodes. | yes | 3 |
-| **A missing space isn't reported.** When `<.ws>` fails, or the space between the parts of a `rule`, `ParseErr` leaves it out, so if nothing got further, the error is `line 1, column 1: expected something else`: `rule TOP { up to <n> }` given "upto 5". | Finding out why a `rule` doesn't match text with a space missing. | Record a failed `<ws>` as `expected space`, with the failure tracker's `failAs`, where it's reached: `fail` drops it now, as `ws` puts the tracker in `quiet`. Only the reports should change. | yes | 1 |
 | **Untraced, only `ParseErr`'s limit errors say where.** From `Parse`, `Find` and the rest, a `StepLimitError` or `DepthLimitError` names the grammar and the limit, not the rule that was running or the place in the text, unless they're traced with `Trace`; `ParseErr` and `SubparseErr` name both, from the failure tracker's stack of rules. | Finding the rule that backtracks badly in a long run of `Find` or `FindAll`, without running the text again through `ParseErr` or with `Trace`. | Keep the innermost rule in `state` for every match: set it in `call.match`, and put the caller's back around the continuation and on return, as the tracker does. Tried and reverted (2026-10-26): it cost `BenchmarkParse` 2.3%, `BenchmarkFindAll` 1.2% and `BenchmarkLookbehind` 4.5–6.2%, with a deferred restore or explicit ones alike, for an error that's rarely seen. Done instead while tracing ([roadmap 2026-0001's record](changes/2026-0001-a-trace-of-a-parse.md)), which keeps its own stack. [Roadmap 2026-0002's record](changes/2026-0002-limit-errors-that-say-where.md) has the measurements. | yes | 1 |
 
 ### Handing a grammar on
