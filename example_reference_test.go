@@ -8,6 +8,7 @@ package grammar_test
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/nukopian/grammar"
 	"github.com/nukopian/scalar"
@@ -236,6 +237,7 @@ func ExampleNewWordList_madeValues() {
 // What each option changes: whether a list of one phrase, which already
 // ignores case, finds a match in a text without the option and with it.
 func ExampleListOption_effects() {
+	ing := func(phrase string) []string { return []string{strings.TrimSuffix(phrase, "e") + "ing"} }
 	for _, row := range []struct {
 		name, phrase, text string
 		option             grammar.ListOption
@@ -243,6 +245,7 @@ func ExampleListOption_effects() {
 		{"LooseSpacing", "front-end", "front – end", grammar.LooseSpacing()},
 		{"JoinedSpacing", "front-end", "Frontend", grammar.JoinedSpacing()},
 		{"Plurals", "secretary", "Secretaries", grammar.Plurals()},
+		{"Forms", "manage", "Managing", grammar.Forms(ing)},
 		{"WholeWords", "lead", "leadership", grammar.WholeWords()},
 		{"ExactAcronyms", "IT", "make it work", grammar.ExactAcronyms()},
 	} {
@@ -258,6 +261,7 @@ func ExampleListOption_effects() {
 	// LooseSpacing  "front-end" in "front – end"  false true
 	// JoinedSpacing "front-end" in "Frontend"     false true
 	// Plurals       "secretary" in "Secretaries"  false true
+	// Forms         "manage"    in "Managing"     false true
 	// WholeWords    "lead"      in "leadership"   true  false
 	// ExactAcronyms "IT"        in "make it work" true  false
 }

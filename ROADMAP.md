@@ -58,18 +58,7 @@ Nothing yet.
 
 ## Next
 
-### 2026-0011. Forms of a word in word lists
-
-**Serves:** word lists
-
-**Size:** S (2)
-
-A `Forms` option, whose function gives the other forms of a phrase as it's
-added, as `Plurals` gives its plural, so a list with "visit" can match
-"visiting". The function brings the language, so grammar needs no stemmer
-of its own. Its [record](docs/changes/2026-0011-forms-of-a-word.md) has six
-decisions to settle first. Done when a list matches each form its function
-gives, and one without the option matches as before.
+Nothing yet.
 
 ## Later
 

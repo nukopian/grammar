@@ -29,8 +29,9 @@ type WordList struct {
 	joined bool
 	whole  bool
 	plural bool
-	acro   bool // ExactAcronyms
-	mapped bool // MapOnly
+	acro   bool                           // ExactAcronyms
+	mapped bool                           // MapOnly
+	forms  []func(phrase string) []string // Forms, each one given
 	root   *trie
 	values map[string][]string // a normalised phrase's canonical values, in the order added
 
@@ -38,8 +39,8 @@ type WordList struct {
 	rootFold   *trie
 	valuesFold map[string][]string
 
-	// made are the keys of values that only Plurals made, and madeFold the
-	// same for valuesFold, so Phrases, Len and Ambiguous can leave them out,
+	// made are the keys of values that only Plurals or Forms made, and
+	// madeFold the same for valuesFold, so Phrases, Len and Ambiguous can leave them out,
 	// and a phrase added as itself can take one over.
 	made, madeFold map[string]bool
 
@@ -113,6 +114,30 @@ func JoinedSpacing() ListOption { return func(l *WordList) { l.joined = true } }
 // so with "new" and "news" both in the list, "news" means news.
 func Plurals() ListOption { return func(l *WordList) { l.plural = true } }
 
+// Forms lets each phrase match its other forms too, which the function
+// gives: with one that gives "visits" and "visiting" for "visit", a list
+// with "visit" matches all three, and the canonical value is the same. The
+// rules are the caller's, so they can be for any language, or any kind of
+// word; grammar has none of its own but Plurals.
+//
+// The function is given each phrase as it's added, whole: in NFC, with
+// single spaces, and its case as written, whatever the list's other
+// options. It returns the phrase's other forms, whole too, or nil if it has
+// none; stray spaces in them don't matter. A form no text will have does no
+// harm, so its rules can be simple.
+//
+// Forms can be given more than once, and with Plurals. Each is given only
+// the phrase as added, never a form another made, so a function that wants
+// a form's plural returns it.
+//
+// The forms are made, not added, as plurals are: Phrases, Len and
+// Ambiguous show only what was added, while Canonical and matching know the
+// forms. A phrase added as itself beats a form of another, whichever came
+// first, and a form that two phrases share means both.
+func Forms(forms func(phrase string) []string) ListOption {
+	return func(l *WordList) { l.forms = append(l.forms, forms) }
+}
+
 // WholeWords matches a phrase only where it isn't part of a longer word:
 // "java" doesn't match the start of "JavaScript", nor "lead" the start of
 // "leadership". It's << @list >> without having to write the boundaries,
@@ -160,7 +185,7 @@ func NewWordList(name string, opts ...ListOption) *WordList {
 func (l *WordList) Name() string { return l.name }
 
 // Len returns how many distinct phrases the list holds, not counting
-// plurals that Plurals made.
+// those that Plurals and Forms made.
 func (l *WordList) Len() int { return len(l.values) - len(l.made) }
 
 // Add adds canonical and each of synonyms to the list, all meaning
@@ -188,15 +213,28 @@ func (l *WordList) AddAs(value string, phrases ...string) *WordList {
 		if plural := pluralOf(key); l.plural && plural != "" {
 			l.addKey(plural, value, true)
 		}
+		if written := tidy(phrase); written != "" {
+			for _, forms := range l.forms {
+				for _, form := range forms(written) {
+					if form = l.normalise(tidy(form)); form != "" {
+						l.addKey(form, value, true)
+					}
+				}
+			}
+		}
 	}
 	return l
 }
 
+// tidy is phrase as a function given to Forms sees it, and as the forms it
+// returns are read: in NFC, with single spaces and none at the ends.
+func tidy(phrase string) string { return strings.Join(strings.Fields(nfc(phrase)), " ") }
+
 // addKey adds key, meaning canonical, to the list, and its case-folded
-// form to the folded trie. A made plural doesn't replace a phrase added as
-// itself, and a phrase added as itself replaces a made plural. It counts as
-// a change to the grammars, so that what's worked out from the list before,
-// as a search's starts are, is worked out again.
+// form to the folded trie. A made plural or form doesn't replace a phrase
+// added as itself, and a phrase added as itself replaces a made one. It
+// counts as a change to the grammars, so that what's worked out from the
+// list before, as a search's starts are, is worked out again.
 func (l *WordList) addKey(key, canonical string, made bool) {
 	defer generation.Add(1)
 	add := func(root *trie, values map[string][]string, madeKeys map[string]bool, key string) {
@@ -534,7 +572,7 @@ func (l *WordList) Ambiguous() map[string][]string {
 func (l *WordList) Canonicals() []string { return slices.Clone(l.canonicals) }
 
 // Phrases returns the list's phrases, normalised, in sorted order, without
-// the plurals that Plurals made.
+// those that Plurals and Forms made.
 func (l *WordList) Phrases() []string {
 	var out []string
 	for k := range l.values {
@@ -575,10 +613,10 @@ func Words(l *WordList) Node { return words{l: l} }
 
 // width is the least and most text the list can match, in characters, for
 // a lookbehind to narrow its starts by: up to its longest phrase, plurals
-// included (folded text is no longer than the decomposed path it follows,
-// and JoinedSpacing only shortens), but no limit with LooseSpacing, where
-// any run of spacing matches a space. The least is taken as none, which is
-// always safe.
+// and forms included (folded text is no longer than the decomposed path it
+// follows, and JoinedSpacing only shortens), but no limit with
+// LooseSpacing, where any run of spacing matches a space. The least is
+// taken as none, which is always safe.
 func (l *WordList) width() (lo, hi int) {
 	if l.loose {
 		return 0, -1

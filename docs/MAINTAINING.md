@@ -295,7 +295,7 @@ A word list's needs of characters are weak, the first letters of its
 phrases, in every case under `FoldCase`, which most lines of prose
 hold. So `Find` and `FindAll` also work out phrase needs: strings every
 match holds one of. A literal needs itself; a word list, for each of
-its phrases, plurals included, the phrase's longest word, which every
+its phrases, plurals and other forms included, the phrase's longest word, which every
 way of writing it holds, however its spacing is written; a sequence
 needs its best item's, guessed by its shortest string; an alternation
 and a pattern list all their branches'. A text that holds a needed

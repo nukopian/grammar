@@ -317,8 +317,8 @@ func FuzzWords(f *testing.F) {
 				panic(r)
 			}
 		}()
-		for _, extra := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
-			joined, plural := extra[0], extra[1]
+		for _, extra := range [][3]bool{{}, {true, false, false}, {false, true, false}, {true, true, false}, {false, false, true}, {true, true, true}} {
+			joined, plural, formed := extra[0], extra[1], extra[2]
 			var opts []ListOption
 			if fold {
 				opts = append(opts, FoldCase())
@@ -332,9 +332,22 @@ func FuzzWords(f *testing.F) {
 			if plural {
 				opts = append(opts, Plurals())
 			}
-			l := NewWordList("w", opts...)
+			forms := func(phrase string) []string { return []string{phrase + "ing", "re " + phrase + " "} }
+			// The phrases each list gives its Forms function, as they were
+			// written, which Phrases may show otherwise.
+			var given, givenMapped []string
+			noting := func(given *[]string) (opts []ListOption) {
+				if formed {
+					opts = append(opts, Forms(func(phrase string) []string {
+						*given = append(*given, phrase)
+						return forms(phrase)
+					}))
+				}
+				return opts
+			}
+			l := NewWordList("w", append(noting(&given), opts...)...)
 			err := l.AddRules(rules) // errors are fine; panics aren't
-			mapped := NewWordList("w", append(opts, MapOnly())...)
+			mapped := NewWordList("w", append(append(noting(&givenMapped), opts...), MapOnly())...)
 			errMapped := mapped.AddRules(rules)
 			if err == nil && errMapped == nil {
 				// MapOnly only takes phrases and meanings away.
@@ -383,6 +396,31 @@ func FuzzWords(f *testing.F) {
 						}
 						if len(l.Canonical(m.At("~").Str())) == 0 {
 							t.Fatalf("%q matched as %q, which has no meaning", text, m.At("~").Str())
+						}
+					}
+				}
+				// Every form matches, and means something its phrase does,
+				// unless it's a phrase of its own.
+				phrases, given := l.Phrases(), given
+				if l == mapped {
+					given = givenMapped
+				}
+				for _, phrase := range given {
+					for _, form := range forms(phrase) {
+						form = l.normalise(tidy(form)) // LooseSpacing drops spacing at the ends
+						if !g.Parse(form).Defined() {
+							t.Fatalf("%q, a form of %q, doesn't match", form, phrase)
+						}
+						if slices.Contains(phrases, form) {
+							continue
+						}
+						// One of its values, not all: with LooseSpacing, "0" and
+						// "0-" are one phrase, but their forms may not be. (And
+						// without it, a phrase added with a run of spaces isn't
+						// the one its function was given, with single ones.)
+						means := l.Canonical(form)
+						if values := l.Canonical(phrase); len(values) > 0 && !slices.ContainsFunc(values, func(c string) bool { return slices.Contains(means, c) }) {
+							t.Fatalf("%q means %q, but %q, which it's a form of, means %q", form, means, phrase, values)
 						}
 					}
 				}

@@ -438,6 +438,29 @@ grammar Workplace {
 	// ["Remote" "Remote" "Hybrid" "On-site"]
 }
 
+// With Forms, a list matches the other forms of its phrases that a function
+// gives, so "visiting clients" is found, and means "visit clients", though
+// only the latter was added. The function is given the whole phrase, and
+// here changes its first word, the verb.
+func ExampleForms_duties() {
+	forms := func(phrase string) []string {
+		verb, rest, _ := strings.Cut(phrase, " ")
+		return []string{
+			verb + "s " + rest, // "visits clients"
+			strings.TrimSuffix(verb, "e") + "ing " + rest, // "visiting clients", "managing staff"
+		}
+	}
+	duties := grammar.NewWordList("duties", grammar.FoldCase(), grammar.WholeWords(), grammar.Forms(forms)).
+		Add("visit clients", "visit").
+		Add("manage staff", "manage a team")
+	g := grammar.MustCompile(`grammar Duties { token TOP { @duties } }`, duties)
+	text := "You'll be visiting clients at home and managing a team. The role manages staff in Leeds, and visits Hull."
+	found, err := grammar.ToAll[string](g.FindAll(text))
+	fmt.Printf("%q %v\n", found, err)
+	// Output:
+	// ["visit clients" "manage staff" "manage staff" "visit clients"] <nil>
+}
+
 // <@name> matches the longest match of any of a pattern list's patterns,
 // so patterns kept outside the grammar, in a file or a table, can join
 // it.

@@ -1114,6 +1114,7 @@ need most of them.
 | `LooseSpacing()` | Takes any run of spaces, hyphens, dashes and underscores for any other, so "front-end" matches "front end". The text has to have one, so "frontend" doesn't match. |
 | `JoinedSpacing()` | Lets the text leave a phrase's spacing out, so "front-end" matches "frontend". See [Joined spellings](#joined-spellings). |
 | `Plurals()` | Matches each phrase's plural too. See [Plurals](#plurals). |
+| `Forms(func(phrase string) []string)` | Matches the other forms of each phrase that your function gives. See [Forms](#forms). |
 | `WholeWords()` | Matches a phrase only where it isn't part of a longer word, so "lead" doesn't match "leadership". |
 | `ExactAcronyms()` | Keeps acronyms in capitals where case is otherwise ignored, so "IT" doesn't match "it". |
 | `MapOnly()` | Doesn't make the values on the right of `=>` phrases. See [Adding phrases](#adding-phrases). |
@@ -1122,6 +1123,7 @@ Here's what each changes, on a list that already ignores case:
 
 <!-- recipe: ExampleListOption_effects -->
 ```go
+ing := func(phrase string) []string { return []string{strings.TrimSuffix(phrase, "e") + "ing"} }
 for _, row := range []struct {
 	name, phrase, text string
 	option             grammar.ListOption
@@ -1129,6 +1131,7 @@ for _, row := range []struct {
 	{"LooseSpacing", "front-end", "front – end", grammar.LooseSpacing()},
 	{"JoinedSpacing", "front-end", "Frontend", grammar.JoinedSpacing()},
 	{"Plurals", "secretary", "Secretaries", grammar.Plurals()},
+	{"Forms", "manage", "Managing", grammar.Forms(ing)},
 	{"WholeWords", "lead", "leadership", grammar.WholeWords()},
 	{"ExactAcronyms", "IT", "make it work", grammar.ExactAcronyms()},
 } {
@@ -1146,6 +1149,7 @@ for _, row := range []struct {
 LooseSpacing  "front-end" in "front – end"  false true
 JoinedSpacing "front-end" in "Frontend"     false true
 Plurals       "secretary" in "Secretaries"  false true
+Forms         "manage"    in "Managing"     false true
 WholeWords    "lead"      in "leadership"   true  false
 ExactAcronyms "IT"        in "make it work" true  false
 ```
@@ -1158,6 +1162,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/nukopian/grammar"
 )
@@ -1165,6 +1170,7 @@ import (
 // What each option changes: whether a list of one phrase, which already
 // ignores case, finds a match in a text without the option and with it.
 func main() {
+	ing := func(phrase string) []string { return []string{strings.TrimSuffix(phrase, "e") + "ing"} }
 	for _, row := range []struct {
 		name, phrase, text string
 		option             grammar.ListOption
@@ -1172,6 +1178,7 @@ func main() {
 		{"LooseSpacing", "front-end", "front – end", grammar.LooseSpacing()},
 		{"JoinedSpacing", "front-end", "Frontend", grammar.JoinedSpacing()},
 		{"Plurals", "secretary", "Secretaries", grammar.Plurals()},
+		{"Forms", "manage", "Managing", grammar.Forms(ing)},
 		{"WholeWords", "lead", "leadership", grammar.WholeWords()},
 		{"ExactAcronyms", "IT", "make it work", grammar.ExactAcronyms()},
 	} {
@@ -1316,13 +1323,42 @@ Only the last word changes, by the regular rules of English:
 
 Rules this simple get some words wrong, but harmlessly: "sales" gets
 "saleses", which no posting will have. Add irregular plurals, such as
-"people", as synonyms. Other forms of a word, such as "visiting" for
-"visit", aren't made.
+"people", as synonyms. For other forms of a word, such as
+"visiting" for "visit", use [`Forms`](#forms).
 
 A phrase you add always beats a plural made from another, whichever came
 first. With "new" and "news" both in a list, "news" means news. The
 options combine too: with `JoinedSpacing` as well, "front end developer"
 matches "frontend developers".
+
+#### Forms
+
+`Forms` takes a function that gives a phrase's other forms, and each
+matches too, meaning the same. The guide's [Other forms of a
+phrase](HOWTO.md#other-forms-of-a-phrase) has one that gives "visiting
+clients" for "visit clients". The rules are the function's, so they can be
+for any language.
+
+- **What the function is given:** each phrase you add, synonyms included,
+  whole, in NFC, with single spaces, and its case as you wrote it, even
+  under `FoldCase`.
+- **What it returns:** the phrase's other forms, whole too, or nil. The
+  list ignores stray spaces, empty forms and the phrase itself.
+- **A phrase you add always beats a form made from another,** whichever
+  came first, as with `Plurals`. With "build" and "building" both in a
+  list, "building" means building.
+- **A form that two phrases share means both,** as "bathing" does for
+  "bath" and "bathe". A match gets the first as its canonical value, and
+  `Canonical` gives you both.
+- **More than one function is fine,** such as one for each language, and
+  `Plurals` as well. Each sees only the phrase you added, never a form that
+  another made, so a function that wants a form's plural returns it.
+- **The forms don't show** in `Phrases`, `Len` or `Ambiguous`. To see what
+  a function makes, call it on each of `Phrases()`, which are in lower case
+  under `FoldCase`.
+
+The forms are made once, as you add the phrase. The list is bigger for
+them, but matching works as it does for any other phrase.
 
 ### Reading a list back
 
@@ -1346,7 +1382,7 @@ model.
 
 `Canonical` knows the spellings the options allow: with `JoinedSpacing`,
 `Canonical("onsite")` is what "on site" means, and with `Plurals`,
-`Canonical("PMs")` is what "PM" means. The others show only what you
+`Canonical("PMs")` is what "PM" means, as it does the forms `Forms` made. The others show only what you
 added, so a list reads back as you wrote it.
 
 As `Canonicals` keeps the order they were added in, the order of a rules
@@ -2586,7 +2622,7 @@ affected: it matches as it would without them.
 - **Word lists' canonical values and options.** A rule that's a list has
   a `made` value, alone or beside lookarounds and anchors, where Raku's
   is `Nil`; and a list can take `FoldCase`, `LooseSpacing`,
-  `JoinedSpacing`, `Plurals`, `WholeWords`, `ExactAcronyms` and
+  `JoinedSpacing`, `Plurals`, `Forms`, `WholeWords`, `ExactAcronyms` and
   `MapOnly`. Without the options, a list matches as Raku's `@list` does.
   The guide's [Job titles](HOWTO.md#job-titles) uses most of them.
 - **`Outermost()`:** `Overlap()`'s matches, which are Raku's `:ov`, less
@@ -2642,7 +2678,7 @@ package makes. There are three:
 |---|---|
 | `FuzzCompile` | `Compile` never panics, however mangled the source |
 | `FuzzMatch` | for grammars built around a fuzzed rule, with a proto, a pattern list, a regex terminal, rules that take arguments or use variables, and code assertions to call: no panics; `Parse` and `ParseErr` agree; a parse matches all of the text; `Find` finds what `FindAll` finds first; skipping start positions changes nothing; rejecting by needs changes nothing, nor `FindErr`'s report; the matcher's fast paths change nothing; naming the assertion's reads changes nothing; `CheckPath` takes every path a match has |
-| `FuzzWords` | synonym rules never panic, and every phrase in a list matches itself; with `JoinedSpacing`, run together too, and with `Plurals`, its plural |
+| `FuzzWords` | synonym rules never panic, and every phrase in a list matches itself; with `JoinedSpacing`, run together too, with `Plurals`, its plural, and with `Forms`, each form |
 
 `go test` tries only the inputs they start from, and those that once
 failed, which are kept in `testdata/fuzz`. To look for new ones:
@@ -2694,7 +2730,7 @@ These are gaps in the package itself, rather than in its Raku:
 
 | Gap | When you'd need it | What it would take | Fixable | Effort |
 |---|---|---|---|---|
-| **Word lists: no stemming or fuzzy matching.** (`JoinedSpacing` covers "frontend" against "front end", and `Plurals` regular English plurals.) | Synonym data that doesn't list every form of a word: "visiting" for "visit". Until then, add the forms as synonyms. | An option, `Forms`, could take a function that gives a phrase's other forms as it's added, as `Plurals` does, so the caller brings the language's rules and the matcher stays as it is (effort 2). Stemming the text instead would need it split into words, where lists match by the character, and it matches too much. Tried with a script on the 15,857 uses of headings jdc-lab couldn't place, of 94,073: taking off -s, -ed and -ing would place 433 more, and Porter's stemmer 843, but with "Quality Assurance" read as "qualities", and "Account Management" as "accountabilities". Fuzzy matching belongs elsewhere: compare embeddings for near misses, and send the rest to the LLM (effort 3+). | yes | 2–3 |
+| **Word lists: no fuzzy matching, or stemming of the text.** (`JoinedSpacing` covers "frontend" against "front end", `Plurals` regular English plurals, and `Forms` any other form a function can make.) | Text with misspellings, or words close in meaning to a phrase but not in the list. Until then, add them as synonyms. | Fuzzy matching belongs elsewhere: compare embeddings for near misses, and send the rest to the LLM (effort 3+). Stemming the text would need it split into words, where lists match by the character, and it matches too much. Tried with a script on the 15,857 uses of headings jdc-lab couldn't place, of 94,073: taking off -s, -ed and -ing would place 433 more, and Porter's stemmer 843, but with "Quality Assurance" read as "qualities", and "Account Management" as "accountabilities". | yes | 3+ |
 | **Word lists can't change while in use.** | Refreshing synonyms in a long-running service. | Build a new list and grammar, and swap them in with an `atomic.Pointer`. Needs no change here. | yes | 1 |
 | **The Raku-syntax parser is hand-written,** not built with the package's own builder as first planned. | Only if the syntax grows much larger. | Rewrite it as a grammar of Raku regex syntax, with actions building nodes. | yes | 3 |
 | **A limit's panic doesn't say where.** From `Parse`, `Find` and the others that panic, a `StepLimitError` or `DepthLimitError` names the grammar and the limit, not the rule that was running or the place in the text, unless they're traced with `Trace`. Those that return an error name both: `ParseErr` and `SubparseErr` from the failure tracker's stack of rules, and `FindErr` and `FindAllErr` by searching again with it. | Finding the rule that backtracks badly in a long run of `Find` or `FindAll`, without running the text again through `FindErr` or with `Trace`. | Keep the innermost rule in `state` for every match: set it in `call.match`, and put the caller's back around the continuation and on return, as the tracker does. Tried and reverted (2026-10-26): it cost `BenchmarkParse` 2.3%, `BenchmarkFindAll` 1.2% and `BenchmarkLookbehind` 4.5–6.2%, with a deferred restore or explicit ones alike, for an error that's rarely seen. Done instead while tracing ([roadmap 2026-0001's record](changes/2026-0001-a-trace-of-a-parse.md)), which keeps its own stack. [Roadmap 2026-0002's record](changes/2026-0002-limit-errors-that-say-where.md) has the measurements. | yes | 1 |

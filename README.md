@@ -120,7 +120,7 @@ Two more things set it apart:
 | Rules that take arguments | `token field($label, $sep = ':')`, called as `<field('Salary')>`; `Args`; `Params`, `Var`, `CallWith` | the same, and `:args` |
 | Variables | `:my $sep = ', ';`, and `:my $*CUR = '£';`, which the rules it calls can use too; `With` to give one from Go; `My`, `Var` | the same, and `my $*CUR` around `.parse` |
 | Checks only code can make | `<?{ name($/) }>` and `<!{ name($/) }>`, calling a Go function passed as an `Assertion` with the match so far; `Assert`, `AssertNot` | `<?{ … }>`, `<!{ … }>`, with any code |
-| Synonyms | `NewWordList`, with `Add` or `AddRules` in the synonym format Elasticsearch and Solr use, and `FoldCase`, `LooseSpacing`, `JoinedSpacing`, `Plurals`, `WholeWords`, `ExactAcronyms` and `MapOnly`; `@list` as a rule's body, alone or beside lookarounds, its canonical value as `made` | `@list`, without canonical values |
+| Synonyms | `NewWordList`, with `Add` or `AddRules` in the synonym format Elasticsearch and Solr use, and `FoldCase`, `LooseSpacing`, `JoinedSpacing`, `Plurals`, `Forms`, `WholeWords`, `ExactAcronyms` and `MapOnly`; `@list` as a rule's body, alone or beside lookarounds, its canonical value as `made` | `@list`, without canonical values |
 | Patterns from data | `NewPatternList`, `<@name>` | `<@array>` |
 | Sharing rules | roles with `NewRole` and `Does`, inheritance with `Extend`, protos with `Proto` and `:sym<…>` | `role`, `does`, `is`, `proto token` |
 | Parsing and searching | `Parse`, `Subparse`, `Find`, `FindAll`, `Split`; `Pos` and `Rule` to start elsewhere; `Overlap` for every match, overlaps included, and `Outermost` for those not inside another | `.parse`, `.subparse`, `m:g//`, `split(:v)`, `:ov` |

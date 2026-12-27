@@ -57,6 +57,7 @@ guide says a grammar prints something, it does.
   - [Spaces that matter](#spaces-that-matter)
   - [Two conditions at once](#two-conditions-at-once)
   - [Word lists](#word-lists)
+  - [Other forms of a phrase](#other-forms-of-a-phrase)
   - [Pattern lists](#pattern-lists)
   - [Checks only code can make](#checks-only-code-can-make)
 - [Getting values out](#getting-values-out)
@@ -2342,6 +2343,90 @@ itself. `FoldCase` ignores case. This is grammar going beyond Raku,
 whose lists have no canonical values, so this recipe isn't compared
 with Raku; the reference's [Word lists](REFERENCE.md#word-lists) has
 the rest.
+
+### Other forms of a phrase
+
+Your list says "visit clients", and the posting says "visiting
+clients". You could add every form by hand, but `Forms` saves you the
+trouble: you give it a function, the list calls it with each phrase you
+add, and the forms it returns match too, meaning the same.
+
+<!-- recipe: ExampleForms_duties -->
+```go
+forms := func(phrase string) []string {
+	verb, rest, _ := strings.Cut(phrase, " ")
+	return []string{
+		verb + "s " + rest, // "visits clients"
+		strings.TrimSuffix(verb, "e") + "ing " + rest, // "visiting clients", "managing staff"
+	}
+}
+duties := grammar.NewWordList("duties", grammar.FoldCase(), grammar.WholeWords(), grammar.Forms(forms)).
+	Add("visit clients", "visit").
+	Add("manage staff", "manage a team")
+g := grammar.MustCompile(`grammar Duties { token TOP { @duties } }`, duties)
+text := "You'll be visiting clients at home and managing a team. The role manages staff in Leeds, and visits Hull."
+found, err := grammar.ToAll[string](g.FindAll(text))
+fmt.Printf("%q %v\n", found, err)
+```
+
+```
+["visit clients" "manage staff" "manage staff" "visit clients"] <nil>
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// With Forms, a list matches the other forms of its phrases that a function
+// gives, so "visiting clients" is found, and means "visit clients", though
+// only the latter was added. The function is given the whole phrase, and
+// here changes its first word, the verb.
+func main() {
+	forms := func(phrase string) []string {
+		verb, rest, _ := strings.Cut(phrase, " ")
+		return []string{
+			verb + "s " + rest, // "visits clients"
+			strings.TrimSuffix(verb, "e") + "ing " + rest, // "visiting clients", "managing staff"
+		}
+	}
+	duties := grammar.NewWordList("duties", grammar.FoldCase(), grammar.WholeWords(), grammar.Forms(forms)).
+		Add("visit clients", "visit").
+		Add("manage staff", "manage a team")
+	g := grammar.MustCompile(`grammar Duties { token TOP { @duties } }`, duties)
+	text := "You'll be visiting clients at home and managing a team. The role manages staff in Leeds, and visits Hull."
+	found, err := grammar.ToAll[string](g.FindAll(text))
+	fmt.Printf("%q %v\n", found, err)
+}
+```
+
+</details>
+
+The function sees the whole phrase, so which word changes is up to you:
+here it's the first, the verb. Its rules can be simple. "run a team"
+would get "runing a team", which does no harm, as no posting says it, but
+"running a team" wouldn't match until you added it as a synonym. The
+language is yours too, as grammar knows nothing of it. Where you only need
+English plurals, `Plurals` makes them for you, as [Job
+titles](#job-titles) shows.
+
+You might wonder why the list doesn't take the endings off the words in
+the text instead, as search engines often do. It matches too much. Tried
+on the headings of real postings, it read "Quality Assurance" as
+"qualities". Adding endings to phrases you chose makes only forms you can
+read through first: call your function on each of the list's `Phrases()`,
+and print what it gives.
+
+The reference's [Forms](REFERENCE.md#forms) has what happens when a form
+is a phrase too, and how it goes with the other options.
 
 ### Pattern lists
 

@@ -11,6 +11,13 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+- **Word lists can match other forms of their phrases:** `Forms` takes a
+  function that gives them, so "visiting clients" is found, and means
+  "visit clients", with only the latter in the list. The rules are the
+  function's, so they can be for any language. The guide's [Other forms of a
+  phrase](docs/HOWTO.md#other-forms-of-a-phrase) has one to start from
+  (roadmap 2026-0011;
+  [record](docs/changes/2026-0011-forms-of-a-word.md)).
 - **`|` and protos try their branches in Raku's order,** by longest
   declarative prefix, and take the first that matches, where they took the
   one whose match was longest. **A grammar can match differently:** where a

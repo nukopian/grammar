@@ -107,6 +107,7 @@ var recipeTexts = map[string]recipeRaku{
 	"ExampleTo_titleParts": {skip: "its word lists fold case, loosen spacing and make canonical values, which Raku's arrays don't"},
 	"ExampleNewWordList_workplace": {skip: "its word list folds case and maps phrases to canonical values, " +
 		"which Raku's arrays don't; TestMatchesRaku checks word lists that Raku can"},
+	"ExampleForms_duties": {skip: "its word list makes other forms of its phrases, which Raku's arrays don't"},
 	"ExampleMustPatternList_hours": {
 		texts: []string{"37.5 hours a week, full-time; 4 hrs on call. Part-time considered."},
 		patterns: map[string][]string{"hours": {
