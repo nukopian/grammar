@@ -57,7 +57,8 @@ make it honest for everyone else.
   the how-to's "Coming from Raku" in Rakudo, and checks it prints what
   its Go recipe, the one its `<!-- raku: ExampleX -->` marker names,
   prints; a recipe whose name ends `_raku…` needs one. `TestReferenceMatchesRaku` runs the grammars of the
-  reference's examples, and `TestDifferencesFromRaku` each row of its
+  reference's examples, and `TestAssumptionsMatchRaku` each row of its
+  "What you might assume", and `TestDifferencesFromRaku` each row of its
   "Differences from Raku", in both languages: a new difference needs a
   row and a case in `rakuDifferences`. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
   PATH; say so when you're relying on one that skipped. Any change to how
@@ -71,7 +72,9 @@ make it honest for everyone else.
   `fastPaths` for the matcher, with a test that runs with it on and off
   and compares the results, as `FuzzMatch`, `starts_test.go` and
   `fastpath_test.go` do, and a planted bug to show the comparison would
-  notice a difference.
+  notice a difference. Those that try every Raku case's grammar on every
+  text get slower with each case, so CI runs the four slowest beside the
+  rest, each in a process of its own.
 - grammar supports Go 1.25 and later, as `go.mod` says, as scalar does.
   Don't use newer standard-library features unless raising the minimum is
   a deliberate decision.
@@ -135,7 +138,8 @@ make it honest for everyone else.
   `referenceTexts`. `reference_coverage_test.go` checks that every
   exported name and piece of syntax has a place in the reference, each
   feature's section links to a recipe, and what it names and links to
-  exists. Its not-yet lists only shrink, for roadmap 2026-0040 to empty.
+  exists. Its not-yet lists only shrink, and are empty: a new exported
+  name, piece of syntax or feature needs a place there.
 - Examples use job-posting text, such as pay, hours and titles, as the
   postings put it, unless an example needs something neutral.
 - "Gaps and possible additions" in the reference lists what grammar doesn't

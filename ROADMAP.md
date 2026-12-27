@@ -54,21 +54,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0040. The reference as the map
-
-**Serves:** learning
-
-**Size:** L (5)
-
-**Split from:** 2026-0037
-
-The reference rewritten to sit beside the how-to guide: the guide is the
-tour, and the reference the map, with each feature in depth, what it does
-at the edges, how it differs from Raku, and a link to the recipe that
-shows it. It goes section by section, "Writing a grammar" first. The plan
-and what's done are in its
-[record](docs/changes/2026-0039-the-reference-as-the-map.md), which it
-shares with 2026-0039.
+Nothing yet.
 
 ## Next
 

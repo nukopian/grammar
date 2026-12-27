@@ -19,14 +19,14 @@ method, and Raku beside Go, see the [how-to guide](HOWTO.md).
 
 ## What you might assume
 
-Most people come to grammars knowing regular expressions, and a grammar
-looks like one. It behaves like Raku's, which differs from a regex in ways
-that catch nearly everyone once. Each row below behaves the same in
-`grammar` and in Rakudo:
+If you know regular expressions, a grammar looks familiar, and mostly it
+is. The rows below are where it isn't, and they catch nearly everyone
+once. They're Raku's ways, not grammar's own: each behaves the same in
+Rakudo, Raku's compiler, which `TestAssumptionsMatchRaku` checks.
 
 | You might expect | What happens | For what you expected |
 |---|---|---|
-| `token TOP { \d+ 5 }` matches "125", as a regex would | A `token` never backtracks: `\d+` takes "125", gives none of it back, and there's nothing left for `5`, so it doesn't match. That's what keeps tokens fast and predictable | Write a `regex`, which backtracks: `regex TOP { \d+ 5 }` matches "125". Or say exactly what you mean, as `\d ** 2 5` does |
+| `token TOP { \d+ 5 }` matches "125", as a regex would | A `token` never backtracks: `\d+` takes "125", gives none of it back, and there's nothing left for `5`, so it doesn't match. That's what keeps tokens fast, and easy to follow | Write a `regex`, which backtracks: `regex TOP { \d+ 5 }` matches "125". Or say exactly what you mean, as `\d ** 2 5` does |
 | `a \| ab` tries `a` first, as in a regex | `\|` takes the alternative that matches the most text, so `a \| ab` matches "ab" | `\|\|` tries the alternatives in order and takes the first that matches. In a token it keeps it, so `token { a \|\| ab }` matches only the "a" of "ab" |
 | A space in a pattern matches a space | In a `token` or a `regex`, spaces in the pattern mean nothing, so `token { a b }` matches "ab", not "a b". Rakudo warns about it | Use a `rule`, in which each space in the pattern matches any whitespace in the text (see [Spaces in rules](#spaces-in-rules)), or match it: `\s`, `' '` or `'a b'` |
 | `Parse` finds the pattern in the text | `Parse` must match the whole text, as Raku's `.parse` does, and `Subparse` from its start: a `'£' \d+` grammar doesn't `Parse` "£45 pa" | `Find` and `FindAll` search the text, as a regex search does: `Find` finds "£45" in "Salary £45 pa" |
@@ -1735,8 +1735,8 @@ each place that one can start, the one `Find` would give there. That
 suits sorting texts by the phrases in them, where each phrase counts.
 
 **`Outermost`** is for when a phrase inside a longer one shouldn't count.
-On jdc-lab's section headings, the "profile" in "Company Profile"
-outvoted "company profile" itself. `Outermost` drops any match that lies
+In a program that sorts postings by their headings, the "profile" in
+"Company Profile" outvoted "company profile" itself. `Outermost` drops any match that lies
 wholly inside another, so "profile" goes, and "you will need", which
 reaches past the end of the phrase before it, stays. It does what
 `Overlap` does as well, so you needn't give both. Raku has nothing like
@@ -2256,12 +2256,16 @@ shows.
 
 ## Differences from Raku
 
-Where `grammar` behaves differently from Rakudo, on purpose or not yet,
-with when each matters. *Fixable* and *Effort* are as in the
-[gaps](#gaps-and-possible-additions). Each row has a case in
-`rakuDifferences`, in [differences_raku_test.go](../differences_raku_test.go),
-which `TestDifferencesFromRaku` runs in both, checking that each still
-does what the row says, or which says why it can't be run in Raku.
+A grammar that works in Raku usually works here unchanged. This is where
+it might not, and when that matters. Some differences are deliberate,
+marked "by design" under *Fixable*; the rest could be closed, and
+*Effort* is how much work that would be, on the scale in
+[the gaps](#gaps-and-possible-additions).
+
+Each row is tested. `rakuDifferences`, in
+[differences_raku_test.go](../differences_raku_test.go), has a case for
+it, which `TestDifferencesFromRaku` runs in both languages, or which says
+why it can't be run in Raku.
 
 | Difference | When it matters | What it would take | Fixable | Effort |
 |---|---|---|---|---|
@@ -2270,7 +2274,7 @@ does what the row says, or which says why it can't be run in Raku.
 | **A pattern list's bad pattern is an error when the list is made.** Raku fails only when it comes to match it. | Never for patterns that compile. | — | by design | — |
 | **An unknown Unicode property is an error.** Raku's `<:Bogus>` matches nothing, silently. | Never for a property that exists. A misspelt one fails when the grammar compiles, rather than making a rule that can never match. | — | by design | — |
 | **`Caps` puts captures at the same place in name order.** Raku's `.caps` leaves them in hash order, which changes from run to run. | Never for captures at different places. An alias and its rule's name, or two empty captures at one spot, come in a fixed order here and a varying one in Raku. | — | by design | — |
-| **`\|`, and a call to a proto, pick the branch whose first match is longest,** and of equal ones, the first. Raku picks by the longest declarative prefix, roughly the part of each branch before anything that could backtrack. | Rarely: they agree on ordinary alternations of words and phrases. They can differ when branches share a start and something after it decides. | True longest-token matching (above). | yes | 5 |
+| **`\|`, and a call to a proto, pick the branch whose first match is longest,** and of equal ones, the first. Raku picks by the longest declarative prefix, roughly the part of each branch before anything that could backtrack. | Rarely: they agree on ordinary alternations of words and phrases. They can differ when branches share a start and something after it decides. | [True longest-token matching](#missing-raku-features). | yes | 5 |
 | **Actions run after the whole match succeeds,** innermost first, but for the matches a code assertion reads, whose actions run when it reads them, which may be on a path the parse then abandons. Raku runs each as its rule matches, including for every match it later backtracks out of. | Only for actions with side effects, such as counting or logging. | Run actions in `call`'s `finish`, keeping their values on the `mnode`. Running after is easier to reason about, so keep it unless something needs the other. | by design | 2 |
 | **A code assertion calls a Go function by name,** `<?{ name($/) }>`, passed to `Compile` as an `Assertion`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A repeat of something that matches no text stops repeating,** so `<?before a>* a`, `<?alpha>+` and `[ ^ ]*` match. Raku loops for ever on each, never returning, though it takes `?` and `** 2` of them. The forms Raku won't compile, a quantifier straight after an anchor, `<?>`, `<!>` or a code assertion, are errors here too. | Never for a grammar that runs in Raku: one that loops there won't have been written. | — | by design | — |
@@ -2308,24 +2312,31 @@ affected: it matches as it would without them.
 
 ## Testing against Raku
 
-`TestMatchesRaku` compiles each grammar in `rakuCases` here and in Raku,
-parses each input with both, and compares the two match trees: the same
-text, positions, captures and shape. It needs `raku` on the PATH, and is
-skipped without it. A case with code assertions has them twice: as Raku
-`sub`s in its `Raku` field, run before the grammar is declared, and as Go
-functions in `Checks`; its actions, if it needs them, are `$*ACTS` there
-and `Acts` here.
+grammar says it matches as Raku does, so its tests ask Raku. They run the
+same grammar on the same text in both, and compare. Where the two differ,
+Raku is right, unless the difference is one of [those
+listed](#differences-from-raku).
 
-The examples on this page and in the guide are run in Raku too, by
-`TestReferenceMatchesRaku` and `TestRecipesMatchRaku`, and the
-differences by `TestDifferencesFromRaku`.
+| Test | What it runs in both |
+|---|---|
+| `TestMatchesRaku` | each grammar in `rakuCases` on each of its texts, comparing the whole match: its text, positions, captures and shape |
+| `TestCapsMatchRaku` | the same, comparing the captures in order |
+| `TestReferenceMatchesRaku` | the examples on this page |
+| `TestAssumptionsMatchRaku` | the rows of [What you might assume](#what-you-might-assume) |
+| `TestDifferencesFromRaku` | the rows of [Differences from Raku](#differences-from-raku) |
+| `TestTourMatchesRaku`, `TestRecipesMatchRaku` | the guide's tour and its recipes |
+| `TestSyntaxInGoMatchesRaku` | the guide's table of the syntax in Go |
+| `TestRakuParallels` | the guide's Raku programs, against the Go recipes beside them |
+| `TestLayoutsMatchRaku` | which ways of laying out rules on a line compile |
 
-When the Go and Raku results differ, Raku is right, unless the difference is
-one of those listed under
-[Differences from Raku](#differences-from-raku).
+They're written against Rakudo 2025.11, and need `raku` on your PATH.
+Without it they compare nothing with Raku, so a pass there proves less.
 
-To find out what Raku does with something, ask it directly, then add the
-case to `rakuCases`:
+To find out what Raku does with something, ask it, then add the case to
+`rakuCases` in [raku_test.go](../raku_test.go). A case with code
+assertions has them twice: as Raku `sub`s in its `Raku` field, and as Go
+functions in `Checks`. Its actions, if it needs them, are `$*ACTS` in the
+first and `Acts` in Go.
 
 ```sh
 raku -e 'grammar G { token TOP { [ a .*? ] b } }; say G.parse("aaab")'
@@ -2333,8 +2344,8 @@ raku -e 'grammar G { token TOP { [ a .*? ] b } }; say G.parse("aaab")'
 
 ### Fuzz tests
 
-Three fuzz tests look for inputs that break promises the package makes,
-whatever the grammar or text:
+A fuzz test makes up inputs, looking for one that breaks a promise the
+package makes. There are three:
 
 | Test | Checks |
 |---|---|
@@ -2342,8 +2353,8 @@ whatever the grammar or text:
 | `FuzzMatch` | for grammars built around a fuzzed rule, with a proto, a pattern list, a regex terminal and a code assertion to call: no panics; `Parse` and `ParseErr` agree; a parse matches all of the text; `Find` finds what `FindAll` finds first; skipping start positions changes nothing; rejecting by needs changes nothing, nor `FindErr`'s report; the matcher's fast paths change nothing; naming the assertion's reads changes nothing; `CheckPath` takes every path a match has |
 | `FuzzWords` | synonym rules never panic, and every phrase in a list matches itself; with `JoinedSpacing`, run together too, and with `Plurals`, its plural |
 
-`go test` runs them on their seeds and on the inputs that once failed, kept
-in `testdata/fuzz`. To search for new failures:
+`go test` tries only the inputs they start from, and those that once
+failed, which are kept in `testdata/fuzz`. To look for new ones:
 
 ```sh
 go test -run '^$' -fuzz '^FuzzMatch$' -fuzztime 2m
@@ -2356,12 +2367,12 @@ commit it, so it's checked from then on.
 
 ## Gaps and possible additions
 
-What this package doesn't do yet, and what it would take. Where it
-behaves differently from Raku has its own section,
-[Differences from Raku](#differences-from-raku). Each entry says when you'd need it, so
-that it's clear which to do first when the need comes up. Which are
-planned, and in what order, is in the [roadmap](../ROADMAP.md). How the
-code is laid out is in [Where things are](MAINTAINING.md#where-things-are).
+What grammar doesn't do yet, when you'd need it, and what it would take.
+What it does differently from Raku is under [Differences from
+Raku](#differences-from-raku), and what's planned, in what order, is in
+the [roadmap](../ROADMAP.md). "What it would take" is written for someone
+who might do the work, so it uses the names in the code, which [Where
+things are](MAINTAINING.md#where-things-are) introduces.
 
 **Effort** is a rough guide for someone new to the code:
 
@@ -2381,35 +2392,45 @@ it), or *by design* (it's deliberate; change it only for a good reason).
 | Feature | When you'd need it | What it would take | Fixable | Effort |
 |---|---|---|---|---|
 | **Code blocks**: `{ make … }` | Making values in the grammar itself. | Actions do this. Not worth adding unless grammars are written by people who won't write Go. | by design | — |
-| **True longest-token matching** for `\|` | When `Alt`'s approximation (below) gives a different answer from Raku, which the Raku tests will show; and to speed up large alternations and protos. | Work out each branch's declarative prefix (the part before anything that could backtrack or run code), build an automaton (NFA, then DFA) from the prefixes, and try branches in order of how much of the text their prefix matches. This is what Rakudo does in NQP. A first step is in: an alternation skips a branch that can't start with the next character, from its starts, kept on the alternation for each grammar that uses it (`skipBranches`; [roadmap 2026-0025's record](changes/2026-0025-a-faster-matcher.md)), which is where an automaton would be kept too. A proto's variants aren't skipped yet. | yes | 5 |
+| **True longest-token matching** for `\|` | When `Alt`'s approximation (see [Differences from Raku](#differences-from-raku)) gives a different answer from Raku, which the Raku tests will show; and to speed up large alternations and protos. | Work out each branch's declarative prefix (the part before anything that could backtrack or run code), build an automaton (NFA, then DFA) from the prefixes, and try branches in order of how much of the text their prefix matches. This is what Rakudo does in NQP. A first step is in: an alternation skips a branch that can't start with the next character, from its starts, kept on the alternation for each grammar that uses it (`skipBranches`; [roadmap 2026-0025's record](changes/2026-0025-a-faster-matcher.md)), which is where an automaton would be kept too. A proto's variants aren't skipped yet. | yes | 5 |
 | **Exhaustive matching**: `:ex` | Every way a pattern can match at each position, not only the first, as `Overlap` gives: "aaaa" with `regex { a+ }` gives "aaaa", "aaa", "aa" and "a" from the start. For a word list, or a token, which never gives anything back, Raku's `:ex` is the same as `:ov`, so word lists don't need it. | A `FindAll` option whose continuation records each match and returns false, so the matcher tries every other way; the state's failure tracking and step counting must cope with matches that are then thrown back. The Raku tests would need `:ex` cases. | yes | 2 |
 | **Rule parameters and dynamic variables**: `token amount($cur)`, `$*CURRENCY` | Parsing that depends on context, such as a currency that changes how amounts read. | Arguments in the syntax and on `call`, and a stack of dynamic variables in `state`, visible to called rules. Inheritance and roles usually do the job more simply. | yes | 3 |
-| **Interpolation**: `$var`, `<$regex>`, `<{ … }>` | Patterns chosen at run time. Backreferences, `$<name>` and `$0`, are supported. | Word lists cover literal phrases, pattern lists (`<@name>`) patterns from data, and `Re` regex strings. Variables would come with rule parameters (below). | partly | 2 |
+| **Interpolation**: `$var`, `<$regex>`, `<{ … }>` | Patterns chosen at run time. Backreferences, `$<name>` and `$0`, are supported. | Word lists cover literal phrases, pattern lists (`<@name>`) patterns from data, and `Re` regex strings. Variables would come with rule parameters (above). | partly | 2 |
 | **Backtracking control beyond `:`**: `::`, `:::`, `<commit>`, `<cut>` | Taming slow, heavily backtracking `regex` rules. `:` after an atom (`[ a \| ab ]:`, `<w>:`) is supported, as Rakudo supports it. | Rakudo doesn't implement these either (2025.11: `::` and `:::` are "not yet implemented", and `<commit>` and `<cut>` are taken as calls to rules of those names), so there's nothing to check them against, and a grammar using them wouldn't run in Raku; `Compile` rejects `::` and `:::`. They need the matcher to unwind to a marked point, which continuation-passing makes awkward. `:`, tokens and `StepLimit` usually do the job. | partly | 3 |
 
 ### Engineering
 
+These are gaps in the package itself, rather than in its Raku:
+
 | Gap | When you'd need it | What it would take | Fixable | Effort |
 |---|---|---|---|---|
-| **A rejected search still allocates.** `Find` and `FindAll` reject a text that can't hold a match before reading it (see [Speed](#speed)), but still allocate: `FindAll` its empty array, and a call with options, such as `Outermost`, those. Text that isn't ASCII isn't rejected at all. | Searching many short texts, most holding no match, as jdc-lab does line by line: without its checks by hand for a digit, before four of its grammars, it makes 20% more allocations, 25% more bytes, and takes 2.4% longer (2.30 against 1.92 million allocations, 478 against 466 ms, 2026-11-09). | Profile a rejected search's allocations first. Then, perhaps, a shared empty result, if scalar can make one that can't be changed; options prepared without allocating; and, for text that isn't ASCII, a check of its needs that NFC can't defeat. Roadmap 2026-0027. | yes | 1–2 |
-| **`Find` can't skip positions for some grammars.** It skips positions where no match can start, but only when it can work that out: not for a grammar that can match empty text, or that starts with an `Re` pattern that can, or that uses `\G`, as those could start anywhere. Such grammars search at about the old speed. | Searching long texts with grammars like those. | A grammar that can match empty text matches everywhere, so there's nothing to skip. An `Re` pattern with `\G` could be asked position by position, as now. A grammar starting with any other `Re` skips by asking regexp2 where the pattern next matches ([roadmap 2026-0010's record](changes/2026-0010-find-skipping-positions-for-regex-terminals.md)), which is exact; working out the pattern's first characters, or taking them as a hint, was considered and rejected, as either could be wrong and silently drop matches. That costs `BenchmarkFindAll`, whose grammar has no `Re`, about 3% (1.4 µs on 4 KB), for the check at each position. | partly | 1 |
-| **The matcher still makes closures for some steps.** Fast paths, behind `fastPaths`, took most away (see [How the matcher is fast](MAINTAINING.md#how-the-matcher-is-fast)): a pay parse went from 12.5 µs and 532 allocations to 9.3 µs and 359 (2026-10-19), to 8.3 µs and 225, with `once` keeping its results in slots on the state and `seq` stepping over atoms in a loop (2026-10-31; roadmap 2026-0009's [record](changes/2026-0009-fewer-closures-in-the-matcher.md)), then to 5.5 µs and 126, with sequences and repeats under ratchet stepping over whatever they commit to, states kept between searches, and more (2026-11-02; roadmap 2026-0025's [record](changes/2026-0025-a-faster-matcher.md)). What's left: outside a token, each step of a sequence over anything but an atom still makes a continuation, as does a repeat of anything but a class or a literal, and a rule call makes its match node and capture as it matches, even where backtracking then throws them away. | Parse speed at high volumes, with `regex` rules. | Making match nodes only for the match that's kept would need captures held some other way until then; not yet looked into. A sequence's continuations can't be made once, as `once`'s are, as each carries the continuation for what follows the sequence, which differs at every call. The fast paths' trade-offs hold for any more: they duplicate what the general engine does, so a later change to an atom (case folding, failure reports) must be made in both; they must step aside for frugal, possessive or separated repeats and items that can match nothing; and they must leave failure reports alone, as the repeat loops do by running only when failures aren't being tracked. `TestFastPathsChangeNothing` and `TestFastPathsKeepLimits` compare both paths, and must cover a new one, with a planted bug to show they'd notice. A lexer was considered instead and rejected: it would make matching cheaper, but cost precise errors, word lists that span spaces, `Find` anywhere in text, and Raku compatibility. | yes | 2 |
-| **Building a match's scalar data takes most of a parse.** Profiled after the fast paths (2026-10-19), building the match took 43% of `BenchmarkParse`'s time, scalar's own code 32%, most of it making each match's hash. Now that matching is faster (2026-11-02), building takes about two thirds of the time, and nine tenths of the allocations: each match makes its hash, its map, its value scalars, and another scalar to hold it. | Parse speed at high volumes. | Kept: scalar's `HV.Set` stores a new key without first making a placeholder (scalar v0.5.1), which took a parse from 9.30 to 9.13 µs, 8 allocations fewer. Kept: scalar v0.6.4's `Hash` makes a hash's value scalars in one allocation, rather than one each, which took a parse from 5.5 to 5.0 µs and 126 to 86 allocations (2026-11-02). Tried and reverted: making each match's hash in one `scalar.Hash` call with every key, so the map is sized once, made a parse slower, 9.13 to 9.58 µs and 21 allocations more, as building the list costs more than the growing it saves; and building through the builder's memo only the matches with two names, which every result makes and fills, made no difference (2026-11-02). Not pursued: building scalar values only when they're read. It would need a new kind of scalar value in scalar's core, honoured by every way of reading one; it could save most of a parse where results are hardly read, as in the benchmark, but little in real use, where `To` reads every field. A compact match, kept as positions and built into values only when read, with `To` filling a struct from the positions, is roadmap idea 2026-0031. | partly | 3 |
-| **A code assertion builds the match so far at each call,** as scalar data: its own hash and text, and every capture, or those its `Assertion` names. On a text of figures, mostly not pay, a pay grammar checking for a currency or a period with `<?{ pay($/) }>` searched in 1.85 ms building every capture (`BenchmarkAssert`), 1.44 ms naming the two it reads (`BenchmarkAssertReads`), and 1.14 ms with the same check made on its matches afterwards (2026-11-02). With actions, the match is also copied, as the result shares its captures, to stay read-only. | Grammars whose assertions are reached at many positions, at high volumes. | Kept: no copy when the parse has no actions, which took the search from 2.3 ms to 1.87 ms; and naming the captures read, which took it to 1.44 ms, −22% time, −20% bytes and −26% allocations ([roadmap 2026-0024's record](changes/2026-0024-building-only-what-a-code-assertion-reads.md)). Tried and reverted: each capture a lazy value from scalar (a `Lazy` tried on a branch, and dropped from scalar as this paid better), built when it's read, which needs nothing named but saved only 13% time, 9% bytes and 10% allocations (against 23%, 22% and 28% on the same scalar, before the wash-up gave the named match its undef `made`), as each lazy capture makes three allocations of its own, nearly what a small capture costs to build; it would also have made every read in scalar check for a lazy value. What's left is the match's own hash and text, made at each call, which the function may not read. | partly | 2 |
-| **Each match's text is a copy.** A match's `~` is rebuilt from the runes of the text, rather than being a slice of the original string. | Never, as measured. | Tried and measured, then reverted: sharing the original string (when it's valid UTF-8, with a cursor from rune positions to byte offsets) saved about 1% of allocations, made a parse no faster, and made `FindAll` on a 4 KB posting 20% slower, through checking the whole text was UTF-8 and walking the cursor to each match. Copying a match's few characters was always cheap, and storing text in a scalar allocates either way. | no | — |
-| **No memoisation.** A rule may be tried at the same position more than once. | Rarely, as measured (2026-10-16): of 37,400 token calls across titleeval, payeval and grammarrules, 18 were repeats at the same position, and `BenchmarkParse` and `BenchmarkFindAll` have none. Only `regex` rules that backtrack heavily through tokens repeat much, and `StepLimit` bounds those. | Cache each token's result by rule and position in `state` (a token has at most one result there), skipped under `ParseErr`, which must record every failure. Not worth it for these grammars: it would add a map lookup to every call to save almost none. Worth reconsidering, perhaps as an option, for a grammar whose profile shows repeats. | yes | 2 |
-| **Nested alternations in a `regex` double their work at each level.** `\|` matches each branch to measure it, then matches the winner again for real. In a `token` the second match is skipped, as the first is final. | Deeply nested alternations inside `regex` rules, which are rare. | Part of true longest-token matching (above), which decides from prefixes without matching branches in full. | yes | 5 |
-| **`extendable` is worked out at every step.** | Never, as measured (2026-10-16): profiling `BenchmarkParse`, it's under 1% of the samples, and about 2% of the parse's own time, so a cache could save no more. | A cache would need a map lookup per step, as `seq` is a slice with nowhere to keep one, which costs about what working it out does. Not worth doing; the allocations in the row above are where a parse's time goes. | no | — |
 | **Word lists: no stemming or fuzzy matching.** (`JoinedSpacing` covers "frontend" against "front end", and `Plurals` regular plurals.) | Synonym data that doesn't list every form of a word: "visiting" for "visit". | Stemming could follow `Plurals`, making forms in `Add`, but English stems are irregular enough to need a real stemmer, such as Porter's (effort 2–3). Fuzzy matching belongs elsewhere: compare embeddings for near misses, and send the rest to the LLM (effort 3+). | yes | 2–3 |
 | **Word lists can't change while in use.** | Refreshing synonyms in a long-running service. | Build a new list and grammar, and swap them in with an `atomic.Pointer`. Needs no change here. | yes | 1 |
 | **The Raku-syntax parser is hand-written,** not built with the package's own builder as first planned. | Only if the syntax grows much larger. | Rewrite it as a grammar of Raku regex syntax, with actions building nodes. | yes | 3 |
 | **Untraced, only `ParseErr`'s limit errors say where.** From `Parse`, `Find` and the rest, a `StepLimitError` or `DepthLimitError` names the grammar and the limit, not the rule that was running or the place in the text, unless they're traced with `Trace`; `ParseErr` and `SubparseErr` name both, from the failure tracker's stack of rules. | Finding the rule that backtracks badly in a long run of `Find` or `FindAll`, without running the text again through `ParseErr` or with `Trace`. | Keep the innermost rule in `state` for every match: set it in `call.match`, and put the caller's back around the continuation and on return, as the tracker does. Tried and reverted (2026-10-26): it cost `BenchmarkParse` 2.3%, `BenchmarkFindAll` 1.2% and `BenchmarkLookbehind` 4.5–6.2%, with a deferred restore or explicit ones alike, for an error that's rarely seen. Done instead while tracing ([roadmap 2026-0001's record](changes/2026-0001-a-trace-of-a-parse.md)), which keeps its own stack. [Roadmap 2026-0002's record](changes/2026-0002-limit-errors-that-say-where.md) has the measurements. | yes | 1 |
 
+The rest are about speed, and most aren't worth closing, as measured.
+What was tried and reverted is here with its numbers, so that nobody
+tries it again without knowing. For what makes a grammar fast or slow,
+see [Speed](#speed).
+
+| Gap | When you'd need it | What it would take | Fixable | Effort |
+|---|---|---|---|---|
+| **A rejected search still allocates.** `Find` and `FindAll` reject a text that can't hold a match before reading it (see [Speed](#speed)), but still allocate: `FindAll` its empty array, and a call with options, such as `Outermost`, those. Text that isn't ASCII isn't rejected at all. | Searching many short texts, most holding no match, as a program reading job postings line by line does. One that checks for a digit by hand before four of its grammars, with those checks taken out, makes 20% more allocations, 25% more bytes, and takes 2.4% longer (2.30 against 1.92 million allocations, 478 against 466 ms, 2026-11-09). | Profile a rejected search's allocations first. Then, perhaps, a shared empty result, if scalar can make one that can't be changed; options prepared without allocating; and, for text that isn't ASCII, a check of its needs that NFC can't defeat. Roadmap 2026-0027. | yes | 1–2 |
+| **`Find` can't skip positions for some grammars.** It skips positions where no match can start, but only when it can work that out: not for a grammar that can match empty text, or that starts with an `Re` pattern that can, or that uses `\G`, as those could start anywhere. They're tried at every position. | Searching long texts with grammars like those. | A grammar that can match empty text matches everywhere, so there's nothing to skip. An `Re` pattern with `\G` could be asked position by position, as now. A grammar starting with any other `Re` skips by asking regexp2 where the pattern next matches ([roadmap 2026-0010's record](changes/2026-0010-find-skipping-positions-for-regex-terminals.md)), which is exact; working out the pattern's first characters, or taking them as a hint, was considered and rejected, as either could be wrong and silently drop matches. That costs `BenchmarkFindAll`, whose grammar has no `Re`, about 3% (1.4 µs on 4 KB), for the check at each position. | partly | 1 |
+| **The matcher still makes closures for some steps.** Fast paths, behind `fastPaths`, took most away (see [How the matcher is fast](MAINTAINING.md#how-the-matcher-is-fast)): a pay parse went from 12.5 µs and 532 allocations to 9.3 µs and 359 (2026-10-19), to 8.3 µs and 225, with `once` keeping its results in slots on the state and `seq` stepping over atoms in a loop (2026-10-31; roadmap 2026-0009's [record](changes/2026-0009-fewer-closures-in-the-matcher.md)), then to 5.5 µs and 126, with sequences and repeats under ratchet stepping over whatever they commit to, states kept between searches, and more (2026-11-02; roadmap 2026-0025's [record](changes/2026-0025-a-faster-matcher.md)). What's left: outside a token, each step of a sequence over anything but an atom still makes a continuation, as does a repeat of anything but a class or a literal, and a rule call makes its match node and capture as it matches, even where backtracking then throws them away. | Parse speed at high volumes, with `regex` rules. | Making match nodes only for the match that's kept would need captures held some other way until then; not yet looked into. A sequence's continuations can't be made once, as `once`'s are, as each carries the continuation for what follows the sequence, which differs at every call. The fast paths' trade-offs hold for any more: they duplicate what the general engine does, so a later change to an atom (case folding, failure reports) must be made in both; they must step aside for frugal, possessive or separated repeats and items that can match nothing; and they must leave failure reports alone, as the repeat loops do by running only when failures aren't being tracked. `TestFastPathsChangeNothing` and `TestFastPathsKeepLimits` compare both paths, and must cover a new one, with a planted bug to show they'd notice. A lexer was considered instead and rejected: it would make matching cheaper, but cost precise errors, word lists that span spaces, `Find` anywhere in text, and Raku compatibility. | yes | 2 |
+| **Building a match's scalar data takes most of a parse.** Profiled after the fast paths (2026-10-19), building the match took 43% of `BenchmarkParse`'s time, scalar's own code 32%, most of it making each match's hash. Now that matching is faster (2026-11-02), building takes about two thirds of the time, and nine tenths of the allocations: each match makes its hash, its map, its value scalars, and another scalar to hold it. | Parse speed at high volumes. | Kept: scalar's `HV.Set` stores a new key without first making a placeholder (scalar v0.5.1), which took a parse from 9.30 to 9.13 µs, 8 allocations fewer. Kept: scalar v0.6.4's `Hash` makes a hash's value scalars in one allocation, rather than one each, which took a parse from 5.5 to 5.0 µs and 126 to 86 allocations (2026-11-02). Tried and reverted: making each match's hash in one `scalar.Hash` call with every key, so the map is sized once, made a parse slower, 9.13 to 9.58 µs and 21 allocations more, as building the list costs more than the growing it saves; and building through the builder's memo only the matches with two names, which every result makes and fills, made no difference (2026-11-02). Not pursued: building scalar values only when they're read. It would need a new kind of scalar value in scalar's core, honoured by every way of reading one; it could save most of a parse where results are hardly read, as in the benchmark, but little in real use, where `To` reads every field. A compact match, kept as positions and built into values only when read, with `To` filling a struct from the positions, was roadmap idea 2026-0031, dropped on 2026-12-13. | partly | 3 |
+| **A code assertion builds the match so far at each call,** as scalar data: its own hash and text, and every capture, or those its `Assertion` names. On a text of figures, mostly not pay, a pay grammar checking for a currency or a period with `<?{ pay($/) }>` searched in 1.85 ms building every capture (`BenchmarkAssert`), 1.44 ms naming the two it reads (`BenchmarkAssertReads`), and 1.14 ms with the same check made on its matches afterwards (2026-11-02). With actions, the match is also copied, as the result shares its captures, to stay read-only. | Grammars whose assertions are reached at many positions, at high volumes. | Kept: no copy when the parse has no actions, which took the search from 2.3 ms to 1.87 ms; and naming the captures read, which took it to 1.44 ms, −22% time, −20% bytes and −26% allocations ([roadmap 2026-0024's record](changes/2026-0024-building-only-what-a-code-assertion-reads.md)). Tried and reverted: each capture a lazy value from scalar (a `Lazy` tried on a branch, and dropped from scalar as this paid better), built when it's read, which needs nothing named but saved only 13% time, 9% bytes and 10% allocations (against 23%, 22% and 28% on the same scalar, before the wash-up gave the named match its undef `made`), as each lazy capture makes three allocations of its own, nearly what a small capture costs to build; it would also have made every read in scalar check for a lazy value. What's left is the match's own hash and text, made at each call, which the function may not read. | partly | 2 |
+| **Each match's text is a copy.** A match's `~` is rebuilt from the runes of the text, rather than being a slice of the original string. | Never, as measured. | Tried and measured, then reverted: sharing the original string (when it's valid UTF-8, with a cursor from rune positions to byte offsets) saved about 1% of allocations, made a parse no faster, and made `FindAll` on a 4 KB posting 20% slower, through checking the whole text was UTF-8 and walking the cursor to each match. Copying a match's few characters was always cheap, and storing text in a scalar allocates either way. | no | — |
+| **No memoisation.** A rule may be tried at the same position more than once. | Rarely, as measured (2026-10-16): of 37,400 token calls across three programs reading titles, pay and other facts from postings, 18 were repeats at the same position, and `BenchmarkParse` and `BenchmarkFindAll` have none. Only `regex` rules that backtrack heavily through tokens repeat much, and `StepLimit` bounds those. | Cache each token's result by rule and position in `state` (a token has at most one result there), skipped under `ParseErr`, which must record every failure. Not worth it for these grammars: it would add a map lookup to every call to save almost none. Worth reconsidering, perhaps as an option, for a grammar whose profile shows repeats. | yes | 2 |
+| **Nested alternations in a `regex` double their work at each level.** `\|` matches each branch to measure it, then matches the winner again for real. In a `token` the second match is skipped, as the first is final. | Deeply nested alternations inside `regex` rules, which are rare. | Part of true longest-token matching (above), which decides from prefixes without matching branches in full. | yes | 5 |
+| **`extendable` is worked out at every step.** | Never, as measured (2026-10-16): profiling `BenchmarkParse`, it's under 1% of the samples, and about 2% of the parse's own time, so a cache could save no more. | A cache would need a map lookup per step, as `seq` is a slice with nowhere to keep one, which costs about what working it out does. Not worth doing; the allocations in the row above are where a parse's time goes. | no | — |
+
 ### Handing a grammar on
 
-`grammar` is for getting rules working quickly on messy text. Once a
-grammar has settled, it could hand on to other tools, as `scalar` hands
-loose data on to typed Go with `To`.
+grammar is for getting rules working quickly on messy text. Once yours
+have settled, you might want to hand them on to another tool, as `To`
+hands loose data on to typed Go. Nothing does that yet.
 
 The first row works for any grammar. The other three are steps towards
 [Participle](https://github.com/alecthomas/participle), each building on

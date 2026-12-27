@@ -50,6 +50,11 @@ release's entry when `main` is moved to it and tagged
   mistakes in grammars. It no longer says that a failed lookaround isn't
   reported, or that the default `StepLimit` is about a second's work:
   it's about half that (roadmap 2026-0040).
+- Docs: the rest of the reference is rewritten: each row of "What you
+  might assume" is now checked in Raku as well as here, "Testing against
+  Raku" says which test runs what, and the gaps keep speed in a table of
+  its own (roadmap 2026-0040;
+  [record](docs/changes/2026-0039-the-reference-as-the-map.md)).
 
 ## v0.6.1 (2026-12-13)
 

@@ -1,6 +1,6 @@
 # 2026-0039. The reference as the map
 
-**Status:** 2026-0039 unreleased; 2026-0040 in progress
+**Status:** shipped, unreleased, 2026-0039 and 2026-0040 both
 
 **Decisions:** D1 settled: "you", present tense, contractions as in the
 guide. D2 settled: two items, the tests, then the rewrite. D3 settled:
@@ -240,5 +240,24 @@ it, and nothing the reference says is only in its old form.
   feature's section links to a recipe: the not-yet lists are empty. What's
   left is a lighter pass over the opening table, the differences, the
   tests and the gaps.
+
+### 2026-0040: the last pass, the same day
+
+- **Outcome:** done, against its Done when. The not-yet lists are empty,
+  and every section is in D1's register.
+- **"What you might assume" is tested.** It said each row behaves the
+  same in Raku, and nothing checked. `TestAssumptionsMatchRaku` does now,
+  with 34 claims from its ten rows, in both languages. All were true. A
+  fault planted on Raku's side was noticed.
+- **"Testing against Raku"** is a table of which test runs what. **The
+  gaps** have what's about speed in a table of its own, and no longer name
+  programs a reader can't place, or an idea dropped since. The numbers of
+  what was tried and reverted stay, as D3 says.
+- **CI timed out** on the commit for "Parsing", at `go test`'s ten
+  minutes. Four tests run every Raku case's grammar on every case's text,
+  so the cases added for this rewrite cost more than their number: the
+  race run had crept from about six minutes. CI now runs those four
+  beside the rest, each in its own process, with nothing left out. Here,
+  that took three minutes.
 
 [voice]: https://github.com/nukopian/claude-practice/blob/main/VOICE.md
