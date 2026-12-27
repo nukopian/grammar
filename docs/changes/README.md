@@ -79,6 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Forms of a word in word lists](2026-0011-forms-of-a-word.md) (roadmap
+  2026-0011), open
 - [Each branch's declarative prefix](2026-0020-each-branchs-declarative-prefix.md),
   with the decisions for 2026-0021 and 2026-0022 (roadmap 2026-0020), unreleased
 - [`:my` and dynamic variables](2026-0044-dynamic-variables.md)

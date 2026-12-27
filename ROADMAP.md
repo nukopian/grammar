@@ -58,7 +58,18 @@ Nothing yet.
 
 ## Next
 
-Nothing yet.
+### 2026-0011. Forms of a word in word lists
+
+**Serves:** word lists
+
+**Size:** S (2)
+
+A `Forms` option, whose function gives the other forms of a phrase as it's
+added, as `Plurals` gives its plural, so a list with "visit" can match
+"visiting". The function brings the language, so grammar needs no stemmer
+of its own. Its [record](docs/changes/2026-0011-forms-of-a-word.md) has six
+decisions to settle first. Done when a list matches each form its function
+gives, and one without the option matches as before.
 
 ## Later
 
@@ -70,16 +81,6 @@ An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
 
-### 2026-0011. Forms of a word in word lists
-
-**Added:** 2026-10-25
-
-**Size:** S (2)
-
-A `Forms` option, whose function gives the other forms of a phrase as it's
-added, as `Plurals` gives its plural. The function brings the language, so
-grammar needs no stemmer of its own. It waits for a list that needs it: on
-jdc-lab's headings, stemming would have placed fewer than 1 percent more,
-many of them wrongly.
+No ideas yet.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions
