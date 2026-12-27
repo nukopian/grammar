@@ -1533,10 +1533,66 @@ func captureTwice(key, alias string, m mnode, c *capList) *capList {
 	return &x.a
 }
 
+// rematch goes on from v, the variant a proto chose, after what follows its
+// first match has failed: if v and the caller backtrack, it tries v's other
+// matches.
+func (n *call) rematch(st *state, pos int, c *capList, e env, k cont, v *rule) bool {
+	if v.ratchet || e.ratchet {
+		return false
+	}
+	f := frame{v.name, pos}
+	enter := func() {
+		if st.tr != nil {
+			st.tr.enter(f)
+		}
+		if st.trace != nil {
+			st.trace.enter(f)
+			st.trace.depth++
+		}
+	}
+	leave := func() {
+		if st.tr != nil {
+			st.tr.leave(f)
+		}
+		if st.trace != nil {
+			st.trace.leave()
+			st.trace.depth--
+		}
+	}
+	callers := st.vars
+	if v.vars != nil {
+		st.vars = newVars(v, callers)
+	}
+	first := true
+	enter()
+	ok := v.body.match(st, pos, start(v.code, pos), env{sc: v.sc}, func(p int, inner *capList) bool {
+		if first {
+			first = false
+			return false
+		}
+		own := st.vars
+		st.vars = callers
+		leave()
+		if k(p, n.captured(c, v, pos, p, inner)) {
+			enter()
+			return true
+		}
+		enter()
+		st.vars = own
+		return false
+	})
+	leave()
+	if !ok {
+		st.vars = callers
+	}
+	return ok
+}
+
 // matchProto matches a call to a proto: the variants the grammar can see are
 // tried in order, as an alternation's branches are, and the first that
-// matches wins. As in Raku, the call commits to it: if what follows fails, no other variant
-// is tried, even in a regex. Its match is the variant's, under the name
+// matches wins. As in Raku, the call commits to it: if what follows fails, no
+// other variant is tried, though one that's a regex can match another way,
+// where the caller backtracks. Its match is the variant's, under the name
 // the call captures with, so its action is the variant's.
 func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule) bool {
 	t := st.tr
@@ -1586,7 +1642,7 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 				continue
 			}
 			if p, inner, ok := try(r.variants[i]); ok {
-				return k(p, n.captured(c, r.variants[i], pos, p, inner))
+				return k(p, n.captured(c, r.variants[i], pos, p, inner)) || n.rematch(st, pos, c, e, k, r.variants[i])
 			}
 		}
 		return false
@@ -1605,7 +1661,7 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 	t.leave(f)
 	for _, i := range order {
 		if res := results[i]; res.ok {
-			return k(res.end, n.captured(c, r.variants[i], pos, res.end, res.inner))
+			return k(res.end, n.captured(c, r.variants[i], pos, res.end, res.inner)) || n.rematch(st, pos, c, e, k, r.variants[i])
 		}
 	}
 	if r.name == "ws" {

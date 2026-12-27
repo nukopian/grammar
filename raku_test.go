@@ -451,6 +451,11 @@ var rakuCases = []rakuCase{
 	{Src: `grammar Proto4 { token TOP { <x> }; proto token x {*}; token x:sym<b> { ab }; token x:sym<a> { a. } }`, Inputs: []string{"ab", "ac"}},
 	{Src: `grammar Proto4b { token TOP { <x> }; proto token x {*}; token x:sym<a> { a $<second>=[ . ] }; token x:sym<b> { $<first>=[ a ] b } }`, Inputs: []string{"ab", "ac"}},
 	{Src: `grammar Proto6 { regex TOP { <x> b }; proto regex x {*}; regex x:sym<long> { ab }; regex x:sym<short> { a } }`, Inputs: []string{"ab", "abb"}},
+	// But the variant it chose, if it's a regex, can match another way.
+	{Src: `grammar Proto6b { regex TOP { <x> b <y>? }; proto token x {*}; regex x:sym<long> { \w+ }; regex x:sym<short> { a }; token y { . } }`, Inputs: []string{"ab", "abb", "abab", "a", "b"}},
+	{Src: `grammar Proto6c { regex TOP { <x>+ c }; proto regex x {*}; regex x:sym<n> { <d>+ }; token x:sym<c> { c+ }; token d { \d | c } }`, Inputs: []string{"12c", "1c2cc", "ccc", "c"}},
+	{Src: `grammar Proto6d { token TOP { <x> b }; proto regex x {*}; regex x:sym<a> { \w+ } }`, Inputs: []string{"ab"}},
+	{Src: `grammar Proto6e { regex TOP { :my $*P = 'b'; <x> $*P }; proto regex x {*}; regex x:sym<a> { [ :my $*P = 'c'; \w ]+ } }`, Inputs: []string{"abb", "acc"}},
 	{Src: `grammar Proto7 { token TOP { <op>+ }; proto token op {*}; token op:sym<+> { <sym> }; token op:sym«->» { <sym> } }`, Inputs: []string{"+->", "-+", "+-"}},
 	{Src: `grammar Proto8 { token TOP { <unit>+ % ', ' }; proto token unit {*}; token unit:sym<year> { <sym> s? }; token unit:sym<week> { <sym> } }`, Inputs: []string{"years, week, year", "weeks"}},
 	// <@list>: each entry a regex, the longest winning and the call
