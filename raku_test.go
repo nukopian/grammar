@@ -523,6 +523,11 @@ var rakuCases = []rakuCase{
 	{Src: `grammar RefNamedParens { token TOP { $<title>=( $<level>=[ Snr ] \s+ \w+ ) } }`, Inputs: []string{"Snr Dev"}},
 	{Src: `grammar RefNamedOpt { token TOP { a $<k>=[ b ]? [ $<l>=[ c ] ]? } }`, Inputs: []string{"a", "abc"}},
 	{Src: `grammar RefNamedLists { token TOP { $<k>=( a )* $<l>=<b>? $<m>=<b>**2 } ; token b { b } }`, Inputs: []string{"aabbb", "a"}},
+	{Src: `grammar RefSymCase { token TOP { :i <p> } ; proto token p {*} ; token p:sym<year> { :i <sym> } }`, Inputs: []string{"year", "YEAR"}},
+	{Src: `role RefRoleA { token x { a } } ; role RefRoleB { token x { b } }
+	grammar RefTwoRoles does RefRoleA does RefRoleB { token TOP { <x> } ; token x { c } }`, Inputs: []string{"a", "b", "c"}},
+	{Src: `grammar RefBase { token TOP { <x> } ; token x { b } } ; grammar RefL is RefBase { }
+	grammar RefR is RefBase { token x { r } } ; grammar RefDiamond is RefL is RefR { }`, Inputs: []string{"b", "r"}},
 	{Src: `grammar RefQuote { token TOP { $<q>=<['"]> \w+ $<q> } }`, Inputs: []string{`"a"`, `"a'`}},
 	{Src: `grammar RefBuiltins { token TOP { <alpha> <digit> <alnum> <upper> <lower> <space> <punct> } }`, Inputs: []string{"_1aBc !", "a1aBc x"}},
 	{Src: `grammar RefBoundary { regex TOP { .*? <!after \d> <n> .* } ; token n { \d+ <!{ big($/) }> ' hours' } }`,

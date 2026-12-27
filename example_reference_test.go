@@ -261,3 +261,63 @@ func ExampleListOption_effects() {
 	// WholeWords    "lead"      in "leadership"   true  false
 	// ExactAcronyms "IT"        in "make it work" true  false
 }
+
+// Where parents share a parent of their own, each comes before it: Weekly
+// inherits Pay's unit, but Hourly's own is found first, though Weekly is
+// written first.
+func ExampleGrammar_Extend_sharedParent() {
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP  { '£' \d+ <each> <unit> }
+    token each { ' per ' }
+    token unit { year }
+}
+grammar Weekly is Pay { token each { ' a ' | ' per ' } }
+grammar Hourly is Pay { token unit { hour } }
+grammar Both is Weekly is Hourly { }`)
+	for _, text := range []string{"£18 a hour", "£18 per year"} {
+		fmt.Println(text, g.Parse(text).Defined())
+	}
+	// Output:
+	// £18 a hour true
+	// £18 per year false
+}
+
+// What a match holds: num matched once, tag can match more than once, so
+// it's a list, though it matched nothing, and unit, which didn't match,
+// isn't there.
+func ExampleGrammar_Parse_whatAMatchHolds() {
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP  { <num> <unit>? <tag>* }
+    token num  { \d+ }
+    token unit { ' per ' [ hour | day ] }
+    token tag  { ' ' <:Lu>+ }
+}`)
+	m := g.Parse("45")
+	fmt.Println(m.Dump())
+	fmt.Println(m.At("num.~"), m.At("unit.~").Or("no unit"))
+	// Output:
+	// {
+	//   from => 0,
+	//   num => {
+	//     from => 0,
+	//     to => 2,
+	//     "~" => 45,
+	//   },
+	//   tag => [],
+	//   to => 2,
+	//   "~" => 45,
+	// }
+	// 45 no unit
+}
+
+// An é typed as e and an accent matches the é in the grammar, and counts
+// as one character.
+func ExampleGrammar_Find_accents() {
+	g := grammar.MustCompile(`grammar Place { token TOP { café } }`)
+	m := g.Find("Our cafe\u0301 is open")
+	fmt.Println(m.At("~").Str() == "café", m.At("from"), m.At("to"))
+	// Output:
+	// true 4 8
+}

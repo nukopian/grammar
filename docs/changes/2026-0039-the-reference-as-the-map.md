@@ -178,4 +178,22 @@ it, and nothing the reference says is only in its old form.
 - **Coverage now:** one name, `Option`, has no place, and six sections
   link to no recipe.
 
+### 2026-0040: "Roles" and "The match", the same day
+
+- **Both are rewritten,** "The match" starting with what a match is, for
+  someone who doesn't know scalar, and with reading text and captures in
+  order now ahead of `CheckPath`. Three new examples show what a match
+  holds, parents that share a parent, and an accented letter typed two
+  ways. Three cases more in `rakuCases` check what "Roles" says.
+- **Another difference that wasn't listed:** a capture can't be called
+  `from`, `to` or `made`, which Raku allows. It's a row now, with a case.
+- **The section on accented letters links to no recipe,** as the guide
+  has none and it's how text is read, not a feature to use. It's in
+  `noRecipe`, which says so, and its example is in the reference.
+- **The draft was wrong twice,** and probing caught it: that a role
+  can't be parsed with, and that a capture inside a longer one comes
+  after it from `Caps`.
+- **Coverage now:** `Option` has no place, and "Mistakes in grammars"
+  links to no recipe.
+
 [voice]: https://github.com/nukopian/claude-practice/blob/main/VOICE.md

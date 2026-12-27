@@ -158,6 +158,16 @@ G.parse('12y', :actions(A)); say $n`,
 		prints: `grammar: line 1, column 32: <vowel> can't be used in a character class`,
 	},
 	{
+		row: "A capture can't be called `from`, `to` or `made`,",
+		raku: `grammar G { token TOP { <from> ' to ' <to> }; token from { \d+ }; token to { \d+ } }
+my $m = G.parse('9 to 5'); say ~$m<from>, ' ', ~$m<to>`,
+		rakuPrints: "9 5",
+		grammar: func() string {
+			return compiled(`grammar G { token TOP { <from> ' to ' <end> }; token from { \d+ }; token end { \d+ } }`)
+		},
+		prints: `grammar: line 1, column 46: in TOP: "from" is reserved for the match itself, so it can't name a capture`,
+	},
+	{
 		row:        "Positions count runes, not graphemes,",
 		raku:       `grammar G { token TOP { . } }; say G.subparse("q\x[303]").to, ' of ', "q\x[303]".chars`,
 		rakuPrints: "1 of 1",

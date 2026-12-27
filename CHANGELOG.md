@@ -29,6 +29,11 @@ release's entry when `main` is moved to it and tagged
   and of what each option changes. It no longer says that
   `JoinedSpacing` costs nothing measurable: finding a phrase in a
   sentence takes about 11% longer with it (roadmap 2026-0040).
+- Docs: the reference's "Roles" and "The match" are rewritten, with tested
+  examples of what a match holds, how parents that share a parent are
+  looked up, and accented letters. "Differences from Raku" lists one more
+  that was missing: a capture can't be called `from`, `to` or `made`
+  (roadmap 2026-0040).
 
 ## v0.6.1 (2026-12-13)
 

@@ -1141,9 +1141,16 @@ the other.
 
 ## Roles
 
-A role is a library of rules that several grammars can share: money and
-period tokens for both pay and bonus grammars, say, or one lexicon of
-list-backed tokens for titles and requirements.
+A role is a set of rules for grammars to share. If a pay grammar and a
+bonus grammar both need to read money, you can write its rules once, in a
+role, and each grammar takes them in with `does`. The guide's [Sharing
+rules between grammars](HOWTO.md#sharing-rules-between-grammars) does
+just that.
+
+The rules become the grammar's own, as if you had written them there. So
+they can call the grammar's rules, and a role can leave some for the
+grammar to fill in. Here, the role's `money` calls `amount`, which only
+the grammar has:
 
 <!-- recipe: ExampleGrammar_Find_roleCallsBack -->
 ```go
@@ -1197,25 +1204,31 @@ grammar Salary does Pay {
 
 </details>
 
-A role's rules become the grammar's own when it's composed:
+When the same name turns up twice, as in Raku:
 
-- **They can call the grammar's rules.** `money` calls `<amount>`, which
-  `Salary` provides. A role may call rules it doesn't have; the grammar
-  that composes it must have them.
-- **The grammar's own rules win** over the role's, and an extension's win
-  over both.
+- **The grammar's own rule wins** over the role's, and that of a grammar
+  extending it wins over both.
 - **Two roles with a rule of the same name are an error,** unless the
-  grammar defines that rule itself to choose, as Raku requires.
+  grammar has one of its own, which settles it.
 
-In Go, `grammar.NewRole("Pay")` makes a role, with `Token` and `Regex` as
-for a grammar, and `g.Does(role)` composes it, before or after `g`'s own
-rules.
+A role can take in other roles. If it calls a rule that neither it nor
+the grammar has, that's an error when the grammar compiles, not when the
+role does.
+
+In a grammar built in Go, `grammar.NewRole("Pay")` starts a role, `Token`
+and `Regex` add its rules, and `g.Does(role)` takes it in, before or after
+g's own rules are added. The guide's [Roles, protos and extensions in
+Go](HOWTO.md#roles-protos-and-extensions-in-go) shows all three.
 
 ### Protos
 
-A proto is a family of rules that grows. Each variant is one way of
-writing the same kind of thing, a pay period, say, and an extension or a
-role adds its own without changing the grammar it extends:
+A proto is a rule that other grammars can add to. It's a family of rules
+under one name, called variants, each one way of writing the same thing,
+such as a pay period. An alternation, `[ annum | hour ]`, does the same
+job until another grammar needs one more way: then someone has to edit
+it. With a proto, the other grammar adds a variant, and the first stays
+as it is. The guide's [Working hours](HOWTO.md#working-hours) starts with
+one, and here a grammar extends one:
 
 <!-- recipe: ExampleGrammar_Find_protoExtended -->
 ```go
@@ -1277,91 +1290,264 @@ grammar PayUK is Pay {
 
 </details>
 
-Without protos, `period` would be one alternation, and every new way of
-writing a period would mean editing it, in the grammar that owns it. With
-them, `Pay` stays as it is, and each extension says only what it adds.
+`proto token period {*}` declares the family, and each variant is named
+for it, with a name of its own after `:sym`. `PayUK` adds `week`. Its
+`hour` replaces `Pay`'s, as the names are the same.
 
-A call to `<period>` matches every variant the grammar being parsed with
-can see, its own, its parents' and its roles', and keeps the one that
-matches most text; of equal ones, the first declared. As in Raku, the call
-then commits to it: if what follows fails, no other variant is tried, even
-in a `regex`. An extension's variant with the same sym replaces its
-parent's. The match is the variant's, captured as `period`, and the action
-that runs is the variant's: a method named after both, `PeriodSymHour` for
-`period:sym<hour>`, or the key `"period:sym<hour>"` in a map of actions,
-which also works for syms that aren't words, such as `op:sym<+>`. The
-proto's own action, `Period`, doesn't run.
+**Which variant matches.** A call to `<period>` tries every variant that
+the grammar has, from its own rules, its parents' and its roles', and
+takes the one that matches the most text, or the first declared of any
+that match as much. Then it keeps it, as in Raku: if what follows fails,
+no other is tried, even in a `regex`.
 
-Inside a variant, `<sym>` matches the text between the brackets exactly,
-even under `:i`, as in Raku, and captures it as `sym`: in
-`token unit:sym<year> { <sym> s? }`, `unit.sym.~` is "year". A sym can be
-any text, written `:sym<…>` or `:sym«…»`.
+**What comes back.** The match is captured as `period`, whichever variant
+it was. The variant's action runs, and the proto's own, if you wrote one,
+doesn't. In a map of actions, its key is the variant's whole name,
+`"period:sym<hour>"`. As a method, it's `PeriodSymHour`. A name that isn't
+a word, as in `op:sym<+>`, can only be a key.
 
-In Go, `g.Proto("period")` declares the proto, variants are added with
-`Token` or `Regex` by their full names, and `grammar.Sym()` is `<sym>`.
+**`<sym>`,** inside a variant, matches the text in its angle brackets,
+and captures it as `sym`: in `token unit:sym<year> { <sym> s? }`, it
+matches "year". It's exact about case, even under `:i`, as in Raku.
+Write `:sym«…»` when the text has an angle bracket in it.
+
+In a grammar built in Go, `g.Proto("period")` declares the family, `Token`
+and `Regex` add variants by their whole names, and `Sym()` is `<sym>`.
 
 ### Several parents
 
-A grammar can extend more than one, as `grammar PayUK is Money is Period
-{ … }` does, or `money.Extend("PayUK", period)` in Go. A rule is looked up
-in the grammar itself, with its roles, then in its parents, in the order
-Raku looks up a class's methods, called C3: parents in the order written,
-and each one before the grammars it extends. In a diamond, where `L` and
-`R` both extend `Base`, a grammar that `is L is R` looks in `L`, `R`, then
-`Base`, so `R`'s version of a rule beats `Base`'s, even though `L` comes
-first and inherits `Base`'s. As in Raku, a rule in a parent that calls
-another calls the extension's version, if it has one.
+A grammar can extend more than one other, and has the rules of them all.
+You write `grammar Pay is Salary is Period { … }`, as the guide's
+[Sharing rules between grammars](HOWTO.md#sharing-rules-between-grammars)
+does, or `salary.Extend("Pay", period)` in Go.
 
-Parents written in an order that contradicts their own, such as `is Base
-is L` where `L is Base`, are an error, as are a parent named twice and a
-role named with `is`.
+A rule is looked for in the grammar itself first, with its roles, then in
+its parents, in the order you wrote them. When one of them calls a rule,
+that's looked for in the same way, starting from the grammar you're
+matching with, so its own version is used wherever the call is.
 
-Roles or parents? Where two roles have a rule of the same name, the
-grammar must choose, which is an error until it does; where two parents
-do, the earlier parent wins, silently. So roles suit libraries of rules
-brought together, and parents suit extending grammars that work on their
-own. A parent must work on its own here: each grammar a source declares is
-checked as it's compiled, so a parent can't call a rule that only its
-extensions define. Raku allows that, and fails only if the rule is
-called; here, a set of rules that needs others to complete it is a role.
+There's one twist, for parents that share a parent. That one comes after
+all of them, so what any of them changed is found before what it had to
+begin with:
+
+<!-- recipe: ExampleGrammar_Extend_sharedParent -->
+```go
+g := grammar.MustCompile(`
+grammar Pay {
+    token TOP  { '£' \d+ <each> <unit> }
+    token each { ' per ' }
+    token unit { year }
+}
+grammar Weekly is Pay { token each { ' a ' | ' per ' } }
+grammar Hourly is Pay { token unit { hour } }
+grammar Both is Weekly is Hourly { }`)
+for _, text := range []string{"£18 a hour", "£18 per year"} {
+	fmt.Println(text, g.Parse(text).Defined())
+}
+```
+
+```
+£18 a hour true
+£18 per year false
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// Where parents share a parent of their own, each comes before it: Weekly
+// inherits Pay's unit, but Hourly's own is found first, though Weekly is
+// written first.
+func main() {
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP  { '£' \d+ <each> <unit> }
+    token each { ' per ' }
+    token unit { year }
+}
+grammar Weekly is Pay { token each { ' a ' | ' per ' } }
+grammar Hourly is Pay { token unit { hour } }
+grammar Both is Weekly is Hourly { }`)
+	for _, text := range []string{"£18 a hour", "£18 per year"} {
+		fmt.Println(text, g.Parse(text).Defined())
+	}
+}
+```
+
+</details>
+
+`Both` has `Weekly`'s `each` and `Hourly`'s `unit`. This order is called
+C3, and Raku's classes use it too. An order that contradicts the
+parents' own, such as `is Pay is Weekly` where `Weekly` extends `Pay`, is
+an error, and so is naming a parent twice, or a role with `is`.
+
+**A role or a parent?** Use a role for rules that need others to complete
+them, or that you bring together from several places: a clash of names is
+an error, so you find out. Use a parent for a grammar that works on its
+own. Between two parents a clash is settled by their order, without a
+word. A parent has to be complete here, as each grammar is checked when
+it's compiled, though Raku would let one call a rule that only its
+extensions have.
 
 ## The match
 
-A match is a hash:
+A match is what `Parse`, `Find` and the rest give you when the text
+matches: the text, where it was, and the captures inside it, each of them
+a match too. It's a hash, a set of values looked up by name, in
+[scalar](https://github.com/nukopian/scalar)'s data, so you read it with
+scalar's methods. The guide's [Reading a
+match](HOWTO.md#reading-a-match) is the place to start.
 
 | Key | Holds |
 |---|---|
-| `~` | the matched text |
-| `from`, `to` | where the match starts and ends, in characters |
-| `made` | the value the rule's action returned, if it has one |
-| a capture's name | its match |
-| `0`, `1`, … | positional captures |
+| `~` | the text that matched |
+| `from`, `to` | where it starts and ends, in characters |
+| `made` | the value the rule's action returned, or its word list's canonical value, if it has either |
+| a capture's name | that capture's match, or a list of them |
+| `0`, `1` and on | captures by position, from `( … )` |
 
-A capture that can match more than once is always an array, empty if it
-didn't match. That includes anything under `*`, `+` or `**`, and any name
-used twice in one rule. Every other capture is a single match, or missing
-if it didn't match. Like Raku, this is decided by the grammar, not by what
-matched, so the shape of the result never depends on the input. In `Pay`,
-`money` is an array (it's captured twice, once as `min`, once as `max`), and
-`period` is a single match that may be missing.
+As the first four are the match's own, a capture can't be called `from`,
+`to` or `made`: that's an error when the grammar compiles.
 
-Reading a match creates nothing, as in Raku. A missing capture reads as
-undef, so `m.At("period.~").Or("none")` gives "none" for pay with no
-period, and `period` stays missing for `AtOK`, `Exists` and the JSON a
-match writes. Elsewhere scalar autovivifies on a read, as Perl does, but
-each match has its `Autovivify(false)`, after Perl's `no autovivification`.
-A write still works, but there's no need to write into a match: `Values`
-and `To` build new values from it.
+**One match or a list?** A capture that could match more than once is
+always a list, even when it matched once, and an empty one when it didn't
+match at all. That's any capture under `*`, `+` or `**`, and any name used
+twice in a rule. Any other is one match, or isn't there. The grammar
+decides, not the text, as in Raku, so your program can count on the shape:
+
+<!-- recipe: ExampleGrammar_Parse_whatAMatchHolds -->
+```go
+g := grammar.MustCompile(`
+grammar Pay {
+    token TOP  { <num> <unit>? <tag>* }
+    token num  { \d+ }
+    token unit { ' per ' [ hour | day ] }
+    token tag  { ' ' <:Lu>+ }
+}`)
+m := g.Parse("45")
+fmt.Println(m.Dump())
+fmt.Println(m.At("num.~"), m.At("unit.~").Or("no unit"))
+```
+
+```
+{
+  from => 0,
+  num => {
+    from => 0,
+    to => 2,
+    "~" => 45,
+  },
+  tag => [],
+  to => 2,
+  "~" => 45,
+}
+45 no unit
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// What a match holds: num matched once, tag can match more than once, so
+// it's a list, though it matched nothing, and unit, which didn't match,
+// isn't there.
+func main() {
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP  { <num> <unit>? <tag>* }
+    token num  { \d+ }
+    token unit { ' per ' [ hour | day ] }
+    token tag  { ' ' <:Lu>+ }
+}`)
+	m := g.Parse("45")
+	fmt.Println(m.Dump())
+	fmt.Println(m.At("num.~"), m.At("unit.~").Or("no unit"))
+}
+```
+
+</details>
+
+**Two names for one match.** `<min=money>` captures under `min` and
+`money`. Both are the same match, not copies, and its action runs once.
+
+**Reading never changes a match.** A capture that isn't there reads as
+undef, scalar's word for no value, and stays missing afterwards, from
+`Exists` and from the match's JSON too. That's Raku's way. Other scalar
+data makes what's missing as you read through it, as Perl does, and each
+match has that turned off, with scalar's `Autovivify(false)`. You can
+write into a match, but there's little need: `Values` and `To` make new
+values from it.
+
+### Reading the text: `~`
+
+A capture is a whole match, so to get its text, add `.~` to its path:
+`m.At("unit")` is the match, and `m.At("unit.~")` its text, such as
+"week". The guide's [Reading a match](HOWTO.md#reading-a-match) does it
+throughout.
+
+It's an easy thing to leave off. `m.At("unit").Str()` is then the hash as
+a string, such as `HASH(0xc000124030)`, as in Perl. A list needs an index
+before it: `m.At("money.0.~")` is the first one's text. If the capture
+isn't there, `m.At("unit.~")` is undef, so `Or` and `Defined` work on it
+as they do on anything.
+
+The name is Raku's, where `~` turns a value into a string, and `~$<unit>`
+is the unit's text. No capture can clash with it, as a rule can't be
+called `~`.
+
+### Captures in order: `Caps` and `Chunks`
+
+A match keeps each name's captures in order, but not the order of
+different names. In "Senior Engineer (Remote, Contract)", you can see
+that there's an arrangement and a contract, but not which came first.
+`grammar.Caps(m)` gives the captures in the order the text has them, as
+Raku's `.caps` does, and the guide's [Captures in
+order](HOWTO.md#captures-in-order) prints a title's.
+
+`grammar.Chunks(m)` gives the text between them too, under `~`, as Raku's
+`.chunks` does. Put together, the chunks are the whole text, unless one
+capture is inside another, which suits marking up the parts of a title,
+or seeing what a grammar left out.
+
+Both go by where a capture starts, then by where it ends:
+
+- A capture that matched several times comes once for each, in its own
+  place, so a repeat's captures are interleaved.
+- A match with two names comes under both.
+- Captures at the very same place come in order of name. In Raku, their
+  order changes from one run to the next.
+- Captures inside a longer one, as in `$<k>=[ … ]`, come beside it, each
+  in its own place. `Chunks` gives the text between them too, though the
+  longer one already has it, as in Raku.
 
 ### Checking paths: `CheckPath`
 
-A misspelt capture reads as undef too, so `m.At("min.amont")` fails as
-silently as a capture that didn't match. `CheckPath` says whether a path
-can ever be defined in a match of the grammar, working from the grammar
-alone, and if not, which step can't be there and what could.
+A capture's name spelt wrong reads as undef, just as one that didn't
+match does, so `m.At("min.amont")` fails without a word. `CheckPath` takes
+a path and says whether any text could give it a value, and if not, what's
+wrong with it. It needs only the grammar, not a match. Raku has nothing
+like it.
 
+It's meant for tests. Put the paths your program reads in a list, and
+check each, and a typo fails a test, as does a capture that has moved.
 The guide's [Paths that can't match](HOWTO.md#paths-that-cant-match)
-shows what it says of a typo. A capture that's a list needs an index:
+shows what it says of a typo. It says when a list needs an index, too:
 
 <!-- recipe: ExampleGrammar_CheckPath_lists -->
 ```go
@@ -1408,114 +1594,87 @@ grammar Range {
 
 </details>
 
-It follows the match's shape, as above: a capture that can match more
-than once is a list, to index, and every other one a single match; `~`,
-`from` and `to` have nothing inside; a capture inside `$<k>=[ … ]` is
-beside `k`, so it suggests the path that reads it; and a proto's capture
-may be any variant's match. Any rule's match may have `made`, as an
-action may make one, and what an action makes may be anything, so any
-steps after `made` are taken. A path starts at `TOP`, or at the rule
-`Rule(name)` names. A path it takes can still be undef for a given text,
-as when an optional capture didn't match: it says only that some text
-could define it. A malformed path is `scalar.CheckPath`'s error.
+A path starts at `TOP`, or at the rule you name with `Rule(name)`. A nil
+error means that some text could give it a value, not that every text
+does: an optional capture may still be missing. A few steps are special:
 
-It's for tests, mostly: put the paths a program reads in a list, and
-check each, so a typo, or a capture moved in the grammar, fails a test
-rather than reading undef in production. Raku has nothing like it.
+- `~`, `from` and `to` have nothing inside them.
+- `made` can be anything an action returns, so any steps after it pass.
+- A capture inside `$<k>=[ … ]` is beside `k`, not in it, and the error
+  gives the path that reads it.
+- A proto's capture may be any of its variants, so a step that one of
+  them has will pass.
 
-### Reading the text: `~`
-
-To get the text a capture matched, add `.~` to its path.
-
-`m.At("unit")` is the `<unit>` match, a hash, and `m.At("unit.~")` its
-text, such as "week". The guide's [Reading a
-match](HOWTO.md#reading-a-match) shows more.
-
-Leaving off the `.~` is an easy mistake. `m.At("unit").Str()` stringifies the
-hash itself, as `HASH(0x…)` in Perl, and not the text. A capture that's an
-array (see above) needs an index first: `m.At("money.0.~")`, not
-`m.At("money.~")`, and `m.At("money").Str()` is `ARRAY(0x…)`. When the capture is
-missing, `m.At("unit.~")` is undef, as any missing path is, so `Or` and
-`Defined` work on it directly.
-
-The name comes from Raku, where `~` is the string operator: `~$<unit>` is
-the unit capture's text, and `~$/` the whole match's. It's also a key no
-capture can clash with, as a rule can't be called `~`.
-
-Because `~`, `from`, `to` and `made` are the match's own keys, captures
-can't use those names.
-
-A match captured under two names, as `<min=money>` captures under both
-`min` and `money`, is one match under both, not two copies, as in Raku. Its
-action runs once.
+A path that isn't written properly is an error from `scalar.CheckPath`.
 
 ### Accented letters: text is read in NFC
 
-An accented letter can be written two ways: as one character (`é`), or as
-a letter followed by a combining accent (`e` and U+0301). They look the
-same, and Unicode says they're equivalent, but they're different runes,
-so a grammar written one way wouldn't match text written the other, and
-`.` could match half of the letter. Most text arrives composed, but text
-copied from some editors, PDFs and Mac file names doesn't.
+An accented letter can be typed in two ways that look the same: as one
+character, `é`, or as an `e` and a separate accent. Text copied from PDFs,
+some editors and Mac file names often has the second. grammar reads both
+as the first, so either matches either:
 
-So text is read in NFC, Unicode's composed form: the text given to
-`Parse`, `Find` and the rest, and a grammar's literals, sets and regexes,
-and a word list's phrases. Either spelling matches either, and `.` or
-`<:L>` takes the accented letter whole. Raku goes further, reading text
-as whole graphemes (see the differences table), but agrees on these.
+<!-- recipe: ExampleGrammar_Find_accents -->
+```go
+g := grammar.MustCompile(`grammar Place { token TOP { café } }`)
+m := g.Find("Our cafe\u0301 is open")
+fmt.Println(m.At("~").Str() == "café", m.At("from"), m.At("to"))
+```
 
-A match describes the text as it was read: its `~`, `from` and `to`, a
-failure's column, and `Split`'s pieces are of the text in NFC. For text in
-NFC already, nearly all text, that's the text itself; for text that
-isn't, positions count composed characters, as Raku's do, so normalise the
-original with `golang.org/x/text/unicode/norm` before slicing it by them.
+```
+true 4 8
+```
 
-A byte that isn't valid UTF-8 is read as U+FFFD first, as Go reads text
-into runes, everywhere text is read, so a phrase and the text it's found
-in always agree.
+<details>
+<summary>The whole program</summary>
 
-Case is folded a character at a time, and a few capitals with an accent
-have no composed form where their lower case does: Y with a ring above is
-two characters, `Y` and U+030A, and in lower case it's one, `ẙ`. So a word
-list that ignores case, with `FoldCase` or under `:i`, compares letters
-decomposed, and a phrase matches however it's spelt: `Y̊`, `ẙ` and `y` with
-a ring are one phrase, as they are to Raku's `fc`. Its `Phrases` and
-`Canonical` hold it in NFC. Text below U+00C0 has nothing to decompose and
-takes the same step as before. A literal under `:i` still folds one
-character at a time (see the differences table).
+```go
+package main
 
-Checking that text is in NFC takes about 1.3 ns a byte (`BenchmarkNFC`), but
-a shortcut skips the check for text below U+0300 (English with `£` and
-accented Latin letters), so a posting in plain English costs nothing
-measurable.
+import (
+	"fmt"
 
-### Captures in order: `Caps` and `Chunks`
+	"github.com/nukopian/grammar"
+)
 
-A match is a hash, so it keeps the order of each name's matches (an
-array), but not the order of different names. Where that matters, such as
-the qualifiers in "Senior Engineer (Remote, Contract)", where each kind is
-its own capture, `grammar.Caps(m)` gives a match's captures in the order
-they come in the text, as Raku's `.caps` does.
+// An é typed as e and an accent matches the é in the grammar, and counts
+// as one character.
+func main() {
+	g := grammar.MustCompile(`grammar Place { token TOP { café } }`)
+	m := g.Find("Our cafe\u0301 is open")
+	fmt.Println(m.At("~").Str() == "café", m.At("from"), m.At("to"))
+}
+```
 
-The guide's [Captures in order](HOWTO.md#captures-in-order) prints a
-title's.
+</details>
 
-A capture that matched more than once gives each match in its own place,
-so the captures of a repeat come out interleaved. A match under two names
-comes under both. `grammar.Chunks(m)` is the same, with the text between
-captures under `~`, as Raku's `.chunks` does, so the chunks rebuild the
-text: useful for marking up the parts of a title, or for checking what a
-grammar left uncaptured. As in Raku, the text before a capture is what
-lies between it and the end of the capture before, so inside a longer
-capture, as with the captures within `$<k>=[ … ]`, the text between the
-ones within it comes again.
+The single-character form is called NFC, one of Unicode's standard forms.
+All that you give a grammar is read in it: the text you search, and the
+grammar's own literals, sets, regexes and word lists. So `.` and `<:L>`
+take an accented letter whole, as they do in Raku.
 
-Captures come by where they start, then where they end, so an empty
-capture comes before a longer one at the same place, as it was made first.
-Captures at the very same place, such as an alias and its rule's name,
-come in name order. Raku leaves those to its hash, so its order changes
-from one run to the next; `TestCapsMatchRaku` checks every Raku case with
-its ties put in name order.
+**Positions are of the text in NFC.** So are a match's `~`, a failure's
+column and the pieces `Split` gives. Nearly all text is in NFC already,
+and then there's no difference. If yours may not be, and you mean to cut
+the original up by `from` and `to`, put it in NFC first, with
+`golang.org/x/text/unicode/norm`. They count characters and not bytes, so
+cut a `[]rune` and not a string.
+
+**A few letters have no single character,** such as q with a tilde over
+it. Raku still reads one as a unit, and here it's two characters. See
+[Differences from Raku](#differences-from-raku).
+
+**Ignoring case** has one wrinkle. Some accented capitals have no single
+character though their small letters do, such as Y with a ring above. A
+word list that ignores case matches them however they're typed. A literal
+under `:i` doesn't, which is also among the differences.
+
+**Bytes that aren't UTF-8** are read as `�`, U+FFFD, in the text and in
+phrases alike.
+
+Checking whether text is in NFC takes about 1.2 ns a byte
+(`BenchmarkNFC`), and plain English skips it, along with `£` and the
+accented letters of Western Europe.
 
 ## Parsing
 
@@ -2109,6 +2268,7 @@ does what the row says, or which says why it can't be run in Raku.
 | **Text is read as UTF-8, a rune at a time.** A byte that isn't valid UTF-8 becomes U+FFFD (`�`), as Go's `[]rune(text)` does, so a match's `~` holds `�` where the text held the bad byte. Raku can't hold such text at all: it fails to decode it. | Scraped text with bad bytes in it, when the exact bytes matter. | Clean or decode the text first, or match byte strings as `scalar` does (each byte a character from 0 to 255). | by design | 2 |
 | **A line ends only at `\n`,** for `\n`, `\N`, `^^` and `$$`. In Raku, it ends at any vertical whitespace, `\r` included, and `\r\n` is one character. | Text with Windows line endings: `$$` doesn't match before `\r\n`, and `\N+` takes in the `\r`. | Replace `\r\n` with `\n` in the text first. To match as Raku does, the text would be read with `\r\n` as one character, as graphemes would need (next row). | yes | 2 |
 | **A character class takes only built-in rules,** such as `<+alpha>`; a rule of your own in one, as `<+vowel>`, is an error when the grammar compiles. Raku takes any rule. | When a set of characters has a name of its own and is combined with others. | Write the characters in the set, or use an alternation or a lookahead: `[ <vowel> \| <[0..9]> ]`, `<!vowel> \w`. To support it, a class would call the rule at each character. | yes | 2 |
+| **A capture can't be called `from`, `to` or `made`,** as a match keeps its own values under those names: it's an error when the grammar compiles. In Raku, they're methods, apart from the captures, so any name will do. | When a rule has one of those names, as `<from> - <to>` might for a range. | Capture under another name: `<start=.from>`. | by design | — |
 | **Positions count runes, not graphemes,** in NFC. Text is read in NFC, so an accented letter that has a composed form is one character, as in Raku. One that doesn't, such as q with a combining tilde (q̃), is two here, and one grapheme in Raku, so `.` can match half of it. | Rare in job postings: languages whose letters have no composed form, and emoji sequences. | Segment the input with `rivo/uniseg` and match on graphemes. | yes | 3 |
 | **A literal under `:i` folds case a character at a time,** so `:i 'ẙ'` doesn't match `Y̊`, a capital with no composed form. Word lists compare such letters decomposed, so they match (see [Accented letters](#accented-letters-text-is-read-in-nfc)). Rakudo 2025.11 agrees that the two are equal under `fc`, but matches only one way round with a literal, and neither way with an array. | Almost never: a handful of letters, such as Y and W with a ring above, J with a caron, and some Greek capitals with accents, none of them in English or most European languages. | Fold literals as word lists do, a decomposed character at a time. | yes | 1 |
 | **`Subparse` returns undef when nothing matches,** as `Parse` does. Raku's `.subparse` returns a failed `Match`, which is defined but false: reading it gives `Nil`, and its text is `""`. | Only for Raku code that tests a subparse result with `.defined` rather than by its truth, which grammar's undef agrees with. In Go, one check, `Defined()`, works for every way of finding nothing. | Return a locked `""`, which is defined, false and reads through to undef, but then `Subparse` callers would have to check `Bool()` where every other method's callers check `Defined()`, and `To`, `Values` and `SubparseErr` would need special cases. | by design | — |
