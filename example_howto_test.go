@@ -87,6 +87,27 @@ grammar First {
 	// First: ["Remote" "hybrid" "on-site"]
 }
 
+// In a rule, a space ends what | compares, so phrases that start with the
+// same word tie, and the first written is tried first. Quoted, each is
+// compared whole.
+func ExampleGrammar_Find_phrasesInARule() {
+	words := grammar.MustCompile(`
+grammar Words {
+    rule TOP { :i [ sales assistant | sales assistant manager ] }
+}`)
+	quoted := grammar.MustCompile(`
+grammar Quoted {
+    rule TOP { :i [ 'sales assistant' | 'sales assistant manager' ] }
+}`)
+	posting := "Sales Assistant Manager, Leeds"
+	for _, g := range []*grammar.Grammar{words, quoted} {
+		fmt.Printf("%s: %q\n", g.Name(), g.Find(posting).At("~").Str())
+	}
+	// Output:
+	// Words: "Sales Assistant "
+	// Quoted: "Sales Assistant Manager"
+}
+
 // A character class matches one character from a set; a Unicode property
 // matches one of a kind, such as any currency symbol.
 func ExampleGrammar_FindAll_characterClasses() {

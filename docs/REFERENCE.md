@@ -28,6 +28,7 @@ Rakudo, Raku's compiler, which `TestAssumptionsMatchRaku` checks.
 |---|---|---|
 | `token TOP { \d+ 5 }` matches "125", as a regex would | A `token` never backtracks: `\d+` takes "125", gives none of it back, and there's nothing left for `5`, so it doesn't match. That's what keeps tokens fast, and easy to follow | Write a `regex`, which backtracks: `regex TOP { \d+ 5 }` matches "125". Or say exactly what you mean, as `\d ** 2 5` does |
 | `a \| ab` tries `a` first, as in a regex | `\|` tries the alternative that could match the most text first, so `a \| ab` matches "ab" | `\|\|` tries the alternatives in order and takes the first that matches. In a token it keeps it, so `token { a \|\| ab }` matches only the "a" of "ab" |
+| In a `rule`, `\|` compares whole phrases | A space ends what it compares, so `rule { sales assistant \| sales assistant manager }` compares only "sales", finds a tie, and tries the first one written first | Quote each phrase, `'sales assistant manager'`, or write the longer first. See [One thing or another, or both](#one-thing-or-another-or-both) |
 | A space in a pattern matches a space | In a `token` or a `regex`, spaces in the pattern mean nothing, so `token { a b }` matches "ab", not "a b". Rakudo warns about it | Use a `rule`, in which each space in the pattern matches any whitespace in the text (see [Spaces in rules](#spaces-in-rules)), or match it: `\s`, `' '` or `'a b'` |
 | `Parse` finds the pattern in the text | `Parse` must match the whole text, as Raku's `.parse` does, and `Subparse` from its start: a `'£' \d+` grammar doesn't `Parse` "£45 pa" | `Find` and `FindAll` search the text, as a regex search does: `Find` finds "£45" in "Salary £45 pa" |
 | A capture is one match | A capture that can match more than once, `<x>*`, `<x>+` or `<x>` written twice, is always an array, even of one match, or none. `<x>?` is one match, or missing | Read an array capture with `At("x").AV()`, or `To`, which fills a slice field from it |
@@ -294,6 +295,27 @@ and then the one written first.
 
 In a `token`, the first branch that matches is kept. In a `regex`, if what
 follows fails, the next is tried. To have your own order, write `||`.
+
+The order matters when a branch's prefix ends early:
+
+- **Phrases in a `rule`** are compared by their first words only, as the
+  space after each ends the prefix. Of `[ sales assistant | sales
+  assistant manager ]`, the first always wins. Quote the phrases, or put
+  the longer first, as the guide's [Longest or
+  first](HOWTO.md#longest-or-first) shows.
+- **A branch that starts with `<!before …>` or a lookbehind** has an empty
+  prefix, so it's tried after any that match a character. Put the check
+  after some text, or use `||`.
+- **A keyword beside a pattern that also matches it** wins if it's as long:
+  `[ <word> | manager ]` takes `manager`, and only "managers" is a
+  `<word>`.
+
+Four things here aren't quite as Rakudo has them: a word list's phrase
+counts in a prefix, a branch Rakudo loses sight of is tried last, an
+alternation straight after `~` is like any other, and a literal counts
+only in its own prefix. [Differences from Raku](#differences-from-raku)
+has when each matters, and how to write a grammar that runs the same in
+both.
 
 Every branch of a conjunction starts at the same place and must end at
 the same place. So `@titles & [ <:Lu> \S* ]+ % ' '` is a phrase from a
@@ -1539,6 +1561,11 @@ grammar PayUK is Pay {
 for it, with a name of its own after `:sym`. `PayUK` adds `week`. Its
 `hour` replaces `Pay`'s, as the names are the same.
 
+A call to a proto keeps the variant it chose: if what follows fails, no
+other is tried, even in a `regex`. A variant that's a `regex` itself can
+still match another way, if the rule that calls the proto is a `regex`
+too.
+
 **Which variant matches.** A call to `<period>` tries the variants that
 the grammar has, from its own rules, its parents' and its roles', in the
 order an alternation tries its branches: the one with the longest
@@ -2364,8 +2391,8 @@ Some things to know when you read one:
 - **Each call is shown once.** When a `regex` goes back into a rule to
   match it another way, the rule isn't shown again. Those it calls on the
   way are, at its own depth, and so are the rules after it.
-- **`|` and a proto try every branch,** to find the longest, so each is
-  shown, and in a `regex` the winner is shown twice. Raku's tracer can
+- **`|` and a proto show only the branches they try,** the longest prefix
+  first, up to the one that matches. Raku's tracer can
   differ here: see [Differences from Raku](#differences-from-raku).
 - **Long matches are cut** to 60 characters, less three for each level of
   depth, so past 20 levels there's no text. It's quoted as Raku quotes a
@@ -2531,13 +2558,14 @@ why it can't be run in Raku.
 | **A literal counts only towards a prefix it's in.** Of two prefixes as long, the one that starts with the longer literal is tried first. Rakudo 2025.11 also counts a literal the text matches beyond where the prefix ends, but only when it happens to look at the literal first: in `[ a \| a [ b \d \| {} ] ]` on "abx" it tries the second branch first, for its `b`, and with the inner branches swapped, the first. | Which of two branches as long as each other is tried first, and only where a longer way through one of them starts to match and then fails. | — | by design | — |
 | **A word list is part of a branch's prefix,** as long as the phrase it matches, so `[ @short \| @long ]` takes the longer phrase whichever list it's in. In Raku, an array ends the prefix, so the first list that matches wins. | Two lists that share a start, in one alternation, with the shorter phrase's first. Put the longer's first, and the grammar runs in both. | — | by design | — |
 | **An alternation straight after `~` picks by longest prefix too,** as any other does. Rakudo 2025.11 takes the first branch that matches there, as if it were `\|\|`, so `'(' ~ ')' [ a \| ab ]` doesn't match "(ab)". | An alternation between brackets, as in `'(' ~ ')' [ … ]`, with a shorter branch before a longer. Give it a rule of its own, and the grammar runs in both. | — | by design | — |
+| **A quantifier in a `rule` or a `token` never gives anything back.** Rakudo 2025.11 lets one that has a space after it in a `rule` backtrack, so `rule { .* x }` matches "a x", and one with `%%` in either, so `token { [ a ]+ %% b a }` matches "aba". With no space or `%%`, it gives nothing back there either. | A `rule` with a repeat that can match what comes after it, as in `rule { [ <word> ]+ manager }`: Raku matches "senior sales manager", and this doesn't. Say what the repeat must stop at, `[ <!before manager> <word> ]+ manager`, and the grammar runs in both; or use a `regex`, with `:s` for its spaces. | Match such a quantifier as a `regex` would. Every `rule` would pay for it, and one that fails could take far longer to. | by design | 2 |
 | **Actions run after the whole match succeeds,** innermost first, but for the matches a code assertion reads, whose actions run when it reads them, which may be on a path the parse then abandons. Raku runs each as its rule matches, including for every match it later backtracks out of. | Only for actions with side effects, such as counting or logging. | Run actions in `call`'s `finish`, keeping their values on the `mnode`. Running after is easier to reason about, so keep it unless something needs the other. | by design | 2 |
 | **A code assertion calls a Go function by name,** `<?{ name($/) }>` or, with values, `<?{ name($/, $max) }>`, passed to `Compile` as an `Assertion` or an `AssertionWith`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A call with too few arguments, or too many, is an error,** when the grammar compiles. Raku fails only if the rule is called. | Never for calls that suit the rule. | — | by design | — |
 | **A capture passed on before it's ready is an error.** Raku passes nothing, and the match fails without a word. | When `{}` is missing before `<close($<q>)>`. | — | by design | — |
 | **Some captures can't be passed on, or put in a string:** one made more than once, as in `<q>+`, and one from outside the `( … )` it's used in. Each is an error when the grammar compiles. Raku joins the first's matches with spaces, and passes the second as it is. | For the first, rarely: the spaces are seldom in the text. For the second, group with `[ … ]`, or give the text its own capture inside the `( … )`. | Join a list's matches as Raku does, and keep the captures of the rule around a `( … )` within reach of what's in it. | yes | 2 |
 | **A `regex` that takes arguments, or declares variables, can be backtracked into.** Rakudo 2025.11 calls it again without its arguments, and dies, unless they all have defaults; and it loses the variables' values, so the match fails. | A `regex` that calls another that has variables, and has to try it again. Use a `token` for the one that has them, and the grammar runs in both. | — | by design | — |
-| **A variable set on a path the match gave up goes back to what it was.** Raku leaves it as the failed path set it, so a later rule can match with a value that no part of the match set. | A `:my` in an alternative, a repeat or a negative lookahead that fails, with the variable read afterwards and not set again. Raku then matches text that this doesn't, or the other way round. [Variables](#variables) has an example, and how to write it to run the same in both. | Changing the variable in place would do for most of it. `\|` would still differ, as every branch is tried here, and any could leave a value: that needs [true longest-token matching](#missing-raku-features). | by design | — |
+| **A variable set on a path the match gave up goes back to what it was.** Raku leaves it as the failed path set it, so a later rule can match with a value that no part of the match set. | A `:my` in an alternative, a repeat or a negative lookahead that fails, with the variable read afterwards and not set again. Raku then matches text that this doesn't, or the other way round. [Variables](#variables) has an example, and how to write it to run the same in both. | Change the variable in place, and never put it back. | by design | — |
 | **A variable in a lookbehind is read forwards.** Rakudo 2025.11 reads it backwards, so `<?after $c>` finds "ab" before the "c" of "abc" only if `$c` is "ba". | A value of more than one character in a lookbehind. | — | by design | — |
 | **`{ … }` in double quotes is text,** where Raku runs it as code and matches what it gives, as it does `$( … )`. A `$` that starts no variable is text too, where Raku won't compile it. | Only for a grammar with code in a string. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A repeat of something that matches no text stops repeating,** so `<?before a>* a`, `<?alpha>+` and `[ ^ ]*` match. Raku loops for ever on each, never returning, though it takes `?` and `** 2` of them. The forms Raku won't compile, a quantifier straight after an anchor, `<?>`, `<!>` or a code assertion, are errors here too. | Never for a grammar that runs in Raku: one that loops there won't have been written. | — | by design | — |

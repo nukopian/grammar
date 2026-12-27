@@ -54,20 +54,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0020. Each branch's declarative prefix
-
-**Serves:** Raku, speed
-
-**Size:** M (3)
-
-**Split from:** 2026-0007 (true longest-token matching)
-
-Work out the part of each `|` branch and proto candidate before anything
-that ends it, as Rakudo does, and try the branches in the order of how
-much of the text it matches. It's on an experiment branch, with 2026-0021
-and 2026-0022 to follow there. Its
-[record](docs/changes/2026-0020-each-branchs-declarative-prefix.md) has the
-plan, the decisions for all three, and what they could gain.
+Nothing yet.
 
 ## Next
 
@@ -75,29 +62,7 @@ Nothing yet.
 
 ## Later
 
-### 2026-0021. An automaton from the prefixes
-
-**Serves:** Raku, speed
-
-**Size:** L (5)
-
-**Split from:** 2026-0007. **Depends on:** 2026-0020
-
-Build an NFA, then a DFA, from the branches' declarative
-prefixes, that says how much of the text each prefix matches.
-
-### 2026-0022. Alternation decided by the automaton
-
-**Serves:** Raku, speed
-
-**Size:** M (3)
-
-**Split from:** 2026-0007. **Depends on:** 2026-0020 and 2026-0021
-
-Try `|` branches and protos in the order the automaton
-gives, rather than matching every branch in full. It would close the
-cases where `Alt`'s approximation differs from Raku, and speed up large
-alternations, protos and nested alternations in a `regex`.
+Nothing yet.
 
 ## Ideas
 

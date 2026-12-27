@@ -17,13 +17,31 @@ release's entry when `main` is moved to it and tagged
   branch goes on past something that ends its prefix, such as a lookahead,
   `<ws>` or `{}`, as `[ a {} bcd | ab ]` does, which takes "ab" from "abcd"
   now. And of two branches that match as much, one that starts with a
-  longer literal wins, so `[ \w+ | pay ]` takes `pay`. The order is found
-  by an automaton, so only the branch that matches is tried: 20 words that
-  start alike are found 2.5 times as fast, and 100, 8 times, as an
-  alternation or a proto; and alternations inside one another in a `regex`
-  no longer double the work at each level. `Trace` shows only the branches
-  tried (roadmap 2026-0020 to 2026-0022;
+  longer literal wins, so `[ \w+ | pay ]` takes `pay`. **Look first at
+  phrases in a `rule`,** as a space ends the prefix too: of
+  `[ sales assistant | sales assistant manager ]`, the first always wins
+  now. Quote the phrases, or put the longer first. The guide's [Longest or
+  first](docs/HOWTO.md#longest-or-first) and the reference say when the
+  order matters. `Trace` shows only the branches tried (roadmap 2026-0020
+  and 2026-0022;
   [record](docs/changes/2026-0020-each-branchs-declarative-prefix.md)).
+- **Long alternations and protos are faster,** as an automaton finds the
+  order, and only the branch that matches is matched: 20 words that start
+  alike are found 2.4 times as fast, and 100, nearly 8 times. Alternations
+  inside one another in a `regex` no longer double the work at each level
+  (roadmap 2026-0021;
+  [record](docs/changes/2026-0020-each-branchs-declarative-prefix.md)).
+- **A `regex` that a proto chose can match another way,** as in Raku, when
+  what follows fails and the caller is a `regex` too. It kept its first
+  match, so a grammar that matches in Raku could fail here.
+- **A search with a short lookbehind can take a third less time,** as it
+  looked up what it knew of the lookbehind at every position.
+- **Another difference from Raku is listed,** which was there all along:
+  Rakudo lets a repeat with a space after it in a `rule` give back what it
+  matched. The guide's [Where grammar
+  differs](docs/HOWTO.md#where-grammar-differs) now has the differences
+  that can make a grammar match differently, and how to write one that runs
+  the same in both.
 
 ## v0.8.0 (2026-12-27)
 

@@ -208,7 +208,7 @@ func (n *textOf) expected(a arg, ci bool) string {
 	if !a.ok {
 		return n.v.String() + ", which has no value"
 	}
-	return describe(lit{rs: a.rs}, ci) + " (" + n.v.String() + ")"
+	return describe(lit{a.rs}, ci) + " (" + n.v.String() + ")"
 }
 
 // paramsOf is a rule's body with its parameters, for add, which keeps them

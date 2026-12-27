@@ -1,6 +1,6 @@
 # 2026-0020. Each branch's declarative prefix
 
-**Status:** in progress, on `experiment/2026-0020-longest-token`
+**Status:** unreleased
 
 **Decisions:** all settled on 2026-12-27, as recommended. D1: one branch
 for all three items. D2: Rakudo's prefixes, exactly. D3: a word list
@@ -10,6 +10,8 @@ tried, and `ParseErr` still reports every branch. D7: v0.9.0, with no
 option to turn it off.
 
 **Started:** 2026-12-27, from c8f7e5f
+
+**Finished:** 2026-12-27
 
 **Origin:** roadmap 2026-0020, split from 2026-0007 (true longest-token
 matching). This record keeps the decisions and measurements for
@@ -177,14 +179,39 @@ On the branch:
   ends before it, if it looks at the literal first, so
   `[ a | a [ b \d | {} ] ]` and `[ a | a [ {} | b \d ] ]` go different ways
   on "abx". It's listed as a difference. That and the backtracking below
-  account for the differences left in the random grammars. A tenth of the grammars crash Rakudo's
-  own automaton ("Invalid to edge 0 in NFA statelist"), so weren't compared.
-- **An older difference turned up,** nothing to do with order: in Rakudo a
-  `rule` can backtrack, so `rule { .* x }` matches "a x", where here it
-  never does; nor does Raku's `token` hold on to what `x+ %% y` took.
-  Rakudo also backtracks into a `regex` that a proto chose, so
-  `regex TOP { <p> a }` matches "aba" where `p:sym<a>` is `\w+`; here a
-  proto's choice is kept, as it was in v0.8.0.
-  It's for an item of its own.
-- **jdc-lab's output is the same** over 29,597 ads, and it reads facts 2.6
-  percent faster (6 runs each, interleaved).
+  account for the differences left in the random grammars. A tenth of the
+  grammars crash Rakudo's own automaton ("Invalid to edge 0 in NFA
+  statelist"), so weren't compared.
+- **Older differences turned up,** nothing to do with order. Rakudo
+  backtracks into a `regex` that a proto chose, so `regex TOP { <p> a }`
+  matches "aba" where `p:sym<a>` is `\w+`: that was quick to put right, and
+  is. It also lets a quantifier in a `rule` backtrack when a space follows
+  it, and one with `%%` anywhere, as its mark against backtracking goes on
+  the quantifier and space together, not on the quantifier. Copying that
+  would slow every `rule`, for what looks like an accident, so it's listed
+  as a difference instead.
+- **The benchmarks that decided it** were run on 2026-12-27, on an M2 with
+  nothing else running, v0.8.0 and this in turn, ten times each. The first
+  run failed D5: `FindPhrases` was 32 percent slower, and unbounded
+  lookbehind 2.6. A phrase was matched three times, and a pattern list
+  tried wherever another branch might start; and a flag added to literals
+  had made them bigger to copy. With those fixed, and a lookbehind's
+  details no longer looked up at every position:
+
+  | Benchmark | v0.8.0 | Now | Change |
+  |---|---|---|---|
+  | `Alternation`, 5 words | 5.72 µs | 4.17 µs | −27% |
+  | `Alternation`, 20 words | 10.24 µs | 4.19 µs | −59% |
+  | `Alternation`, 100 words | 32.65 µs | 4.21 µs | −87% |
+  | `Proto`, 5 variants | 5.35 µs | 4.05 µs | −24% |
+  | `Proto`, 20 variants | 9.85 µs | 4.07 µs | −59% |
+  | `Proto`, 100 variants | 31.83 µs | 4.12 µs | −87% |
+  | `Nested`, 4 levels | 2.29 µs | 0.67 µs | −71% |
+  | `Nested`, 8 levels | 32.96 µs | 1.11 µs | −97% |
+  | `Nested`, 12 levels | 527.5 µs | 1.36 µs | −99.7% |
+  | `Lookbehind`, bounded | 247.2 µs | 157.5 µs | −36% |
+  | The other 15 | | | −3.8% to +1.6% |
+
+- **It passes D5:** 20 literals are 2.4 times as fast, nothing is more than
+  2 percent slower, and jdc-lab reads facts 7.6 percent faster (561 to 518
+  ms, 8 runs each), its output the same over 29,597 ads.

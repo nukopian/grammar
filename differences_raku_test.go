@@ -131,6 +131,20 @@ say ~G.parse('y')`,
 		prints: "(ab)",
 	},
 	{
+		row: "A quantifier in a `rule` or a `token` never gives anything back.",
+		raku: `grammar G { rule TOP { [ <word> ]+ manager }; token word { \w+ } }; grammar H { token TOP { [ a ]+ %% b a } };
+			grammar I { rule TOP { [ <!before manager> <word> ]+ manager }; token word { \w+ } };
+			say (G.parse('senior sales manager'), H.parse('aba'), I.parse('senior sales manager')).map(*.so)`,
+		rakuPrints: "(True True True)",
+		grammar: func() string {
+			parses := func(src, text string) bool { return grammar.MustCompile(src).Parse(text).Defined() }
+			return fmt.Sprint(parses(`grammar G { rule TOP { [ <word> ]+ manager }; token word { \w+ } }`, "senior sales manager"),
+				parses(`grammar H { token TOP { [ a ]+ %% b a } }`, "aba"),
+				parses(`grammar I { rule TOP { [ <!before manager> <word> ]+ manager }; token word { \w+ } }`, "senior sales manager"))
+		},
+		prints: "false false true",
+	},
+	{
 		row: "Actions run after the whole match succeeds,",
 		raku: `my $n = 0; class A { method num($/) { $n++ } }
 grammar G { token TOP { <num> x || <num> y }; token num { \d+ } }

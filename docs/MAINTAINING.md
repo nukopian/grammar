@@ -325,15 +325,17 @@ text at once, and stops as soon as the order can't change, often after one
 character. Where that gets to is kept as a table, so most characters cost
 one look-up. The tables grow as texts need them, up to `maxPoints` for an
 alternation. So only the branch that matches is matched, however many there
-are: 20 words that start alike are found 2.5 times as fast as in v0.8.0,
+are: 20 words that start alike are found 2.4 times as fast as in v0.8.0,
 and alternations nested 12 deep in a `regex`, which doubled the work at
-each level, 400 times ([roadmap 2026-0020's
+each level, nearly 400 times ([roadmap 2026-0020's
 record](changes/2026-0020-each-branchs-declarative-prefix.md)).
 
 A word list or a regex terminal takes more than a character at a time, so
 where one could match, and it matters whether it does, the order is worked
 out for that text alone (`ranker.follow`). That's slower, but rare: a
-list's first characters rule it out in most places.
+list's first characters rule it out in most places, and one that matches
+where nothing else goes as far is simply first. Where it ended is kept
+(`state.listed`), so its phrase isn't looked for again.
 `TestPrefixTablesChangeNothing` checks the tables against `follow`, with
 `prefixTables` off, on every Raku case. `prefixThrough` has a case for each
 thing that ends a prefix or doesn't: when a new Rakudo changes one,

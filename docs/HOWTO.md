@@ -812,6 +812,73 @@ grammar First {
 
 `Name` gives each grammar's name, as its source declares it.
 
+What `|` compares is how far each alternative could match by looking at
+characters alone. It stops looking at anything that takes more than
+that, such as a lookahead, `{}` or, in a `rule`, the space between two
+words. Then the alternatives' order can matter after all. Here both start
+with "sales", which is as far as `|` looks, so they tie, and the first
+one written wins:
+
+<!-- recipe: ExampleGrammar_Find_phrasesInARule -->
+```go
+words := grammar.MustCompile(`
+grammar Words {
+    rule TOP { :i [ sales assistant | sales assistant manager ] }
+}`)
+quoted := grammar.MustCompile(`
+grammar Quoted {
+    rule TOP { :i [ 'sales assistant' | 'sales assistant manager' ] }
+}`)
+posting := "Sales Assistant Manager, Leeds"
+for _, g := range []*grammar.Grammar{words, quoted} {
+	fmt.Printf("%s: %q\n", g.Name(), g.Find(posting).At("~").Str())
+}
+```
+
+```
+Words: "Sales Assistant "
+Quoted: "Sales Assistant Manager"
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// In a rule, a space ends what | compares, so phrases that start with the
+// same word tie, and the first written is tried first. Quoted, each is
+// compared whole.
+func main() {
+	words := grammar.MustCompile(`
+grammar Words {
+    rule TOP { :i [ sales assistant | sales assistant manager ] }
+}`)
+	quoted := grammar.MustCompile(`
+grammar Quoted {
+    rule TOP { :i [ 'sales assistant' | 'sales assistant manager' ] }
+}`)
+	posting := "Sales Assistant Manager, Leeds"
+	for _, g := range []*grammar.Grammar{words, quoted} {
+		fmt.Printf("%s: %q\n", g.Name(), g.Find(posting).At("~").Str())
+	}
+}
+```
+
+</details>
+
+Quoted, a phrase is one piece, and is compared whole. Writing the longer
+one first would do as well, and so would a [word list](#word-lists),
+which always takes its longest phrase. A `token` whose alternatives are
+plain text never has the problem. The reference has [everything that
+stops `|` looking](REFERENCE.md#one-thing-or-another-or-both).
+
 ### Sets of characters
 
 `<[…]>` matches one character from a set, as `[…]` does in a regex, and
@@ -5468,8 +5535,27 @@ lists' canonical values and options, `FindErr`'s reasons, `CheckPath`,
 rule that doesn't exist, a bad pattern in a pattern list and an unknown
 Unicode property are errors when the grammar compiles, where Raku would
 fail later or not at all. And one is behaviour you might meet: actions
-run once the match succeeds, rather than as each rule matches. The reference lists
-every one, with when it matters:
+run once the match succeeds, rather than as each rule matches.
+
+A few more can make the same grammar match differently, so look for them
+if you're moving one from Raku, or keeping one that runs in both:
+
+- **Two word lists in one alternation.** `@short | @long` takes the longer
+  phrase, whichever list has it. In Raku, the first list that matches
+  wins, so put the list with the longer phrases first.
+- **A `||` inside a `|`.** Rakudo never tries some alternatives that would
+  have matched, such as the first of `[ [ x || y ] a | bc ]` on "ya".
+  They're tried here, after the rest. Start such an alternative with `{}`,
+  and Raku tries it too.
+- **An alternation right after `~`,** as in `'(' ~ ')' [ a | ab ]`. Here
+  it's like any other, and in Rakudo it takes the first that matches. Give
+  it a rule of its own.
+- **A repeat before a space in a `rule`,** as in `rule { [ <word> ]+ manager }`.
+  Rakudo gives back words until "manager" can match, though a `rule` isn't
+  meant to backtrack. Here it never does, so say what the repeat must stop
+  at: `[ <!before manager> <word> ]+ manager`.
+
+The reference lists every difference, with when it matters:
 [Differences from Raku](REFERENCE.md#differences-from-raku).
 
 What grammar doesn't do at all is run Raku code. A code assertion calls

@@ -41,6 +41,11 @@ var assumptions = []struct {
 		{`regex TOP { \d+ 5 }`, "parse", "125", "125"},
 		{`token TOP { \d ** 2 5 }`, "parse", "125", "125"},
 	}},
+	{"In a `rule`, `\\|` compares whole phrases", []claim{
+		{`rule TOP { sales assistant | sales assistant manager }`, "subparse", "sales assistant manager", "sales assistant "},
+		{`rule TOP { 'sales assistant' | 'sales assistant manager' }`, "subparse", "sales assistant manager", "sales assistant manager"},
+		{`rule TOP { sales assistant manager | sales assistant }`, "subparse", "sales assistant manager", "sales assistant manager"},
+	}},
 	{"`a \\| ab` tries `a` first", []claim{
 		{`token TOP { a | ab }`, "subparse", "ab", "ab"},
 		{`token TOP { a || ab }`, "subparse", "ab", "a"},

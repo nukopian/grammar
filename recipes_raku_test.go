@@ -41,6 +41,7 @@ type recipeRaku struct {
 var recipeTexts = map[string]recipeRaku{
 	"ExampleTo_pay":                           {texts: []string{posting}},
 	"ExampleGrammar_FindAll_longestOrFirst":   {texts: []string{"Remote first, with a hybrid option for on-site days."}},
+	"ExampleGrammar_Find_phrasesInARule":      {texts: []string{"Sales Assistant Manager, Leeds"}},
 	"ExampleGrammar_FindAll_characterClasses": {texts: []string{"Day rate: £450, €500 or $520.50, depending on the client."}},
 	"ExampleGrammar_Find_separatedList":       {texts: []string{"Senior SWE. Skills: Go, Raku, C++, C# and SQL. Nice to have: Rust."}},
 	"ExampleGrammar_FindAll_wordsAndLines": {texts: []string{
