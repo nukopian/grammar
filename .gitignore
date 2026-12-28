@@ -4,3 +4,5 @@
 # Local workspace joining grammar and ../scalar
 go.work
 go.work.sum
+
+scripts/onedrive.sh
