@@ -3170,6 +3170,8 @@ for name, c := range m.Get("skill").Caps() { // Get gives the first skill
 	fmt.Println(name + "=" + c.String())
 }
 fmt.Println(m.Scalar().At("skill[2].years.~"))
+asText, _ := m.Get("skill").MarshalText() // as JSON has it
+fmt.Println(string(asText))
 
 skill := grammar.Rule("skill")
 fmt.Println(len(g.FindAllNative("Go, C++ (2 years)", skill)), g.SubparseNative("Go (3 years) and more", skill))
@@ -3183,6 +3185,7 @@ SQL: "5"
 name=Go
 years=3
 5
+Go (3 years)
 2 Go (3 years)
 ```
 
@@ -3219,6 +3222,8 @@ grammar Skills {
 		fmt.Println(name + "=" + c.String())
 	}
 	fmt.Println(m.Scalar().At("skill[2].years.~"))
+	asText, _ := m.Get("skill").MarshalText() // as JSON has it
+	fmt.Println(string(asText))
 
 	skill := grammar.Rule("skill")
 	fmt.Println(len(g.FindAllNative("Go, C++ (2 years)", skill)), g.SubparseNative("Go (3 years) and more", skill))
@@ -6663,8 +6668,8 @@ right tool at all: [When not to use it](../README.md#when-not-to-use-it).
 ## A grammar or a parser generator?
 
 Go has parser generators too, and Participle is one of the best known: you
-describe a grammar as Go types, and it parses text into them. It's
-faster than grammar, and for some jobs it's the better tool. Here's the
+describe a grammar as Go types, and it parses text into them. For some
+jobs it's the better tool. Here's the
 same job both ways, as with the regex: the tour's pay, parsed, then
 found in a posting.
 
@@ -6908,10 +6913,14 @@ the end of each match. That's a decision too, as pay in another
 currency would need another loop. grammar's `FindAll` searches, and
 works out for itself where a match can start.
 
-On **speed**, Participle is about one and a half times as fast at parsing,
-and between two and three times at finding; the reference's [Speed](REFERENCE.md#speed) has the measurements,
-and the benchmarks are beside the program. Most of grammar's extra time
-goes on building the match as data you can read by name.
+On **speed**, Participle is about one and a half times as fast as the
+grammar here at parsing, and between two and three times at finding. Most
+of grammar's extra time goes on building the match as data you can read by
+name. Ask for a native match instead, with `ToNative` to fill the struct,
+as in [Structs, sooner](#structs-sooner), and grammar is more than twice as
+fast as Participle at parsing, though it still takes nearly twice as long
+at finding. The reference's [Speed](REFERENCE.md#speed) has the
+measurements, and the benchmarks are beside the program.
 
 ### Choosing between them
 

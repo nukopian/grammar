@@ -120,8 +120,8 @@ make it honest for everyone else.
   `tour_test.go`'s, compares the output, and runs the step in Raku. Its
   recipes are Example functions in `example_howto_test.go`, or a file
   of their own when one needs a type, as `example_actions_test.go` and
-  `example_tonative_test.go` do,
-  shown whole as pkg.go.dev shows it; each file is in `howtoRecipeFiles`
+  `example_tonative_test.go` do, shown whole as pkg.go.dev shows it; each
+  file is in `howtoRecipeFiles`
   and `recipeFiles`. `TestHowtoRecipes` keeps them in step with the
   guide, each followed by its whole program, folded away, with the
   imports and shared declarations it needs, which `TestRecipePrograms`

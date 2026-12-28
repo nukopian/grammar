@@ -59,12 +59,11 @@ wondered whether rules could do that part locally.
 
 For the reasons behind
 [`scalar`](https://github.com/nukopian/scalar#rationale), I wanted that in
-Go without the usual cost. Go's parser generators, such as Participle, are
-faster: about one and a half times as fast at parsing pay into a struct.
-But each grammar there is Go code, with types and struct tags, and often
-a lexer to design first. That's a lot of schlepping just to find out
-whether rules can do a job at all. `grammar` borrows from where the ideas are best
-worked out:
+Go without the usual cost. Go's parser generators, such as Participle, were
+faster, and still are at searching a long text. But each grammar there is
+Go code, with types and struct tags, and often a lexer to design first.
+That's a lot of schlepping just to find out whether rules can do a job at
+all. `grammar` borrows from where the ideas are best worked out:
 
 - Raku's grammars, roles and protos, checked against Rakudo itself.
 - Synonym rules in the format Elasticsearch and Solr use, so word lists
@@ -75,7 +74,8 @@ and changing a rule means changing a line. It's for getting from "could
 rules do this?" to a measured answer quickly: its pay grammar went from
 first sketch to agreeing with a language model on every posting tried, in
 a day. It's also for keeping the rules readable once they work. At about
-5 µs to match a pay string, and 12 µs to fill a struct from it, it gets
+5 µs to match a pay string, and 8 µs to fill a struct from it, or a little
+over 2 µs with a native match, it gets
 through the 134,000 postings it was built for in seconds. Where
 production volumes need more, a rule set that has settled can be ported.
 
@@ -119,7 +119,7 @@ Two more things set it apart:
 | Looking around, matching again | `<?before …>`, `<!after …>`, `$<name>`, `$0`; `Before`, `NotAfter`, `Backref` | the same |
 | Rules that take arguments | `token field($label, $sep = ':')`, called as `<field('Salary')>`; `Args`; `Params`, `Var`, `CallWith` | the same, and `:args` |
 | Variables | `:my $sep = ', ';`, and `:my $*CUR = '£';`, which the rules it calls can use too; `With` to give one from Go; `My`, `Var` | the same, and `my $*CUR` around `.parse` |
-| Checks only code can make | `<?{ name($/) }>` and `<!{ name($/) }>`, calling a Go function passed as an `Assertion` with the match so far; `Assert`, `AssertNot` | `<?{ … }>`, `<!{ … }>`, with any code |
+| Checks only code can make | `<?{ name($/) }>` and `<!{ name($/) }>`, calling a Go function passed as an `Assertion` with the match so far; `Assert`, `AssertNot`; `AssertionNative` and the rest for one that reads plain Go values | `<?{ … }>`, `<!{ … }>`, with any code |
 | Synonyms | `NewWordList`, with `Add` or `AddRules` in the synonym format Elasticsearch and Solr use, and `FoldCase`, `LooseSpacing`, `JoinedSpacing`, `Plurals`, `Forms`, `WholeWords`, `ExactAcronyms` and `MapOnly`; `@list` as a rule's body, alone or beside lookarounds, its canonical value as `made` | `@list`, without canonical values |
 | Patterns from data | `NewPatternList`, `<@name>` | `<@array>` |
 | Sharing rules | roles with `NewRole` and `Does`, inheritance with `Extend`, protos with `Proto` and `:sym<…>` | `role`, `does`, `is`, `proto token` |
@@ -137,12 +137,14 @@ recipes that use every function and method, each run as a test, see the
 - **For one pattern.** A regex does that. `grammar` is for text with
   structure: several pieces, each following rules, that you'd otherwise
   glue together by hand.
-- **At high volumes, once a grammar has settled.** Go's parser generators
-  are faster: Participle is about one and a half times as fast at
-  parsing pay into a struct, as the how-to's
+- **At high volumes, once a grammar has settled.** A native match, read
+  as plain Go values, parses pay into a struct more than twice as fast as
+  Participle does. But read as scalar data it's half as slow again as
+  Participle, and finding pay in a long posting takes nearly twice as long
+  either way, or more, as the how-to's
   [A grammar or a parser generator?](docs/HOWTO.md#a-grammar-or-a-parser-generator)
-  shows and measures. `grammar` is for finding out whether rules can do the job, and
-  keeping them readable; port a settled rule set if you need the speed
+  shows and the reference measures. `grammar` is for finding out whether rules can do the
+  job, and keeping them readable; port a settled rule set if you need more
   (see [Handing a grammar on](docs/REFERENCE.md#handing-a-grammar-on)).
 - **For text that doesn't follow rules.** A language model, or comparing
   embeddings, does better with wording nobody anticipated.

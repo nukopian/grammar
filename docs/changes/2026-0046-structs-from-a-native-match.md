@@ -82,4 +82,6 @@ comparison with Participle has been measured again.
 - **Copied from scalar:** how a struct's fields are listed and matched to
   names, about 80 lines, as scalar doesn't export it. The test compares the
   copy's results with scalar's.
+- **Found in the wash-up:** a field of type `Match` was left empty without a
+  word; it now keeps its capture.
 - **What's left:** nothing planned.

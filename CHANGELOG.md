@@ -16,7 +16,8 @@ release's entry when `main` is moved to it and tagged
   scalar data, with the same values and errors, in about an eighth of the
   time. A type with an `UnmarshalText` method is given the match's text
   even where the match has captures, which `To` refuses, so a type that
-  reads "£45k" itself needs no action. Parsing pay into a struct takes
+  reads "£45k" itself needs no action, and a `Match` field keeps the
+  capture. Parsing pay into a struct takes
   2.3 µs that way, against 8.4 with `Parse` and `To`, and Participle's 5.6
   (roadmap 2026-0046;
   [record](docs/changes/2026-0046-structs-from-a-native-match.md)).
@@ -32,10 +33,10 @@ release's entry when `main` is moved to it and tagged
   `FindNative` and `FindAllNative` give the same matches as `Parse` and the
   rest, as a `Match`: plain Go values, read with `Get`, `All`, `Caps`,
   `Text`, `From`, `To` and `Made`, and turned into scalar data by `Scalar`
-  only when you ask. `Actions` takes native actions too,
-  `func(grammar.Match) any`, and either kind works with any call. Parsing
-  pay into a struct, filled by hand, takes 2.0 µs that way, against 8.4 with `Parse` and
-  `To`, and Participle's 5.5. `Parse` and the others give what they did
+  only when you ask. In other data, such as JSON, one is its text.
+  `Actions` takes native actions too, `func(grammar.Match) any`, and either
+  kind works with any call. Parsing pay into a struct, filled by hand, takes
+  2.0 µs that way, against 8.4 with `Parse` and `To`, and Participle's 5.5. `Parse` and the others give what they did
   (roadmap 2026-0045;
   [record](docs/changes/2026-0045-native-matches-and-actions.md)).
 - **`ParseErr` and `SubparseErr` are as quick as `Parse` when the text
@@ -44,11 +45,15 @@ release's entry when `main` is moved to it and tagged
   there is one, by matching the text again, so a text that doesn't match
   takes about a fifth longer, and one that reaches `StepLimit` about half
   as long again. A code assertion's function may be called again at the
-  same place. The matches and errors are the same, but for one: where `Parse`
+  same place, and so may an action whose value it reads. The matches and errors are the same, but for one: where `Parse`
   matches a text without trying a branch that would reach `StepLimit` or
   `DepthLimit`, `ParseErr` tried it and gave the limit's error, and now
   gives the match (roadmap 2026-0047;
   [record](docs/changes/2026-0047-parseerr-tracks-lazily.md)).
+- **`Actions` panics if it's given a map of another type,** such as a
+  `map[string]any`, saying what it takes. It ran no actions, without a word,
+  so every value came back as plain text. A map type with a name of its own,
+  which was ignored too, works (found in the wash-up).
 
 ## v0.9.0 (2026-12-28)
 

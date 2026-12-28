@@ -638,10 +638,10 @@ func Rule(name string) Option { return func(o *options) { o.rule = name } }
 // a rule matches, the method named after it is called with the match, and
 // what it returns is the match's made value: rule amount calls Amount, and
 // pay-range and pay_range call PayRange. Methods must be
-// func(*scalar.SV) any, or native, as below; rules without a method are left alone. A
-// map[string]func(*scalar.SV) any, keyed by rule name, works too, and nil
-// means no actions. Methods may have value or pointer receivers, whether a
-// is a value or a pointer.
+// func(*scalar.SV) any, or native, as below; rules without a method are
+// left alone. A map[string]func(*scalar.SV) any, keyed by rule name, works
+// too, a map of any other type panics, and nil means no actions. Methods may
+// have value or pointer receivers, whether a is a value or a pointer.
 //
 // A native action, func(grammar.Match) any, is given a Match, which costs
 // much less than scalar data, and is best with ParseNative and the other
@@ -1287,6 +1287,10 @@ type builder struct {
 	// heap.
 	onNodes bool
 	src     *source // for native actions' matches, made when it's needed
+
+	// madeData says that what's built holds something an action made that
+	// isn't plain text or a number, so may be data it shares.
+	madeData bool
 }
 
 func (b *builder) build(m *mnode) *scalar.SV {
@@ -1333,6 +1337,11 @@ func (b *builder) build(m *mnode) *scalar.SV {
 		}
 	}
 	if m.made.real() {
+		switch m.made.v.(type) {
+		case nil, string, bool, int, float64:
+		default:
+			b.madeData = true
+		}
 		h.Set("made", m.made.v)
 	}
 	b.built[m] = sv
@@ -1465,6 +1474,17 @@ func newActions(a any) *actions {
 		return &actions{natives: a}
 	}
 	v := reflect.ValueOf(a)
+	if v.Kind() == reflect.Map && v.NumMethod() == 0 && reflect.PointerTo(v.Type()).NumMethod() == 0 {
+		// A map type with a name of its own is as good as one without.
+		// Any other map would be no actions at all, without a word.
+		for _, t := range []reflect.Type{reflect.TypeFor[map[string]func(*scalar.SV) any](), reflect.TypeFor[map[string]func(Match) any]()} {
+			if v.CanConvert(t) {
+				return newActions(v.Convert(t).Interface())
+			}
+		}
+		panic(fmt.Sprintf("grammar: Actions was given a %T, not a map[string]func(*scalar.SV) any or a map[string]func(grammar.Match) any; "+
+			"for actions of both forms, give it a type with a method for each", a))
+	}
 	if v.Kind() != reflect.Pointer {
 		// A pointer has the methods of both receivers, so a value with
 		// methods on *T works as well as a *T.

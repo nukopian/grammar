@@ -103,8 +103,8 @@ func AssertNotWith(name string, fn func(m *scalar.SV, args ...*scalar.SV) bool, 
 	return &code{name: name, with: fn, args: valuesOf(args), neg: true}
 }
 
-// AssertNative is Assert for a function
-// that's given a Match; see AssertionNative.
+// AssertNative is Assert for a function that's given a Match; see
+// AssertionNative.
 func AssertNative(name string, fn func(m Match) bool) Node {
 	return &code{name: name, native: fn}
 }
@@ -114,9 +114,8 @@ func AssertNotNative(name string, fn func(m Match) bool) Node {
 	return &code{name: name, native: fn, neg: true}
 }
 
-// AssertWithNative is AssertWith
-// for a function that's given a Match, and values as text; see
-// AssertionWithNative.
+// AssertWithNative is AssertWith for a function that's given a Match, and
+// values as text; see AssertionWithNative.
 func AssertWithNative(name string, fn func(m Match, args ...string) bool, args ...any) Node {
 	return &code{name: name, withNative: fn, args: valuesOf(args)}
 }

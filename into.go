@@ -25,7 +25,8 @@ import (
 // or else its text, as Values says, and they convert as scalar.To converts
 // them, so ToNative gives what To gives. It does one thing more: a type
 // with an UnmarshalText method is given the match's text even where the
-// match has captures, so an Amount that reads "£45k" needs no action.
+// match has captures, so an Amount that reads "£45k" needs no action. And a
+// Match field keeps the capture itself, for the parts to be read later.
 //
 // It returns ErrNoMatch for no match; otherwise its errors are scalar.To's.
 func ToNative[T any](m Match) (T, error) {
@@ -113,12 +114,21 @@ func (f filler) decode(sv *scalar.SV, v reflect.Value, at *spot) error {
 	return err
 }
 
-// values is m's captures and what's in them as Values gives them.
-func (f filler) values(m *mnode) *scalar.SV { return Values(Match{f.src, m}.Scalar()) }
+// values is m's captures and what's in them as Values gives them, for Decode
+// to read. It isn't Scalar's copy, so nothing may change it: Decode copies
+// what it keeps.
+func (f filler) values(m *mnode) *scalar.SV {
+	b := &builder{in: f.src.in, built: map[*mnode]*scalar.SV{}}
+	return Values(b.build(m))
+}
 
 // match fills v from m: from its made value, if it has one, or else its
 // captures, or else its text.
 func (f filler) match(m *mnode, v reflect.Value, at *spot) error {
+	if v.Type() == matchType {
+		v.Set(reflect.ValueOf(Match{f.src, m}))
+		return nil
+	}
 	t := typeOf(v.Type())
 	if made := (Match{f.src, m}).Made(); made != nil {
 		if t.plain {
@@ -368,6 +378,7 @@ type typeInfo struct {
 var (
 	typeInfos sync.Map // reflect.Type → *typeInfo
 
+	matchType = reflect.TypeFor[Match]()
 	jsonType  = reflect.TypeFor[json.Unmarshaler]()
 	textType  = reflect.TypeFor[encoding.TextUnmarshaler]()
 	looseType = []reflect.Type{reflect.TypeFor[scalar.SV](), reflect.TypeFor[scalar.AV](), reflect.TypeFor[scalar.HV]()}

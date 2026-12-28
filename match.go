@@ -43,6 +43,11 @@ func (m Match) Text() string {
 // String returns Text, so that a match prints as the text it matched.
 func (m Match) String() string { return m.Text() }
 
+// MarshalText gives Text, so that a match is its text as JSON, and as
+// scalar data: where an action returns one of its captures, or a struct
+// that holds one, Parse's match has the capture's text.
+func (m Match) MarshalText() ([]byte, error) { return []byte(m.Text()), nil }
+
 // From returns where the match starts, in characters (runes) from the start
 // of the text.
 func (m Match) From() int {
@@ -141,7 +146,8 @@ func (m Match) Caps() iter.Seq2[string, Match] {
 
 // Made returns the match's made value: what its action returned, just as it
 // returned it, or, with no action, the canonical value of a word list's
-// phrase, a string. It's nil if there's neither.
+// phrase, a string. It's nil if there's neither, or if the action returned
+// a capture that isn't there.
 func (m Match) Made() any {
 	if m.m == nil {
 		return nil
@@ -157,13 +163,20 @@ func (m Match) Made() any {
 
 // Scalar returns the match as Parse gives it, as scalar data, or undef for
 // no match. It's built afresh at each call, but its made values are the
-// ones the actions returned: no action runs again.
+// ones the actions returned, copied: no action runs again.
 func (m Match) Scalar() *scalar.SV {
 	if m.m == nil {
 		return noMatch()
 	}
 	b := &builder{in: m.src.in, built: map[*mnode]*scalar.SV{}}
-	return b.build(m.m).Autovivify(false)
+	sv := b.build(m.m)
+	if b.madeData {
+		// The match's own copy: turning autovivification off is a write,
+		// and what an action returned is for every goroutine to read. It's
+		// copied whole, so that data in two places still is.
+		sv = sv.Clone()
+	}
+	return sv.Autovivify(false)
 }
 
 // madeValue is what a match's action returned, kept on the match when it's
@@ -215,7 +228,11 @@ func (b *builder) runActions(m *mnode) {
 		if b.src == nil {
 			b.src = &source{b.in}
 		}
-		m.made = &madeValue{nativeAct(Match{b.src, m})}
+		made := nativeAct(Match{b.src, m})
+		if of, ok := made.(Match); ok && !of.Defined() {
+			made = nil // a capture that isn't there, as undef is from a scalar action
+		}
+		m.made = &madeValue{made}
 	case scalarAct != nil:
 		sv := b.build(m)
 		m.made = &madeValue{scalarAct(sv)}

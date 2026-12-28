@@ -212,3 +212,9 @@ again.
   [2026-0046](2026-0046-structs-from-a-native-match.md), doesn't. Code
   assertions did too, until [2026-0048](2026-0048-native-code-assertions.md),
   which tried the native route in jdc-lab.
+- **Found in the wash-up:** a `Match` could be read from several goroutines
+  only if no action had returned scalar data, as `Scalar` turned off
+  autovivification in it, which is a write; it now gives a copy. And a
+  native action that returned one of its captures put an empty hash in
+  scalar data, so `To` couldn't fill a string from it; it's now the
+  capture's text, as is a `Match` in JSON.

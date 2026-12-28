@@ -1955,14 +1955,18 @@ They don't say why a text didn't match: call `ParseErr` when one doesn't.
 | `Match.Caps` | the captures in the text's order | `grammar.Caps(m)` |
 | `Match.Made` | what the match's action returned, or a word list's canonical value | `m.At("made")` |
 | `Match.Scalar` | the match as scalar data | |
+| `Match.MarshalText` | its text, for JSON | |
 
 - **No match** is a `Match` too, the zero one. Reading it gives nothing, and
   never panics, so `m.Get("max").Get("amount").Text()` is empty if there's
   no `max`. A misspelt name reads the same way, as it does with `At`.
 - **`Made` is an `any`,** holding what the action returned, untouched. In
   scalar data it becomes a scalar.
-- **`Scalar` builds the match afresh** at each call, without running an
-  action again.
+- **A `Match` in other data is its text:** as JSON, and as scalar data,
+  where a native action given to `Parse` returns one of its captures. One
+  that isn't there makes nothing.
+- **`Scalar` builds the match afresh** at each call, with copies of what the
+  actions returned, and without running one again.
 - **A `Match` is read-only,** so several goroutines can read one. It keeps
   the whole text it came from in memory while you hold it.
 
@@ -1975,7 +1979,8 @@ sooner](HOWTO.md#structs-sooner) has both. They differ in one way, for a type wi
 an `UnmarshalText` method, where the match has captures and no made value:
 `To` gives an error, and `ToNative` gives the type the match's text. A type
 that has `UnmarshalJSON` too, as `time.Time` has, is tried with the captures
-as JSON first, as `To` does, and with the text if it refuses those.
+as JSON first, as `To` does, and with the text if it refuses those. A
+`Match` field, or a `[]Match`, keeps the capture itself, to be read later.
 
 [Actions](#actions) and [code assertions](#code-assertions) can be native
 too, and [Speed](#speed) has what it all saves.
@@ -2171,7 +2176,7 @@ action takes the match and returns any value:
   method has the rule's name with a capital: `amount` calls `Amount`,
   and `pay-range` or `pay_range` calls `PayRange`.
 - **A map** from a rule's name to its function,
-  `map[string]func(*scalar.SV) any`.
+  `map[string]func(*scalar.SV) any`. A map of any other type panics.
 
 **A native action** takes a `Match` instead, `func(m grammar.Match) any`,
 as a method or in a `map[string]func(grammar.Match) any`. It's much
@@ -2247,8 +2252,8 @@ posting 31.0 µs against 11.4 µs. Most of grammar's time in the parse goes
 on building the match as scalar data, and then reading that into the
 struct. With a [native match](#native-matches), native actions and
 `ToNative`, grammar is the quicker of the two at parsing, at 2.3 µs, and
-takes 21.6 µs for the finding, where most of what's left is
-reading the posting.
+takes 21.6 µs for the finding, where most of what's left is reading the
+posting.
 The guide's [A grammar or a parser
 generator?](HOWTO.md#a-grammar-or-a-parser-generator) has the program,
 and when each is the better choice. The benchmarks are beside it, in
@@ -2413,8 +2418,8 @@ missing. Its fields:
 
 Working this out means matching the text again, so `ParseErr` is as quick
 as `Parse` when the text matches, and slower only when it doesn't. A code
-assertion's function may be called again at the same place, so it should
-always answer the same.
+assertion's function may be called again at the same place, and so may an
+action whose value it reads, so each should always answer the same.
 
 ### Why nothing was found: `FindErr` and `FindAllErr`
 

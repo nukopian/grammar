@@ -601,6 +601,8 @@ grammar Skills {
 		fmt.Println(name + "=" + c.String())
 	}
 	fmt.Println(m.Scalar().At("skill[2].years.~"))
+	asText, _ := m.Get("skill").MarshalText() // as JSON has it
+	fmt.Println(string(asText))
 
 	skill := grammar.Rule("skill")
 	fmt.Println(len(g.FindAllNative("Go, C++ (2 years)", skill)), g.SubparseNative("Go (3 years) and more", skill))
@@ -612,6 +614,7 @@ grammar Skills {
 	// name=Go
 	// years=3
 	// 5
+	// Go (3 years)
 	// 2 Go (3 years)
 }
 
