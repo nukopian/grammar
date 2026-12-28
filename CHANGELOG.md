@@ -11,7 +11,17 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
-Nothing yet.
+- **The guide compares grammar with Participle on a query language too,** the
+  kind of text Participle is for, and both comparisons now measure Participle
+  with its experimental generated lexer. That corrects a claim: a native
+  match parses pay about 1.4 times as fast as Participle at its quickest, not
+  more than twice, and finding pay takes about four times as long, not twice.
+  On the query, Participle at its quickest is ahead by a little (roadmap
+  2026-0050;
+  [record](docs/changes/2026-0050-structured-parsing-against-participle.md)).
+- **The guide warns of three traps where it teaches what they concern:** a
+  bare word after `%`, `<in=value>` capturing under `value` as well, and the
+  names `from`, `to` and `made` (roadmap 2026-0050).
 
 ## v0.10.1 (2026-12-28)
 

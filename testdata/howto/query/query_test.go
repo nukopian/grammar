@@ -4,14 +4,21 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+
+	"github.com/alecthomas/participle/v2"
 )
 
 // The same parser with the lexer that Participle's experimental generator
-// writes from queryLexer's rules, in lexer_generated.go. Its command, at
+// writes from queryLexer's rules, in lexer_generated_test.go. Its command, at
 // v2.1.4's commit, was given queryLexer's JSON:
 //
 //	participle gen lexer main --name Generated < lexer.json | gofmt
-var generatedParser = buildParser(GeneratedLexer)
+var generatedParser = participle.MustBuild[pQuery](
+	participle.Lexer(GeneratedLexer),
+	participle.Elide("Whitespace"),
+	participle.CaseInsensitive("Keyword"),
+	participle.Map(unquote, "String"),
+)
 
 func withGenerated(text string) (*pQuery, error) {
 	return generatedParser.ParseString("", text)

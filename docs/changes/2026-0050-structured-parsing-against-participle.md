@@ -82,7 +82,8 @@ in the guide.
 
 ## What happened
 
-So far, with whether it goes in the guide still to decide:
+So far, with the guide's section written on the branch, for Iain to read
+before any of it reaches `develop`:
 
 - **Both give the same tree** for 20,000 made-up queries, and refuse the same
   17,901 broken ones (`TestSameTrees`).
@@ -97,8 +98,8 @@ So far, with whether it goes in the guide still to decide:
   | 50 tests | 370 µs | 190 µs | 214 µs |
 
   As its documents first show it, Participle takes 1.5 to 1.8 times as long
-  as grammar. With its generated lexer it's the quicker of the two, by 2 to
-  12 percent. grammar allocates least: 174 times for the nested query, in 9.9
+  as grammar. With its generated lexer it's the quicker of the two: grammar
+  takes 1 to 13 percent longer. grammar allocates least: 174 times for the nested query, in 9.9
   KB, against 362 in 27.3 KB, and 323 in 26.7 KB with the generated lexer.
 - **Why the lexer matters so much:** Participle's own tries a regex for each
   kind of token, which took 17.4 µs of the nested query's 30. The generated
@@ -120,8 +121,8 @@ So far, with whether it goes in the guide still to decide:
   comma in the lexer, and four lines of a struct. grammar: a keyword, one
   rule, and two lines of a struct. In both, the test's value becomes a
   pointer, as it may not be there.
-- **Lines of code,** without blanks and comments: 62 with Participle, not
-  counting what its generator writes, and 60 with grammar.
+- **Lines of code,** without blanks and comments: 57 with Participle, not
+  counting what its generator writes, and 58 with grammar.
 - **Where grammar tripped its author,** each worth a look for the guide:
   - `<x>+ % AND` is separated by `A`, not `AND`, as in Raku, where a bare
     word is taken a letter at a time. It has to be `'AND'` or `[ AND ]`. The
@@ -132,3 +133,28 @@ So far, with whether it goes in the guide still to decide:
   - `DESC` becomes `true` only with an action. Participle's `@'DESC'` sets
     a bool by itself, though it needs a type of its own for `true` and
     `false`, which grammar doesn't.
+- **The pay comparison, measured again** with the generated lexer, which the
+  plan hadn't foreseen, as the published claims rested on the regex one. The
+  same machine and method:
+
+  | | Participle | Participle, generated lexer | grammar, `Parse` and `To` | grammar, native |
+  |---|---|---|---|---|
+  | Parsing | 5.56 µs, 91 allocations, 6.4 KB | 3.33 µs, 82, 6.5 KB | 8.48 µs, 142, 8.6 KB | 2.31 µs, 30, 1.5 KB |
+  | Finding, in 4 KB | 11.3 µs, 141, 11.5 KB | 5.38 µs, 117, 11.4 KB | 31.4 µs, 281, 31.2 KB | 21.6 µs, 44, 20.1 KB |
+
+  So "more than twice as fast as Participle" at parsing pay was true only of
+  its regex lexer. Against its quickest it's about 1.4 times, and finding
+  takes about four times as long, not twice. The README, the guide and the
+  reference now say so.
+- **Two bugs in the generator,** found because the pay's lexer needed what
+  they break. A literal that's one character outside ASCII, such as `£`, is
+  compared with a single byte, so it never matches. And `.` never matches the
+  last character of a text. The rules became `[£₤]` and `[^\r\n]`, which match
+  the same here, and `TestGeneratedAgrees` compares the two lexers over 50,000
+  made-up texts. The first timing of the finding, 3.6 µs, was thrown away: the
+  lexer had failed at the posting's last full stop. Neither bug has been
+  reported to Participle yet.
+- **In the guide:** the query, both programs and the measurements, after the
+  pay comparison; and three of the trips above, each where the guide teaches
+  the feature. The generated lexers are test files, so a reader runs the
+  program without them.

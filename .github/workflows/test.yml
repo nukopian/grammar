@@ -73,14 +73,14 @@ jobs:
           done
           exit $failed
 
-      # The how-to's Participle program is a module of its own, so grammar's
-      # users never fetch Participle; TestHowtoPrograms runs it, and this
-      # vets it and checks its benchmarks' two parsers agree.
-      - name: Participle program
-        working-directory: testdata/howto/participle
+      # The how-to's Participle programs are modules of their own, so
+      # grammar's users never fetch Participle; TestHowtoPrograms runs them,
+      # and this vets them and checks that their parsers agree.
+      - name: Participle programs
         run: |
-          go vet ./...
-          go test ./...
+          for dir in participle query; do
+            (cd "testdata/howto/$dir" && go vet ./... && go test ./...) || exit 1
+          done
 
       # Known vulnerabilities in what grammar calls, in its dependencies or
       # the standard library; then staticcheck. Both need a recent Go.

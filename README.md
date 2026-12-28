@@ -138,12 +138,14 @@ recipes that use every function and method, each run as a test, see the
   structure: several pieces, each following rules, that you'd otherwise
   glue together by hand.
 - **At high volumes, once a grammar has settled.** A native match, read
-  as plain Go values, parses pay into a struct more than twice as fast as
-  Participle does. But read as scalar data it's half as slow again as
-  Participle, and finding pay in a long posting takes nearly twice as long
-  either way, or more, as the how-to's
+  as plain Go values, parses pay into a struct about 1.4 times as fast as
+  Participle at its quickest, with a lexer from its experimental generator,
+  and a query language at about the same speed. But read as scalar data it's
+  slower than Participle at parsing pay, and finding pay in a long posting
+  takes about four times as long as Participle's quickest, or more. The
+  how-to's
   [A grammar or a parser generator?](docs/HOWTO.md#a-grammar-or-a-parser-generator)
-  shows and the reference measures. `grammar` is for finding out whether rules can do the
+  has the measurements. `grammar` is for finding out whether rules can do the
   job, and keeping them readable; port a settled rule set if you need more
   (see [Handing a grammar on](docs/REFERENCE.md#handing-a-grammar-on)).
 - **For text that doesn't follow rules.** A language model, or comparing

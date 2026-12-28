@@ -109,15 +109,27 @@ before tagging, and to test on the oldest Go `go.mod` allows, since
 GOWORK=off go test ./...
 ```
 
-The how-to's Participle program, `testdata/howto/participle`, is a
-module of its own, so grammar's users never fetch Participle. It needs
-grammar through a `replace` to this checkout, so a scalar bump here
-needs one there too, or `TestHowtoPrograms` fails asking for it:
+The how-to's two Participle programs, `testdata/howto/participle` and
+`testdata/howto/query`, are modules of their own, so grammar's users never
+fetch Participle. They need grammar through a `replace` to this checkout, so
+a scalar bump here needs one in each too, or `TestHowtoPrograms` fails asking
+for it:
 
 ```
 cd ~/Git/github.com/nukopian/grammar/testdata/howto/participle
 GOWORK=off go mod tidy
+cd ../query
+GOWORK=off go mod tidy
 ```
+
+Each has a `lexer_generated_test.go`, which Participle's experimental
+generator wrote, for the benchmarks. It's made again only when the program's
+tokens change. The command is `cmd/participle` in Participle's repository, a
+module of its own outside the tagged releases, built from v2.1.4's commit,
+`bcbb39153e17f8018257f17aba8eac628d396b64`. `participle gen lexer main --name
+Generated` reads the lexer's rules as JSON and writes the Go, which gofmt then
+tidies. For pay, two rules are written another way, as the generator gets them
+wrong: `generated_test.go` says which, and its test compares the two lexers.
 
 A fresh clone has no `go.work`. To make one:
 

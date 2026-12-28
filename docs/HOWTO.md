@@ -117,6 +117,8 @@ guide says a grammar prints something, it does.
   - [Setting up for Participle](#setting-up-for-participle)
   - [Pay, parsed both ways](#pay-parsed-both-ways)
   - [What it shows](#what-it-shows)
+  - [A query language, parsed both ways](#a-query-language-parsed-both-ways)
+  - [What the query shows](#what-the-query-shows)
   - [Choosing between them](#choosing-between-them)
 
 ## Why a grammar?
@@ -1001,6 +1003,12 @@ grammar Skills {
 more than once, as `skill` is, is a list, and `AV().All()` goes through
 it. In a class, `#` is just a character, so `<[+#]>*` lets C++ and C#
 through.
+
+Quote a separator that's a word, or put it in brackets, as `and` is here.
+In Raku, and so in grammar, a bare word after `%` is taken a letter at a
+time: `<skill>+ % and` is separated by `a`, with `nd` to match after the
+list. Write `% 'and'` or `% [ and ]`. An error that expects `'a'` where you
+meant `'and'` is the sign of it.
 
 ### Lists that may end with a separator
 
@@ -1920,6 +1928,11 @@ You met `<min=money>` in the tour, and saw the match keep it under
 so the match holds what you named and nothing else. `<.sep>`, without a
 name, captures nothing at all.
 
+The dot matters most when the rule's own name is a capture you want too.
+With `<value> | <in=value> ** 2 % ','`, each of the two is kept under
+`value` as well as `in`, so `value` is a list there, and won't fill a
+struct's field that holds one. `<in=.value>` leaves `value` alone.
+
 <!-- recipe: ExampleGrammar_Parse_aliases -->
 ```go
 both := grammar.MustCompile(`
@@ -2803,6 +2816,11 @@ value if an action made one, or else a hash, scalar's map, of its own
 captures, or
 else its text. `To` does the same, then fills a struct from it,
 matching fields to captures by name, ignoring case.
+
+Three names are taken: a capture can't be called `from`, `to` or `made`, as
+a match keeps its own values under those, so the grammar won't compile. For
+a range, capture under other names, such as `<start=.date>` and
+`<end=.date>`, and call the struct's fields `Start` and `End`.
 
 <!-- recipe: ExampleTo_title -->
 ```go
@@ -6976,21 +6994,325 @@ the end of each match. That's a decision too, as pay in another
 currency would need another loop. grammar's `FindAll` searches, and
 works out for itself where a match can start.
 
-On **speed**, Participle is about one and a half times as fast as the
-grammar here at parsing, and between two and three times at finding. Most
-of grammar's extra time goes on building the match as data you can read by
-name. Ask for a native match instead, with `ToNative` to fill the struct,
-as in [Structs, sooner](#structs-sooner), and grammar is more than twice as
-fast as Participle at parsing, though it still takes nearly twice as long
-at finding. The reference's [Speed](REFERENCE.md#speed) has the
-measurements, and the benchmarks are beside the program.
+On **speed**, it depends on how each is used. The program has grammar
+build its match as data you can read by name, and Participle cut its tokens
+with regexes, as its documents first show. Each has a quicker way. grammar's
+is a native match, with `ToNative` to fill the struct, as in [Structs,
+sooner](#structs-sooner). Participle's is a lexer written out as Go by its
+experimental generator, which [the query below](#what-the-query-shows) says
+more about. Parsing "£45,000 - £55,000 per annum", and finding pay at the
+end of a 4 KB posting:
+
+| | Parsing | Allocations | Finding | Allocations |
+|---|---|---|---|---|
+| Participle, as above | 5.6 µs | 91 | 11.3 µs | 141 |
+| Participle, generated lexer | 3.3 µs | 82 | 5.4 µs | 117 |
+| grammar, as above | 8.5 µs | 142 | 31.4 µs | 281 |
+| grammar, native match | 2.3 µs | 30 | 21.6 µs | 44 |
+
+Taking each at its quickest, grammar is about 1.4 times as fast at parsing
+pay, and Participle about four times as fast at finding it. These are
+medians of eight runs on an Apple M2, with Go 1.26 and Participle v2.1.4,
+on 2026-12-28, and the benchmarks are beside the program.
+
+### A query language, parsed both ways
+
+Pay is the kind of text grammar was made for. A query language is the kind
+Participle was made for: settled rules, brackets that nest, and a tree of
+types to fill. Here's one for searching jobs, where `AND` binds tighter than
+`OR`, and each side has to build the same tree. It needs a folder and a
+module of its own, as the pay did. Save this as `main.go`:
+
+<!-- program: testdata/howto/query -->
+```go
+// A query language for searching jobs, parsed two ways, with Participle and
+// with grammar: the same queries, the same trees, and some broken queries.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/alecthomas/participle/v2"
+	"github.com/alecthomas/participle/v2/lexer"
+	"github.com/nukopian/grammar"
+)
+
+const query = `FIND jobs
+WHERE (remote = true OR location = "Southampton") AND salary >= 45000
+SORT BY salary DESC
+LIMIT 20`
+
+var broken = []string{
+	"FIND",
+	"FIND jobs WHERE salary >=",
+	"FIND jobs WHERE (remote = true",
+	"FIND jobs WHERE salary => 45000",
+	"FIND jobs LIMIT many",
+	"FIND jobs LIMIT 20 SORT BY salary",
+}
+
+// Participle first cuts the text into tokens with a lexer. Keywords come
+// before identifiers, so that one can't be a field's name.
+var queryLexer = lexer.MustSimple([]lexer.SimpleRule{
+	{Name: "Keyword", Pattern: `(?i)\b(?:FIND|WHERE|AND|OR|SORT|BY|ASC|DESC|LIMIT|TRUE|FALSE)\b`},
+	{Name: "Ident", Pattern: `[A-Za-z_]\w*`},
+	{Name: "Number", Pattern: `\d+(?:\.\d+)?\b`},
+	{Name: "String", Pattern: `"[^"]*"`},
+	{Name: "Op", Pattern: `[<>!]=|[=<>]`},
+	{Name: "Bracket", Pattern: `[()]`},
+	{Name: "Whitespace", Pattern: `\s+`},
+})
+
+// Then its grammar is the tree's own types, each field's tag saying what it
+// matches.
+type pQuery struct {
+	Find  string `parser:"'FIND' @Ident"`
+	Where *pAny  `parser:"( 'WHERE' @@ )?"`
+	Sort  *pSort `parser:"( 'SORT' 'BY' @@ )?"`
+	Limit *int   `parser:"( 'LIMIT' @Number )?"`
+}
+
+type pAny struct {
+	Any []*pAll `parser:"@@ ( 'OR' @@ )*"`
+}
+
+type pAll struct {
+	All []*pTerm `parser:"@@ ( 'AND' @@ )*"`
+}
+
+type pTerm struct {
+	Group *pAny  `parser:"  '(' @@ ')'"`
+	Test  *pTest `parser:"| @@"`
+}
+
+type pTest struct {
+	Field string `parser:"@Ident"`
+	Op    string `parser:"@Op"`
+	Value pValue `parser:"@@"`
+}
+
+type pValue struct {
+	Text   *string  `parser:"  @String"`
+	Number *float64 `parser:"| @Number"`
+	Bool   *pBool   `parser:"| @( 'TRUE' | 'FALSE' )"`
+}
+
+type pSort struct {
+	Field string `parser:"@Ident"`
+	Desc  bool   `parser:"( @'DESC' | 'ASC' )?"`
+}
+
+// pBool is a literal true or false: a bool field alone says whether
+// something was there.
+type pBool bool
+
+func (b *pBool) Capture(values []string) error {
+	*b = pBool(strings.EqualFold(values[0], "true"))
+	return nil
+}
+
+var queryParser = participle.MustBuild[pQuery](
+	participle.Lexer(queryLexer),
+	participle.Elide("Whitespace"),
+	participle.CaseInsensitive("Keyword"),
+	participle.Map(unquote, "String"),
+)
+
+// unquote takes the quotes off a string token.
+func unquote(t lexer.Token) (lexer.Token, error) {
+	t.Value = t.Value[1 : len(t.Value)-1]
+	return t, nil
+}
+
+func withParticiple(text string) (*pQuery, error) {
+	return queryParser.ParseString("", text)
+}
+
+// The same with grammar.
+
+// grammar has no lexer: the rules say what the words are too. A rule
+// allows space where its pattern has some.
+var queryGrammar = grammar.MustCompile(`
+grammar Query {
+    rule TOP      { :i <.ws> FIND <find=name> [ WHERE <where=any> ]? [ SORT BY <sort> ]? [ LIMIT <limit=whole> ]? }
+    rule any      { :i [ <any=all> ]+ % [ OR ] }
+    rule all      { :i [ <all=term> ]+ % [ AND ] }
+    rule term     { '(' <group=any> ')' | <test> }
+    rule test     { <field=name> <op> <value> }
+    token value   { :i '"' <text> '"' | <number> | <bool> }
+    rule sort     { :i <field=name> [ <desc> | ASC ]? }
+    token desc    { :i DESC }
+    token op      { <[<>!]> '=' | <[=<>]> }
+    token text    { <-["]>* }
+    token number  { \d+ [ '.' \d+ ]? }
+    token whole   { \d+ }
+    token bool    { :i true | false }
+    token name    { <!keyword> <[A..Za..z_]> \w* }
+    token keyword { :i [ FIND | WHERE | AND | OR | SORT | BY | ASC | DESC | LIMIT | TRUE | FALSE ] » }
+}`)
+
+// The tree's types name the captures that fill them.
+type gQuery struct {
+	Find  string
+	Where *gAny
+	Sort  *gSort
+	Limit *int
+}
+
+type gAny struct{ Any []*gAll }
+
+type gAll struct{ All []*gTerm }
+
+type gTerm struct {
+	Group *gAny
+	Test  *gTest
+}
+
+type gTest struct {
+	Field, Op string
+	Value     gValue
+}
+
+type gValue struct {
+	Text   *string
+	Number *float64
+	Bool   *bool
+}
+
+type gSort struct {
+	Field string
+	Desc  bool
+}
+
+// DESC in the text is true in the tree.
+var queryActions = grammar.Actions(map[string]func(grammar.Match) any{
+	"desc": func(grammar.Match) any { return true },
+})
+
+func withGrammar(text string) (*gQuery, error) {
+	m := queryGrammar.ParseNative(text, queryActions)
+	if !m.Defined() {
+		_, err := queryGrammar.ParseErr(text)
+		return nil, err
+	}
+	q, err := grammar.ToNative[gQuery](m)
+	if err != nil {
+		return nil, err
+	}
+	return &q, nil
+}
+
+func main() {
+	p, err := withParticiple(query)
+	if err != nil {
+		log.Fatal(err)
+	}
+	g, err := withGrammar(query)
+	if err != nil {
+		log.Fatal(err)
+	}
+	pay := g.Where.Any[0].All[1].Test // the second of the two joined by AND
+	fmt.Println(pay.Field, pay.Op, *pay.Value.Number, "sorted by", g.Sort.Field, "limit", *g.Limit)
+	fmt.Println("the same tree from both:", asJSON(p) == asJSON(g))
+
+	for _, text := range broken {
+		_, errP := withParticiple(text)
+		_, errG := withGrammar(text)
+		fmt.Printf("%s\n  Participle: %v\n  grammar:    %v\n", text, errP, errG)
+	}
+}
+
+func asJSON(tree any) string {
+	out, err := json.Marshal(tree)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return string(out)
+}
+```
+
+Run it, and it prints:
+
+<!-- program: output -->
+```
+salary >= 45000 sorted by salary limit 20
+the same tree from both: true
+FIND
+  Participle: 1:5: unexpected token "<EOF>" (expected <ident> ("WHERE" PAny)? ("SORT" "BY" PSort)? ("LIMIT" <number>)?)
+  grammar:    grammar Query: line 1, column 5: expected <name>, found end of text
+FIND jobs WHERE salary >=
+  Participle: 1:26: unexpected token "<EOF>" (expected PValue)
+  grammar:    grammar Query: line 1, column 26: expected <value>, found end of text
+FIND jobs WHERE (remote = true
+  Participle: 1:31: unexpected token "<EOF>" (expected ")")
+  grammar:    grammar Query: line 1, column 31: expected 'AND' (ignoring case), 'OR' (ignoring case) or ')', found end of text
+FIND jobs WHERE salary => 45000
+  Participle: 1:25: unexpected token ">" (expected PValue)
+  grammar:    grammar Query: line 1, column 25: expected <value>, found "> 45000"
+FIND jobs LIMIT many
+  Participle: 1:17: unexpected token "many" (expected <number>)
+  grammar:    grammar Query: line 1, column 17: expected <whole>, found "many"
+FIND jobs LIMIT 20 SORT BY salary
+  Participle: 1:20: unexpected token "SORT"
+  grammar:    grammar Query: line 1, column 20: expected end of text, found "SORT BY salary"
+```
+
+### What the query shows
+
+The two are **much the same size**, at just under 60 lines each. In
+Participle the grammar and the tree are one thing, so they can't drift apart,
+with a lexer to design first. In grammar they're two, a grammar that reads
+as a grammar and plain structs whose fields name its captures, with nothing
+to check that they agree until the program runs. Each needs a little help
+with true and false: Participle a type for the literal `true`, and grammar
+an action for `DESC`. Neither is the simpler.
+
+Look at `keyword` too. Participle's lexer settles once that `WHERE` isn't
+a name. grammar has no tokens, so `name` has to say so itself, with
+`<!keyword>`.
+
+Their **errors** agree on the line and the column for all six broken queries.
+With a bracket left open, grammar says that `AND` or `OR` would do as well
+as `)`.
+
+On **speed**, the lexer decides it. These are the same conditions as for the
+pay, with grammar's match native:
+
+| Query | Participle, as above | Participle, generated lexer | grammar |
+|---|---|---|---|
+| `FIND jobs` | 2.06 µs | 1.39 µs | 1.41 µs |
+| three tests, no brackets | 26.7 µs | 13.9 µs | 14.8 µs |
+| the one above | 30.0 µs | 16.5 µs | 17.7 µs |
+| 50 tests in brackets | 370 µs | 190 µs | 214 µs |
+| **Allocations,** the one above | 362 | 323 | 174 |
+
+As written above, Participle takes 1.5 to 1.8 times as long as grammar, and
+over half of its time goes on trying a regex for each kind of token. With the
+generated lexer it's the quicker of the two on every query, by a little.
+grammar allocates about half as often as either.
+
+The generated lexer isn't free. Its command isn't in Participle's tagged
+releases, so it was built here from v2.1.4's commit,
+`bcbb39153e17f8018257f17aba8eac628d396b64`. It writes Go that you keep and
+don't edit, 656 lines for this language, and make again whenever a token
+changes. It's experimental, and its lexer doesn't always match as the regexes
+do: in the pay's, a `£` on its own never matched, and nor did `.` at the very
+end of a text, until each was written another way. If you use it, test it
+against the regex lexer, as `query_test.go` does beside the program, over
+20,000 made-up queries.
 
 ### Choosing between them
 
 Reach for Participle when the input is a language with settled rules,
 such as a configuration format or a query, parsed whole, at volume,
 where typed results checked at compile time matter more than anything
-else. Use grammar to find out whether rules can do a job at all, on
+else. If its speed matters, measure it with the generated lexer. grammar
+will parse such a language too, at about the same speed, and is worth
+considering when you already use it, or when the rules are still moving.
+Use grammar to find out whether rules can do a job at all, on
 prose that wasn't written to be parsed: searching it, with synonyms
 from a word list, and with Raku's syntax and Raku to check against. A
 grammar that has settled can be handed on: see

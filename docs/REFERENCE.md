@@ -2272,20 +2272,28 @@ Apple M2 with Go 1.26, on 2026-12-28:
 | `BenchmarkActions` | parses pay with actions that return text, a scalar hash, and hashes inside one | 5.1 µs, 5.5 µs, 6.6 µs |
 | | the same, with an action that returns a table of 1,000 keys, and one that's read-only, so shared | 37 µs, 4.9 µs |
 
-**Against a parser generator:** Participle, on the same job, is about one
-and a half times as fast at parsing, and between two and three times at
-finding. On 2026-12-28, parsing pay into a struct took 8.5 µs with grammar
-and 5.6 µs with Participle v2.1.4, and finding it at the end of a 4 KB
-posting 31.5 µs against 11.4 µs. Most of grammar's time in the parse goes
-on building the match as scalar data, and then reading that into the
-struct. With a [native match](#native-matches), native actions and
-`ToNative`, grammar is the quicker of the two at parsing, at 2.3 µs, and
-takes 21.7 µs for the finding, where most of what's left is reading the
-posting.
+**Against a parser generator:** which is quicker depends on the job, and on
+how each is used. On 2026-12-28, with Participle v2.1.4, parsing pay into a
+struct, and finding it at the end of a 4 KB posting, took:
+
+| | Parsing | Allocations | Finding | Allocations |
+|---|---|---|---|---|
+| Participle, its lexer made of regexes | 5.6 µs | 91 | 11.3 µs | 141 |
+| Participle, its lexer generated | 3.3 µs | 82 | 5.4 µs | 117 |
+| grammar, `Parse` and `To` | 8.5 µs | 142 | 31.4 µs | 281 |
+| grammar, `ParseNative` and `ToNative` | 2.3 µs | 30 | 21.6 µs | 44 |
+
+Most of grammar's time in the first parse goes on building the match as
+scalar data, and then reading that into the struct, which a [native
+match](#native-matches) doesn't do. In the finding, most of what's left is
+reading the posting. On a query language, the kind of text Participle is
+for, a native match takes 17.7 µs, against Participle's 30.0 µs, or 16.5 µs
+with its generated lexer. That lexer comes from an experimental command,
+and the guide says what it asks of you.
 The guide's [A grammar or a parser
 generator?](HOWTO.md#a-grammar-or-a-parser-generator) has the program,
-and when each is the better choice. The benchmarks are beside it, in
-`testdata/howto/participle`.
+the query's too, and when each is the better choice. The benchmarks are
+beside them, in `testdata/howto/participle` and `testdata/howto/query`.
 
 How the matcher does all this, what each change to it gained, and the
 tests that hold it to the same results are in [How the matcher is
