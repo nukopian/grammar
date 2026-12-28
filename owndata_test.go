@@ -91,6 +91,10 @@ func TestActionsKeepTheirData(t *testing.T) {
 						if err != nil {
 							t.Error(err)
 						}
+						two, twoNative := ownPay.Parse("£1-£2", acts), ownPay.ParseNative("£1-£2", acts).Scalar()
+						if two.Get("max").Exists("k") || !two.Exists("max", "made") || !twoNative.Exists("max", "made") {
+							t.Errorf("%s: £1-£2 is %s and %s", name, two.Dump(), twoNative.Dump())
+						}
 						ms = append(ms, ownPay.Parse("£1", acts), ownPay.Find("x £1", acts), ownPay.FindAll("£1 £2", acts).Get(1), e,
 							ownPay.ParseNative("£1", acts).Scalar(), ownPay.FindAllNative("£1", acts)[0].Scalar(),
 							checked.Parse("£1", acts), checked.ParseNative("£1", acts).Scalar())
@@ -197,9 +201,34 @@ func TestMadeIsTheMatchs(t *testing.T) {
 			}
 		}
 	}
+	// What several native actions made goes in together, once: the copy a
+	// scalar action above them reads is the one in the result.
+	for _, text := range []string{"£1", "£1-£2"} {
+		var read *scalar.HV
+		m := ownPay.Parse(text, Actions(readsMade{table, &read}))
+		if made := m.At("min.made").HV(); made != read || made == table {
+			t.Errorf("%s: the result's made is the one the action above read: %v, is the table: %v", text, made == read, made == table)
+		}
+		if !table.Autovivifies() {
+			t.Fatalf("%s: a parse turned the table's autovivification off", text)
+		}
+	}
 	if m := ownPay.ParseNative("£1", Actions(scalarActs{"money": func(*scalar.SV) any { return table }})); m.Get("min").Made() != any(table) {
 		t.Error("a native match's Made isn't what the action returned")
 	}
+}
+
+// readsMade has a native action return table, and a scalar one keep the copy
+// of it that it reads.
+type readsMade struct {
+	table *scalar.HV
+	read  **scalar.HV
+}
+
+func (a readsMade) Money(Match) any { return a.table }
+func (a readsMade) TOP(m *scalar.SV) any {
+	*a.read = m.At("min.made").HV()
+	return nil
 }
 
 // What an action made is copied once, however deep the matches above it, so
@@ -214,16 +243,35 @@ func TestNestedMadeCopiedOnce(t *testing.T) {
 		}
 		return h
 	}})
-	allocs := func(n int) float64 {
-		text := strings.Repeat("a,", n) + "a"
-		return testing.AllocsPerRun(5, func() { list.Parse(text, acts) })
-	}
-	if a, b := allocs(50), allocs(200); b > 5*a {
-		t.Errorf("four times the depth took %v allocations, from %v", b, a)
-	}
-	m := list.Parse("a,b,c", acts)
-	if got := fmt.Sprint(m.At("item.made.next.next.v"), m.At("item.item.made").HV() == m.At("item.made.next").HV()); got != "c true" {
-		t.Errorf("nested made values: %s", got)
+	// A native action reads what the one below it returned, itself, and not
+	// the match's copy: copying each on its own copied the innermost once for
+	// every match above it. Found by the wash-up before v0.10.1.
+	native := Actions(nativeActs{"item": func(m Match) any {
+		h := scalar.Hash("v", m.Text()[:1])
+		if of := m.Get("item"); of.Defined() {
+			h.Set("next", of.Made())
+		}
+		return h
+	}})
+	for name, get := range map[string]func(text string) *scalar.SV{
+		"scalar actions":         func(text string) *scalar.SV { return list.Parse(text, acts) },
+		"native actions":         func(text string) *scalar.SV { return list.Parse(text, native) },
+		"native actions, Scalar": func(text string) *scalar.SV { return list.ParseNative(text, native).Scalar() },
+	} {
+		allocs := func(n int) float64 {
+			text := strings.Repeat("a,", n) + "a"
+			return testing.AllocsPerRun(5, func() { get(text) })
+		}
+		if a, b := allocs(50), allocs(200); b > 5*a {
+			t.Errorf("%s: four times the depth took %v allocations, from %v", name, b, a)
+		}
+		m := get("a,b,c")
+		if got := fmt.Sprint(m.At("item.made.next.next.v"), m.At("item.item.made").HV() == m.At("item.made.next").HV()); got != "c true" {
+			t.Errorf("%s: nested made values: %s", name, got)
+		}
+		if made := m.At("item.made"); made.Autovivifies() || made.AutovivifiesDeeply() {
+			t.Errorf("%s: made has autovivification on", name)
+		}
 	}
 }
 

@@ -217,17 +217,17 @@ func showValue(v reflect.Value) string {
 	if v.CanInterface() {
 		switch x := v.Interface().(type) {
 		case *scalar.SV:
-			return x.Dump()
+			return unshared(x).Dump()
 		case *scalar.AV:
-			return x.Dump()
+			return unshared(scalar.Value(x)).Dump()
 		case *scalar.HV:
-			return x.Dump()
+			return unshared(scalar.Value(x)).Dump()
 		case scalar.SV:
-			return x.Dump()
+			return unshared(&x).Dump()
 		case scalar.AV:
-			return x.Dump()
+			return unshared(scalar.Value(&x)).Dump()
 		case scalar.HV:
-			return x.Dump()
+			return unshared(scalar.Value(&x)).Dump()
 		case fmt.Stringer:
 			return fmt.Sprint(x)
 		}
@@ -264,6 +264,27 @@ func showValue(v reflect.Value) string {
 		return fmt.Sprintf("%q", keys)
 	}
 	return fmt.Sprintf("%#v", v)
+}
+
+// unshared is s with an array or hash that's in it twice as two, as Dump
+// shows which are one. To's fields share the match's copy of what an action
+// made, and ToNative, which has no match to share, gives each its own.
+func unshared(s *scalar.SV) *scalar.SV {
+	switch s.Ref() {
+	case "ARRAY":
+		out := scalar.Array()
+		for i := range s.AV().Length() {
+			out.Push(unshared(s.Get(i)))
+		}
+		return scalar.Value(out)
+	case "HASH":
+		out := scalar.Hash()
+		for _, k := range s.HV().Keys().StrSlice() {
+			out.Set(k, unshared(s.Get(k)))
+		}
+		return scalar.Value(out)
+	}
+	return s
 }
 
 var sameAs = []func([]*scalar.SV, []Match) (string, bool){

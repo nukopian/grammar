@@ -110,5 +110,16 @@ where an action returns scalar data.
   search with a code assertion 1.07 and 0.70 ms, not 1.85 and 1.44.
 - **In jdc-lab,** which uses no actions, every stage's output is the same
   over 29,597 ads, and so is every fact and check.
+- **Found by the wash-up,** before any release: native actions that build
+  scalar data inside scalar data were copied once for every match above
+  them. A native action reads what the one below it returned, itself, not
+  the match's quiet copy. With matches 400 deep, `Parse` took 25 ms, where
+  v0.10.0 took 1.1. What they made is now quieted all at once, when the
+  match is built, and it takes 1.2 ms. The test that nested data is copied
+  once had only tried scalar actions. The first fix kept the list on the
+  builder, which put its map on the heap, two allocations more in every
+  parse; the list is passed along instead.
+- **A Go map or slice** an action returns is made into scalar data, and
+  then copied, as nothing says it's new: 77 µs for 1,000 keys, from 57.
 - **What's left:** an action's own code is still its author's to make safe,
   and `Made` on a native match gives what the action returned, itself.

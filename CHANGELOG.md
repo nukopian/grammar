@@ -13,9 +13,9 @@ release's entry when `main` is moved to it and tagged
 
 - **An action that reads a capture that isn't there no longer adds it to
   the match.** With pay of "£1", an action that read `m.At("max.num.~")`
-  left the result saying there was a `max`, in its JSON too. The reference has always said that reading
-  never changes a match, as in Raku, and now it doesn't in an action either
-  (roadmap 2026-0049;
+  left the result saying there was a `max`, in its JSON too. The reference
+  has always said that reading never changes a match, as in Raku, and now it
+  doesn't in an action either (roadmap 2026-0049;
   [record](docs/changes/2026-0049-parsing-leaves-an-actions-data-alone.md)).
 - **Parsing no longer writes to the scalar data an action returns.** `Parse`
   and the others turned autovivification off in it, so a table an action
@@ -24,8 +24,9 @@ release's entry when `main` is moved to it and tagged
   own copy now, so a change to `made` doesn't reach the action's data. It
   costs 2% of a small parse for a scalar hash, and 6% for hashes inside one.
   A table of 1,000 keys took 37 µs a parse, not 14: make it read-only once,
-  with `Autovivify(false).Lock()`, and it's shared, not copied, at 4.9 µs. Everything else is as quick as it was (roadmap
-  2026-0049).
+  with `Autovivify(false).Lock()`, and it's shared, not copied, at 4.9 µs.
+  A Go map of 1,000 keys, which is made into scalar data at each parse, took
+  77 µs, not 57. Everything else is as quick as it was (roadmap 2026-0049).
 - grammar needs scalar v0.6.8, for its `Quieted`.
 
 ## v0.10.0 (2026-12-28)

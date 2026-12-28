@@ -1292,7 +1292,6 @@ type builder struct {
 	// heap.
 	onNodes bool
 	src     *source // for native actions' matches, made when it's needed
-
 }
 
 // build is m as scalar data, with autovivification off from the start, so
@@ -1301,6 +1300,18 @@ type builder struct {
 // stored in a hash with it off takes the setting, and scalar leaves alone
 // what has it off already, as the captures here do, so none is set twice.
 func (b *builder) build(m *mnode) *scalar.SV {
+	var kept []keptMade
+	sv := b.buildNode(m, &kept)
+	if len(kept) > 0 {
+		storeKept(kept)
+	}
+	return sv
+}
+
+// buildNode is build for m and the matches in it, but for what it adds to
+// kept, for storeKept. That isn't a field of b, as Go would then put every
+// builder's map on the heap.
+func (b *builder) buildNode(m *mnode, kept *[]keptMade) *scalar.SV {
 	if sv, ok := b.built[m]; ok {
 		return sv
 	}
@@ -1325,7 +1336,7 @@ func (b *builder) build(m *mnode) *scalar.SV {
 		caps = append(caps, c)
 	}
 	for _, c := range slices.Backward(caps) {
-		v := b.build(c.m)
+		v := b.buildNode(c.m, kept)
 		if m.sc.many[c.key] {
 			h.Get(c.key).AV().Push(v)
 		} else {
@@ -1344,10 +1355,42 @@ func (b *builder) build(m *mnode) *scalar.SV {
 		}
 	}
 	if m.made.real() {
-		h.Set("made", quieted(m.made.v))
+		switch made := m.made.v.(type) {
+		case nil, string, bool, int, float64:
+			h.Set("made", made)
+		default:
+			*kept = append(*kept, keptMade{h, made})
+		}
 	}
 	b.built[m] = sv
 	return sv
+}
+
+// keptMade is what an action made, kept on its match, and the match's hash
+// it's to go into.
+type keptMade struct {
+	h    *scalar.HV
+	made any
+}
+
+// storeKept puts what actions made into their matches, once those are all
+// built. A native action reads what the ones below it returned, themselves,
+// so what it returns can hold theirs, all the way down. Quieted all at once,
+// each is copied once; one at a time, the innermost would be copied for
+// every match above it.
+func storeKept(kept []keptMade) {
+	if len(kept) == 1 {
+		kept[0].h.Set("made", quieted(kept[0].made))
+		return
+	}
+	all := make([]any, len(kept))
+	for i, k := range kept {
+		all[i] = k.made
+	}
+	quiet := scalar.Value(all).Quieted()
+	for i, k := range kept {
+		k.h.Set("made", quiet.Get(i))
+	}
 }
 
 // quieted is what an action made, ready to go into a match. Storing it there
