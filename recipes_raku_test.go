@@ -41,6 +41,7 @@ type recipeRaku struct {
 var recipeTexts = map[string]recipeRaku{
 	"ExampleTo_pay":                  {texts: []string{posting}},
 	"ExampleGrammar_ParseNative_pay": {texts: []string{"£45k – £55,000 per annum", "£18.50 per hour", "negotiable"}},
+	"ExampleToNative_structs":        {texts: []string{"£45k – £55,000 per year, 37 hours", "Days £150 per day, nights £21.50 per hour, 12 hours.", "negotiable"}},
 	"ExampleAssertionNative_checks": {
 		texts: []string{"Ref 20417: £450, or 60 per hour. 8 hours a day, not 48 hours a day."},
 		raku:  `sub pay($/) { $<cur>.defined || $<per>.defined }; sub atMost($/, $max) { +$<num> <= $max }`,

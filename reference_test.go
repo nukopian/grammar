@@ -8,7 +8,7 @@ import (
 
 // howtoRecipeFiles hold the recipes in docs/HOWTO.md: example_howto_test.go
 // most of them, and a file of its own for each recipe shown whole.
-var howtoRecipeFiles = []string{"example_howto_test.go", "example_actions_test.go"}
+var howtoRecipeFiles = []string{"example_howto_test.go", "example_actions_test.go", "example_tonative_test.go"}
 
 // docs/HOWTO.md shows each recipe in howtoRecipeFiles as it's
 // written, with what it prints. To update the guide after changing one:

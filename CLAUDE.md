@@ -63,8 +63,8 @@ make it honest for everyone else.
   row and a case in `rakuDifferences`. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
   PATH; say so when you're relying on one that skipped. Any change to how
   matching behaves starts with a case there, and Raku saying what's right.
-- Fuzz targets: `FuzzCompile`, `FuzzMatch` and `FuzzWords`. Run the
-  relevant one after changing the code it covers, for example
+- Fuzz targets: `FuzzCompile`, `FuzzMatch`, `FuzzWords` and
+  `FuzzPlainNumbers`. Run the relevant one after changing the code it covers, for example
   `go test -run '^$' -fuzz '^FuzzMatch$' -fuzztime 60s`. A failure it
   finds is written to `testdata/fuzz`: commit it, so it's checked from
   then on.
@@ -119,7 +119,8 @@ make it honest for everyone else.
   runs each step with the tour's program, whose `run` and `show` are
   `tour_test.go`'s, compares the output, and runs the step in Raku. Its
   recipes are Example functions in `example_howto_test.go`, or a file
-  of their own when one needs a type, as `example_actions_test.go` does,
+  of their own when one needs a type, as `example_actions_test.go` and
+  `example_tonative_test.go` do,
   shown whole as pkg.go.dev shows it; each file is in `howtoRecipeFiles`
   and `recipeFiles`. `TestHowtoRecipes` keeps them in step with the
   guide, each followed by its whole program, folded away, with the

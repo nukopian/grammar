@@ -58,22 +58,7 @@ Nothing yet.
 
 ## Next
 
-### 2026-0046. Structs filled from a native match
-
-**Serves:** speed. **Size:** M (3)
-
-**Depends on:** 2026-0045, which is done
-
-**What:** a call that parses a text straight into a struct, by the rules
-`To` has, from made values, canonical values or text.
-
-**Why:** `To` first reduces a match to scalar values, then reads those
-into the struct, about 1.6 µs of a pay parse.
-
-**Done when** it gives what `To` gives wherever `To` gives a value, and
-the comparison with Participle has been measured again. D6 in
-2026-0045's [record](docs/changes/2026-0045-native-matches-and-actions.md)
-has the one exception.
+Nothing yet.
 
 ## Later
 

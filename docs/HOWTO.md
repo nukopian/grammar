@@ -67,6 +67,7 @@ guide says a grammar prints something, it does.
   - [Every match into a slice](#every-match-into-a-slice)
   - [Captures in order](#captures-in-order)
   - [Plain Go values, sooner](#plain-go-values-sooner)
+  - [Structs, sooner](#structs-sooner)
   - [Native checks](#native-checks)
 - [Real postings](#real-postings)
   - [Job titles](#job-titles)
@@ -3231,6 +3232,126 @@ gives the first. `Scalar` turns any match into the data `Parse` gives, for
 the parts where a path is handier. The reference's [Native
 matches](REFERENCE.md#native-matches) has the details, and how much time
 they save.
+
+### Structs, sooner
+
+`ToNative` fills a struct from a native match, as `To` does from a scalar
+one, and `ToAllNative` a slice of them from `FindAllNative`. The fields
+match the captures' names in the same way, and nothing is built between
+the two, so it takes far less time.
+
+It can do one thing `To` can't. When a field's type has an `UnmarshalText`
+method, Go's usual way for a type to read itself from text, it's given what
+the capture matched. So `Sterling` here reads "£45k" by itself, and the
+grammar needs no actions:
+
+<!-- recipe: ExampleToNative_structs -->
+```go
+// Sterling is an amount in pounds, which knows how to read one.
+type Sterling float64
+
+// UnmarshalText reads "£45k" as 45000, and "£55,000" as 55000.
+func (s *Sterling) UnmarshalText(text []byte) error {
+	digits, thousands := strings.CutSuffix(strings.ToLower(string(text)), "k")
+	n, err := strconv.ParseFloat(strings.NewReplacer("£", "", ",", "").Replace(digits), 64)
+	if thousands {
+		n *= 1000
+	}
+	*s = Sterling(n)
+	return err
+}
+
+func ExampleToNative_structs() {
+	type Pay struct {
+		Min, Max Sterling
+		Hours    int
+		Per      string
+	}
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP   { <min=money> [ \s* '–' \s* <max=money> ]? \s+ per \s+ <per> [ ', ' <hours> ' hours' ]? }
+    token money { '£' <num> <k>? }
+    token num   { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token k     { :i k }
+    token per   { year | day | hour }
+    token hours { \d+ }
+}`)
+	pay, err := grammar.ToNative[Pay](g.ParseNative("£45k – £55,000 per year, 37 hours"))
+	fmt.Printf("%+v %v\n", pay, err)
+
+	all, err := grammar.ToAllNative[Pay](g.FindAllNative("Days £150 per day, nights £21.50 per hour, 12 hours."))
+	fmt.Printf("%+v %v\n", all, err)
+
+	_, err = grammar.ToNative[Pay](g.ParseNative("negotiable"))
+	fmt.Println(err)
+}
+```
+
+```
+{Min:45000 Max:55000 Hours:37 Per:year} <nil>
+[{Min:150 Max:0 Hours:0 Per:day} {Min:21.5 Max:0 Hours:12 Per:hour}] <nil>
+grammar: no match
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// Sterling is an amount in pounds, which knows how to read one.
+type Sterling float64
+
+// UnmarshalText reads "£45k" as 45000, and "£55,000" as 55000.
+func (s *Sterling) UnmarshalText(text []byte) error {
+	digits, thousands := strings.CutSuffix(strings.ToLower(string(text)), "k")
+	n, err := strconv.ParseFloat(strings.NewReplacer("£", "", ",", "").Replace(digits), 64)
+	if thousands {
+		n *= 1000
+	}
+	*s = Sterling(n)
+	return err
+}
+
+func main() {
+	type Pay struct {
+		Min, Max Sterling
+		Hours    int
+		Per      string
+	}
+	g := grammar.MustCompile(`
+grammar Pay {
+    token TOP   { <min=money> [ \s* '–' \s* <max=money> ]? \s+ per \s+ <per> [ ', ' <hours> ' hours' ]? }
+    token money { '£' <num> <k>? }
+    token num   { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token k     { :i k }
+    token per   { year | day | hour }
+    token hours { \d+ }
+}`)
+	pay, err := grammar.ToNative[Pay](g.ParseNative("£45k – £55,000 per year, 37 hours"))
+	fmt.Printf("%+v %v\n", pay, err)
+
+	all, err := grammar.ToAllNative[Pay](g.FindAllNative("Days £150 per day, nights £21.50 per hour, 12 hours."))
+	fmt.Printf("%+v %v\n", all, err)
+
+	_, err = grammar.ToNative[Pay](g.ParseNative("negotiable"))
+	fmt.Println(err)
+}
+```
+
+</details>
+
+`To` would refuse here, as `money` has captures of its own, `num` and `k`,
+and it gives a type those rather than the text. If you give a rule an
+action as well, the type reads what the action made.
 
 ### Native checks
 

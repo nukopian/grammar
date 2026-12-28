@@ -208,6 +208,7 @@ again.
   match more than once, where `At` gives an array, and `Scalar` builds
   afresh each time, so that a `Match` never changes and can be read from
   several goroutines.
-- **What's left:** `To` still needs scalar data (2026-0046). Code
+- **What's left:** `To` still needs scalar data, but `ToNative`, from
+  [2026-0046](2026-0046-structs-from-a-native-match.md), doesn't. Code
   assertions did too, until [2026-0048](2026-0048-native-code-assertions.md),
   which tried the native route in jdc-lab.

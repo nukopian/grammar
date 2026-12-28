@@ -137,6 +137,7 @@ jobs:
       - run: go test -run '^$' -fuzz '^FuzzCompile$' -fuzztime 30s .
       - run: go test -run '^$' -fuzz '^FuzzMatch$' -fuzztime 30s .
       - run: go test -run '^$' -fuzz '^FuzzWords$' -fuzztime 30s .
+      - run: go test -run '^$' -fuzz '^FuzzPlainNumbers$' -fuzztime 30s .
 
   # Secrets in any commit, not only the latest: gitleaks over the whole
   # history, since all of it is published with the repository. Its release

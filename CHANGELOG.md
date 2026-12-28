@@ -11,6 +11,15 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+- **Structs from native matches.** `ToNative` and `ToAllNative` fill a
+  struct, or any other type, from a `Match` as `To` and `ToAll` do from
+  scalar data, with the same values and errors, in about an eighth of the
+  time. A type with an `UnmarshalText` method is given the match's text
+  even where the match has captures, which `To` refuses, so a type that
+  reads "£45k" itself needs no action. Parsing pay into a struct takes
+  2.3 µs that way, against 8.4 with `Parse` and `To`, and Participle's 5.6
+  (roadmap 2026-0046;
+  [record](docs/changes/2026-0046-structs-from-a-native-match.md)).
 - **Native code assertions.** `AssertionNative` and `AssertionWithNative`
   make a check whose function is given a `Match`, so nothing is built for
   it, and `AssertNative` and the three beside it do in a grammar built in
@@ -25,7 +34,7 @@ release's entry when `main` is moved to it and tagged
   `Text`, `From`, `To` and `Made`, and turned into scalar data by `Scalar`
   only when you ask. `Actions` takes native actions too,
   `func(grammar.Match) any`, and either kind works with any call. Parsing
-  pay into a struct takes 2.0 µs that way, against 8.4 with `Parse` and
+  pay into a struct, filled by hand, takes 2.0 µs that way, against 8.4 with `Parse` and
   `To`, and Participle's 5.5. `Parse` and the others give what they did
   (roadmap 2026-0045;
   [record](docs/changes/2026-0045-native-matches-and-actions.md)).

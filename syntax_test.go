@@ -220,4 +220,4 @@ func recipeGrammars(t *testing.T) []string {
 
 // recipeFiles hold the recipes in docs/HOWTO.md, as howtoRecipeFiles in
 // reference_test.go does for the package's own tests.
-var recipeFiles = []string{"example_howto_test.go", "example_actions_test.go"}
+var recipeFiles = []string{"example_howto_test.go", "example_actions_test.go", "example_tonative_test.go"}
