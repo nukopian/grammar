@@ -7,7 +7,7 @@ replace github.com/nukopian/grammar => ../../..
 require (
 	github.com/alecthomas/participle/v2 v2.1.4
 	github.com/nukopian/grammar v0.0.0
-	github.com/nukopian/scalar v0.6.5
+	github.com/nukopian/scalar v0.6.8-0.20261228201221-5b079e7c8c3d
 )
 
 require (

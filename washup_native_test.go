@@ -48,36 +48,6 @@ func TestMadeDataShared(t *testing.T) {
 	}
 }
 
-// What the documents say of an action that returns scalar data it keeps: a
-// Clone of it can be returned to several goroutines, and the native calls
-// don't write to it. The race detector checks the first part of each.
-func TestActionsSharedTable(t *testing.T) {
-	table := scalar.Hash()
-	table.Set("a", scalar.Array(1, 2))
-	cloned := Actions(map[string]func(*scalar.SV) any{"money": func(*scalar.SV) any { return table.Clone() }})
-	nativeCloned := nativeAct("money", func(Match) any { return table.Clone() })
-	shared := nativeAct("money", func(Match) any { return table })
-	var wg sync.WaitGroup
-	for range 4 {
-		wg.Go(func() {
-			for range 50 {
-				for _, acts := range []Option{cloned, nativeCloned} {
-					if got := washupPay.Parse("£1-£2", acts).At("max.made.a[1]").Int(); got != 2 {
-						t.Errorf("made %d", got)
-					}
-					washupPay.FindAll("£1 £2", acts)
-				}
-				washupPay.ParseNative("£1-£2", shared)
-				washupPay.FindAllNative("£1 £2", shared)
-			}
-		})
-	}
-	wg.Wait()
-	if !table.Autovivifies() || !table.AutovivifiesDeeply() {
-		t.Error("the action's own table was changed")
-	}
-}
-
 // A Match an action returns is worth its text in scalar data, as a Match
 // is in Raku, where it was an empty hash; and one that isn't there is
 // nothing.

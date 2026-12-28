@@ -657,11 +657,12 @@ func Rule(name string) Option { return func(o *options) { o.rule = name } }
 // matches, even for matches it later backtracks out of; that's only
 // visible to actions with side effects.
 //
-// A scalar hash or array an action returns should be the result's own, not
-// one the action keeps, such as a table it looks things up in: return
-// table.Clone(). Parse and the other scalar calls turn autovivification off
-// in what they return, and so in the table, and that's a data race when
-// several goroutines are parsing.
+// The match has its own copy of a scalar hash or array an action returns, so
+// an action can return one it keeps, from several goroutines at once. One
+// with autovivification off already is shared, not copied, which suits a
+// big table: make it read-only once, before parsing, with
+// Autovivify(false).Lock(), as goroutines can't safely read one that isn't
+// locked. ParseNative and the other native calls copy nothing.
 func Actions(a any) Option {
 	return func(o *options) {
 		o.actions = newActions(a)
@@ -1236,9 +1237,7 @@ func (st *state) result(m *mnode) *scalar.SV {
 	if b == nil {
 		b = &builder{in: st.in, act: st.act, built: map[*mnode]*scalar.SV{}}
 	}
-	// Reading a match creates nothing, as in Raku: a capture it hasn't
-	// got reads as undef, and isn't added.
-	return b.build(m).Autovivify(false)
+	return b.build(m)
 }
 
 // builder returns the parse's builder, made when it's first needed. It's
@@ -1294,11 +1293,13 @@ type builder struct {
 	onNodes bool
 	src     *source // for native actions' matches, made when it's needed
 
-	// madeData says that what's built holds something an action made that
-	// isn't plain text or a number, so may be data it shares.
-	madeData bool
 }
 
+// build is m as scalar data, with autovivification off from the start, so
+// that reading a match creates nothing, as in Raku: a capture it hasn't got
+// reads as undef, and isn't added, in an action or an assertion too. What's
+// stored in a hash with it off takes the setting, and scalar leaves alone
+// what has it off already, as the captures here do, so none is set twice.
 func (b *builder) build(m *mnode) *scalar.SV {
 	if sv, ok := b.built[m]; ok {
 		return sv
@@ -1307,7 +1308,7 @@ func (b *builder) build(m *mnode) *scalar.SV {
 	if b.onNodes {
 		act = nil // runActions has run them
 	}
-	h := scalar.Hash("~", string(in[m.from:m.to]), "from", m.from, "to", m.to)
+	h := scalar.Hash("~", string(in[m.from:m.to]), "from", m.from, "to", m.to).Autovivify(false)
 	for _, k := range m.sc.manyKeys {
 		h.Set(k, scalar.Array())
 	}
@@ -1339,19 +1340,28 @@ func (b *builder) build(m *mnode) *scalar.SV {
 	}
 	if act != nil && m.rule != "" {
 		if made, ok := act.call(m.rule, sv); ok {
-			h.Set("made", made)
+			h.Set("made", quieted(made))
 		}
 	}
 	if m.made.real() {
-		switch m.made.v.(type) {
-		case nil, string, bool, int, float64:
-		default:
-			b.madeData = true
-		}
-		h.Set("made", m.made.v)
+		h.Set("made", quieted(m.made.v))
 	}
 	b.built[m] = sv
 	return sv
+}
+
+// quieted is what an action made, ready to go into a match. Storing it there
+// turns its autovivification off, which is a write to data that belongs to
+// the action, and that goroutines may share. So what has it on is copied
+// first, and what has it off already goes in as it is.
+func quieted(made any) any {
+	switch v := made.(type) {
+	case nil, string, bool, int, float64:
+		return v
+	case *scalar.SV:
+		return v.Quieted()
+	}
+	return scalar.Value(made).Quieted()
 }
 
 // Capture scopes.

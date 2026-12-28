@@ -115,8 +115,7 @@ func (f filler) decode(sv *scalar.SV, v reflect.Value, at *spot) error {
 }
 
 // values is m's captures and what's in them as Values gives them, for Decode
-// to read. It isn't Scalar's copy, so nothing may change it: Decode copies
-// what it keeps.
+// to read.
 func (f filler) values(m *mnode) *scalar.SV {
 	b := &builder{in: f.src.in, built: map[*mnode]*scalar.SV{}}
 	return Values(b.build(m))

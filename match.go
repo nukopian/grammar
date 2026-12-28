@@ -163,20 +163,14 @@ func (m Match) Made() any {
 
 // Scalar returns the match as Parse gives it, as scalar data, or undef for
 // no match. It's built afresh at each call, but its made values are the
-// ones the actions returned, copied: no action runs again.
+// ones the actions returned, copied as Parse copies them: no action runs
+// again.
 func (m Match) Scalar() *scalar.SV {
 	if m.m == nil {
 		return noMatch()
 	}
 	b := &builder{in: m.src.in, built: map[*mnode]*scalar.SV{}}
-	sv := b.build(m.m)
-	if b.madeData {
-		// The match's own copy: turning autovivification off is a write,
-		// and what an action returned is for every goroutine to read. It's
-		// copied whole, so that data in two places still is.
-		sv = sv.Clone()
-	}
-	return sv.Autovivify(false)
+	return b.build(m.m)
 }
 
 // madeValue is what a match's action returned, kept on the match when it's
@@ -236,7 +230,7 @@ func (b *builder) runActions(m *mnode) {
 	case scalarAct != nil:
 		sv := b.build(m)
 		m.made = &madeValue{scalarAct(sv)}
-		sv.HV().Set("made", m.made.v)
+		sv.HV().Set("made", quieted(m.made.v))
 	}
 }
 

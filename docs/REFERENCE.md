@@ -851,8 +851,8 @@ where the rule can capture it more than once. What's inside a named
 capture is all there. Reading one you didn't name panics, saying which
 assertion it was and what it names, so a function that's changed to read
 another capture can't be misled by an undef. On a text full of figures, a
-search with a check like this one took 1.85 ms building every capture,
-and 1.44 ms naming two; [Engineering](#engineering) has more. A grammar
+search with a check like this one took 1.07 ms building every capture,
+and 0.70 ms naming two; [Engineering](#engineering) has more. A grammar
 with no assertions pays nothing for them, but for lookbehinds, which can
 be about 1% slower.
 
@@ -867,7 +867,7 @@ nothing is built for it, and it needn't name what it reads. Make it with
 `AssertionNative("pay", fn)`, whose function is
 `func(m grammar.Match) bool`, or `AssertionWithNative` for one that takes
 values, which come as the text each stands for, `""` for none. The search
-above took 0.32 ms with one, against 0.69 ms naming two captures
+above took 0.32 ms with one, against 0.70 ms naming two captures
 (`BenchmarkAssertNative`, 2026-12-28). It works with any call, and reads
 what actions of either form made. The guide's [Native
 checks](HOWTO.md#native-checks) has both.
@@ -1278,8 +1278,8 @@ as a phrase of its own. `Ambiguous` doesn't report these, so read your
 two-word phrases with this in mind before you turn the option on.
 
 Looking for joined spellings costs a little: finding a phrase in a
-sentence took 1.86 µs with the option, and 1.67 µs without
-(`BenchmarkListJoined` and `BenchmarkListExact`, 2026-12-27).
+sentence took 1.92 µs with the option, and 1.68 µs without
+(`BenchmarkListJoined` and `BenchmarkListExact`, 2026-12-28).
 
 #### Plurals
 
@@ -1811,7 +1811,8 @@ grammar Pay {
 undef, scalar's word for no value, and stays missing afterwards, from
 `Exists` and from the match's JSON too. That's Raku's way. Other scalar
 data makes what's missing as you read through it, as Perl does, and each
-match has that turned off, with scalar's `Autovivify(false)`. You can
+match has that turned off, with scalar's `Autovivify(false)`, inside an
+action or a code assertion as well as in the result. You can
 write into a match, but there's little need: `Values` and `To` make new
 values from it.
 
@@ -2195,23 +2196,21 @@ rule matches: see [Differences from Raku](#differences-from-raku). There's
 one exception. A [code assertion](#code-assertions) needs the `made`
 values of what it reads, so those actions run when it reads them.
 
-**Return scalar data the result can own.** `Parse` and the other scalar
-calls turn autovivification off in what they return, so that reading a
-match creates nothing, and that includes any scalar hash or array your
-action returned. One made afresh each time is fine. If it's one you keep,
-such as a table you look things up in, return `table.Clone()`, because
-otherwise:
+**A match has its own copy of the scalar data an action returns.** So you
+can return a hash or array you keep, such as a table you look things up in,
+from as many goroutines as you like, as long as nothing changes it at the
+time. Parsing never writes to it, and a change you make to a match's `made`
+doesn't reach it.
 
-- **Parsing changes your table.** Reading through a key it hasn't got, as
-  `table.At("a.b")` does, no longer creates `a`.
-- **It's a data race** if several goroutines are parsing, and the results
-  can't be relied on.
+Copying a small hash costs next to nothing, and one of 1,000 keys about
+32 µs each time. If you return a big one, make it read-only once, before
+you parse, with `table.Autovivify(false).Lock()`. It's then shared with the
+match, not copied, however big it is. Do both: what has autovivification
+off is shared, and without the lock, even reading it from several goroutines
+is a data race, as listing a hash's keys keeps their order for next time.
 
-`Clone` only reads the table, so any number of goroutines can do it at
-once, as long as nothing is changing the table at the time. The [native
-calls](#native-matches) write to nothing, so they need no copy. This is a
-fault in grammar, not a rule it means to keep: see [Gaps and possible
-additions](#engineering).
+The [native calls](#native-matches) copy nothing: `Made` gives you exactly
+what the action returned, so lock a table you share that way too.
 
 ### Speed
 
@@ -2225,18 +2224,18 @@ matches](HOWTO.md#runaway-matches) deals with the worst of them.
 - **Use the [native calls](#native-matches)** if you don't need scalar
   data. Building it is most of the work of parsing a short text: with
   `ParseNative`, native actions and `ToNative`, pay is parsed into a struct
-  in 2.3 µs, where `Parse` and `To` take 8.4. Finding pay in that posting
+  in 2.3 µs, where `Parse` and `To` take 8.5. Finding pay in that posting
   gains less, about a third, as most of its time goes on the search.
 - **Start with something distinctive.** `Find` and `FindAll` work out
   which characters a match can start with, and skip every place that has
   another. A pay grammar that starts with `£` tries two places in that
-  posting. With the skipping turned off, the search took 194 µs. A
+  posting. With the skipping turned off, the search took 210 µs. A
   grammar of common words gains least.
 - **Or have something every match needs.** A pay grammar whose `£` is
   optional can start almost anywhere, but every match has a digit in it,
   so a text without one is turned down at once. The same goes for the
   phrases of a word list. Searching a posting's lines for such a grammar
-  took 283 µs, and 453 µs without this.
+  took 274 µs, and 441 µs without this.
 - **Anchor with `^`** what can only be at the start of the text, and only
   that place is tried. `^^` doesn't have the same effect.
 - **Use a `token`, not a `regex`,** wherever you can. A `regex` that
@@ -2246,7 +2245,7 @@ matches](HOWTO.md#runaway-matches) deals with the worst of them.
   could have started. If x has a longest length, as `'£'` and
   `\s ** 0..3` do, it looks back no further than that, and with `\s*` or
   `\s+` it may look much further. At every place in a 4 KB text,
-  `<?after '£'>` took 0.25 ms in all, and `<?after <[.!?:]> \s+>`
+  `<?after '£'>` took 0.16 ms in all, and `<?after <[.!?:]> \s+>`
   13 ms.
 - **Expect less where grammar can't see in.** A grammar that can match
   nothing at all, or starts with a `Re` that can, skips nothing. A `Re`
@@ -2255,27 +2254,29 @@ matches](HOWTO.md#runaway-matches) deals with the worst of them.
 None of the skipping changes what's found, only how soon. Tests compare
 the results with it and without.
 
-These are the benchmarks behind the figures, medians of three runs on an
-Apple M2 with Go 1.26, on 2026-12-27:
+These are the benchmarks behind the figures, medians of eight runs on an
+Apple M2 with Go 1.26, on 2026-12-28:
 
 | Benchmark | Does | Takes |
 |---|---|---|
 | `BenchmarkParse` | parses "£45,000 - £55,000 per annum" | 4.8 µs |
 | `BenchmarkFindAll` | finds the pay in a 4 KB posting | 26 µs |
-| `BenchmarkFindRe` | the same, with a grammar that's one `Re` | 38 µs |
-| `BenchmarkFindProse` | searches a posting's 120 lines for pay, `£` optional | 283 µs |
+| `BenchmarkFindRe` | the same, with a grammar that's one `Re` | 39 µs |
+| `BenchmarkFindProse` | searches a posting's 120 lines for pay, `£` optional | 274 µs |
 | `BenchmarkFindLines` | searches a posting's lines for pay, hours and patterns | 0.37 ms |
-| `BenchmarkLookbehind` | tries a lookbehind throughout a 4 KB text, with a limit and without | 0.25 ms, 13 ms |
+| `BenchmarkLookbehind` | tries a lookbehind throughout a 4 KB text, with a limit and without | 0.16 ms, 13 ms |
+| `BenchmarkActions` | parses pay with actions that return text, a scalar hash, and hashes inside one | 5.1 µs, 5.5 µs, 6.6 µs |
+| | the same, with an action that returns a table of 1,000 keys, and one that's read-only, so shared | 37 µs, 4.9 µs |
 
 **Against a parser generator:** Participle, on the same job, is about one
 and a half times as fast at parsing, and between two and three times at
-finding. On 2026-12-28, parsing pay into a struct took 8.4 µs with grammar
-and 5.5 µs with Participle v2.1.4, and finding it at the end of a 4 KB
-posting 31.0 µs against 11.4 µs. Most of grammar's time in the parse goes
+finding. On 2026-12-28, parsing pay into a struct took 8.5 µs with grammar
+and 5.6 µs with Participle v2.1.4, and finding it at the end of a 4 KB
+posting 31.5 µs against 11.4 µs. Most of grammar's time in the parse goes
 on building the match as scalar data, and then reading that into the
 struct. With a [native match](#native-matches), native actions and
 `ToNative`, grammar is the quicker of the two at parsing, at 2.3 µs, and
-takes 21.6 µs for the finding, where most of what's left is reading the
+takes 21.7 µs for the finding, where most of what's left is reading the
 posting.
 The guide's [A grammar or a parser
 generator?](HOWTO.md#a-grammar-or-a-parser-generator) has the program,
@@ -2849,7 +2850,6 @@ These are gaps in the package itself, rather than in its Raku:
 | **Word lists can't change while in use.** | Refreshing synonyms in a long-running service. | Build a new list and grammar, and swap them in with an `atomic.Pointer`. Needs no change here. | yes | 1 |
 | **The Raku-syntax parser is hand-written,** not built with the package's own builder as first planned. | Only if the syntax grows much larger. | Rewrite it as a grammar of Raku regex syntax, with actions building nodes. | yes | 3 |
 | **A limit's panic doesn't say where.** From `Parse`, `Find` and the others that panic, a `StepLimitError` or `DepthLimitError` names the grammar and the limit, not the rule that was running or the place in the text, unless they're traced with `Trace`. Those that return an error name both: `ParseErr` and `SubparseErr` from the failure tracker's stack of rules, and `FindErr` and `FindAllErr` by searching again with it. | Finding the rule that backtracks badly in a long run of `Find` or `FindAll`, without running the text again through `FindErr` or with `Trace`. | Keep the innermost rule in `state` for every match: set it in `call.match`, and put the caller's back around the continuation and on return, as the tracker does. Tried and reverted (2026-10-26): it cost `BenchmarkParse` 2.3%, `BenchmarkFindAll` 1.2% and `BenchmarkLookbehind` 4.5–6.2%, with a deferred restore or explicit ones alike, for an error that's rarely seen. Done instead while tracing ([roadmap 2026-0001's record](changes/2026-0001-a-trace-of-a-parse.md)), which keeps its own stack. [Roadmap 2026-0002's record](changes/2026-0002-limit-errors-that-say-where.md) has the measurements. | yes | 1 |
-| **Parsing changes scalar data an action keeps.** `Parse` and the other scalar calls turn autovivification off in a hash or array an action returned, which belongs to the action, and is a data race when several goroutines are parsing. | When an action returns the same hash or array each time. Until then, return a `Clone` of it: see [Actions](#actions). | Copying any result that holds such data cures it, but took 41 to 48% longer on a small parse whose action returned a scalar hash, though most make a new one each time, and four times as long with a table of 1,000 keys (2026-12-28). Or turn autovivification off only in the data `builder` makes, which hasn't been tried: reading a missing key under `made` might then create it in the action's data (roadmap 2026-0049). | yes | 2 |
 
 The rest are about speed, and most aren't worth closing, as measured.
 What was tried and reverted is here with its numbers, so that nobody
@@ -2862,7 +2862,7 @@ see [Speed](#speed).
 | **`Find` can't skip positions for some grammars.** It skips positions where no match can start, but only when it can work that out: not for a grammar that can match empty text, or that starts with an `Re` pattern that can, or that uses `\G`, as those could start anywhere. They're tried at every position. | Searching long texts with grammars like those. | A grammar that can match empty text matches everywhere, so there's nothing to skip. An `Re` pattern with `\G` could be asked position by position, as now. A grammar starting with any other `Re` skips by asking regexp2 where the pattern next matches ([roadmap 2026-0010's record](changes/2026-0010-find-skipping-positions-for-regex-terminals.md)), which is exact; working out the pattern's first characters, or taking them as a hint, was considered and rejected, as either could be wrong and silently drop matches. That costs `BenchmarkFindAll`, whose grammar has no `Re`, about 3% (1.4 µs on 4 KB), for the check at each position. | partly | 1 |
 | **The matcher still makes closures for some steps.** Fast paths, behind `fastPaths`, took most away (see [How the matcher is fast](MAINTAINING.md#how-the-matcher-is-fast)): a pay parse went from 12.5 µs and 532 allocations to 9.3 µs and 359 (2026-10-19), to 8.3 µs and 225, with `once` keeping its results in slots on the state and `seq` stepping over atoms in a loop (2026-10-31; roadmap 2026-0009's [record](changes/2026-0009-fewer-closures-in-the-matcher.md)), then to 5.5 µs and 126, with sequences and repeats under ratchet stepping over whatever they commit to, states kept between searches, and more (2026-11-02; roadmap 2026-0025's [record](changes/2026-0025-a-faster-matcher.md)). What's left: outside a token, each step of a sequence over anything but an atom still makes a continuation, as does a repeat of anything but a class or a literal, and a rule call makes its match node and capture as it matches, even where backtracking then throws them away. | Parse speed at high volumes, with `regex` rules. | Making match nodes only for the match that's kept would need captures held some other way until then; not yet looked into. A sequence's continuations can't be made once, as `once`'s are, as each carries the continuation for what follows the sequence, which differs at every call. The fast paths' trade-offs hold for any more: they duplicate what the general engine does, so a later change to an atom (case folding, failure reports) must be made in both; they must step aside for frugal, possessive or separated repeats and items that can match nothing; and they must leave failure reports alone, as the repeat loops do by running only when failures aren't being tracked. `TestFastPathsChangeNothing` and `TestFastPathsKeepLimits` compare both paths, and must cover a new one, with a planted bug to show they'd notice. A lexer was considered instead and rejected: it would make matching cheaper, but cost precise errors, word lists that span spaces, `Find` anywhere in text, and Raku compatibility. | yes | 2 |
 | **Building a match's scalar data takes most of a parse.** Profiled after the fast paths (2026-10-19), building the match took 43% of `BenchmarkParse`'s time, scalar's own code 32%, most of it making each match's hash. Now that matching is faster (2026-11-02), building takes about two thirds of the time, and nine tenths of the allocations: each match makes its hash, its map, its value scalars, and another scalar to hold it. On 2026-12-28, matching a pay string took 1.4 µs, building its data 3.5 µs, and filling a struct from that another 3.9 µs. In jdc-lab, where most lines hold nothing to find, scalar's part was about an eighth of the time. | Parse speed at high volumes. | Kept: scalar's `HV.Set` stores a new key without first making a placeholder (scalar v0.5.1), which took a parse from 9.30 to 9.13 µs, 8 allocations fewer. Kept: scalar v0.6.4's `Hash` makes a hash's value scalars in one allocation, rather than one each, which took a parse from 5.5 to 5.0 µs and 126 to 86 allocations (2026-11-02). Tried and reverted: making each match's hash in one `scalar.Hash` call with every key, so the map is sized once, made a parse slower, 9.13 to 9.58 µs and 21 allocations more, as building the list costs more than the growing it saves; and building through the builder's memo only the matches with two names, which every result makes and fills, made no difference (2026-11-02). Not pursued: building scalar values only when they're read. It would need a new kind of scalar value in scalar's core, honoured by every way of reading one; it could save most of a parse where results are hardly read, as in the benchmark, but little in real use, where `To` reads every field. A compact match, kept as positions and built into values only when read, with `To` filling a struct from the positions, was roadmap idea 2026-0031, dropped on 2026-12-13. Kept, beside today's matches and not in place of them: [native matches](#native-matches), read from the positions, which with native actions and [`ToNative`](#native-matches) took pay into a struct from 8.4 µs to 2.3 ([record](changes/2026-0045-native-matches-and-actions.md)). What's left is for those who read by paths, as `Parse` and `To` still build it all. | partly | 3 |
-| **A code assertion builds the match so far at each call,** as scalar data: its own hash and text, and every capture, or those its `Assertion` names. On a text of figures, mostly not pay, a pay grammar checking for a currency or a period with `<?{ pay($/) }>` searched in 1.85 ms building every capture (`BenchmarkAssert`), 1.44 ms naming the two it reads (`BenchmarkAssertReads`), and 1.14 ms with the same check made on its matches afterwards (2026-11-02). With actions, the match is also copied, as the result shares its captures, to stay read-only. | Grammars whose assertions are reached at many positions, at high volumes. | Kept: no copy when the parse has no actions, which took the search from 2.3 ms to 1.87 ms; and naming the captures read, which took it to 1.44 ms, −22% time, −20% bytes and −26% allocations ([roadmap 2026-0024's record](changes/2026-0024-building-only-what-a-code-assertion-reads.md)). Tried and reverted: each capture a lazy value from scalar (a `Lazy` tried on a branch, and dropped from scalar as this paid better), built when it's read, which needs nothing named but saved only 13% time, 9% bytes and 10% allocations (against 23%, 22% and 28% on the same scalar, before the wash-up gave the named match its undef `made`), as each lazy capture makes three allocations of its own, nearly what a small capture costs to build; it would also have made every read in scalar check for a lazy value. Kept: a [native assertion](#code-assertions), for which nothing is built, and which took a like search from 0.69 ms, naming two captures, to 0.32 ms ([roadmap 2026-0048's record](changes/2026-0048-native-code-assertions.md)). What's left, for a scalar one, is the match's own hash and text, made at each call, which the function may not read. | partly | 2 |
+| **A code assertion builds the match so far at each call,** as scalar data: its own hash and text, and every capture, or those its `Assertion` names. On a text of figures, mostly not pay, a pay grammar checking for a currency or a period with `<?{ pay($/) }>` searched in 1.85 ms building every capture (`BenchmarkAssert`), 1.44 ms naming the two it reads (`BenchmarkAssertReads`), and 1.14 ms with the same check made on its matches afterwards (2026-11-02). On 2026-12-28 the first two took 1.07 ms and 0.70. With actions, the match is also copied, as the result shares its captures, to stay read-only. | Grammars whose assertions are reached at many positions, at high volumes. | Kept: no copy when the parse has no actions, which took the search from 2.3 ms to 1.87 ms; and naming the captures read, which took it to 1.44 ms, −22% time, −20% bytes and −26% allocations ([roadmap 2026-0024's record](changes/2026-0024-building-only-what-a-code-assertion-reads.md)). Tried and reverted: each capture a lazy value from scalar (a `Lazy` tried on a branch, and dropped from scalar as this paid better), built when it's read, which needs nothing named but saved only 13% time, 9% bytes and 10% allocations (against 23%, 22% and 28% on the same scalar, before the wash-up gave the named match its undef `made`), as each lazy capture makes three allocations of its own, nearly what a small capture costs to build; it would also have made every read in scalar check for a lazy value. Kept: a [native assertion](#code-assertions), for which nothing is built, and which took a like search from 0.69 ms, naming two captures, to 0.32 ms ([roadmap 2026-0048's record](changes/2026-0048-native-code-assertions.md)). What's left, for a scalar one, is the match's own hash and text, made at each call, which the function may not read. | partly | 2 |
 | **Each match's text is a copy.** A match's `~` is rebuilt from the runes of the text, rather than being a slice of the original string. | Never, as measured. | Tried and measured, then reverted: sharing the original string (when it's valid UTF-8, with a cursor from rune positions to byte offsets) saved about 1% of allocations, made a parse no faster, and made `FindAll` on a 4 KB posting 20% slower, through checking the whole text was UTF-8 and walking the cursor to each match. Copying a match's few characters was always cheap, and storing text in a scalar allocates either way. | no | — |
 | **No memoisation.** A rule may be tried at the same position more than once. | Rarely, as measured (2026-10-16): of 37,400 token calls across three programs reading titles, pay and other facts from postings, 18 were repeats at the same position, and `BenchmarkParse` and `BenchmarkFindAll` have none. Only `regex` rules that backtrack heavily through tokens repeat much, and `StepLimit` bounds those. | Cache each token's result by rule and position in `state` (a token has at most one result there), skipped under `ParseErr`, which must record every failure. Not worth it for these grammars: it would add a map lookup to every call to save almost none. Worth reconsidering, perhaps as an option, for a grammar whose profile shows repeats. | yes | 2 |
 | **`extendable` is worked out at every step.** | Never, as measured (2026-10-16): profiling `BenchmarkParse`, it's under 1% of the samples, and about 2% of the parse's own time, so a cache could save no more. | A cache would need a map lookup per step, as `seq` is a slice with nowhere to keep one, which costs about what working it out does. Not worth doing; the allocations in the row above are where a parse's time goes. | no | — |

@@ -240,7 +240,7 @@ change, so they don't add up to today's: those are in the reference's
 `Find` and `FindAll` work out, from the grammar, every character a match
 could start with, and skip positions where none does. A pay grammar can
 only start at a `£`, so a search for pay in a 4 KB posting skips almost
-everything, and takes about 28 µs (`BenchmarkFindAll`); trying the grammar
+everything, and takes about 26 µs (`BenchmarkFindAll`); trying the grammar
 at every position took 1.6 ms. The characters are kept as a table of the
 ASCII ones as well, worked out once, so most positions are a lookup
 (`startsTable`; `TestStartsTableChangesNothing` checks the table says

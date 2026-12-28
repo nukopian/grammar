@@ -80,7 +80,7 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [Parsing leaves an action's own data alone](2026-0049-parsing-leaves-an-actions-data-alone.md)
-  (roadmap 2026-0049), in progress
+  (roadmap 2026-0049), unreleased
 - [Structs filled from a native match](2026-0046-structs-from-a-native-match.md)
   (roadmap 2026-0046), shipped in v0.10.0
 - [Native code assertions](2026-0048-native-code-assertions.md)

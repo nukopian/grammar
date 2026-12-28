@@ -54,14 +54,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0049. Parsing leaves an action's own data alone
-
-**Serves:** Raku. **Size:** M (3)
-
-Parsing never writes to a scalar hash or array an action returned, and an
-action that reads a capture that isn't there doesn't add it to the match.
-The [record](docs/changes/2026-0049-parsing-leaves-an-actions-data-alone.md)
-has the plan. It needs scalar's `Quieted` (scalar 2026-0013).
+Nothing yet.
 
 ## Next
 

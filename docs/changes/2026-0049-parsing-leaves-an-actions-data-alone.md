@@ -1,6 +1,6 @@
 # 2026-0049. Parsing leaves an action's own data alone
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: scalar gets one new method, `Quieted`. D2
 settled: a match's `made` is the match's own copy, unless the data is quiet
@@ -12,6 +12,8 @@ already. D3 settled: both faults ship together.
 
 **Started:** 2026-12-28, from 578dd71, on the branch
 `experiment/2026-0049-actions-own-data`
+
+**Finished:** 2026-12-28
 
 ## Decisions
 
@@ -72,3 +74,41 @@ once isn't copied again.
 **Done when** no parse writes to an action's data, reading in an action
 changes nothing, the Raku tests agree, and today's calls are no slower but
 where an action returns scalar data.
+
+## What happened
+
+- **Outcome:** done, against its Done when. `TestActionsKeepTheirData` has
+  actions return a table they keep, in seven ways and by each kind of
+  action, to several goroutines, and other actions, code assertions and the
+  caller read what isn't there. The table is as it was, and so is each
+  match, by every call, under the race detector. It failed on the code
+  before. A Raku case has an action read a capture that isn't there, and
+  the matches agree. Six planted bugs were each caught.
+- **Today's calls are as quick as they were,** medians of eight runs, old
+  and new in turn, on an Apple M2 with Go 1.26. `BenchmarkParse` took 4.84
+  µs, from 4.91, with the same 85 allocations. The searches, `ParseErr`,
+  the assertions, `To`, the native calls and the comparison with Participle
+  moved by half a percent or less, but `ToNative`, 1.7% quicker.
+- **An action that returns scalar data pays for the copy**
+  (`BenchmarkActions`):
+
+  | The action returns | Before | After |
+  |---|---|---|
+  | text | 5.14 µs | 5.13 µs |
+  | a new hash | 5.39 µs | 5.52 µs |
+  | hashes inside a hash | 6.25 µs | 6.63 µs |
+  | a table of 1,000 keys | 14.0 µs | 37.4 µs |
+  | the same table, read-only | 14.0 µs | 4.9 µs |
+
+- **Changed from the plan:** the advice for a big table. It was to be quiet,
+  so that it's shared, not copied. But listing a hash's keys keeps their
+  order, so goroutines reading their matches raced on it, which would have
+  moved the race, not mended it. The reference says to lock it as well, and
+  `TestMatchesReadAtOnce` checks both that and the copy.
+- **The documents' figures** were measured again, and some had been stale
+  before this: a lookbehind with a limit takes 0.16 ms, not 0.25, and a
+  search with a code assertion 1.07 and 0.70 ms, not 1.85 and 1.44.
+- **In jdc-lab,** which uses no actions, every stage's output is the same
+  over 29,597 ads, and so is every fact and check.
+- **What's left:** an action's own code is still its author's to make safe,
+  and `Made` on a native match gives what the action returned, itself.

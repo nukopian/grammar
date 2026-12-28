@@ -557,6 +557,17 @@ var rakuCases = []rakuCase{
 		Checks: map[string]func(*scalar.SV) bool{"empty": func(m *scalar.SV) bool {
 			return m.At("~").Str() == "" && m.At("from").Int() == m.At("to").Int()
 		}}},
+	// An action that reads a capture that isn't there doesn't add it.
+	{Src: `grammar ActReads { token TOP { <min=money> [ '-' <max=money> ]? }; token money { '£' <num> <k>? }; token num { \d+ }; token k { k } }`,
+		Inputs: []string{"£1", "£1k", "£1-£2k", "£1-"},
+		Raku: `$*ACTS = class {
+		    method TOP($/) { make $<max><num><x>.defined };
+		    method money($/) { make $<k><x>.defined || $<nope><x>.defined };
+		};`,
+		Acts: map[string]func(*scalar.SV) any{
+			"TOP":   func(m *scalar.SV) any { return m.At("max.num.x").Defined() },
+			"money": func(m *scalar.SV) any { return m.At("k.x").Defined() || m.Get("nope").HV().Get("x").Defined() },
+		}},
 	// In a rule, the space after an assertion matches whitespace, as after
 	// any atom; a proto's variant, a conjunction's branch and a
 	// backreference beside one see what Raku's do.

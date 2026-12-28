@@ -262,7 +262,7 @@ func (st *state) sofar(pos int, c *capList, e env, reads []string) *scalar.SV {
 		// With no actions, nothing built here is kept for the result, so
 		// it needs no copy to stay read-only.
 		b := &builder{in: st.in, built: map[*mnode]*scalar.SV{}}
-		return b.build(m).Lock().Autovivify(false)
+		return b.build(m).Lock()
 	}
 	b := st.builder()
 	if st.onNodes {
