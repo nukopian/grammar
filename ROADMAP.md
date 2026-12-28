@@ -70,16 +70,6 @@ An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
 
-### 2026-0050. Structured parsing against Participle
-
-**Added:** 2026-12-28
-
-**Size:** M (3)
-
-The guide compares grammar with Participle on pay, which suits grammar. A
-small query language, with `AND`, `OR` and brackets, read into a typed tree,
-is what Participle is for. The same language in both, with the time, the
-errors and what it takes to add an operator side by side, would show where
-the line between them is, whichever does better.
+Nothing yet.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions

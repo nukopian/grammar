@@ -1,6 +1,6 @@
 # 2026-0050. Structured parsing against Participle
 
-**Status:** in progress
+**Status:** shipped, unreleased
 
 **Decisions:** D1 settled: it lives here, beside the pay comparison. D2
 settled: a query language with `OR` and brackets. D3 settled: what's
@@ -82,8 +82,8 @@ in the guide.
 
 ## What happened
 
-So far, with the guide's section written on the branch, for Iain to read
-before any of it reaches `develop`:
+Done, with the guide's section kept on the branch until Iain agreed, on
+2026-12-28, that it goes in:
 
 - **Both give the same tree** for 20,000 made-up queries, and refuse the same
   17,901 broken ones (`TestSameTrees`).
