@@ -1,6 +1,6 @@
 # 2026-0049. Parsing leaves an action's own data alone
 
-**Status:** unreleased
+**Status:** shipped in v0.10.1
 
 **Decisions:** D1 settled: scalar gets one new method, `Quieted`. D2
 settled: a match's `made` is the match's own copy, unless the data is quiet

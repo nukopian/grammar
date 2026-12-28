@@ -11,6 +11,12 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.10.1 (2026-12-28)
+
+Parsing leaves an action's own data alone, and reading in an action adds nothing to the match
+
 - **An action that reads a capture that isn't there no longer adds it to
   the match.** With pay of "£1", an action that read `m.At("max.num.~")`
   left the result saying there was a `max`, in its JSON too. The reference
