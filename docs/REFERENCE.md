@@ -2195,13 +2195,23 @@ rule matches: see [Differences from Raku](#differences-from-raku). There's
 one exception. A [code assertion](#code-assertions) needs the `made`
 values of what it reads, so those actions run when it reads them.
 
-**Return a copy of scalar data you keep.** If an action returns the same
-scalar hash or array each time, such as a table it looks things up in,
-return `table.Clone()`. `Parse` and the other scalar calls turn
-autovivification off in what they return, so that reading a match creates
-nothing, and that writes to your table. When several goroutines are
-parsing, it's a data race. A hash the action makes afresh needs no copy,
-and the [native calls](#native-matches) write to nothing.
+**Return scalar data the result can own.** `Parse` and the other scalar
+calls turn autovivification off in what they return, so that reading a
+match creates nothing, and that includes any scalar hash or array your
+action returned. One made afresh each time is fine. If it's one you keep,
+such as a table you look things up in, return `table.Clone()`, because
+otherwise:
+
+- **Parsing changes your table.** Reading through a key it hasn't got, as
+  `table.At("a.b")` does, no longer creates `a`.
+- **It's a data race** if several goroutines are parsing, and the results
+  can't be relied on.
+
+`Clone` only reads the table, so any number of goroutines can do it at
+once, as long as nothing is changing the table at the time. The [native
+calls](#native-matches) write to nothing, so they need no copy. This is a
+fault in grammar, not a rule it means to keep: see [Gaps and possible
+additions](#engineering).
 
 ### Speed
 
@@ -2839,6 +2849,7 @@ These are gaps in the package itself, rather than in its Raku:
 | **Word lists can't change while in use.** | Refreshing synonyms in a long-running service. | Build a new list and grammar, and swap them in with an `atomic.Pointer`. Needs no change here. | yes | 1 |
 | **The Raku-syntax parser is hand-written,** not built with the package's own builder as first planned. | Only if the syntax grows much larger. | Rewrite it as a grammar of Raku regex syntax, with actions building nodes. | yes | 3 |
 | **A limit's panic doesn't say where.** From `Parse`, `Find` and the others that panic, a `StepLimitError` or `DepthLimitError` names the grammar and the limit, not the rule that was running or the place in the text, unless they're traced with `Trace`. Those that return an error name both: `ParseErr` and `SubparseErr` from the failure tracker's stack of rules, and `FindErr` and `FindAllErr` by searching again with it. | Finding the rule that backtracks badly in a long run of `Find` or `FindAll`, without running the text again through `FindErr` or with `Trace`. | Keep the innermost rule in `state` for every match: set it in `call.match`, and put the caller's back around the continuation and on return, as the tracker does. Tried and reverted (2026-10-26): it cost `BenchmarkParse` 2.3%, `BenchmarkFindAll` 1.2% and `BenchmarkLookbehind` 4.5–6.2%, with a deferred restore or explicit ones alike, for an error that's rarely seen. Done instead while tracing ([roadmap 2026-0001's record](changes/2026-0001-a-trace-of-a-parse.md)), which keeps its own stack. [Roadmap 2026-0002's record](changes/2026-0002-limit-errors-that-say-where.md) has the measurements. | yes | 1 |
+| **Parsing changes scalar data an action keeps.** `Parse` and the other scalar calls turn autovivification off in a hash or array an action returned, which belongs to the action, and is a data race when several goroutines are parsing. | When an action returns the same hash or array each time. Until then, return a `Clone` of it: see [Actions](#actions). | Copying any result that holds such data cures it, but took 41 to 48% longer on a small parse whose action returned a scalar hash, though most make a new one each time, and four times as long with a table of 1,000 keys (2026-12-28). Or turn autovivification off only in the data `builder` makes, which hasn't been tried: reading a missing key under `made` might then create it in the action's data (roadmap 2026-0049). | yes | 2 |
 
 The rest are about speed, and most aren't worth closing, as measured.
 What was tried and reverted is here with its numbers, so that nobody

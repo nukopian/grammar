@@ -43,8 +43,7 @@ func TestMadeDataShared(t *testing.T) {
 	table := scalar.Hash()
 	m := washupPay.ParseNative("£1", nativeAct("money", func(Match) any { return table }))
 	m.Scalar()
-	table.At("x.y").Set(1) // makes x, unless autovivification is off
-	if got := table.At("x.y").Int(); got != 1 {
+	if !table.Autovivifies() || !table.AutovivifiesDeeply() {
 		t.Errorf("Scalar changed the action's own hash: %s", table.Dump())
 	}
 }

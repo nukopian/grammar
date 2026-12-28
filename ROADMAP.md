@@ -34,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0048.
+commits is 2026-0007. Last id: 2026-0049.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -70,6 +70,15 @@ An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
 
-No ideas yet.
+### 2026-0049. Parsing leaves an action's own data alone
+
+**Added:** 2026-12-28. **Size:** M (3)
+
+`Parse` turns autovivification off in a scalar hash or array an action
+returned, even one the action keeps, which changes it, and is a data race
+between goroutines. The documents say to return a `Clone`; parsing
+shouldn't write to what it doesn't own. The reference's
+[gaps](docs/REFERENCE.md#engineering) have two ways to do it, and what
+copying costs.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions

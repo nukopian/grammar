@@ -657,10 +657,11 @@ func Rule(name string) Option { return func(o *options) { o.rule = name } }
 // matches, even for matches it later backtracks out of; that's only
 // visible to actions with side effects.
 //
-// An action shouldn't return the same scalar hash or array each time, such
-// as a table it looks things up in. Parse and the other scalar calls turn
-// autovivification off in what they return, which writes to it, and is a
-// data race when several goroutines are parsing. Return table.Clone().
+// A scalar hash or array an action returns should be the result's own, not
+// one the action keeps, such as a table it looks things up in: return
+// table.Clone(). Parse and the other scalar calls turn autovivification off
+// in what they return, and so in the table, and that's a data race when
+// several goroutines are parsing.
 func Actions(a any) Option {
 	return func(o *options) {
 		o.actions = newActions(a)
