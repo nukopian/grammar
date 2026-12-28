@@ -2195,6 +2195,14 @@ rule matches: see [Differences from Raku](#differences-from-raku). There's
 one exception. A [code assertion](#code-assertions) needs the `made`
 values of what it reads, so those actions run when it reads them.
 
+**Return a copy of scalar data you keep.** If an action returns the same
+scalar hash or array each time, such as a table it looks things up in,
+return `table.Clone()`. `Parse` and the other scalar calls turn
+autovivification off in what they return, so that reading a match creates
+nothing, and that writes to your table. When several goroutines are
+parsing, it's a data race. A hash the action makes afresh needs no copy,
+and the [native calls](#native-matches) write to nothing.
+
 ### Speed
 
 Most grammars are quick enough without any thought: a pay range parses in

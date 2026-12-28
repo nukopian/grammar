@@ -656,6 +656,11 @@ func Rule(name string) Option { return func(o *options) { o.rule = name } }
 // canonical value when its action runs, and the action may replace it. Raku runs them as each rule
 // matches, even for matches it later backtracks out of; that's only
 // visible to actions with side effects.
+//
+// An action shouldn't return the same scalar hash or array each time, such
+// as a table it looks things up in. Parse and the other scalar calls turn
+// autovivification off in what they return, which writes to it, and is a
+// data race when several goroutines are parsing. Return table.Clone().
 func Actions(a any) Option {
 	return func(o *options) {
 		o.actions = newActions(a)
