@@ -315,6 +315,47 @@ func TestReStartsTimeout(t *testing.T) {
 	}
 }
 
+// A scan asks a regex to search the text only where v0.10.1's did, going
+// position by position: not where a character already says that a match can
+// start, as a slow regex could then run to its timeout for nothing.
+func TestNextAsksNoMore(t *testing.T) {
+	old := scalar.RegexTimeout
+	scalar.RegexTimeout = time.Millisecond
+	defer func() { scalar.RegexTimeout = old }()
+	slow := strings.Repeat("x", 45)
+	for _, g := range []*Grammar{
+		New("One").Token("TOP", Alt(Lit("a"), Re(`(?:x|xx)+y`))),
+		New("Two").Token("TOP", Alt(Lit("a"), Re(`£\d+`), Re(`(?:x|xx)+y`))),
+		New("Three").Token("TOP", Alt(Re(`£\d+`), Lit("a"), Re(`\bp`))),
+	} {
+		for _, text := range []string{"a " + slow, "aaaa" + slow, "££a" + slow, "£1" + slow, slow, "a £1 p a £2 pa", "no", ""} {
+			in := []rune(text)
+			sc, each := g.scanner("TOP", in), g.scanner("TOP", in)
+			byEach := func(at int) int {
+				for ; at <= each.last; at++ {
+					if at < len(in) && each.s.has(in[at]) {
+						return at
+					}
+					for i := range each.s.res {
+						if each.nextRe(i, at) == at {
+							return at
+						}
+					}
+				}
+				return at
+			}
+			for at := 0; at <= sc.last; at++ {
+				got, want := sc.next(at), byEach(at)
+				if got != want || !slices.Equal(sc.from, each.from) || !slices.Equal(sc.stuck, each.stuck) {
+					t.Fatalf("%s: %q: next(%d) = %d, having asked from %v, stuck %v; want %d, %v, %v",
+						g.Name(), text, at, got, sc.from, sc.stuck, want, each.from, each.stuck)
+				}
+				at = got
+			}
+		}
+	}
+}
+
 // TestBranchStartsDontGrow checks that a search's state doesn't grow with
 // the alternations made elsewhere in the program: they were once kept on
 // the state by a number counted across every grammar, so that after

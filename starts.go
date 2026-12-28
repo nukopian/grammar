@@ -346,8 +346,17 @@ func (c *scan) next(at int) int {
 	}
 	end := c.last + 1
 	if c.re {
+		// The character first: a regex searches the rest of the text, and
+		// may run to its timeout, so it's asked only when it has to be.
+		if at < len(c.in) && c.s.has(c.in[at]) {
+			return at
+		}
 		for i := range c.s.res {
-			end = min(end, c.nextRe(i, at))
+			hit := c.nextRe(i, at)
+			if hit == at {
+				return at
+			}
+			end = min(end, hit)
 		}
 	}
 	in := c.in[:min(end, len(c.in))]

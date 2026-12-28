@@ -95,7 +95,20 @@ faster by most of what the profile allows, and no other benchmark is slower.
   ba5a95c8e4b44b42f9457df8cc73fc08035c6f73: every pipeline stage's is the same
   over 29,597 ads, and so are all 120,439 facts and 12,706 checks in the
   952,836 lines of its samples.
-- **The wash-up** found no fault in it. Every search and error report was the
+- **The wash-up** found no fault in it, but missed one: see the next point. Every search and error report was the
   same as v0.10.1's on 45,000 made-up texts, for nine grammars, some starting
   with several regexes, or with a regex or a character. `TestNextStarts` had
   none of that last kind, so it has two now.
+- **A fault found after the wash-up,** before any release had it. Copilot,
+  reviewing this record, asked for a test of a grammar that can start with a
+  character or a slow regex. The scan asked the regexes where they next match
+  before it looked at the character it was on, so `Find` for `'a'` or
+  `(?:x|xx)+y`, on "a" and 45 x's, ran the regex to its timeout twice: 202
+  ms, where v0.10.1 took under 1. A regex that wasn't slow still searched the
+  rest of the text for nothing, taking 17 µs, not 9, on 5 KB with the match
+  at its start. Results and errors were the same, which is why nothing had
+  noticed: every check until then compared what was found, not what was asked.
+  The scan now looks at the character first, and `TestNextAsksNoMore` checks
+  that each regex is asked from the same places as going position by position.
+  The gains above are unchanged, and jdc-lab's whole output, compared again
+  with v0.10.1's, is still the same.
