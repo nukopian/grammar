@@ -54,18 +54,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0051. A search skips to its next start sooner
-
-**Serves:** speed
-
-**Size:** S (2)
-
-`Find`, `FindAll` and `Split` ask of each position in turn whether a match can
-start there, which is half the time a native search for pay in a 4 KB posting
-takes. One loop that goes to the next start would give the same results
-sooner. The
-[record](docs/changes/2026-0051-a-search-skips-to-its-next-start.md) has the
-plan.
+Nothing yet.
 
 ## Next
 
@@ -87,12 +76,11 @@ promoted to Later or Next with its id, or dropped.
 
 **Size:** L (5)
 
-**Depends on:** 2026-0051
-
-Reading a text into runes, and checking it's in NFC, is about a third of the
-same search, and most of what it allocates. Where every match must start with
-one of a few characters, looking for them in the string first would save most
-of it. Lookbehinds, anchors, word boundaries, regexes and positions all read
-the runes, so it's worth profiling again after 2026-0051 before deciding.
+Reading a text into runes, and checking it's in NFC, is about 7 of the 12 µs
+that a native search for pay in a 4 KB posting takes since 2026-0051, and most
+of what it allocates. Where every match must start with one of a few
+characters, looking for them in the string first would save most of it. But
+lookbehinds, anchors, word boundaries, regexes and positions all read the
+runes, so the risk is much greater, and it helps fewer grammars.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions

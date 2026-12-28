@@ -1,6 +1,6 @@
 # 2026-0051. A search skips to its next start sooner
 
-**Status:** in progress, done on its branch
+**Status:** shipped, unreleased
 
 **Decisions:** None.
 
@@ -8,6 +8,8 @@
 
 **Started:** 2026-12-28, on the branch
 `experiment/2026-0051-skip-to-the-next-start`
+
+**Finished:** 2026-12-28
 
 ## The plan
 
@@ -89,3 +91,5 @@ faster by most of what the profile allows, and no other benchmark is slower.
   the results at 22 percent; and the scan at 17, about 2 µs. Against
   Participle's 5.4 µs with its generated lexer, the reading is all that's
   left to gain.
+- **What's left:** jdc-lab's tests pass against this, but its full output
+  hasn't been compared. That's for the wash-up before the next release.
