@@ -2278,16 +2278,16 @@ struct, and finding it at the end of a 4 KB posting, took:
 
 | | Parsing | Allocations | Finding | Allocations |
 |---|---|---|---|---|
-| Participle, its lexer made of regexes | 5.6 µs | 91 | 11.4 µs | 141 |
-| Participle, its lexer generated | 3.3 µs | 82 | 5.4 µs | 117 |
-| grammar, `Parse` and `To` | 8.5 µs | 142 | 21.9 µs | 281 |
-| grammar, `ParseNative` and `ToNative` | 2.3 µs | 30 | 12.1 µs | 44 |
+| Participle, its lexer made of regexes | 5.6 µs | 91 | 11.5 µs | 141 |
+| Participle, its lexer generated | 3.4 µs | 82 | 5.4 µs | 117 |
+| grammar, `Parse` and `To` | 8.5 µs | 142 | 22.1 µs | 281 |
+| grammar, `ParseNative` and `ToNative` | 2.3 µs | 30 | 12.2 µs | 44 |
 
 Most of grammar's time in the first parse goes on building the match as
 scalar data, and then reading that into the struct, which a [native
 match](#native-matches) doesn't do. In the finding, most of what's left is
 reading the posting. On a query language, the kind of text Participle is
-for, a native match takes 17.7 µs, against Participle's 30.0 µs, or 16.5 µs
+for, a native match takes 17.9 µs, against Participle's 30.1 µs, or 16.7 µs
 with its generated lexer. That lexer comes from an experimental command,
 and the guide says what it asks of you.
 The guide's [A grammar or a parser

@@ -7005,15 +7005,15 @@ end of a 4 KB posting:
 
 | | Parsing | Allocations | Finding | Allocations |
 |---|---|---|---|---|
-| Participle, as above | 5.6 µs | 91 | 11.4 µs | 141 |
-| Participle, generated lexer | 3.3 µs | 82 | 5.4 µs | 117 |
-| grammar, as above | 8.5 µs | 142 | 21.9 µs | 281 |
-| grammar, native match | 2.3 µs | 30 | 12.1 µs | 44 |
+| Participle, as above | 5.6 µs | 91 | 11.5 µs | 141 |
+| Participle, generated lexer | 3.4 µs | 82 | 5.4 µs | 117 |
+| grammar, as above | 8.5 µs | 142 | 22.1 µs | 281 |
+| grammar, native match | 2.3 µs | 30 | 12.2 µs | 44 |
 
 Taking each at its quickest, grammar is about 1.4 times as fast at parsing
 pay, and Participle a little over twice as fast at finding it. These are
-medians of eight runs on an Apple M2, with Go 1.26 and Participle v2.1.4,
-on 2026-12-28, and the benchmarks are beside the program.
+medians of eight runs on an Apple M2, with Go 1.26, Participle v2.1.4 and
+grammar v0.10.2, on 2026-12-28, and the benchmarks are beside the program.
 
 ### A query language, parsed both ways
 
@@ -7283,10 +7283,10 @@ pay, with grammar's match native:
 
 | Query | Participle, as above | Participle, generated lexer | grammar |
 |---|---|---|---|
-| `FIND jobs` | 2.06 µs | 1.39 µs | 1.41 µs |
-| three tests, no brackets | 26.7 µs | 13.9 µs | 14.8 µs |
-| the one above | 30.0 µs | 16.5 µs | 17.7 µs |
-| 50 tests in brackets | 370 µs | 190 µs | 214 µs |
+| `FIND jobs` | 2.08 µs | 1.40 µs | 1.43 µs |
+| three tests, no brackets | 26.8 µs | 14.1 µs | 15.0 µs |
+| the one above | 30.1 µs | 16.7 µs | 17.9 µs |
+| 50 tests in brackets | 373 µs | 193 µs | 218 µs |
 | **Allocations,** the one above | 362 | 323 | 174 |
 
 As written above, Participle takes 1.5 to 1.8 times as long as grammar, and

@@ -159,6 +159,23 @@ Done, with the guide's section kept on the branch until Iain agreed, on
   pay comparison; and three of the trips above, each where the guide teaches
   the feature. The generated lexers are test files, so a reader runs the
   program without them.
+- **Run again for v0.10.2,** later on 2026-12-28, once 2026-0051 had made
+  searching quicker, so that the guide's figures and the reference's all come
+  from one run of the version released. Same machine and method, eight rounds
+  in turn, with the allocations unchanged:
+
+  | | Participle | Participle, generated lexer | grammar, `Parse` and `To` | grammar, native |
+  |---|---|---|---|---|
+  | Parsing pay | 5.60 µs | 3.35 µs | 8.50 µs | 2.33 µs |
+  | Finding it in 4 KB | 11.5 µs | 5.40 µs | 22.1 µs | 12.2 µs |
+  | The shortest query | 2.08 µs | 1.40 µs | | 1.43 µs |
+  | The flat one | 26.8 µs | 14.1 µs | | 15.0 µs |
+  | The nested one | 30.1 µs | 16.7 µs | | 17.9 µs |
+  | 50 tests | 373 µs | 193 µs | | 218 µs |
+
+  Finding pay is all that moved: it takes a little over twice as long as
+  Participle's quickest, where it took four times. The rest is within about 2
+  percent of the first run, and says the same.
 
 ## Bug reports for Participle
 

@@ -91,5 +91,7 @@ faster by most of what the profile allows, and no other benchmark is slower.
   the results at 22 percent; and the scan at 17, about 2 µs. Against
   Participle's 5.4 µs with its generated lexer, the reading is all that's
   left to gain.
-- **What's left:** jdc-lab's tests pass against this, but its full output
-  hasn't been compared. That's for the wash-up before the next release.
+- **In jdc-lab,** its whole output was compared between v0.10.1 and this, at
+  ba5a95c8e4b44b42f9457df8cc73fc08035c6f73: every pipeline stage's is the same
+  over 29,597 ads, and so are all 120,439 facts and 12,706 checks in the
+  952,836 lines of its samples.
