@@ -147,14 +147,160 @@ Done, with the guide's section kept on the branch until Iain agreed, on
   takes about four times as long, not twice. The README, the guide and the
   reference now say so.
 - **Two bugs in the generator,** found because the pay's lexer needed what
-  they break. A literal that's one character outside ASCII, such as `£`, is
-  compared with a single byte, so it never matches. And `.` never matches the
-  last character of a text. The rules became `[£₤]` and `[^\r\n]`, which match
-  the same here, and `TestGeneratedAgrees` compares the two lexers over 50,000
-  made-up texts. The first timing of the finding, 3.6 µs, was thrown away: the
-  lexer had failed at the posting's last full stop. Neither bug has been
-  reported to Participle yet.
+  they break. A literal with a character outside ASCII, such as `£`, is
+  measured in characters where the code it writes counts bytes, so it never
+  matches. And `.` never matches the last character of a text. The rules
+  became `[£₤]` and `[^\r\n]`, which match the same here, and
+  `TestGeneratedAgrees` compares the two lexers over 50,000 made-up texts. The
+  first timing of the finding, 3.6 µs, was thrown away: the lexer had failed
+  at the posting's last full stop. Reports of both are drafted
+  [below](#bug-reports-for-participle), and not sent.
 - **In the guide:** the query, both programs and the measurements, after the
   pay comparison; and three of the trips above, each where the guide teaches
   the feature. The generated lexers are test files, so a reader runs the
   program without them.
+
+## Bug reports for Participle
+
+Drafted on 2026-12-28, and not sent: Iain decides whether they are, and as
+issues or pull requests. Writing them showed that both faults go further than
+the pay's lexer had. Both are in v2.1.4 and in Participle's `master` at
+45edeaf37058c854eb1c78ab5a10db5f0fab70bf, each case below was run on both,
+and a search of its issues and pull requests on that day found neither. The
+fixes they suggest were tried in a copy of `master`: every case then gave what
+the regex lexer gives, and Participle's own lexer tests passed.
+
+### Report 1: literals outside ASCII
+
+````markdown
+**Title:** Generated lexer never matches literals containing non-ASCII characters
+
+A literal containing a character outside ASCII matches with the regex lexer, but not with the lexer from `participle gen lexer`.
+
+Seen with v2.1.4 (bcbb39153e17f8018257f17aba8eac628d396b64) and master (45edeaf37058c854eb1c78ab5a10db5f0fab70bf), Go 1.26.
+
+**To reproduce**
+
+```bash
+echo '{"Root": [{"name": "Pound", "pattern": "£"}]}' | participle gen lexer main --name Gen > gen.go
+```
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/alecthomas/participle/v2/lexer"
+)
+
+func main() {
+	regex := lexer.MustSimple([]lexer.SimpleRule{{Name: "Pound", Pattern: `£`}})
+	for _, text := range []string{"£"} {
+		for _, def := range []lexer.Definition{regex, GenLexer} {
+			lex, err := def.Lex("", strings.NewReader(text))
+			if err != nil {
+				panic(err)
+			}
+			tokens, err := lexer.ConsumeAll(lex)
+			fmt.Printf("%q %v\n", tokens, err)
+		}
+	}
+}
+```
+
+The first line is the regex lexer, the second the generated one:
+
+```
+["£" "<EOF>"] <nil>
+[] 1:1: invalid input text "£"
+```
+
+Other literals I tried:
+
+| Pattern | Generated lexer |
+|---|---|
+| `café` | doesn't match "café" |
+| `(?i)é` | doesn't match "é" or "É" |
+| `é` | doesn't match "é", but does match the first byte of "門", and splits the character |
+| `€` | doesn't compile: `'€' (untyped rune constant 8364) overflows byte` |
+
+**Cause**
+
+In `cmd/participle/gen_lexer_cmd.go`, both the fast path for a single literal and `case syntax.OpLiteral` take the literal's length with `utf8.RuneCountInString`, but the generated code uses it as a number of bytes: `s[p:p+n]`, `s[p] == '£'` and `return p+n`.
+
+**Possible fix**
+
+Use the length in bytes in both places:
+
+```go
+n := len(string(re.Rune))
+```
+
+With that, every case above gives the same result as the regex lexer, and the tests under `lexer/` pass. It wouldn't cover a case-insensitive match between characters whose encodings differ in length, such as `(?i)k` and the Kelvin sign (U+212A).
+
+**Workaround:** for one character, a class with a second member, such as `[£₤]`.
+````
+
+### Report 2: a dot at the end of the input
+
+````markdown
+**Title:** Generated lexer: `.` doesn't match the last character of the input, and can panic
+
+In a lexer from `participle gen lexer`, `.` fails on the last character of the input, with or without `(?s)`. If there's no character left for it, it can index past the end of the input and panic. The regex lexer does neither.
+
+Seen with v2.1.4 (bcbb39153e17f8018257f17aba8eac628d396b64) and master (45edeaf37058c854eb1c78ab5a10db5f0fab70bf), Go 1.26.
+
+**To reproduce**
+
+```bash
+echo '{"Root": [{"name": "Comment", "pattern": "#.*"}]}' | participle gen lexer main --name Gen > gen.go
+```
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/alecthomas/participle/v2/lexer"
+)
+
+func main() {
+	regex := lexer.MustSimple([]lexer.SimpleRule{{Name: "Comment", Pattern: `#.*`}})
+	for _, text := range []string{"# hi"} {
+		for _, def := range []lexer.Definition{regex, GenLexer} {
+			lex, err := def.Lex("", strings.NewReader(text))
+			if err != nil {
+				panic(err)
+			}
+			tokens, err := lexer.ConsumeAll(lex)
+			fmt.Printf("%q %v\n", tokens, err)
+		}
+	}
+}
+```
+
+The first line is the regex lexer, the second the generated one:
+
+```
+["# hi" "<EOF>"] <nil>
+[] 1:4: invalid input text "i"
+```
+
+So a comment on the last line of a file with no newline after it loses its last character.
+
+With the pattern `#.`, the input "#a" isn't matched, and the input "#" panics: `index out of range [1] with length 1`. The regex lexer returns an "invalid input text" error for "#".
+
+**Cause**
+
+In `cmd/participle/gen_lexer_cmd.go`, `case syntax.OpAnyCharNotNL` and `case syntax.OpAnyChar` write code that reads `s[p]` first, and checks the length afterwards with `if len(s) <= p+n { return -1 }`. That check comes too late to stop the read, and it also refuses a character that ends exactly at the end of the input.
+
+**Possible fix**
+
+In both cases, write `if len(s) <= p { return -1 }` before the character is read, as `OpCharClass` does, and drop the later length check, keeping the one for `\n`. With that, every case above gives the same result as the regex lexer, and the tests under `lexer/` pass.
+
+**Workaround:** `[^\r\n]` in place of `.`, where `\r` needn't match. `[^\n]` isn't enough, as Go's `regexp/syntax` simplifies it to `.`.
+````
