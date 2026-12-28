@@ -54,7 +54,18 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
+### 2026-0051. A search skips to its next start sooner
+
+**Serves:** speed
+
+**Size:** S (2)
+
+`Find`, `FindAll` and `Split` ask of each position in turn whether a match can
+start there, which is half the time a native search for pay in a 4 KB posting
+takes. One loop that goes to the next start would give the same results
+sooner. The
+[record](docs/changes/2026-0051-a-search-skips-to-its-next-start.md) has the
+plan.
 
 ## Next
 
@@ -69,18 +80,6 @@ Nothing yet.
 An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
-
-### 2026-0051. A search skips to its next start sooner
-
-**Added:** 2026-12-28
-
-**Size:** S (2)
-
-`Find`, `FindAll` and `Split` ask of each position in turn whether a match
-can start there. For pay in a 4 KB posting, that's half the time a native
-search takes, about 11 of 22 µs, where a plain loop over the same characters
-takes 1.3 to 2.5. One loop that goes to the next start would give the same
-results.
 
 ### 2026-0052. A search looks for its start before making runes
 

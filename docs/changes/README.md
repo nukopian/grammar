@@ -79,6 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [A search skips to its next start sooner](2026-0051-a-search-skips-to-its-next-start.md)
+  (roadmap 2026-0051), in progress
 - [Structured parsing against Participle](2026-0050-structured-parsing-against-participle.md)
   (roadmap 2026-0050), shipped, unreleased
 - [Parsing leaves an action's own data alone](2026-0049-parsing-leaves-an-actions-data-alone.md)
