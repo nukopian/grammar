@@ -6431,8 +6431,8 @@ the end of each match. That's a decision too, as pay in another
 currency would need another loop. grammar's `FindAll` searches, and
 works out for itself where a match can start.
 
-On **speed**, Participle is between two and three times as fast at both
-jobs; the reference's [Speed](REFERENCE.md#speed) has the measurements,
+On **speed**, Participle is about one and a half times as fast at parsing,
+and between two and three times at finding; the reference's [Speed](REFERENCE.md#speed) has the measurements,
 and the benchmarks are beside the program. Most of grammar's extra time
 goes on building the match as data you can read by name.
 

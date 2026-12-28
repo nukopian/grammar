@@ -880,7 +880,8 @@ func (g *Grammar) runState(st *state, from int, whole bool, o options) *mnode {
 
 // ParseErr is Parse, but when the text doesn't match it also returns a
 // *ParseError, saying where the parse got furthest and what it expected
-// there. Working that out costs a little, so Parse doesn't.
+// there. Working that out means matching the text again, so it costs
+// nothing when the text matches, and Parse never does it.
 func (g *Grammar) ParseErr(text string, opts ...Option) (*scalar.SV, error) {
 	return g.parseErr(text, true, opts)
 }
@@ -893,8 +894,6 @@ func (g *Grammar) SubparseErr(text string, opts ...Option) (*scalar.SV, error) {
 
 func (g *Grammar) parseErr(text string, whole bool, opts []Option) (match *scalar.SV, err error) {
 	o, in := g.prepare(opts), []rune(nfc(text))
-	st := g.newState(in)
-	st.tr = &tracker{}
 	defer func() {
 		if e := limitErr(recover()); e != nil {
 			match, err = noMatch(), e
@@ -905,12 +904,49 @@ func (g *Grammar) parseErr(text string, whole bool, opts []Option) (match *scala
 		e.From = len(in)
 		return noMatch(), e
 	}
+	// A traced parse is tracked from the start: it's written once, and shows
+	// every branch tried, where Parse skips those it can see won't match.
+	if trackLate && o.trace == nil {
+		if m := g.untracked(in, whole, o); m != nil {
+			return m, nil
+		}
+	}
+	// The text doesn't match, or reached a limit: this says why, or where.
+	// It could match now, if an assertion's function doesn't always answer
+	// the same, and then that's the answer.
+	st := g.newState(in)
+	st.tr = &tracker{}
 	if m := g.runState(st, o.pos, whole, o); m != nil {
 		return st.result(m), nil
 	}
 	e := newParseError(g.name, in, st.tr.far, st.tr.exp)
 	e.From = o.pos
 	return noMatch(), e
+}
+
+// trackLate has ParseErr and SubparseErr match without tracking failures
+// first, as most texts match and tracking makes a parse take half as long
+// again. Tests turn it off to check that it changes no result.
+var trackLate = true
+
+// untracked is Parse's match, or Subparse's, of in, or nil if there's none
+// or a limit was reached. Only matching's limits are taken for that: a
+// panic from an action is the caller's.
+func (g *Grammar) untracked(in []rune, whole bool, o options) *scalar.SV {
+	st := g.newState(in)
+	defer g.done(st)
+	m := func() (m *mnode) {
+		defer func() {
+			if limitErr(recover()) != nil {
+				m = nil
+			}
+		}()
+		return g.runState(st, o.pos, whole, o)
+	}()
+	if m == nil {
+		return nil
+	}
+	return st.result(m)
 }
 
 // limitErr turns running out of steps or depth, recovered from a panic, into

@@ -239,9 +239,15 @@ func TestParamsBacktrackAndShare(t *testing.T) {
 // as nested brackets, $open [ <nest($open)> | \w ]*, need. One given
 // nothing to match first does recurse, and reaches DepthLimit.
 func TestParamsRecurse(t *testing.T) {
-	g := MustCompile(`grammar G { token TOP { <n('(')> | <n('')> }; token n($o) { $o <n($o)>? \w } }`)
+	g := MustCompile(`grammar G { token TOP { <n('')> }; token n($o) { $o <n($o)>? \w } }`)
 	if _, err := g.ParseErr("((ab"); err == nil || !strings.Contains(err.Error(), "match too deep") {
 		t.Errorf("ParseErr = %v, want a DepthLimitError", err)
+	}
+	// Where a branch before it matches, neither Parse nor ParseErr gets to
+	// it, though tracking failures would.
+	g = MustCompile(`grammar G { token TOP { <n('(')> | <n('')> }; token n($o) { $o <n($o)>? \w } }`)
+	if m, err := g.ParseErr("((ab"); err != nil || m.Dump() != g.Parse("((ab").Dump() {
+		t.Errorf("ParseErr = %s, %v, want Parse's match", m.Dump(), err)
 	}
 	h := MustCompile(`grammar H { token TOP { <n('(')> }; token n($o) { $o <n($o)>? \w } }`)
 	if !h.Parse("((ab").Defined() {

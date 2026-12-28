@@ -69,8 +69,7 @@ as they are.
 
 **Why:** building scalar data is most of what `Parse` does, and actions
 need it. In a prototype, parsing pay into a struct took 2.2 µs, where
-grammar takes 12.5 today and Participle 5.5, with 2026-0046 and what
-2026-0047 saves included.
+grammar takes 8.4 today and Participle 5.5, with 2026-0046 included.
 
 **Done when** both routes give the same results on every Raku case,
 today's calls are no slower, and the comparison with Participle has been
@@ -78,7 +77,7 @@ measured again.
 
 Its questions are settled. The
 [record](docs/changes/2026-0045-native-matches-and-actions.md) has the
-answers, with what's been measured, for this item and the three after it.
+answers, with what's been measured, for this item and the two after it.
 
 ### 2026-0048. Native code assertions
 
@@ -113,22 +112,6 @@ into the struct, about 1.6 µs of a pay parse.
 the comparison with Participle has been measured again. D6 in
 2026-0045's [record](docs/changes/2026-0045-native-matches-and-actions.md)
 has the one exception.
-
-### 2026-0047. `ParseErr` tracks failures only once there is one
-
-**Serves:** speed. **Size:** S (2)
-
-**What:** `ParseErr` and `SubparseErr` match as `Parse` and `Subparse` do,
-and match again, tracking failures, only if the text doesn't match, as
-`FindErr` does.
-
-**Why:** tracking takes a third of a pay parse, 12.5 µs against 8.4, even
-when the text matches. Programs gain without changing a line.
-
-**Done when** the matches and errors are the same as before, and the
-benchmarks show the gain, and what failures cost. D7 in 2026-0045's
-[record](docs/changes/2026-0045-native-matches-and-actions.md) has why
-that's a fair price.
 
 ## Later
 

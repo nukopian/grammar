@@ -11,7 +11,17 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
-Nothing yet.
+- **`ParseErr` and `SubparseErr` are as quick as `Parse` when the text
+  matches,** about twice as quick as they were: parsing pay took 5.1 µs,
+  not 9.7, and 85 allocations, not 223. They track failures only once
+  there is one, by matching the text again, so a text that doesn't match
+  takes about a fifth longer, and one that reaches `StepLimit` about half
+  as long again. A code assertion's function may be called again at the
+  same place. The matches and errors are the same, but for one: where `Parse`
+  matches a text without trying a branch that would reach `StepLimit` or
+  `DepthLimit`, `ParseErr` tried it and gave the limit's error, and now
+  gives the match (roadmap 2026-0047;
+  [record](docs/changes/2026-0047-parseerr-tracks-lazily.md)).
 
 ## v0.9.0 (2026-12-28)
 
