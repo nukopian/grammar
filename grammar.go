@@ -723,10 +723,7 @@ func (g *Grammar) find(text string, opts []Option) *scalar.SV {
 // findIn is the first match in st's text, or nil.
 func (g *Grammar) findIn(st *state, o options) *mnode {
 	sc := g.scanner(o.rule, st.in)
-	for from := o.pos; from <= sc.last; from++ {
-		if !sc.can(from) {
-			continue
-		}
+	for from := sc.next(o.pos); from <= sc.last; from = sc.next(from + 1) {
 		if m := g.runState(st, from, false, o); m != nil {
 			return m
 		}
@@ -766,11 +763,7 @@ func (g *Grammar) findAllIn(st *state, o options, found func(*mnode)) {
 	// come in order of where they start, one from each position, so a
 	// match is inside an earlier one exactly when it ends by then.
 	end := -1
-	for from := o.pos; from <= sc.last; {
-		if !sc.can(from) {
-			from++
-			continue
-		}
+	for from := sc.next(o.pos); from <= sc.last; from = sc.next(from) {
 		m := g.runState(st, from, false, o)
 		if m == nil {
 			from++
@@ -800,11 +793,7 @@ func (g *Grammar) Split(text string, opts ...Option) *scalar.AV {
 	st := g.newState(in)
 	defer g.done(st)
 	from := min(o.pos, len(in))
-	for at := from; at <= sc.last; {
-		if !sc.can(at) {
-			at++
-			continue
-		}
+	for at := sc.next(from); at <= sc.last; at = sc.next(at) {
 		m := g.runState(st, at, false, o)
 		if m == nil {
 			at++
@@ -1085,11 +1074,8 @@ func (g *Grammar) limitWhere(e error, text string, opts []Option, all bool) (whe
 	sc := g.scanner(o.rule, in)
 	st := g.newState(in)
 	st.tr = &tracker{}
-	for from := o.pos; from <= sc.last; {
-		var m *mnode
-		if sc.can(from) {
-			m = g.runState(st, from, false, o)
-		}
+	for from := sc.next(o.pos); from <= sc.last; from = sc.next(from) {
+		m := g.runState(st, from, false, o)
 		switch {
 		case m == nil || all && o.overlap:
 			from++
@@ -1129,10 +1115,8 @@ func (g *Grammar) whyNotFound(text string, opts []Option) *ParseError {
 			best = newParseError(g.name, in, st.tr.far, st.tr.exp).searched(in, from)
 		}
 	}
-	for from := o.pos; from <= len(in); from++ {
-		if sc.can(from) {
-			try(from)
-		}
+	for from := sc.next(o.pos); from <= len(in); from = sc.next(from + 1) {
+		try(from)
 	}
 	if best == nil {
 		try(o.pos)

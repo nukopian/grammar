@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dlclark/regexp2"
 	"github.com/nukopian/scalar"
 )
 
@@ -57,6 +58,74 @@ func TestStartsChangeNothing(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// canStart says whether a match can start at position at, asking the starts of
+// that position alone, as a scan's next doesn't.
+func canStart(c scan, at int) bool {
+	if at > c.last {
+		return false
+	}
+	if c.all || at < len(c.in) && c.s.has(c.in[at]) {
+		return true
+	}
+	return slices.ContainsFunc(c.s.res, func(rx *regexp2.Regexp) bool {
+		m, err := rx.FindRunesMatchStartingAt(c.in, at)
+		return err != nil || m != nil && m.Index == at
+	})
+}
+
+// A scan's next gives the positions that canStart does, from every position of
+// every text, for every Raku case's grammar and some that start with a regex,
+// with ^ or with characters outside ASCII.
+func TestNextStarts(t *testing.T) {
+	grammars := []*Grammar{pay, payErr, shapes, New("R").Token("TOP", Re(`£\d+`)),
+		MustCompile(`grammar A { token TOP { ^ \w+ } }`), MustCompile(`grammar B { token TOP { <[é–£a]> } }`),
+		MustCompile(`grammar C { token TOP { :i É | \d } }`)}
+	texts := []string{"", "£", "a", "£1 £2 and £3", "É – é, 1", "none here", "pay: £45k – £55,000 per annum"}
+	for _, c := range rakuCases {
+		g, err := Compile(c.Src, c.uses()...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grammars = append(grammars, g)
+		for _, in := range c.Inputs {
+			if len(in) < 200 {
+				texts = append(texts, in)
+			}
+		}
+	}
+	slices.Sort(texts)
+	texts = slices.Compact(texts)
+	skipped := 0
+	for _, g := range grammars {
+		for _, text := range texts {
+			in := []rune(nfc(text))
+			all := g.scanner("TOP", in)
+			want := make([]int, len(in)+2) // the next start from each position
+			want[len(in)+1] = all.last + 1
+			cans := make([]bool, len(in)+1)
+			for at := range cans {
+				cans[at] = canStart(all, at)
+			}
+			for at := len(in); at >= 0; at-- {
+				if want[at] = want[at+1]; cans[at] {
+					want[at] = at
+				}
+			}
+			sc := g.scanner("TOP", in)
+			for at := 0; at <= sc.last; at++ {
+				got := sc.next(at)
+				if got != want[at] {
+					t.Fatalf("%s: %q: next(%d) = %d, want %d", g.Name(), text, at, got, want[at])
+				}
+				skipped += got - at
+			}
+		}
+	}
+	if skipped == 0 {
+		t.Error("nothing was skipped")
 	}
 }
 
@@ -217,10 +286,8 @@ func TestReStartsSkip(t *testing.T) {
 	in := []rune(text)
 	sc := g.scanner("TOP", in)
 	var tried []int
-	for at := 0; at <= len(in); at++ {
-		if sc.can(at) {
-			tried = append(tried, at)
-		}
+	for at := sc.next(0); at <= sc.last; at = sc.next(at + 1) {
+		tried = append(tried, at)
 	}
 	if want := []int{850, 853, 860}; !slices.Equal(tried, want) {
 		t.Errorf("tried %v, want %v", tried, want)
@@ -238,7 +305,7 @@ func TestReStartsTimeout(t *testing.T) {
 	in := []rune(strings.Repeat("a", 40) + " c")
 	sc := g.scanner("TOP", in)
 	for at := 0; at <= len(in); at++ {
-		if !sc.can(at) {
+		if sc.next(at) != at {
 			t.Fatalf("position %d skipped after the search timed out", at)
 		}
 	}

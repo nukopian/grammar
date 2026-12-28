@@ -34,6 +34,10 @@ type starts struct {
 	// it's been worked out; see table.
 	ascii  [2]uint64
 	tabled bool
+
+	// one is the only character a match can start with, if there is just one,
+	// or 0: comparing with it is quicker than the table.
+	one rune
 }
 
 // startsTable turns on starts' table of ASCII characters, so tests can
@@ -62,6 +66,11 @@ func (s *starts) table() {
 		}
 	}
 	s.tabled = true
+	if !s.any && len(s.preds) == 0 && len(s.runes) == 1 {
+		for r := range s.runes {
+			s.one = r
+		}
+	}
 }
 
 // addRune adds r, and with ci its other cases.
@@ -301,7 +310,7 @@ type scan struct {
 	re    bool // there are regexes to ask
 	in    []rune
 	from  []int  // where each regex was last asked from; -1 before it's asked
-	next  []int  // where it next matches, at or after from; past the end if nowhere
+	hits  []int  // where it next matches, at or after from; past the end if nowhere
 	stuck []bool // it failed, as by running past RegexTimeout: don't skip for it
 }
 
@@ -318,55 +327,75 @@ func (g *Grammar) scanner(rule string, in []rune) scan {
 		c.last = min(c.last, 0) // only the start of the text can start a match
 	}
 	if n := len(s.res); n > 0 {
-		c.from, c.next, c.stuck = make([]int, n), make([]int, n), make([]bool, n)
+		c.from, c.hits, c.stuck = make([]int, n), make([]int, n), make([]bool, n)
 		for i := range c.from {
-			c.from[i], c.next[i] = -1, -1 // not yet asked
+			c.from[i], c.hits[i] = -1, -1 // not yet asked
 		}
 	}
 	return c
 }
 
-// can reports whether a match can start at position at, as far as the
-// starts say. Positions are asked in order, as a search goes.
-func (c *scan) can(at int) bool {
-	if at > c.last {
-		return false
+// next returns the first position from at on where a match can start, as
+// far as the starts say, or one past last if there is none. Positions are
+// asked in order, as a search goes. A search spends much of its time
+// here, going past characters that can't start a match, so it goes through
+// them without a call for each, as far as the first place a regex matches.
+func (c *scan) next(at int) int {
+	if at > c.last || c.all {
+		return at
 	}
-	if c.all {
-		return true
-	}
-	if at < len(c.in) && c.s.has(c.in[at]) {
-		return true
-	}
-	return c.re && c.canRe(at)
-}
-
-// canRe reports whether a regex in the starts matches at position at.
-func (c *scan) canRe(at int) bool {
-	for i, rx := range c.s.res {
-		if c.stuck[i] {
-			return true
+	end := c.last + 1
+	if c.re {
+		for i := range c.s.res {
+			end = min(end, c.nextRe(i, at))
 		}
-		if at < c.from[i] || at > c.next[i] {
-			m, err := rx.FindRunesMatchStartingAt(c.in, at)
-			switch {
-			case err != nil:
-				// A search over the rest of the text can run past
-				// RegexTimeout where a match at one position wouldn't, so
-				// try every position, as the matcher would without it.
-				c.stuck[i] = true
-				return true
-			case m == nil:
-				c.from[i], c.next[i] = at, len(c.in)+1
-			default:
-				c.from[i], c.next[i] = at, m.Index
+	}
+	in := c.in[:min(end, len(c.in))]
+	if one := c.s.one; one != 0 {
+		for ; at < len(in); at++ {
+			if in[at] == one {
+				return at
 			}
 		}
-		if c.next[i] == at {
-			return true
+		return end
+	}
+	tabled, ascii := c.s.tabled, c.s.ascii
+	for ; at < len(in); at++ {
+		r := in[at]
+		if tabled && uint32(r) < 128 {
+			if ascii[r>>6]&(1<<(r&63)) != 0 {
+				return at
+			}
+		} else if c.s.has(r) {
+			return at
 		}
 	}
-	return false
+	return end
+}
+
+// nextRe returns the first position from at on where the regex i in the
+// starts matches, or one past the end of the text if it doesn't.
+func (c *scan) nextRe(i, at int) int {
+	if c.stuck[i] {
+		return at
+	}
+	if at < c.from[i] || at > c.hits[i] {
+		m, err := c.s.res[i].FindRunesMatchStartingAt(c.in, at)
+		c.from[i] = at
+		switch {
+		case err != nil:
+			// A search over the rest of the text can run past
+			// RegexTimeout where a match at one position wouldn't, so
+			// try every position, as the matcher would without it.
+			c.stuck[i] = true
+			return at
+		case m == nil:
+			c.hits[i] = len(c.in) + 1
+		default:
+			c.hits[i] = m.Index
+		}
+	}
+	return c.hits[i]
 }
 
 // Every match of some rules starts with ^, as one reading a line's

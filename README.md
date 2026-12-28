@@ -142,8 +142,8 @@ recipes that use every function and method, each run as a test, see the
   Participle at its quickest, with a lexer from its experimental generator,
   and a query language at about the same speed. But read as scalar data it's
   slower than Participle at parsing pay, and finding pay in a long posting
-  takes about four times as long as Participle's quickest, or more. The
-  how-to's
+  takes a little over twice as long as Participle's quickest, or about four
+  times if it's read as scalar data. The how-to's
   [A grammar or a parser generator?](docs/HOWTO.md#a-grammar-or-a-parser-generator)
   has the measurements. `grammar` is for finding out whether rules can do the
   job, and keeping them readable; port a settled rule set if you need more

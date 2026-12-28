@@ -1,6 +1,6 @@
 # 2026-0051. A search skips to its next start sooner
 
-**Status:** in progress
+**Status:** in progress, done on its branch
 
 **Decisions:** None.
 
@@ -52,3 +52,40 @@ characters are looked up in a map.
 
 **Done when** the searches give the same results, `BenchmarkFindNative` is
 faster by most of what the profile allows, and no other benchmark is slower.
+
+## What happened
+
+- **Outcome:** the searches find the same, and `BenchmarkFindNative` went from
+  21.7 µs to 12.1, a little better than the plan's 13. No benchmark got
+  slower. Medians, taken in turn on an Apple M2 with Go 1.26:
+
+  | Benchmark | Before | After |
+  |---|---|---|
+  | `BenchmarkFindNative` | 21.7 µs | 12.1 µs |
+  | `BenchmarkFindGrammar` | 31.7 µs | 21.9 µs |
+  | `BenchmarkFindAll` | 26.7 µs | 17.0 µs |
+  | `BenchmarkFindRe` | 39.3 µs | 20.7 µs |
+  | `BenchmarkFindPhrases` | 39.8 µs | 38.5 µs |
+  | `BenchmarkFindLines` | 373 µs | 358 µs |
+  | `BenchmarkFindRules` | 301 µs | 294 µs |
+  | `BenchmarkFindProse` | 275 µs | 275 µs |
+  | `BenchmarkFindAnchored` | 152 µs | 152 µs |
+
+  Allocations are the same throughout.
+- **Changed from the plan:** regexes were to keep the old way. But a scan
+  already knows where each next matches, so the loop runs as far as the
+  nearest of those, and the search for a grammar that's one `Re` takes half
+  the time. A regex that has timed out still skips nothing.
+- **One starting character:** comparing with it, rather than looking in the
+  table, took about 1.2 µs more off the pay search, some 9 percent. It was
+  kept: it's a few lines, and pay in one currency is a common case.
+- **The tests:** `TestNextStarts` compares the scan with asking the starts of
+  each position alone, from every position of every text. A bug planted in
+  each of its three paths (the regexes, the one character and the table) made
+  it fail. Nothing calls `can` any more, so it's gone, and its test's version
+  is written without the scan's memory of where a regex next matches.
+- **For 2026-0052:** the profile now has reading the text into runes and
+  checking it's in NFC at 61 percent, about 7 µs of 12; matching and building
+  the results at 22 percent; and the scan at 17, about 2 µs. Against
+  Participle's 5.4 µs with its generated lexer, the reading is all that's
+  left to gain.

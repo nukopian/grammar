@@ -252,11 +252,15 @@ change, so they don't add up to today's: those are in the reference's
 `Find` and `FindAll` work out, from the grammar, every character a match
 could start with, and skip positions where none does. A pay grammar can
 only start at a `£`, so a search for pay in a 4 KB posting skips almost
-everything, and takes about 26 µs (`BenchmarkFindAll`); trying the grammar
+everything, and takes about 17 µs (`BenchmarkFindAll`); trying the grammar
 at every position took 1.6 ms. The characters are kept as a table of the
 ASCII ones as well, worked out once, so most positions are a lookup
 (`startsTable`; `TestStartsTableChangesNothing` checks the table says
-what the starts do). The starts are worked out once for each rule searched
+what the starts do). A search goes from one start to the next in a single
+loop, the scan's `next`, with no call for each character, and where a match
+can start with only one character, it compares with that (roadmap 2026-0051;
+`TestNextStarts` checks it against asking each position alone). Asking at
+each position instead, the same search took 27 µs. The starts are worked out once for each rule searched
 for, and kept until a grammar changes, so a program that searches one
 grammar for several rules in turn, with `Rule`, works each rule's out
 once. Until 2026-11-03 only the last rule's were kept, and searching
@@ -266,7 +270,7 @@ each line of a rota for four rules in turn (`BenchmarkFindRules`) took
 common words, which can start almost anywhere, gains less: about twice as fast. A grammar that starts
 with `Re` asks regexp2 where the pattern next matches, and skips every
 position before it: searching that posting for `Re(£\d[\d,]*(?:k\b)?)`
-takes about 40 µs (`BenchmarkFindRe`), where trying it at every position
+takes about 21 µs (`BenchmarkFindRe`), where trying it at every position
 took 440 µs. Where the start can't be worked out, as for a grammar that
 can match empty text, or an `Re` pattern that can, or that uses `\G`,
 nothing is skipped. The results are the same either way:

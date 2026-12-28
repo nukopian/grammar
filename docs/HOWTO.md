@@ -7005,13 +7005,13 @@ end of a 4 KB posting:
 
 | | Parsing | Allocations | Finding | Allocations |
 |---|---|---|---|---|
-| Participle, as above | 5.6 µs | 91 | 11.3 µs | 141 |
+| Participle, as above | 5.6 µs | 91 | 11.4 µs | 141 |
 | Participle, generated lexer | 3.3 µs | 82 | 5.4 µs | 117 |
-| grammar, as above | 8.5 µs | 142 | 31.4 µs | 281 |
-| grammar, native match | 2.3 µs | 30 | 21.6 µs | 44 |
+| grammar, as above | 8.5 µs | 142 | 21.9 µs | 281 |
+| grammar, native match | 2.3 µs | 30 | 12.1 µs | 44 |
 
 Taking each at its quickest, grammar is about 1.4 times as fast at parsing
-pay, and Participle about four times as fast at finding it. These are
+pay, and Participle a little over twice as fast at finding it. These are
 medians of eight runs on an Apple M2, with Go 1.26 and Participle v2.1.4,
 on 2026-12-28, and the benchmarks are beside the program.
 

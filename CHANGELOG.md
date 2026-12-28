@@ -11,11 +11,19 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+- **`Find`, `FindAll` and `Split` are quicker where a match can start in few
+  places,** as they now go straight to the next one instead of asking at each
+  character. Finding pay in a 4 KB posting takes 36% less time, or 44% less
+  as a native match filling a struct, and 47% less for a grammar that's one
+  `Re`. A grammar that can start almost anywhere gains little. What's found is
+  the same (roadmap 2026-0051;
+  [record](docs/changes/2026-0051-a-search-skips-to-its-next-start.md)).
 - **The guide compares grammar with Participle on a query language too,** the
   kind of text Participle is for, and both comparisons now measure Participle
   with its experimental generated lexer. That corrects a claim: a native
   match parses pay about 1.4 times as fast as Participle at its quickest, not
-  more than twice, and finding pay takes about four times as long, not twice.
+  more than twice. Finding pay took four times as long, not twice, and with
+  the quicker search takes a little over twice.
   On the query, Participle at its quickest is ahead by a little (roadmap
   2026-0050;
   [record](docs/changes/2026-0050-structured-parsing-against-participle.md)).
