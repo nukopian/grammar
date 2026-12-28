@@ -185,8 +185,9 @@ they're read as Markdown.
 by fuzzing, and a pay grammar agreed with a language model's extraction
 on all 16 postings tried so far. It has since been run over thousands of
 real postings, hundreds of thousands of searches at a time, in my own
-projects, and was made faster where that showed it was slow. The API may
-still change before 1.0. What's planned is in the
+projects, and was made faster where that showed it was slow. It has also
+been used successfully on real workloads, beyond those experiments. The API
+may still change before 1.0. What's planned is in the
 [roadmap](ROADMAP.md). What it doesn't do yet is listed, with what each
 would take, in
 [Gaps and possible additions](docs/REFERENCE.md#gaps-and-possible-additions).
