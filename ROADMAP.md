@@ -34,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0045.
+commits is 2026-0007. Last id: 2026-0048.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -58,7 +58,77 @@ Nothing yet.
 
 ## Next
 
-Nothing yet.
+### 2026-0045. Native matches and actions
+
+**Serves:** speed. **Size:** L (5)
+
+**What:** a match read straight from the positions the matcher found, as
+plain Go values, with scalar data built only when it's asked for, and
+actions that are given one. `Parse`, `At`, `To` and today's actions stay
+as they are.
+
+**Why:** building scalar data is most of what `Parse` does, and actions
+need it. In a prototype, parsing pay into a struct took 2.2 µs, where
+grammar takes 12.5 today and Participle 5.5, with 2026-0046 and what
+2026-0047 saves included.
+
+**Done when** both routes give the same results on every Raku case,
+today's calls are no slower, and the comparison with Participle has been
+measured again.
+
+Its questions are settled. The
+[record](docs/changes/2026-0045-native-matches-and-actions.md) has the
+answers, with what's been measured, for this item and the three after it.
+
+### 2026-0048. Native code assertions
+
+**Serves:** speed. **Size:** M (3)
+
+**Depends on:** 2026-0045, and ships with it
+
+**What:** a code assertion, `<?{ pay($/) }>`, whose function is given a
+native match, beside today's, which is given scalar data.
+
+**Why:** an assertion builds the match so far as scalar data each time
+it's reached. jdc-lab's grammars use two, so without this the native route
+can't be tried there in full, and jdc-lab is a critical test of it.
+
+**Done when** both forms agree on every case with an assertion, and
+jdc-lab's two, reworked on this checkout, give the same output, with the
+time each way measured.
+
+### 2026-0046. Structs filled from a native match
+
+**Serves:** speed. **Size:** M (3)
+
+**Depends on:** 2026-0045
+
+**What:** a call that parses a text straight into a struct, by the rules
+`To` has, from made values, canonical values or text.
+
+**Why:** `To` first reduces a match to scalar values, then reads those
+into the struct, about 1.6 µs of a pay parse.
+
+**Done when** it gives what `To` gives wherever `To` gives a value, and
+the comparison with Participle has been measured again. D6 in
+2026-0045's [record](docs/changes/2026-0045-native-matches-and-actions.md)
+has the one exception.
+
+### 2026-0047. `ParseErr` tracks failures only once there is one
+
+**Serves:** speed. **Size:** S (2)
+
+**What:** `ParseErr` and `SubparseErr` match as `Parse` and `Subparse` do,
+and match again, tracking failures, only if the text doesn't match, as
+`FindErr` does.
+
+**Why:** tracking takes a third of a pay parse, 12.5 µs against 8.4, even
+when the text matches. Programs gain without changing a line.
+
+**Done when** the matches and errors are the same as before, and the
+benchmarks show the gain, and what failures cost. D7 in 2026-0045's
+[record](docs/changes/2026-0045-native-matches-and-actions.md) has why
+that's a fair price.
 
 ## Later
 
@@ -70,22 +140,6 @@ An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
 
-### 2026-0045. Structs filled without scalar data
-
-**Added:** 2026-12-28. **Size:** L (5)
-
-Fill a struct straight from the positions a match found, and build scalar
-data only when something reads it, to narrow the gap with Participle, which
-is between two and three times as fast. Matching a pay string takes 1.4 µs,
-building its scalar data 3.5, and filling a struct from that 3.9, where
-Participle does the whole job in 5.5. It should be possible to have it both
-ways: `Parse` and `At` as they are, and the quick way chosen by an option,
-or by a call that gives a struct, not a match. The call looks the better of
-the two, as `Parse` has to return a match whatever its options. To settle:
-what actions, which are given a match, would get.
-
-It takes up 2026-0031, dropped on 2026-12-13, now that each step has been
-measured. The reference's gap "Building a match's scalar data takes most
-of a parse" has what's been tried.
+No ideas yet.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions

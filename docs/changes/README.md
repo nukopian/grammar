@@ -79,6 +79,9 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Native matches and actions](2026-0045-native-matches-and-actions.md),
+  with the decisions for 2026-0046 to 2026-0048 (roadmap 2026-0045),
+  open
 - [Forms of a word in word lists](2026-0011-forms-of-a-word.md) (roadmap
   2026-0011), shipped in v0.9.0
 - [Each branch's declarative prefix](2026-0020-each-branchs-declarative-prefix.md),
