@@ -4,8 +4,8 @@
 
 **Decisions:** D1 settled: it lives here, beside the pay comparison. D2
 settled: a query language with `OR` and brackets. D3 settled: what's
-measured, before either side is written. D4 open: whether to measure
-Participle's generated lexer too.
+measured, before either side is written. D4 settled: Participle's generated
+lexer is measured too.
 
 **Origin:** roadmap 2026-0050
 
@@ -22,10 +22,11 @@ Participle's generated lexer too.
   tree that nests is what a parser generator is for.
 - [x] **D3.** What's measured? What the plan lists, on 2026-12-28, fixed
   before either side is written, so that the result can't choose the test.
-- [ ] **D4.** Is Participle's generated lexer measured as well? It's
-  experimental, and its README says it lexes about ten times as fast. It
-  needs Participle's own command run, and the code it writes kept here. The
-  recommendation is yes, as a row of its own, if this goes in the guide.
+- [x] **D4.** Is Participle's generated lexer measured as well? Yes, on
+  2026-12-28, as a row of its own. It's experimental, and its README says it
+  lexes about ten times as fast. It needs Participle's own command run, and
+  the code it writes kept here; but over half of Participle's time was its
+  lexer, so without it the comparison would mislead.
 
 ## The plan
 
@@ -81,27 +82,34 @@ in the guide.
 
 ## What happened
 
-So far, with D4 open:
+So far, with whether it goes in the guide still to decide:
 
 - **Both give the same tree** for 20,000 made-up queries, and refuse the same
   17,901 broken ones (`TestSameTrees`).
 - **Time,** medians of eight runs, taken in turn, on an Apple M2 with Go
   1.26:
 
-  | Query | Participle | grammar | Allocations |
+  | Query | Participle | Participle, generated lexer | grammar |
   |---|---|---|---|
-  | shortest | 2.06 µs | 1.39 µs | 33, 11 |
-  | flat | 26.6 µs | 14.7 µs | 313, 144 |
-  | nested | 29.9 µs | 17.5 µs | 362, 174 |
-  | 50 tests | 369 µs | 213 µs | 4,419, 2,221 |
+  | shortest | 2.06 µs | 1.39 µs | 1.41 µs |
+  | flat | 26.7 µs | 13.9 µs | 14.8 µs |
+  | nested | 30.0 µs | 16.5 µs | 17.7 µs |
+  | 50 tests | 370 µs | 190 µs | 214 µs |
 
-- **That isn't the last word, as D4 could turn it round.** Over half of
-  Participle's time goes on its lexer, which tries a regex for each kind of
-  token: 17.4 µs of the nested query's 29.9. If its generated lexer is ten
-  times as fast, as its README says of it, the query would take about 14 µs,
-  and Participle would be ahead by about a fifth. That's a sum, not a
-  measurement. The generator isn't in Participle's tagged release: its
-  command is a module of its own, which has to be installed from a commit.
+  As its documents first show it, Participle takes 1.5 to 1.8 times as long
+  as grammar. With its generated lexer it's the quicker of the two, by 2 to
+  12 percent. grammar allocates least: 174 times for the nested query, in 9.9
+  KB, against 362 in 27.3 KB, and 323 in 26.7 KB with the generated lexer.
+- **Why the lexer matters so much:** Participle's own tries a regex for each
+  kind of token, which took 17.4 µs of the nested query's 30. The generated
+  one took about 13 µs off that, so it's about four times as fast here, not
+  ten. Before it was measured, a sum from the README's figure had put
+  the query at 14 µs.
+- **What the generated lexer asks:** its command is a module of its own,
+  outside Participle's tagged releases, so it was built from v2.1.4's commit
+  (bcbb39153e17f8018257f17aba8eac628d396b64). It's given the lexer's rules as
+  JSON, and writes 656 lines of Go, to be made again when a rule changes. It
+  passed the same test as the rest.
 - **Errors:** both give the same line and column for all six, and say what
   was expected. Participle names its Go types ("expected PValue"), and
   grammar its rules ("expected `<value>`"). With a bracket left open,
@@ -112,8 +120,8 @@ So far, with D4 open:
   comma in the lexer, and four lines of a struct. grammar: a keyword, one
   rule, and two lines of a struct. In both, the test's value becomes a
   pointer, as it may not be there.
-- **Lines of code,** without blanks and comments: 62 with Participle, and
-  60 with grammar.
+- **Lines of code,** without blanks and comments: 62 with Participle, not
+  counting what its generator writes, and 60 with grammar.
 - **Where grammar tripped its author,** each worth a look for the guide:
   - `<x>+ % AND` is separated by `A`, not `AND`, as in Raku, where a bare
     word is taken a letter at a time. It has to be `'AND'` or `[ AND ]`. The

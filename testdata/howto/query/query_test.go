@@ -6,6 +6,17 @@ import (
 	"testing"
 )
 
+// The same parser with the lexer that Participle's experimental generator
+// writes from queryLexer's rules, in lexer_generated.go. Its command, at
+// v2.1.4's commit, was given queryLexer's JSON:
+//
+//	participle gen lexer main --name Generated < lexer.json | gofmt
+var generatedParser = buildParser(GeneratedLexer)
+
+func withGenerated(text string) (*pQuery, error) {
+	return generatedParser.ParseString("", text)
+}
+
 // The queries the benchmarks parse, fixed before either side was written.
 var queries = []struct{ name, text string }{
 	{"shortest", "FIND jobs"},
@@ -103,6 +114,9 @@ func TestSameTrees(t *testing.T) {
 		if errP == nil && asJSON(p) != asJSON(g) {
 			t.Fatalf("%q\nParticiple: %s\ngrammar:    %s", text, asJSON(p), asJSON(g))
 		}
+		if q, err := withGenerated(text); (err == nil) != (errP == nil) || err == nil && asJSON(q) != asJSON(p) {
+			t.Fatalf("%q\nParticiple:     %s %v\ngenerated lexer: %s %v", text, asJSON(p), errP, asJSON(q), err)
+		}
 		return errP == nil
 	}
 	for _, q := range queries {
@@ -155,4 +169,5 @@ func benchmark[T any](b *testing.B, parse func(string) (T, error)) {
 }
 
 func BenchmarkParticiple(b *testing.B) { benchmark(b, withParticiple) }
+func BenchmarkGenerated(b *testing.B)  { benchmark(b, withGenerated) }
 func BenchmarkGrammar(b *testing.B)    { benchmark(b, withGrammar) }

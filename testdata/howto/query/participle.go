@@ -67,15 +67,19 @@ func (b *pBool) Capture(values []string) error {
 	return nil
 }
 
-var queryParser = participle.MustBuild[pQuery](
-	participle.Lexer(queryLexer),
-	participle.Elide("Whitespace"),
-	participle.CaseInsensitive("Keyword"),
-	participle.Map(func(t lexer.Token) (lexer.Token, error) {
-		t.Value = t.Value[1 : len(t.Value)-1]
-		return t, nil
-	}, "String"),
-)
+var queryParser = buildParser(queryLexer)
+
+func buildParser(lex lexer.Definition) *participle.Parser[pQuery] {
+	return participle.MustBuild[pQuery](
+		participle.Lexer(lex),
+		participle.Elide("Whitespace"),
+		participle.CaseInsensitive("Keyword"),
+		participle.Map(func(t lexer.Token) (lexer.Token, error) {
+			t.Value = t.Value[1 : len(t.Value)-1]
+			return t, nil
+		}, "String"),
+	)
+}
 
 func withParticiple(text string) (*pQuery, error) {
 	return queryParser.ParseString("", text)
