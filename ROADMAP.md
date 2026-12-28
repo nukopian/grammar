@@ -34,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0044.
+commits is 2026-0007. Last id: 2026-0045.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -70,6 +70,21 @@ An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
 
-No ideas yet.
+### 2026-0045. Structs filled without scalar data
+
+**Added:** 2026-12-28. **Size:** L (5)
+
+Fill a struct straight from the positions a match found, and build scalar
+data only when something reads it, to narrow the gap with Participle, which
+is between two and three times as fast. Matching a pay string takes 1.4 µs,
+building its scalar data 3.5, and filling a struct from that 3.9, where
+Participle does the whole job in 5.5. It should be possible to have it both
+ways: `Parse` and `At` as they are, and the quick way chosen by an option,
+or by a call that gives a struct, not a match. To settle: which of the two,
+and what actions, which are given a match, would get.
+
+It takes up 2026-0031, dropped on 2026-12-13, now that each step has been
+measured. The reference's gap "Building a match's scalar data takes most
+of a parse" has what's been tried.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions
