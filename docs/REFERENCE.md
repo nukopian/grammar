@@ -1847,6 +1847,9 @@ order](HOWTO.md#captures-in-order) prints a title's.
 capture is inside another, which suits marking up the parts of a title,
 or seeing what a grammar left out.
 
+A [native match](#native-matches) has both as methods, `m.Caps()` and
+`m.Chunks()`.
+
 Both go by where a capture starts, then by where it ends:
 
 - A capture that matched several times comes once for each, in its own
@@ -1954,6 +1957,7 @@ They don't say why a text didn't match: call `ParseErr` when one doesn't.
 | `Match.Get` | a capture, or the first, if it matched more than once | `m.At("num")` |
 | `Match.All` | every match of a capture | `m.At("num")`, as an array |
 | `Match.Caps` | the captures in the text's order | `grammar.Caps(m)` |
+| `Match.Chunks` | the captures, with the text between them, each a `Match`, under `~` | `grammar.Chunks(m)` |
 | `Match.Made` | what the match's action returned, or a word list's canonical value | `m.At("made")` |
 | `Match.Scalar` | the match as scalar data | |
 | `Match.MarshalText` | its text, for JSON | |
@@ -2849,7 +2853,6 @@ These are gaps in the package itself, rather than in its Raku:
 | **Word lists: no fuzzy matching, or stemming of the text.** (`JoinedSpacing` covers "frontend" against "front end", `Plurals` regular English plurals, and `Forms` any other form a function can make.) | Text with misspellings, or words close in meaning to a phrase but not in the list. Until then, add them as synonyms. | Fuzzy matching belongs elsewhere: compare embeddings for near misses, and send the rest to the LLM (effort 3+). Stemming the text would need it split into words, where lists match by the character, and it matches too much. Tried with a script on the 15,857 uses of headings jdc-lab couldn't place, of 94,073: taking off -s, -ed and -ing would place 433 more, and Porter's stemmer 843, but with "Quality Assurance" read as "qualities", and "Account Management" as "accountabilities". | yes | 3+ |
 | **Word lists can't change while in use.** | Refreshing synonyms in a long-running service. | Build a new list and grammar, and swap them in with an `atomic.Pointer`. Needs no change here. | yes | 1 |
 | **The Raku-syntax parser is hand-written,** not built with the package's own builder as first planned. | Only if the syntax grows much larger. | Rewrite it as a grammar of Raku regex syntax, with actions building nodes. | yes | 3 |
-| **`Chunks` has no native form.** `Match` has [`Caps`](#captures-in-order-caps-and-chunks), but for the text between the captures you need `Parse`'s match, or `Scalar`. | Marking up text at high volumes. On 2026-12-28, going through a pay string's captures took 0.47 µs with a native match's `Caps`, 0.93 µs with `Caps`, and 1.1 µs with `Chunks`, after a parse of 1.9 µs with `ParseNative` or 4.7 µs with `Parse`. | A method on `Match` that walks `Caps` and gives the text in the gaps. Until then, `From` and `To` on each capture say where the gaps are, in runes. | yes | 1 |
 | **A limit's panic doesn't say where.** From `Parse`, `Find` and the others that panic, a `StepLimitError` or `DepthLimitError` names the grammar and the limit, not the rule that was running or the place in the text, unless they're traced with `Trace`. Those that return an error name both: `ParseErr` and `SubparseErr` from the failure tracker's stack of rules, and `FindErr` and `FindAllErr` by searching again with it. | Finding the rule that backtracks badly in a long run of `Find` or `FindAll`, without running the text again through `FindErr` or with `Trace`. | Keep the innermost rule in `state` for every match: set it in `call.match`, and put the caller's back around the continuation and on return, as the tracker does. Tried and reverted (2026-10-26): it cost `BenchmarkParse` 2.3%, `BenchmarkFindAll` 1.2% and `BenchmarkLookbehind` 4.5–6.2%, with a deferred restore or explicit ones alike, for an error that's rarely seen. Done instead while tracing ([roadmap 2026-0001's record](changes/2026-0001-a-trace-of-a-parse.md)), which keeps its own stack. [Roadmap 2026-0002's record](changes/2026-0002-limit-errors-that-say-where.md) has the measurements. | yes | 1 |
 
 The rest are about speed, and most aren't worth closing, as measured.

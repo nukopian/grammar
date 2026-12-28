@@ -3238,6 +3238,69 @@ the parts where a path is handier. The reference's [Native
 matches](REFERENCE.md#native-matches) has the details, and how much time
 they save.
 
+`Chunks` is there as well, for when you want the text between the captures.
+Each piece of it is a `Match` too, under the name `~`:
+
+<!-- recipe: ExampleMatch_Chunks -->
+```go
+g := grammar.MustCompile(`
+grammar Line {
+    token TOP   { [ <money> || . ]+ }
+    token money { '£' \d+ [ ',' \d ** 3 ]* }
+}`)
+m := g.ParseNative("Pays £45,000 to £55,000, plus £500 for a referral.")
+var bold strings.Builder
+for name, c := range m.Chunks() {
+	if name == "~" { // the text between captures
+		bold.WriteString(c.Text())
+		continue
+	}
+	bold.WriteString("**" + c.Text() + "**")
+}
+fmt.Println(bold.String())
+```
+
+```
+Pays **£45,000** to **£55,000**, plus **£500** for a referral.
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// A native match's chunks: the money in a posting's line in bold, and the
+// rest of the text as it was. A piece of text between captures is a Match
+// too, so it's read as they are, and knows its place.
+func main() {
+	g := grammar.MustCompile(`
+grammar Line {
+    token TOP   { [ <money> || . ]+ }
+    token money { '£' \d+ [ ',' \d ** 3 ]* }
+}`)
+	m := g.ParseNative("Pays £45,000 to £55,000, plus £500 for a referral.")
+	var bold strings.Builder
+	for name, c := range m.Chunks() {
+		if name == "~" { // the text between captures
+			bold.WriteString(c.Text())
+			continue
+		}
+		bold.WriteString("**" + c.Text() + "**")
+	}
+	fmt.Println(bold.String())
+}
+```
+
+</details>
+
 ### Structs, sooner
 
 `ToNative` fills a struct from a native match, as `To` does from a scalar

@@ -57,11 +57,18 @@ func nativeData(m Match, seen map[Match]*scalar.SV) *scalar.SV {
 	return sv
 }
 
-// capsText is what Caps gives, for either kind of match.
+// capsText is what Caps and Chunks give, for either kind of match.
 func capsText(m *scalar.SV) string {
 	var b strings.Builder
 	for k, c := range Caps(m) {
 		fmt.Fprintf(&b, "%s=%q ", k, c.At("~").Str())
+	}
+	for k, c := range Chunks(m) {
+		if k == "~" {
+			fmt.Fprintf(&b, "%q ", c.Str())
+		} else {
+			fmt.Fprintf(&b, "[%s=%q %v] ", k, c.At("~").Str(), c.At("from"))
+		}
 	}
 	return b.String()
 }
@@ -70,6 +77,16 @@ func nativeCapsText(m Match) string {
 	var b strings.Builder
 	for k, c := range m.Caps() {
 		fmt.Fprintf(&b, "%s=%q ", k, c.Text())
+	}
+	for k, c := range m.Chunks() {
+		if k == "~" {
+			if c.To() <= c.From() || c.Made() != nil || nativeDump(c) != c.Scalar().Dump() {
+				panic("a chunk of text isn't plain text: " + nativeDump(c))
+			}
+			fmt.Fprintf(&b, "%q ", c.Text())
+		} else {
+			fmt.Fprintf(&b, "[%s=%q %v] ", k, c.Text(), c.From())
+		}
 	}
 	return b.String()
 }
@@ -264,6 +281,9 @@ func TestNoMatchNative(t *testing.T) {
 		}
 		for range m.Caps() {
 			t.Error("a capture of no match")
+		}
+		for range m.Chunks() {
+			t.Error("a chunk of no match")
 		}
 	}
 	if all := g.FindAllNative("zzz"); all != nil {

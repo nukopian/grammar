@@ -144,6 +144,29 @@ func (m Match) Caps() iter.Seq2[string, Match] {
 	}
 }
 
+// Chunks iterates over the match in pieces, in the order they come in the
+// text: its captures, as Caps gives them, with the text between them under
+// "~", as the function Chunks does for Parse's match, and Raku's .chunks
+// does. A piece of text is a Match too, with its place, and no captures.
+func (m Match) Chunks() iter.Seq2[string, Match] {
+	return func(yield func(string, Match) bool) {
+		if m.m == nil {
+			return
+		}
+		pos := m.m.from
+		gap := func(to int) bool {
+			return to <= pos || yield("~", Match{m.src, &mnode{from: pos, to: to, sc: emptyScope}})
+		}
+		for name, c := range m.Caps() {
+			if !gap(c.m.from) || !yield(name, c) {
+				return
+			}
+			pos = c.m.to
+		}
+		gap(m.m.to)
+	}
+}
+
 // Made returns the match's made value: what its action returned, just as it
 // returned it, or, with no action, the canonical value of a word list's
 // phrase, a string. It's nil if there's neither, or if the action returned

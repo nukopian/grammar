@@ -618,6 +618,29 @@ grammar Skills {
 	// 2 Go (3 years)
 }
 
+// A native match's chunks: the money in a posting's line in bold, and the
+// rest of the text as it was. A piece of text between captures is a Match
+// too, so it's read as they are, and knows its place.
+func ExampleMatch_Chunks() {
+	g := grammar.MustCompile(`
+grammar Line {
+    token TOP   { [ <money> || . ]+ }
+    token money { '£' \d+ [ ',' \d ** 3 ]* }
+}`)
+	m := g.ParseNative("Pays £45,000 to £55,000, plus £500 for a referral.")
+	var bold strings.Builder
+	for name, c := range m.Chunks() {
+		if name == "~" { // the text between captures
+			bold.WriteString(c.Text())
+			continue
+		}
+		bold.WriteString("**" + c.Text() + "**")
+	}
+	fmt.Println(bold.String())
+	// Output:
+	// Pays **£45,000** to **£55,000**, plus **£500** for a referral.
+}
+
 // Checks given a Match: pay needs a currency or a period, and hours are
 // at most the limit passed for each, which comes as text.
 func ExampleAssertionNative_checks() {

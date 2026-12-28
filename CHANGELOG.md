@@ -27,6 +27,8 @@ release's entry when `main` is moved to it and tagged
   with `Autovivify(false).Lock()`, and it's shared, not copied, at 4.9 µs.
   A Go map of 1,000 keys, which is made into scalar data at each parse, took
   77 µs, not 57. Everything else is as quick as it was (roadmap 2026-0049).
+- **`Match` has `Chunks`,** the captures of a native match with the text
+  between them, as the function `Chunks` gives for a scalar one.
 - grammar needs scalar v0.6.8, for its `Quieted`.
 
 ## v0.10.0 (2026-12-28)
