@@ -1,6 +1,6 @@
 # 2026-0020. Each branch's declarative prefix
 
-**Status:** unreleased
+**Status:** shipped in v0.9.0
 
 **Decisions:** all settled on 2026-12-27, as recommended. D1: one branch
 for all three items. D2: Rakudo's prefixes, exactly. D3: a word list

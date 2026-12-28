@@ -1,6 +1,6 @@
 # 2026-0011. Forms of a word in word lists
 
-**Status:** unreleased
+**Status:** shipped in v0.9.0
 
 **Decisions:** all settled on 2026-12-27, as recommended. D1: the function
 is given a phrase and returns its other forms. D2: `Plurals` doesn't apply

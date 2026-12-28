@@ -11,13 +11,12 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
-- **Word lists can match other forms of their phrases:** `Forms` takes a
-  function that gives them, so "visiting clients" is found, and means
-  "visit clients", with only the latter in the list. The rules are the
-  function's, so they can be for any language. The guide's [Other forms of a
-  phrase](docs/HOWTO.md#other-forms-of-a-phrase) has one to start from
-  (roadmap 2026-0011;
-  [record](docs/changes/2026-0011-forms-of-a-word.md)).
+Nothing yet.
+
+## v0.9.0 (2026-12-28)
+
+Alternations try their branches in Raku's order, and word lists match other forms
+
 - **`|` and protos try their branches in Raku's order,** by longest
   declarative prefix, and take the first that matches, where they took the
   one whose match was longest. **A grammar can match differently:** where a
@@ -38,6 +37,13 @@ release's entry when `main` is moved to it and tagged
   inside one another in a `regex` no longer double the work at each level
   (roadmap 2026-0021;
   [record](docs/changes/2026-0020-each-branchs-declarative-prefix.md)).
+- **Word lists can match other forms of their phrases:** `Forms` takes a
+  function that gives them, so "visiting clients" is found, and means
+  "visit clients", with only the latter in the list. The rules are the
+  function's, so they can be for any language. The guide's [Other forms of a
+  phrase](docs/HOWTO.md#other-forms-of-a-phrase) has one to start from
+  (roadmap 2026-0011;
+  [record](docs/changes/2026-0011-forms-of-a-word.md)).
 - **A `regex` that a proto chose can match another way,** as in Raku, when
   what follows fails and the caller is a `regex` too. It kept its first
   match, so a grammar that matches in Raku could fail here.
