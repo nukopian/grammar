@@ -1,0 +1,313 @@
+package grammar
+
+import (
+	"cmp"
+	"iter"
+	"slices"
+
+	"github.com/nukopian/scalar"
+)
+
+// Match is a match as plain Go values, as ParseNative and the other calls
+// ending in Native give it, and as a native action is given it (see
+// Actions). It reads the places in the text that the grammar found, so it
+// costs much less than Parse's match, which is scalar data, built whole.
+// Scalar gives that, when it's wanted.
+//
+// The zero Match is no match: what a call gives when the text doesn't
+// match, and what Get gives for a capture that isn't there. Reading one is
+// safe, and gives no text, no captures and no made value, so reads can be
+// chained: m.Get("max").Get("amount").Text() is "" if there's no max.
+//
+// A Match is read-only, and may be read from several goroutines. It keeps
+// the text it was found in alive.
+type Match struct {
+	src *source
+	m   *mnode
+}
+
+// source is the text a match was found in, shared by all its captures.
+type source struct{ in []rune }
+
+// Defined reports whether there was a match.
+func (m Match) Defined() bool { return m.m != nil }
+
+// Text returns the text matched, as Raku's ~$/ is.
+func (m Match) Text() string {
+	if m.m == nil {
+		return ""
+	}
+	return string(m.src.in[m.m.from:m.m.to])
+}
+
+// String returns Text, so that a match prints as the text it matched.
+func (m Match) String() string { return m.Text() }
+
+// From returns where the match starts, in characters (runes) from the start
+// of the text.
+func (m Match) From() int {
+	if m.m == nil {
+		return 0
+	}
+	return m.m.from
+}
+
+// To returns where the match ends: the place after its last character, in
+// characters (runes) from the start of the text.
+func (m Match) To() int {
+	if m.m == nil {
+		return 0
+	}
+	return m.m.to
+}
+
+// Get returns the capture called name, or no match if there isn't one.
+// Positional captures are "0", "1" and so on. If it matched more than once,
+// Get returns the first; All returns them all.
+func (m Match) Get(name string) Match {
+	if m.m == nil {
+		return Match{}
+	}
+	var found *mnode
+	for c := m.m.caps; c != nil; c = c.next { // newest first
+		if c.key == name {
+			found = c.m
+			if !m.m.sc.many[name] {
+				break // the newest is the one Parse's match has
+			}
+		}
+	}
+	if found == nil {
+		return Match{}
+	}
+	return Match{m.src, found}
+}
+
+// All returns every match of the capture called name, in the order they
+// came, or nil if there are none.
+func (m Match) All(name string) []Match {
+	if m.m == nil {
+		return nil
+	}
+	if !m.m.sc.many[name] {
+		if one := m.Get(name); one.Defined() {
+			return []Match{one}
+		}
+		return nil
+	}
+	var all []Match
+	for c := m.m.caps; c != nil; c = c.next {
+		if c.key == name {
+			all = append(all, Match{m.src, c.m})
+		}
+	}
+	slices.Reverse(all)
+	return all
+}
+
+// Caps iterates over the captures in the order they come in the text, each
+// with its name, as the function Caps does for Parse's match, and Raku's
+// .caps does.
+func (m Match) Caps() iter.Seq2[string, Match] {
+	return func(yield func(string, Match) bool) {
+		if m.m == nil {
+			return
+		}
+		var caps []*capList
+		seen := map[string]bool{}
+		for c := m.m.caps; c != nil; c = c.next {
+			if c.key == listSpan || c.key == startMark {
+				continue
+			}
+			if !m.m.sc.many[c.key] {
+				if seen[c.key] {
+					continue // only the newest is in the match
+				}
+				seen[c.key] = true
+			}
+			caps = append(caps, c)
+		}
+		slices.Reverse(caps)
+		slices.SortStableFunc(caps, func(a, b *capList) int {
+			return cmp.Or(cmp.Compare(a.m.from, b.m.from), cmp.Compare(a.m.to, b.m.to), keyCmp(a.key, b.key))
+		})
+		for _, c := range caps {
+			if !yield(c.key, Match{m.src, c.m}) {
+				return
+			}
+		}
+	}
+}
+
+// Made returns the match's made value: what its action returned, just as it
+// returned it, or, with no action, the canonical value of a word list's
+// phrase, a string. It's nil if there's neither.
+func (m Match) Made() any {
+	if m.m == nil {
+		return nil
+	}
+	if m.m.made.real() {
+		return m.m.made.v
+	}
+	if v, ok := m.m.canonical(m.src.in); ok {
+		return v
+	}
+	return nil
+}
+
+// Scalar returns the match as Parse gives it, as scalar data, or undef for
+// no match. It's built afresh at each call, but its made values are the
+// ones the actions returned: no action runs again.
+func (m Match) Scalar() *scalar.SV {
+	if m.m == nil {
+		return noMatch()
+	}
+	b := &builder{in: m.src.in, built: map[*mnode]*scalar.SV{}}
+	return b.build(m.m).Autovivify(false)
+}
+
+// madeValue is what a match's action returned, kept on the match when it's
+// needed there: when the call is native, or an action is. Otherwise the
+// builder puts it straight into the scalar data. It's separate from the
+// match to keep that small, as most have none.
+type madeValue struct{ v any }
+
+// notMade marks a match whose actions have been seen to, but that has no
+// value from one.
+var notMade = &madeValue{}
+
+func (v *madeValue) real() bool { return v != nil && v != notMade }
+
+// canonical is the canonical value of the word list m's rule is, if it is
+// one.
+func (m *mnode) canonical(in []rune) (string, bool) {
+	if m.words == nil {
+		return "", false
+	}
+	from, to := m.from, m.to
+	for c := m.caps; c != nil; c = c.next {
+		if c.key == listSpan {
+			from, to = c.m.from, c.m.to
+		}
+	}
+	if values := m.words.Canonical(string(in[from:to])); len(values) > 0 {
+		return values[0], true
+	}
+	return "", false
+}
+
+// runActions runs the actions for m and the matches in it, innermost first, and
+// keeps what they make on the matches. It runs each once, however many
+// names the match has, and whether or not a code assertion has seen it. A
+// scalar action is given scalar data, built for it.
+func (b *builder) runActions(m *mnode) {
+	if m.made != nil {
+		return
+	}
+	b.runCaps(m.caps)
+	m.made = notMade // so that building m, for a scalar action, doesn't come back here
+	if m.rule == "" {
+		return
+	}
+	scalarAct, nativeAct := b.act.of(m.rule)
+	switch {
+	case nativeAct != nil:
+		if b.src == nil {
+			b.src = &source{b.in}
+		}
+		m.made = &madeValue{nativeAct(Match{b.src, m})}
+	case scalarAct != nil:
+		sv := b.build(m)
+		m.made = &madeValue{scalarAct(sv)}
+		sv.HV().Set("made", m.made.v)
+	}
+}
+
+// runCaps is runActions for captures, oldest first.
+func (b *builder) runCaps(c *capList) {
+	var room [16]*mnode
+	ms := room[:0]
+	for ; c != nil; c = c.next {
+		if c.key != listSpan && c.key != startMark {
+			ms = append(ms, c.m)
+		}
+	}
+	for _, m := range slices.Backward(ms) {
+		b.runActions(m)
+	}
+}
+
+// native is m as a Match, once its actions have run.
+func (st *state) native(m *mnode) Match {
+	if m == nil {
+		return Match{}
+	}
+	if st.act != nil {
+		b := st.builder()
+		if b.src == nil {
+			b.src = st.source()
+		}
+		b.runActions(m)
+	}
+	return Match{st.source(), m}
+}
+
+// source is the text being matched, for the matches in it to share.
+func (st *state) source() *source {
+	if st.src == nil {
+		st.src = &source{st.in}
+	}
+	return st.src
+}
+
+// ParseNative is Parse, giving a Match: the same match, much sooner, as it
+// isn't built as scalar data. It takes the same options, and runs the same
+// actions. When the text doesn't match, ParseErr says why.
+func (g *Grammar) ParseNative(text string, opts ...Option) Match {
+	return g.parseNative(text, true, opts)
+}
+
+// SubparseNative is Subparse, giving a Match, as ParseNative does.
+func (g *Grammar) SubparseNative(text string, opts ...Option) Match {
+	return g.parseNative(text, false, opts)
+}
+
+func (g *Grammar) parseNative(text string, whole bool, opts []Option) Match {
+	o, in := g.prepare(opts), []rune(nfc(text))
+	if o.pos > len(in) {
+		return Match{}
+	}
+	o.onNodes = o.actions != nil
+	st := g.newState(in)
+	defer g.done(st)
+	return st.native(g.runState(st, o.pos, whole, o))
+}
+
+// FindNative is Find, giving a Match, as ParseNative does.
+func (g *Grammar) FindNative(text string, opts ...Option) Match {
+	o := g.prepare(opts)
+	o.onNodes = o.actions != nil
+	in, ok := g.read(o.rule, text)
+	if !ok {
+		return Match{}
+	}
+	st := g.newState(in)
+	defer g.done(st)
+	return st.native(g.findIn(st, o))
+}
+
+// FindAllNative is FindAll, giving each match as a Match, as ParseNative
+// does. It returns nil if there are none.
+func (g *Grammar) FindAllNative(text string, opts ...Option) []Match {
+	o := g.prepare(opts)
+	o.onNodes = o.actions != nil
+	in, ok := g.read(o.rule, text)
+	if !ok {
+		return nil
+	}
+	st := g.newState(in)
+	defer g.done(st)
+	var all []Match
+	g.findAllIn(st, o, func(m *mnode) { all = append(all, st.native(m)) })
+	return all
+}

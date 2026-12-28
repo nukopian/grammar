@@ -540,6 +540,81 @@ grammar Title {
 	// {Seniority: Role: Arrangement:[] Contract:[]} grammar: no match true
 }
 
+// The tour's pay grammar read as plain Go values: ParseNative gives a
+// Match, and each action is given one. What an action returns is the
+// match's Made, just as it returned it.
+func ExampleGrammar_ParseNative_pay() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`)
+	acts := grammar.Actions(map[string]func(grammar.Match) any{
+		"amount": func(m grammar.Match) any {
+			n, _ := strconv.ParseFloat(strings.ReplaceAll(m.Get("num").Text(), ",", ""), 64)
+			if m.Get("k").Defined() {
+				n *= 1000 // "45k" is 45000
+			}
+			return n
+		},
+		"money": func(m grammar.Match) any { return m.Get("amount").Made() },
+	})
+
+	for _, text := range []string{"£45k – £55,000 per annum", "£18.50 per hour", "negotiable"} {
+		m := pay.ParseNative(text, acts)
+		if !m.Defined() {
+			fmt.Printf("%q isn't pay\n", text)
+			continue
+		}
+		least, _ := m.Get("min").Made().(float64)
+		most, ok := m.Get("max").Made().(float64)
+		fmt.Println(least, most, ok, strings.TrimSpace(m.Get("period").Text()))
+	}
+	// Output:
+	// 45000 55000 true per annum
+	// 18.5 0 false per hour
+	// "negotiable" isn't pay
+}
+
+// Everything a Match gives: its text and place, its captures by name, by
+// list and in order, and the match as scalar data, when that's wanted.
+func ExampleMatch_reading() {
+	g := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { Skills ':' \s* <skill>+ % [ ',' \s* ] }
+    token skill { <name> [ \s* '(' <years> ' years)' ]? }
+    token name  { <:L> <[\w+#]>* }
+    token years { \d+ }
+}`)
+	text := "Python shop. Skills: Go (3 years), C++, SQL (5 years). Apply now."
+	m := g.FindNative(text)
+	fmt.Println(m, m.From(), m.To()) // a match prints as its text
+
+	for _, skill := range m.All("skill") {
+		fmt.Printf("%s: %q\n", skill.Get("name"), skill.Get("years").Text())
+	}
+	for name, c := range m.Get("skill").Caps() { // Get gives the first skill
+		fmt.Println(name + "=" + c.String())
+	}
+	fmt.Println(m.Scalar().At("skill[2].years.~"))
+
+	skill := grammar.Rule("skill")
+	fmt.Println(len(g.FindAllNative("Go, C++ (2 years)", skill)), g.SubparseNative("Go (3 years) and more", skill))
+	// Output:
+	// Skills: Go (3 years), C++, SQL (5 years) 13 53
+	// Go: "3"
+	// C++: ""
+	// SQL: "5"
+	// name=Go
+	// years=3
+	// 5
+	// 2 Go (3 years)
+}
+
 // ToAll is To for every match FindAll found. A capture by position, such
 // as ( … )'s 0, fills the field whose json tag names it.
 func ExampleToAll_bands() {

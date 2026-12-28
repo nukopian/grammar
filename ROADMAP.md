@@ -58,32 +58,11 @@ Nothing yet.
 
 ## Next
 
-### 2026-0045. Native matches and actions
-
-**Serves:** speed. **Size:** L (5)
-
-**What:** a match read straight from the positions the matcher found, as
-plain Go values, with scalar data built only when it's asked for, and
-actions that are given one. `Parse`, `At`, `To` and today's actions stay
-as they are.
-
-**Why:** building scalar data is most of what `Parse` does, and actions
-need it. In a prototype, parsing pay into a struct took 2.2 µs, where
-grammar takes 8.4 today and Participle 5.5, with 2026-0046 included.
-
-**Done when** both routes give the same results on every Raku case,
-today's calls are no slower, and the comparison with Participle has been
-measured again.
-
-Its questions are settled. The
-[record](docs/changes/2026-0045-native-matches-and-actions.md) has the
-answers, with what's been measured, for this item and the two after it.
-
 ### 2026-0048. Native code assertions
 
 **Serves:** speed. **Size:** M (3)
 
-**Depends on:** 2026-0045, and ships with it
+**Depends on:** 2026-0045, which is done, and ships with it
 
 **What:** a code assertion, `<?{ pay($/) }>`, whose function is given a
 native match, beside today's, which is given scalar data.
@@ -100,7 +79,7 @@ time each way measured.
 
 **Serves:** speed. **Size:** M (3)
 
-**Depends on:** 2026-0045
+**Depends on:** 2026-0045, which is done
 
 **What:** a call that parses a text straight into a struct, by the rules
 `To` has, from made values, canonical values or text.

@@ -66,6 +66,7 @@ guide says a grammar prints something, it does.
   - [Plain data, and structs](#plain-data-and-structs)
   - [Every match into a slice](#every-match-into-a-slice)
   - [Captures in order](#captures-in-order)
+  - [Plain Go values, sooner](#plain-go-values-sooner)
 - [Real postings](#real-postings)
   - [Job titles](#job-titles)
   - [A title, part by part](#a-title-part-by-part)
@@ -3031,6 +3032,204 @@ grammar Title {
 ```
 
 </details>
+
+### Plain Go values, sooner
+
+Everything so far has given you a match as scalar data, which reads by
+paths and changes shape as you like. Building it takes most of the time a
+parse does. When you're reading a great many texts and know what you want
+from each, ask for a native match instead: `ParseNative` in place of
+`Parse`. You read it with Go methods, `Get` for a capture, `Text` for what
+it matched and `Made` for what its action returned, and nothing is built
+that you don't read. This is step 7's grammar again:
+
+<!-- recipe: ExampleGrammar_ParseNative_pay -->
+```go
+pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`)
+acts := grammar.Actions(map[string]func(grammar.Match) any{
+	"amount": func(m grammar.Match) any {
+		n, _ := strconv.ParseFloat(strings.ReplaceAll(m.Get("num").Text(), ",", ""), 64)
+		if m.Get("k").Defined() {
+			n *= 1000 // "45k" is 45000
+		}
+		return n
+	},
+	"money": func(m grammar.Match) any { return m.Get("amount").Made() },
+})
+
+for _, text := range []string{"£45k – £55,000 per annum", "£18.50 per hour", "negotiable"} {
+	m := pay.ParseNative(text, acts)
+	if !m.Defined() {
+		fmt.Printf("%q isn't pay\n", text)
+		continue
+	}
+	least, _ := m.Get("min").Made().(float64)
+	most, ok := m.Get("max").Made().(float64)
+	fmt.Println(least, most, ok, strings.TrimSpace(m.Get("period").Text()))
+}
+```
+
+```
+45000 55000 true per annum
+18.5 0 false per hour
+"negotiable" isn't pay
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// The tour's pay grammar read as plain Go values: ParseNative gives a
+// Match, and each action is given one. What an action returns is the
+// match's Made, just as it returned it.
+func main() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <min=money> [ <.sep> <max=money> ]? <period>? }
+    token money  { '£' \s? <amount> }
+    token amount { <num> [ $<k>=[:i k] ]? }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* [ '.' \d+ ]? }
+    token sep    { \s* [ '-' | '–' | to ] \s* }
+    token period { :i \s* [ 'p.a.' | pa | per \s+ [ annum | year | hour | day ] ] }
+}`)
+	acts := grammar.Actions(map[string]func(grammar.Match) any{
+		"amount": func(m grammar.Match) any {
+			n, _ := strconv.ParseFloat(strings.ReplaceAll(m.Get("num").Text(), ",", ""), 64)
+			if m.Get("k").Defined() {
+				n *= 1000 // "45k" is 45000
+			}
+			return n
+		},
+		"money": func(m grammar.Match) any { return m.Get("amount").Made() },
+	})
+
+	for _, text := range []string{"£45k – £55,000 per annum", "£18.50 per hour", "negotiable"} {
+		m := pay.ParseNative(text, acts)
+		if !m.Defined() {
+			fmt.Printf("%q isn't pay\n", text)
+			continue
+		}
+		least, _ := m.Get("min").Made().(float64)
+		most, ok := m.Get("max").Made().(float64)
+		fmt.Println(least, most, ok, strings.TrimSpace(m.Get("period").Text()))
+	}
+}
+```
+
+</details>
+
+The actions are native too: each takes a `grammar.Match`, not scalar data.
+Today's actions work here as well, and native ones work with `Parse`, so
+you can change one side at a time, though each scalar action has its match
+built for it, which costs some of what you came to save.
+
+`Made` gives back exactly what the action returned, as an `any`, so you say
+which type you expect, as `.(float64)` does. Reading a capture that isn't
+there is safe: it gives no text and no made value, so in the second line,
+where there's no upper figure, `ok` is false.
+
+A `Match` has the rest of what a match holds, too:
+
+<!-- recipe: ExampleMatch_reading -->
+```go
+g := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { Skills ':' \s* <skill>+ % [ ',' \s* ] }
+    token skill { <name> [ \s* '(' <years> ' years)' ]? }
+    token name  { <:L> <[\w+#]>* }
+    token years { \d+ }
+}`)
+text := "Python shop. Skills: Go (3 years), C++, SQL (5 years). Apply now."
+m := g.FindNative(text)
+fmt.Println(m, m.From(), m.To()) // a match prints as its text
+
+for _, skill := range m.All("skill") {
+	fmt.Printf("%s: %q\n", skill.Get("name"), skill.Get("years").Text())
+}
+for name, c := range m.Get("skill").Caps() { // Get gives the first skill
+	fmt.Println(name + "=" + c.String())
+}
+fmt.Println(m.Scalar().At("skill[2].years.~"))
+
+skill := grammar.Rule("skill")
+fmt.Println(len(g.FindAllNative("Go, C++ (2 years)", skill)), g.SubparseNative("Go (3 years) and more", skill))
+```
+
+```
+Skills: Go (3 years), C++, SQL (5 years) 13 53
+Go: "3"
+C++: ""
+SQL: "5"
+name=Go
+years=3
+5
+2 Go (3 years)
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// Everything a Match gives: its text and place, its captures by name, by
+// list and in order, and the match as scalar data, when that's wanted.
+func main() {
+	g := grammar.MustCompile(`
+grammar Skills {
+    token TOP   { Skills ':' \s* <skill>+ % [ ',' \s* ] }
+    token skill { <name> [ \s* '(' <years> ' years)' ]? }
+    token name  { <:L> <[\w+#]>* }
+    token years { \d+ }
+}`)
+	text := "Python shop. Skills: Go (3 years), C++, SQL (5 years). Apply now."
+	m := g.FindNative(text)
+	fmt.Println(m, m.From(), m.To()) // a match prints as its text
+
+	for _, skill := range m.All("skill") {
+		fmt.Printf("%s: %q\n", skill.Get("name"), skill.Get("years").Text())
+	}
+	for name, c := range m.Get("skill").Caps() { // Get gives the first skill
+		fmt.Println(name + "=" + c.String())
+	}
+	fmt.Println(m.Scalar().At("skill[2].years.~"))
+
+	skill := grammar.Rule("skill")
+	fmt.Println(len(g.FindAllNative("Go, C++ (2 years)", skill)), g.SubparseNative("Go (3 years) and more", skill))
+}
+```
+
+</details>
+
+A capture that can match more than once is read with `All`, and `Get`
+gives the first. `Scalar` turns any match into the data `Parse` gives, for
+the parts where a path is handier. The reference's [Native
+matches](REFERENCE.md#native-matches) has the details, and how much time
+they save.
 
 ## Real postings
 

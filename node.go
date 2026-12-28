@@ -79,6 +79,12 @@ type state struct {
 	act *actions
 	b   *builder
 
+	// onNodes has the actions keep what they make on the matches, as a
+	// native call or action needs; see builder. src is the text, for
+	// native matches to share, made when the first is.
+	onNodes bool
+	src     *source
+
 	// top is the call runState matches at each position, topK its
 	// continuation, which puts the match in found, and whole whether it
 	// must reach the end.
@@ -345,6 +351,7 @@ type mnode struct {
 	caps     *capList
 	sc       *scope
 	words    *WordList // the list the rule is, if it is one
+	made     *madeValue
 }
 
 // once matches n and keeps only its first way of matching.

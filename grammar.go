@@ -581,6 +581,7 @@ type options struct {
 	pos       int  // where to start, in runes of the NFC text
 	overlap   bool // Overlap, or Outermost
 	outermost bool // Outermost
+	onNodes   bool // what's made is kept on the matches; see builder
 	trace     io.Writer
 	args      []val // Args
 	vars      *vars // With
@@ -621,10 +622,17 @@ func Rule(name string) Option { return func(o *options) { o.rule = name } }
 // a rule matches, the method named after it is called with the match, and
 // what it returns is the match's made value: rule amount calls Amount, and
 // pay-range and pay_range call PayRange. Methods must be
-// func(*scalar.SV) any; rules without a method are left alone. A
+// func(*scalar.SV) any, or native, as below; rules without a method are left alone. A
 // map[string]func(*scalar.SV) any, keyed by rule name, works too, and nil
 // means no actions. Methods may have value or pointer receivers, whether a
 // is a value or a pointer.
+//
+// A native action, func(grammar.Match) any, is given a Match, which costs
+// much less than scalar data, and is best with ParseNative and the other
+// native calls. Its map is a map[string]func(grammar.Match) any, and a
+// value's methods may be of both forms. Either form works with any call:
+// given to Parse, a native action's value is made, as a scalar one's is, and
+// given to ParseNative, a scalar action has scalar data built for it alone.
 //
 // Actions run once the whole match has succeeded, innermost first, so a
 // method can read its subrules' made values. For a rule whose body is a word
@@ -632,7 +640,12 @@ func Rule(name string) Option { return func(o *options) { o.rule = name } }
 // canonical value when its action runs, and the action may replace it. Raku runs them as each rule
 // matches, even for matches it later backtracks out of; that's only
 // visible to actions with side effects.
-func Actions(a any) Option { return func(o *options) { o.actions = newActions(a) } }
+func Actions(a any) Option {
+	return func(o *options) {
+		o.actions = newActions(a)
+		o.onNodes = o.actions != nil && len(o.actions.natives) > 0
+	}
+}
 
 // Parse matches the whole of text, as Raku's .parse does, and returns the
 // match, or undef if text doesn't match.
@@ -676,15 +689,23 @@ func (g *Grammar) find(text string, opts []Option) *scalar.SV {
 	if !ok {
 		return nil
 	}
-	sc := g.scanner(o.rule, in)
 	st := g.newState(in)
 	defer g.done(st)
+	if m := g.findIn(st, o); m != nil {
+		return st.result(m)
+	}
+	return nil
+}
+
+// findIn is the first match in st's text, or nil.
+func (g *Grammar) findIn(st *state, o options) *mnode {
+	sc := g.scanner(o.rule, st.in)
 	for from := o.pos; from <= sc.last; from++ {
 		if !sc.can(from) {
 			continue
 		}
 		if m := g.runState(st, from, false, o); m != nil {
-			return st.result(m)
+			return m
 		}
 	}
 	return nil
@@ -708,9 +729,16 @@ func (g *Grammar) findAll(text string, opts []Option) *scalar.AV {
 		return nil
 	}
 	all := scalar.Array()
-	sc := g.scanner(o.rule, in)
 	st := g.newState(in)
 	defer g.done(st)
+	g.findAllIn(st, o, func(m *mnode) { all.Push(st.result(m)) })
+	return all
+}
+
+// findAllIn gives found each match in st's text that FindAll returns, as
+// it's found.
+func (g *Grammar) findAllIn(st *state, o options, found func(*mnode)) {
+	sc := g.scanner(o.rule, st.in)
 	// end is the furthest end of the matches so far. Overlap's matches
 	// come in order of where they start, one from each position, so a
 	// match is inside an earlier one exactly when it ends by then.
@@ -726,7 +754,7 @@ func (g *Grammar) findAll(text string, opts []Option) *scalar.AV {
 			continue
 		}
 		if !o.outermost || m.to > end {
-			all.Push(st.result(m))
+			found(m)
 		}
 		end = max(end, m.to)
 		if o.overlap {
@@ -735,7 +763,6 @@ func (g *Grammar) findAll(text string, opts []Option) *scalar.AV {
 			from = max(m.to, from+1)
 		}
 	}
-	return all
 }
 
 // Split returns the text between the grammar's matches, with each match's
@@ -846,6 +873,7 @@ func (g *Grammar) runState(st *state, from int, whole bool, o options) *mnode {
 		st.trace = &tracer{w: o.trace}
 	}
 	st.act, st.vars = o.actions, o.vars
+	st.onNodes = o.onNodes
 	if !fastPaths {
 		var m *mnode
 		(&call{name: o.rule, capture: true, args: o.args}).match(st, from, nil, env{}, func(p int, c *capList) bool {
@@ -1173,7 +1201,10 @@ func (st *state) result(m *mnode) *scalar.SV {
 	if m == nil {
 		return noMatch()
 	}
-	// The parse's builder, if a code assertion made one; otherwise one of
+	if st.onNodes {
+		st.builder().runActions(m)
+	}
+	// The parse's builder, if something made one already; otherwise one of
 	// its own, which needn't outlive this, so costs less.
 	b := st.b
 	if b == nil {
@@ -1190,7 +1221,7 @@ func (st *state) result(m *mnode) *scalar.SV {
 // not it's in the result.
 func (st *state) builder() *builder {
 	if st.b == nil {
-		st.b = &builder{in: st.in, act: st.act, built: map[*mnode]*scalar.SV{}}
+		st.b = &builder{in: st.in, act: st.act, onNodes: st.onNodes, built: map[*mnode]*scalar.SV{}}
 	}
 	return st.b
 }
@@ -1228,6 +1259,14 @@ type builder struct {
 	in    []rune
 	act   *actions
 	built map[*mnode]*scalar.SV
+
+	// onNodes says that runActions runs the actions, before anything is
+	// built, keeping what they make on the matches for a native call or a
+	// native action to read. Without it, build runs them. build doesn't
+	// call runActions itself, as Go would then put every builder on the
+	// heap.
+	onNodes bool
+	src     *source // for native actions' matches, made when it's needed
 }
 
 func (b *builder) build(m *mnode) *scalar.SV {
@@ -1235,6 +1274,9 @@ func (b *builder) build(m *mnode) *scalar.SV {
 		return sv
 	}
 	in, act := b.in, b.act
+	if b.onNodes {
+		act = nil // runActions has run them
+	}
 	h := scalar.Hash("~", string(in[m.from:m.to]), "from", m.from, "to", m.to)
 	for _, k := range m.sc.manyKeys {
 		h.Set(k, scalar.Array())
@@ -1269,6 +1311,9 @@ func (b *builder) build(m *mnode) *scalar.SV {
 		if made, ok := act.call(m.rule, sv); ok {
 			h.Set("made", made)
 		}
+	}
+	if m.made.real() {
+		h.Set("made", m.made.v)
 	}
 	b.built[m] = sv
 	return sv
@@ -1385,6 +1430,7 @@ func (sc *scope) count(n Node, next int) (map[string]int, int) {
 // by method name (from a value's methods), looked up once.
 type actions struct {
 	funcs    map[string]func(*scalar.SV) any
+	natives  map[string]func(Match) any
 	byMethod bool
 	wrong    map[string]reflect.Type // methods of the wrong type, by name
 }
@@ -1395,6 +1441,8 @@ func newActions(a any) *actions {
 		return nil
 	case map[string]func(*scalar.SV) any:
 		return &actions{funcs: a}
+	case map[string]func(Match) any:
+		return &actions{natives: a}
 	}
 	v := reflect.ValueOf(a)
 	if v.Kind() != reflect.Pointer {
@@ -1404,28 +1452,44 @@ func newActions(a any) *actions {
 		p.Elem().Set(v)
 		v = p
 	}
-	acts := &actions{funcs: map[string]func(*scalar.SV) any{}, byMethod: true, wrong: map[string]reflect.Type{}}
+	acts := &actions{
+		funcs:    map[string]func(*scalar.SV) any{},
+		natives:  map[string]func(Match) any{},
+		byMethod: true,
+		wrong:    map[string]reflect.Type{},
+	}
 	for i := range v.NumMethod() {
 		name, meth := v.Type().Method(i).Name, v.Method(i)
-		if f, ok := meth.Interface().(func(*scalar.SV) any); ok {
+		switch f := meth.Interface().(type) {
+		case func(*scalar.SV) any:
 			acts.funcs[name] = f
-		} else {
+		case func(Match) any:
+			acts.natives[name] = f
+		default:
 			acts.wrong[name] = meth.Type()
 		}
 	}
 	return acts
 }
 
-func (a *actions) call(rule string, m *scalar.SV) (any, bool) {
+// of is the action for rule, in the form it was given: one of the two is
+// set, or neither if it has none.
+func (a *actions) of(rule string) (func(*scalar.SV) any, func(Match) any) {
 	key := rule
 	if a.byMethod {
 		key = methodName(rule)
 		if t, ok := a.wrong[key]; ok {
-			panic(fmt.Sprintf("grammar: action %s is %s, not func(*scalar.SV) any", key, t))
+			panic(fmt.Sprintf("grammar: action %s is %s, not func(*scalar.SV) any or func(grammar.Match) any", key, t))
 		}
 	}
-	f, ok := a.funcs[key]
-	if !ok {
+	return a.funcs[key], a.natives[key]
+}
+
+// call calls rule's action with m, and reports whether it has one. It's for
+// scalar actions: runActions runs any set with a native one.
+func (a *actions) call(rule string, m *scalar.SV) (any, bool) {
+	f, _ := a.of(rule)
+	if f == nil {
 		return nil, false
 	}
 	return f(m), true

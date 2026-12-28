@@ -39,7 +39,11 @@ type recipeRaku struct {
 }
 
 var recipeTexts = map[string]recipeRaku{
-	"ExampleTo_pay":                           {texts: []string{posting}},
+	"ExampleTo_pay":                  {texts: []string{posting}},
+	"ExampleGrammar_ParseNative_pay": {texts: []string{"£45k – £55,000 per annum", "£18.50 per hour", "negotiable"}},
+	"ExampleMatch_reading": {texts: []string{
+		"Python shop. Skills: Go (3 years), C++, SQL (5 years). Apply now.", "Go, C++ (2 years)", "Go (3 years) and more",
+	}},
 	"ExampleGrammar_FindAll_longestOrFirst":   {texts: []string{"Remote first, with a hybrid option for on-site days."}},
 	"ExampleGrammar_Find_phrasesInARule":      {texts: []string{"Sales Assistant Manager, Leeds"}},
 	"ExampleGrammar_FindAll_characterClasses": {texts: []string{"Day rate: £450, €500 or $520.50, depending on the client."}},

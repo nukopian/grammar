@@ -182,6 +182,9 @@ func (st *state) sofar(pos int, c *capList, e env, reads []string) *scalar.SV {
 		return b.build(m).Lock().Autovivify(false)
 	}
 	b := st.builder()
+	if st.onNodes {
+		b.runCaps(m.caps)
+	}
 	sv := b.build(m)
 	delete(b.built, m) // it's made afresh at each assertion
 	// A copy, locked, so that nothing fn does changes the match the parse
@@ -216,6 +219,9 @@ func (st *state) only(m *mnode, reads []string) *scalar.SV {
 		}
 	}
 	for _, c := range slices.Backward(caps) {
+		if st.onNodes {
+			st.builder().runActions(c.m) // b, but calling it b would put every b on the heap
+		}
 		if v := b.build(c.m); m.sc.many[c.key] {
 			h.Get(c.key).AV().Push(v)
 		} else {

@@ -11,6 +11,16 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+- **Native matches, much quicker to get.** `ParseNative`, `SubparseNative`,
+  `FindNative` and `FindAllNative` give the same matches as `Parse` and the
+  rest, as a `Match`: plain Go values, read with `Get`, `All`, `Caps`,
+  `Text`, `From`, `To` and `Made`, and turned into scalar data by `Scalar`
+  only when you ask. `Actions` takes native actions too,
+  `func(grammar.Match) any`, and either kind works with any call. Parsing
+  pay into a struct takes 2.0 µs that way, against 8.4 with `Parse` and
+  `To`, and Participle's 5.5. `Parse` and the others give what they did
+  (roadmap 2026-0045;
+  [record](docs/changes/2026-0045-native-matches-and-actions.md)).
 - **`ParseErr` and `SubparseErr` are as quick as `Parse` when the text
   matches,** about twice as quick as they were: parsing pay took 5.1 µs,
   not 9.7, and 85 allocations, not 223. They track failures only once

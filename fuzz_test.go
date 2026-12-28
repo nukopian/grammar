@@ -184,6 +184,14 @@ func FuzzMatch(f *testing.F) {
 				t.Fatalf("Parse matched %q of %q", m.At("~").Str(), read)
 			}
 			Values(m)
+			native := g.ParseNative
+			if sub {
+				native = g.SubparseNative
+			}
+			n := native(text)
+			if read, built := nativeDump(n), n.Scalar().Dump(); read != m.Dump() || built != read {
+				t.Fatalf("the native match differs (sub %v):\n native: %s\n Scalar: %s\n scalar: %s", sub, read, built, m.Dump())
+			}
 			if m.Defined() {
 				checkRealPaths(t, g, m) // CheckPath takes every path a match has
 			}
@@ -194,6 +202,15 @@ func FuzzMatch(f *testing.F) {
 			t.Fatalf("tracing changed FindAll's matches: %s", d)
 		}
 		checkTrace(t, trace.String())
+		natives := g.FindAllNative(text)
+		if len(natives) != all.Length() {
+			t.Fatalf("FindAllNative found %d, FindAll %d", len(natives), all.Length())
+		}
+		for i, m := range all.All() {
+			if nativeDump(natives[i]) != m.Dump() {
+				t.Fatalf("FindAllNative's match %d differs: %s, not %s", i, nativeDump(natives[i]), m.Dump())
+			}
+		}
 		first := g.Find(text)
 		if m, err := g.FindErr(text); m.Diff(first) != "" || m.Defined() != (err == nil) {
 			t.Fatalf("Find and FindErr disagree: %s, err %v", m.Diff(first), err)
