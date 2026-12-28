@@ -208,7 +208,6 @@ again.
   match more than once, where `At` gives an array, and `Scalar` builds
   afresh each time, so that a `Match` never changes and can be read from
   several goroutines.
-- **What's left:** code assertions are still given scalar data (2026-0048),
-  and `To` still needs it (2026-0046). jdc-lab's tests pass on this
-  checkout, but it doesn't use the native calls yet: that's 2026-0048's
-  test.
+- **What's left:** `To` still needs scalar data (2026-0046). Code
+  assertions did too, until [2026-0048](2026-0048-native-code-assertions.md),
+  which tried the native route in jdc-lab.

@@ -67,6 +67,7 @@ guide says a grammar prints something, it does.
   - [Every match into a slice](#every-match-into-a-slice)
   - [Captures in order](#captures-in-order)
   - [Plain Go values, sooner](#plain-go-values-sooner)
+  - [Native checks](#native-checks)
 - [Real postings](#real-postings)
   - [Job titles](#job-titles)
   - [A title, part by part](#a-title-part-by-part)
@@ -3230,6 +3231,162 @@ gives the first. `Scalar` turns any match into the data `Parse` gives, for
 the parts where a path is handier. The reference's [Native
 matches](REFERENCE.md#native-matches) has the details, and how much time
 they save.
+
+### Native checks
+
+The checks in [Checks only code can make](#checks-only-code-can-make) have
+the match so far built for them as scalar data every time they're asked,
+which can be at every figure in a posting. Make one with `AssertionNative`,
+and its function takes a `grammar.Match` instead, with nothing built. The
+grammar's text doesn't change:
+
+<!-- recipe: ExampleAssertionNative_checks -->
+```go
+pay := grammar.AssertionNative("pay", func(m grammar.Match) bool {
+	return m.Get("cur").Defined() || m.Get("per").Defined()
+})
+atMost := grammar.AssertionWithNative("atMost", func(m grammar.Match, args ...string) bool {
+	n, _ := strconv.Atoi(m.Get("num").Text())
+	limit, _ := strconv.Atoi(args[0])
+	return n <= limit
+})
+g := grammar.MustCompile(`
+grammar Facts {
+    token TOP   { <pay> | <hours> }
+    token pay   { <!after \d> <cur>? <num> <per>? <?{ pay($/) }> }
+    token hours { <!after \d> <num> ' hours a ' [ day <?{ atMost($/, 24) }> | week <?{ atMost($/, 168) }> ] }
+    token cur   { '£' }
+    token num   { \d+ }
+    token per   { ' per ' [ hour | day ] }
+}`, pay, atMost)
+for _, m := range g.FindAllNative("Ref 20417: £450, or 60 per hour. 8 hours a day, not 48 hours a day.") {
+	fmt.Println(m)
+}
+```
+
+```
+£450
+60 per hour
+8 hours a day
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/nukopian/grammar"
+)
+
+// Checks given a Match: pay needs a currency or a period, and hours are
+// at most the limit passed for each, which comes as text.
+func main() {
+	pay := grammar.AssertionNative("pay", func(m grammar.Match) bool {
+		return m.Get("cur").Defined() || m.Get("per").Defined()
+	})
+	atMost := grammar.AssertionWithNative("atMost", func(m grammar.Match, args ...string) bool {
+		n, _ := strconv.Atoi(m.Get("num").Text())
+		limit, _ := strconv.Atoi(args[0])
+		return n <= limit
+	})
+	g := grammar.MustCompile(`
+grammar Facts {
+    token TOP   { <pay> | <hours> }
+    token pay   { <!after \d> <cur>? <num> <per>? <?{ pay($/) }> }
+    token hours { <!after \d> <num> ' hours a ' [ day <?{ atMost($/, 24) }> | week <?{ atMost($/, 168) }> ] }
+    token cur   { '£' }
+    token num   { \d+ }
+    token per   { ' per ' [ hour | day ] }
+}`, pay, atMost)
+	for _, m := range g.FindAllNative("Ref 20417: £450, or 60 per hour. 8 hours a day, not 48 hours a day.") {
+		fmt.Println(m)
+	}
+}
+```
+
+</details>
+
+`AssertionWithNative` is for a check that takes values too, and they come
+as strings, so `atMost` reads its limit with `strconv.Atoi`. Native checks
+work whichever way you parse, so you can swap one in without touching the
+code that reads the matches.
+
+In a grammar built in Go, each check is a node, and its name is only for
+error messages:
+
+<!-- recipe: ExampleAssertNative_builder -->
+```go
+ordered := func(m grammar.Match) bool { return len(m.Get("min").Text()) <= len(m.Get("max").Text()) }
+same := func(m grammar.Match) bool { return m.Get("min").Text() == m.Get("max").Text() }
+longer := func(m grammar.Match, args ...string) bool {
+	n, _ := strconv.Atoi(args[0])
+	return len(m.Get("max").Text()) > n
+}
+g := grammar.New("Range").
+	Token("TOP", grammar.Seq(
+		grammar.Alias("min", "num"), grammar.Lit("-"), grammar.Alias("max", "num"),
+		grammar.AssertNative("ordered", ordered),
+		grammar.AssertNotNative("same", same),
+		grammar.AssertWithNative("longer", longer, 1),
+		grammar.AssertNotWithNative("longer", longer, 6))).
+	Token("num", grammar.Plus(grammar.Digit))
+for _, text := range []string{"30000-40000", "40-40", "300-40", "1-5", "30000-4000000"} {
+	fmt.Println(text, g.ParseNative(text).Defined())
+}
+```
+
+```
+30000-40000 true
+40-40 false
+300-40 false
+1-5 false
+30000-4000000 false
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/nukopian/grammar"
+)
+
+// The same kind of check in a grammar built in Go, where each is a node.
+func main() {
+	ordered := func(m grammar.Match) bool { return len(m.Get("min").Text()) <= len(m.Get("max").Text()) }
+	same := func(m grammar.Match) bool { return m.Get("min").Text() == m.Get("max").Text() }
+	longer := func(m grammar.Match, args ...string) bool {
+		n, _ := strconv.Atoi(args[0])
+		return len(m.Get("max").Text()) > n
+	}
+	g := grammar.New("Range").
+		Token("TOP", grammar.Seq(
+			grammar.Alias("min", "num"), grammar.Lit("-"), grammar.Alias("max", "num"),
+			grammar.AssertNative("ordered", ordered),
+			grammar.AssertNotNative("same", same),
+			grammar.AssertWithNative("longer", longer, 1),
+			grammar.AssertNotWithNative("longer", longer, 6))).
+		Token("num", grammar.Plus(grammar.Digit))
+	for _, text := range []string{"30000-40000", "40-40", "300-40", "1-5", "30000-4000000"} {
+		fmt.Println(text, g.ParseNative(text).Defined())
+	}
+}
+```
+
+</details>
+
+Each line but the first fails a different check: the same figure twice,
+running downwards, too short, and too long.
 
 ## Real postings
 

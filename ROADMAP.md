@@ -58,23 +58,6 @@ Nothing yet.
 
 ## Next
 
-### 2026-0048. Native code assertions
-
-**Serves:** speed. **Size:** M (3)
-
-**Depends on:** 2026-0045, which is done, and ships with it
-
-**What:** a code assertion, `<?{ pay($/) }>`, whose function is given a
-native match, beside today's, which is given scalar data.
-
-**Why:** an assertion builds the match so far as scalar data each time
-it's reached. jdc-lab's grammars use two, so without this the native route
-can't be tried there in full, and jdc-lab is a critical test of it.
-
-**Done when** both forms agree on every case with an assertion, and
-jdc-lab's two, reworked on this checkout, give the same output, with the
-time each way measured.
-
 ### 2026-0046. Structs filled from a native match
 
 **Serves:** speed. **Size:** M (3)

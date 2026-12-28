@@ -43,6 +43,28 @@ type assertion struct {
 	fn    func(*scalar.SV) bool
 	with  func(*scalar.SV, ...*scalar.SV) bool // AssertionWith's, in place of fn
 	reads []string
+
+	// AssertionNative's and AssertionWithNative's, in place of fn and with.
+	native     func(Match) bool
+	withNative func(Match, ...string) bool
+}
+
+// AssertionNative is Assertion for a function that's given a Match, plain
+// Go values, rather than scalar data. Nothing is built for it, so it's much
+// quicker, and needn't be told which captures are read. It's called
+// whichever way the parse is made, by Parse or ParseNative.
+//
+// The match so far has no made value of its own, as its rule hasn't
+// finished; its captures have theirs, from actions of either form.
+func AssertionNative(name string, fn func(m Match) bool) Use {
+	return &assertion{name: name, native: fn}
+}
+
+// AssertionWithNative is AssertionWith for a function that's given a Match,
+// and the values after it as the text each stands for, as only text and
+// numbers can be passed. One with no value is "".
+func AssertionWithNative(name string, fn func(m Match, args ...string) bool) Use {
+	return &assertion{name: name, withNative: fn}
 }
 
 // AssertionWith is Assertion for a function that takes values as well as
@@ -81,15 +103,45 @@ func AssertNotWith(name string, fn func(m *scalar.SV, args ...*scalar.SV) bool, 
 	return &code{name: name, with: fn, args: valuesOf(args), neg: true}
 }
 
-// code is a code assertion.
+// AssertNative is Assert for a function
+// that's given a Match; see AssertionNative.
+func AssertNative(name string, fn func(m Match) bool) Node {
+	return &code{name: name, native: fn}
+}
+
+// AssertNotNative is AssertNot for a function that's given a Match.
+func AssertNotNative(name string, fn func(m Match) bool) Node {
+	return &code{name: name, native: fn, neg: true}
+}
+
+// AssertWithNative is AssertWith
+// for a function that's given a Match, and values as text; see
+// AssertionWithNative.
+func AssertWithNative(name string, fn func(m Match, args ...string) bool, args ...any) Node {
+	return &code{name: name, withNative: fn, args: valuesOf(args)}
+}
+
+// AssertNotWithNative is AssertNotWith for a function that's given a Match.
+func AssertNotWithNative(name string, fn func(m Match, args ...string) bool, args ...any) Node {
+	return &code{name: name, withNative: fn, args: valuesOf(args), neg: true}
+}
+
+// code is a code assertion. Its function is one of fn, with, native and
+// withNative.
 type code struct {
 	name  string
 	fn    func(*scalar.SV) bool
-	with  func(*scalar.SV, ...*scalar.SV) bool // in place of fn, if it's given args
+	with  func(*scalar.SV, ...*scalar.SV) bool // given args
 	args  []val
 	neg   bool
 	reads []string // nil: every capture
+
+	native     func(Match) bool
+	withNative func(Match, ...string) bool // given args
 }
+
+// isNative reports whether the function is given a Match.
+func (n *code) isNative() bool { return n.native != nil || n.withNative != nil }
 
 // argList is what the assertion passes its function, as it's written.
 func (n *code) argList() string {
@@ -102,6 +154,13 @@ func (n *code) argList() string {
 
 func (n *code) match(st *state, pos int, c *capList, e env, k cont) bool {
 	st.tick()
+	if n.isNative() {
+		if n.askNative(st, pos, c, e) == n.neg {
+			st.fail(pos, n, e)
+			return false
+		}
+		return k(pos, c)
+	}
 	m := st.sofar(pos, c, e, n.reads)
 	var ok bool
 	if n.with != nil {
@@ -118,6 +177,25 @@ func (n *code) match(st *state, pos int, c *capList, e env, k cont) bool {
 		return false
 	}
 	return k(pos, c)
+}
+
+// askNative calls a native function with the match so far.
+func (n *code) askNative(st *state, pos int, c *capList, e env) bool {
+	sofar := matchSofar(pos, c, e)
+	if st.act != nil {
+		b := st.builder()
+		b.src = st.source()
+		b.runCaps(sofar.caps) // it can read what they made
+	}
+	m := Match{st.source(), sofar}
+	if n.withNative == nil {
+		return n.native(m)
+	}
+	args := make([]string, len(n.args))
+	for i, v := range n.args {
+		args[i] = string(st.there(v.eval(st, c)).rs)
+	}
+	return n.withNative(m, args...)
 }
 
 // call calls fn, saying which assertion it was if fn reads a capture it
@@ -141,12 +219,12 @@ func (n *code) call(m *scalar.SV) bool {
 // those. Tests turn it off to check that it changes no match.
 var namedReads = true
 
-// sofar is the match so far, as a code assertion at pos sees it, Raku's $/
-// there: the scope's captures since it started, from where it started,
+// matchSofar is the match so far, as a code assertion at pos sees it,
+// Raku's $/ there: the scope's captures since it started, from where it started,
 // which start's mark says. Inside a lookaround, that's the lookaround's
 // own captures, from where it is. It has no made value of its own, as its
 // rule hasn't finished.
-func (st *state) sofar(pos int, c *capList, e env, reads []string) *scalar.SV {
+func matchSofar(pos int, c *capList, e env) *mnode {
 	at := c
 	for at != nil && at.key != startMark {
 		at = at.next
@@ -171,7 +249,13 @@ func (st *state) sofar(pos int, c *capList, e env, reads []string) *scalar.SV {
 	if sc == nil {
 		sc = emptyScope
 	}
-	m := &mnode{from: from, to: pos, caps: mine, sc: sc}
+	return &mnode{from: from, to: pos, caps: mine, sc: sc}
+}
+
+// sofar is matchSofar as scalar data, with the captures reads names, or
+// every one if it names none.
+func (st *state) sofar(pos int, c *capList, e env, reads []string) *scalar.SV {
+	m := matchSofar(pos, c, e)
 	if reads != nil && namedReads {
 		return st.only(m, reads)
 	}

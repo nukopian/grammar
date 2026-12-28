@@ -41,6 +41,20 @@ type recipeRaku struct {
 var recipeTexts = map[string]recipeRaku{
 	"ExampleTo_pay":                  {texts: []string{posting}},
 	"ExampleGrammar_ParseNative_pay": {texts: []string{"£45k – £55,000 per annum", "£18.50 per hour", "negotiable"}},
+	"ExampleAssertionNative_checks": {
+		texts: []string{"Ref 20417: £450, or 60 per hour. 8 hours a day, not 48 hours a day."},
+		raku:  `sub pay($/) { $<cur>.defined || $<per>.defined }; sub atMost($/, $max) { +$<num> <= $max }`,
+		checks: []grammar.Use{
+			grammar.AssertionNative("pay", func(m grammar.Match) bool {
+				return m.Get("cur").Defined() || m.Get("per").Defined()
+			}),
+			grammar.AssertionWithNative("atMost", func(m grammar.Match, args ...string) bool {
+				n, _ := strconv.Atoi(m.Get("num").Text())
+				limit, _ := strconv.Atoi(args[0])
+				return n <= limit
+			}),
+		},
+	},
 	"ExampleMatch_reading": {texts: []string{
 		"Python shop. Skills: Go (3 years), C++, SQL (5 years). Apply now.", "Go, C++ (2 years)", "Go (3 years) and more",
 	}},

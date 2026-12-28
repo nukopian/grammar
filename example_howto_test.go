@@ -615,6 +615,62 @@ grammar Skills {
 	// 2 Go (3 years)
 }
 
+// Checks given a Match: pay needs a currency or a period, and hours are
+// at most the limit passed for each, which comes as text.
+func ExampleAssertionNative_checks() {
+	pay := grammar.AssertionNative("pay", func(m grammar.Match) bool {
+		return m.Get("cur").Defined() || m.Get("per").Defined()
+	})
+	atMost := grammar.AssertionWithNative("atMost", func(m grammar.Match, args ...string) bool {
+		n, _ := strconv.Atoi(m.Get("num").Text())
+		limit, _ := strconv.Atoi(args[0])
+		return n <= limit
+	})
+	g := grammar.MustCompile(`
+grammar Facts {
+    token TOP   { <pay> | <hours> }
+    token pay   { <!after \d> <cur>? <num> <per>? <?{ pay($/) }> }
+    token hours { <!after \d> <num> ' hours a ' [ day <?{ atMost($/, 24) }> | week <?{ atMost($/, 168) }> ] }
+    token cur   { '£' }
+    token num   { \d+ }
+    token per   { ' per ' [ hour | day ] }
+}`, pay, atMost)
+	for _, m := range g.FindAllNative("Ref 20417: £450, or 60 per hour. 8 hours a day, not 48 hours a day.") {
+		fmt.Println(m)
+	}
+	// Output:
+	// £450
+	// 60 per hour
+	// 8 hours a day
+}
+
+// The same kind of check in a grammar built in Go, where each is a node.
+func ExampleAssertNative_builder() {
+	ordered := func(m grammar.Match) bool { return len(m.Get("min").Text()) <= len(m.Get("max").Text()) }
+	same := func(m grammar.Match) bool { return m.Get("min").Text() == m.Get("max").Text() }
+	longer := func(m grammar.Match, args ...string) bool {
+		n, _ := strconv.Atoi(args[0])
+		return len(m.Get("max").Text()) > n
+	}
+	g := grammar.New("Range").
+		Token("TOP", grammar.Seq(
+			grammar.Alias("min", "num"), grammar.Lit("-"), grammar.Alias("max", "num"),
+			grammar.AssertNative("ordered", ordered),
+			grammar.AssertNotNative("same", same),
+			grammar.AssertWithNative("longer", longer, 1),
+			grammar.AssertNotWithNative("longer", longer, 6))).
+		Token("num", grammar.Plus(grammar.Digit))
+	for _, text := range []string{"30000-40000", "40-40", "300-40", "1-5", "30000-4000000"} {
+		fmt.Println(text, g.ParseNative(text).Defined())
+	}
+	// Output:
+	// 30000-40000 true
+	// 40-40 false
+	// 300-40 false
+	// 1-5 false
+	// 30000-4000000 false
+}
+
 // ToAll is To for every match FindAll found. A capture by position, such
 // as ( … )'s 0, fills the field whose json tag names it.
 func ExampleToAll_bands() {

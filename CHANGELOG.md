@@ -11,6 +11,14 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+- **Native code assertions.** `AssertionNative` and `AssertionWithNative`
+  make a check whose function is given a `Match`, so nothing is built for
+  it, and `AssertNative` and the three beside it do in a grammar built in
+  Go. A search whose check is reached at every figure took 0.32 ms, against
+  0.69 with `Assertion` naming what it reads, and jdc-lab's reading of
+  facts was about a tenth quicker with its two checks made native. Either
+  kind works with any call and any actions (roadmap 2026-0048;
+  [record](docs/changes/2026-0048-native-code-assertions.md)).
 - **Native matches, much quicker to get.** `ParseNative`, `SubparseNative`,
   `FindNative` and `FindAllNative` give the same matches as `Parse` and the
   rest, as a `Match`: plain Go values, read with `Get`, `All`, `Caps`,

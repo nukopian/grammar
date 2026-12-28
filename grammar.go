@@ -43,6 +43,7 @@ type Grammar struct {
 	role     bool
 	fromRole map[string]string // rule name → the role it was composed from
 	checked  atomic.Uint64     // the generation at which Check last passed
+	asks     atomic.Bool       // whether a native code assertion is in a rule, as of checked
 	starts   atomic.Pointer[startsEntry]
 	protos   sync.Map  // proto name → *protoEntry
 	afters   sync.Map  // lookKey → *lookInfo, for lookbehinds; see lookbehind.go
@@ -355,6 +356,21 @@ func (g *Grammar) Check() error {
 		}
 	}
 	return g.leftRecursion(names)
+}
+
+// asksNatively reports whether a native code assertion is in any of g's
+// rules.
+func (g *Grammar) asksNatively() bool {
+	found := false
+	for _, gg := range g.mro {
+		for _, r := range gg.rules {
+			walk(r.body, func(n Node) {
+				c, ok := n.(*code)
+				found = found || ok && c.isNative()
+			})
+		}
+	}
+	return found
 }
 
 // ruleNames returns the names of every rule g has, its parents' included,
@@ -808,7 +824,11 @@ func (g *Grammar) prepare(opts []Option) options {
 		if err := g.Check(); err != nil {
 			panic(err.Error())
 		}
+		g.asks.Store(g.asksNatively())
 		g.checked.Store(gen)
+	}
+	if o.actions != nil && g.asks.Load() {
+		o.onNodes = true // a native assertion can read what an action made
 	}
 	r := g.lookup(o.rule)
 	if r == nil {

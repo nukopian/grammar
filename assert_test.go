@@ -231,6 +231,140 @@ func withoutNamedReads(f func()) {
 	f()
 }
 
+// A native assertion does as a scalar one does: over every Raku case with
+// an assertion, each function is shown the same matches, in the same order,
+// with the same values, and everything the grammar gives is the same, with
+// no actions, and with scalar and native ones, whichever way it's called.
+func TestNativeAssertionsAgree(t *testing.T) {
+	compared, shown, made := 0, 0, 0
+	for _, c := range rakuCases {
+		if c.Checks == nil && c.With == nil {
+			continue
+		}
+		var seen []string
+		see := func(match string, args ...string) {
+			seen = append(seen, match+strings.Join(args, "|"))
+		}
+		scalars, natives := caseUses(c.Lists, c.Patterns), caseUses(c.Lists, c.Patterns)
+		for name, fn := range c.Checks {
+			scalars = append(scalars, Assertion(name, func(m *scalar.SV) bool { see(m.Dump()); return fn(m) }))
+			natives = append(natives, AssertionNative(name, func(m Match) bool { see(nativeDump(m)); return fn(m.Scalar()) }))
+		}
+		for name, fn := range c.With {
+			scalars = append(scalars, AssertionWith(name, func(m *scalar.SV, args ...*scalar.SV) bool {
+				var texts []string
+				for _, a := range args {
+					texts = append(texts, a.Str())
+				}
+				see(m.Dump(), texts...)
+				return fn(m, args...)
+			}))
+			natives = append(natives, AssertionWithNative(name, func(m Match, args ...string) bool {
+				see(nativeDump(m), args...)
+				var svs []*scalar.SV
+				for _, a := range args {
+					svs = append(svs, scalar.Value(a))
+				}
+				return fn(m.Scalar(), svs...)
+			}))
+		}
+		g, h := MustCompile(c.Src, scalars...), MustCompile(c.Src, natives...)
+
+		calls := 0
+		scalarActs, nativeActs := map[string]func(*scalar.SV) any{}, map[string]func(Match) any{}
+		for _, name := range g.ruleNames() {
+			scalarActs[name] = func(m *scalar.SV) any { calls++; return name + m.At("~").Str() }
+			nativeActs[name] = func(m Match) any { calls++; return name + m.Text() }
+		}
+		for _, in := range c.Inputs {
+			for _, text := range []string{in, "xx " + in + " ;" + in} {
+				if a, b := results(g, text), results(h, text); !slices.Equal(a, b) {
+					t.Fatalf("%s on %q:\n scalar: %s\n native: %s", c.Src, text, a, b)
+				}
+				var want string
+				for i, try := range []struct {
+					g    *Grammar
+					acts any
+					via  func(*Grammar, string, ...Option) string
+				}{
+					{g, scalarActs, findAllDump}, {h, scalarActs, findAllDump}, {h, nativeActs, findAllDump}, {g, nativeActs, findAllDump},
+					{h, scalarActs, findAllNativeDump}, {h, nativeActs, findAllNativeDump}, {g, nativeActs, findAllNativeDump}, {g, scalarActs, findAllNativeDump},
+				} {
+					seen, calls = nil, 0
+					got := try.via(try.g, text, Actions(try.acts))
+					got += strings.Join(seen, "\n") + fmt.Sprint(calls)
+					if i == 0 {
+						want = got
+						shown += len(seen)
+						made += strings.Count(strings.Join(seen, ""), "made =>")
+					} else if got != want {
+						t.Fatalf("%s on %q, way %d:\n got: %s\n want: %s", c.Src, text, i, got, want)
+					}
+					compared++
+				}
+			}
+		}
+	}
+	t.Logf("%d compared, %d matches shown, with %d made values", compared, shown, made)
+	if compared < 200 || shown < 50 || made < 50 {
+		t.Error("too few compared")
+	}
+}
+
+func findAllDump(g *Grammar, text string, opts ...Option) string {
+	var b strings.Builder
+	for _, m := range g.FindAll(text, opts...).All() {
+		b.WriteString(m.Dump())
+	}
+	return b.String()
+}
+
+func findAllNativeDump(g *Grammar, text string, opts ...Option) string {
+	var b strings.Builder
+	for _, m := range g.FindAllNative(text, opts...) {
+		b.WriteString(nativeDump(m))
+	}
+	return b.String()
+}
+
+// The builder's native assertions match as its scalar ones do.
+func TestAssertNativeBuilder(t *testing.T) {
+	ordered := func(m Match) bool { return m.Get("min").Text() <= m.Get("max").Text() }
+	under := func(m Match, args ...string) bool { return m.Get("max").Text() < args[0] }
+	for _, c := range []struct {
+		check Node
+		in    string
+		want  bool
+	}{
+		{AssertNative("ordered", ordered), "5-7", true}, {AssertNative("ordered", ordered), "7-5", false},
+		{AssertNotNative("ordered", ordered), "5-7", false}, {AssertNotNative("ordered", ordered), "7-5", true},
+		{AssertWithNative("under", under, 6), "7-5", true}, {AssertWithNative("under", under, 6), "5-7", false},
+		{AssertNotWithNative("under", under, "6"), "7-5", false}, {AssertNotWithNative("under", under, "6"), "5-7", true},
+	} {
+		g := New("Range").
+			Token("TOP", Seq(Alias("min", "num"), Lit("-"), Alias("max", "num"), c.check)).
+			Token("num", Plus(Class(isDigit)))
+		if got := g.Parse(c.in).Defined(); got != c.want {
+			t.Errorf("%s on %q: matched %v, want %v", describe(c.check, false), c.in, got, c.want)
+		}
+	}
+}
+
+// Values given to a native assertion are text, and "" where there's none;
+// and one that takes only the match can't be given any.
+func TestAssertNativeValues(t *testing.T) {
+	var got []string
+	g := MustCompile(`grammar G { token TOP { <n('x', 24)> }; token n($a, $b, $c?) { (\w) <k>? <?{ see($/, $a, $b, $c, $0, $<k>) }> }; token k { '!' } }`,
+		AssertionWithNative("see", func(_ Match, args ...string) bool { got = args; return true }))
+	if g.Parse("q"); !slices.Equal(got, []string{"x", "24", "", "q", ""}) {
+		t.Errorf("args %q", got)
+	}
+	_, err := Compile(`grammar G { token TOP { a <?{ f($/, 1) }> } }`, AssertionNative("f", func(Match) bool { return true }))
+	if err == nil || !strings.Contains(err.Error(), "f takes only the match") {
+		t.Errorf("error %v", err)
+	}
+}
+
 // A failed assertion is reported as the grammar writes it.
 func TestAssertParseErr(t *testing.T) {
 	g := MustCompile(`grammar Range { token TOP { <min=num> '-' <max=num> <?{ ordered($/) }> }; token num { \d+ } }`,
@@ -247,22 +381,33 @@ func TestAssertParseErr(t *testing.T) {
 // with a pay grammar whose figures are pay only with a currency or a
 // period, checked by a code assertion, as jdc-lab's is: most figures in
 // such lines are something else, so the check is reached and fails often.
-func BenchmarkAssert(b *testing.B) { benchmarkAssert(b) }
+func BenchmarkAssert(b *testing.B) { benchmarkAssert(b, payAssertion()) }
 
 // BenchmarkAssertReads is BenchmarkAssert with the assertion naming the
 // captures it reads.
-func BenchmarkAssertReads(b *testing.B) { benchmarkAssert(b, "cur", "period") }
+func BenchmarkAssertReads(b *testing.B) { benchmarkAssert(b, payAssertion("cur", "period")) }
 
-func benchmarkAssert(b *testing.B, reads ...string) {
+// BenchmarkAssertNative is BenchmarkAssert with a native assertion.
+func BenchmarkAssertNative(b *testing.B) {
+	benchmarkAssert(b, AssertionNative("pay", func(m Match) bool {
+		return m.Get("cur").Defined() || m.Get("period").Defined()
+	}))
+}
+
+func payAssertion(reads ...string) Use {
+	return Assertion("pay", func(m *scalar.SV) bool {
+		return len(m.At("cur").AV().Items()) > 0 || m.At("period").Defined()
+	}, reads...)
+}
+
+func benchmarkAssert(b *testing.B, pay Use) {
 	g := MustCompile(`grammar Pay {
     token TOP    { <cur>? \s? <min=num> [ <.sep> <cur>? \s? <max=num> ]? <period>? <?{ pay($/) }> }
     token cur    { '£' | '$' | '€' }
     token num    { \d+ [ ',' \d ** 3 ]* [ '.' \d+ ]? }
     token sep    { \s* [ '-' | :i to ] \s* }
     token period { \s* :i [ 'p.a.' | per \s+ annum | per \s+ hour | ph | pa ] >> }
-}`, Assertion("pay", func(m *scalar.SV) bool {
-		return len(m.At("cur").AV().Items()) > 0 || m.At("period").Defined()
-	}, reads...))
+}`, pay)
 	text := strings.Repeat("Ref 225682916. Hours: 37.5 per week, 8 - 4, Mon-Fri. 2 - 3 years' experience. ", 20) +
 		"Salary: £45,000 - £55,000 p.a. and 12.50 ph at weekends."
 	for b.Loop() {

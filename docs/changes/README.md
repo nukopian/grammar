@@ -79,6 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Native code assertions](2026-0048-native-code-assertions.md)
+  (roadmap 2026-0048), unreleased
 - [`ParseErr` tracks failures only once there is one](2026-0047-parseerr-tracks-lazily.md)
   (roadmap 2026-0047), unreleased
 - [Native matches and actions](2026-0045-native-matches-and-actions.md),
