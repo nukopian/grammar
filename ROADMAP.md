@@ -34,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0050.
+commits is 2026-0007. Last id: 2026-0052.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -70,6 +70,30 @@ An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
 
-Nothing yet.
+### 2026-0051. A search skips to its next start sooner
+
+**Added:** 2026-12-28
+
+**Size:** S (2)
+
+`Find`, `FindAll` and `Split` ask of each position in turn whether a match
+can start there. For pay in a 4 KB posting, that's half the time a native
+search takes, about 11 of 22 µs, where a plain loop over the same characters
+takes 1.3 to 2.5. One loop that goes to the next start would give the same
+results.
+
+### 2026-0052. A search looks for its start before making runes
+
+**Added:** 2026-12-28
+
+**Size:** L (5)
+
+**Depends on:** 2026-0051
+
+Reading a text into runes, and checking it's in NFC, is about a third of the
+same search, and most of what it allocates. Where every match must start with
+one of a few characters, looking for them in the string first would save most
+of it. Lookbehinds, anchors, word boundaries, regexes and positions all read
+the runes, so it's worth profiling again after 2026-0051 before deciding.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions
