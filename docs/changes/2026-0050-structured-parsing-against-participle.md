@@ -153,8 +153,8 @@ Done, with the guide's section kept on the branch until Iain agreed, on
   became `[£₤]` and `[^\r\n]`, which match the same here, and
   `TestGeneratedAgrees` compares the two lexers over 50,000 made-up texts. The
   first timing of the finding, 3.6 µs, was thrown away: the lexer had failed
-  at the posting's last full stop. Reports of both are drafted
-  [below](#bug-reports-for-participle), and not sent.
+  at the posting's last full stop. Both are
+  [reported to Participle](#bug-reports-for-participle).
 - **In the guide:** the query, both programs and the measurements, after the
   pay comparison; and three of the trips above, each where the guide teaches
   the feature. The generated lexers are test files, so a reader runs the
@@ -162,13 +162,15 @@ Done, with the guide's section kept on the branch until Iain agreed, on
 
 ## Bug reports for Participle
 
-Drafted on 2026-12-28, and not sent: Iain decides whether they are, and as
-issues or pull requests. Writing them showed that both faults go further than
-the pay's lexer had. Both are in v2.1.4 and in Participle's `master` at
+Drafted on 2026-12-28, and filed by Iain the same day, as Participle's
+issues [499](https://github.com/alecthomas/participle/issues/499) and
+[500](https://github.com/alecthomas/participle/issues/500). Writing them
+showed that both faults go further than the pay's lexer had. Both are in
+v2.1.4 and in Participle's `master` at
 45edeaf37058c854eb1c78ab5a10db5f0fab70bf, each case below was run on both,
 and a search of its issues and pull requests on that day found neither. The
-fixes they suggest were tried in a copy of `master`: every case then gave what
-the regex lexer gives, and Participle's own lexer tests passed.
+fixes they suggest were tried in a copy of `master`: every case then gave
+what the regex lexer gives, and Participle's own lexer tests passed.
 
 ### Report 1: literals outside ASCII
 
