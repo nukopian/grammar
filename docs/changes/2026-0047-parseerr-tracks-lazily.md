@@ -1,6 +1,6 @@
 # 2026-0047. `ParseErr` tracks failures only once there is one
 
-**Status:** unreleased
+**Status:** shipped in v0.10.0
 
 **Decisions:** settled as D7 in [2026-0045's record](2026-0045-native-matches-and-actions.md):
 slower failures are a fair price for quicker matches.

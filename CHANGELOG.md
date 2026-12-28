@@ -11,6 +11,12 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.10.0 (2026-12-28)
+
+Matches as plain Go values, and structs from them, in about a quarter of the time
+
 - **Structs from native matches.** `ToNative` and `ToAllNative` fill a
   struct, or any other type, from a `Match` as `To` and `ToAll` do from
   scalar data, with the same values and errors, in about an eighth of the
@@ -36,8 +42,8 @@ release's entry when `main` is moved to it and tagged
   only when you ask. In other data, such as JSON, one is its text.
   `Actions` takes native actions too, `func(grammar.Match) any`, and either
   kind works with any call. Parsing pay into a struct, filled by hand, takes
-  2.0 µs that way, against 8.4 with `Parse` and `To`, and Participle's 5.5. `Parse` and the others give what they did
-  (roadmap 2026-0045;
+  2.0 µs that way, against 8.4 with `Parse` and `To`, and Participle's 5.5.
+  `Parse` and the others give what they did (roadmap 2026-0045;
   [record](docs/changes/2026-0045-native-matches-and-actions.md)).
 - **`ParseErr` and `SubparseErr` are as quick as `Parse` when the text
   matches,** about twice as quick as they were: parsing pay took 5.1 µs,

@@ -1,6 +1,6 @@
 # 2026-0045. Native matches and actions
 
-**Status:** unreleased
+**Status:** shipped in v0.10.0
 
 **Decisions:** all settled on 2026-12-28, all but D4 as recommended. D1:
 new calls, `ParseNative`, `FindNative` and `FindAllNative`. D2: `Actions`

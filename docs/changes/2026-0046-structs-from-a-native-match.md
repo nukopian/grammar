@@ -1,6 +1,6 @@
 # 2026-0046. Structs filled from a native match
 
-**Status:** unreleased
+**Status:** shipped in v0.10.0
 
 **Decisions:** settled as D6 in [2026-0045's record](2026-0045-native-matches-and-actions.md):
 a field that converts its own text is given the match's.

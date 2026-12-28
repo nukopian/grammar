@@ -80,14 +80,14 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [Structs filled from a native match](2026-0046-structs-from-a-native-match.md)
-  (roadmap 2026-0046), unreleased
+  (roadmap 2026-0046), shipped in v0.10.0
 - [Native code assertions](2026-0048-native-code-assertions.md)
-  (roadmap 2026-0048), unreleased
+  (roadmap 2026-0048), shipped in v0.10.0
 - [`ParseErr` tracks failures only once there is one](2026-0047-parseerr-tracks-lazily.md)
-  (roadmap 2026-0047), unreleased
+  (roadmap 2026-0047), shipped in v0.10.0
 - [Native matches and actions](2026-0045-native-matches-and-actions.md),
   with the decisions for 2026-0046 to 2026-0048 (roadmap 2026-0045),
-  unreleased
+  shipped in v0.10.0
 - [Forms of a word in word lists](2026-0011-forms-of-a-word.md) (roadmap
   2026-0011), shipped in v0.9.0
 - [Each branch's declarative prefix](2026-0020-each-branchs-declarative-prefix.md),

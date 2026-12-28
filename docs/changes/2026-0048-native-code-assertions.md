@@ -1,6 +1,6 @@
 # 2026-0048. Native code assertions
 
-**Status:** unreleased
+**Status:** shipped in v0.10.0
 
 **Decisions:** settled as D4 in [2026-0045's record](2026-0045-native-matches-and-actions.md):
 code assertions get a native form, shipping with native matches.
