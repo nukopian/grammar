@@ -2212,6 +2212,11 @@ matches](HOWTO.md#runaway-matches) deals with the worst of them.
 
 - **Compile a grammar once,** in a package-level variable, and not each
   time you use it.
+- **Use the [native calls](#native-matches)** if you don't need scalar
+  data. Building it is most of the work of parsing a short text: with
+  `ParseNative`, native actions and `ToNative`, pay is parsed into a struct
+  in 2.3 µs, where `Parse` and `To` take 8.4. Finding pay in that posting
+  gains less, about a third, as most of its time goes on the search.
 - **Start with something distinctive.** `Find` and `FindAll` work out
   which characters a match can start with, and skip every place that has
   another. A pay grammar that starts with `£` tries two places in that
