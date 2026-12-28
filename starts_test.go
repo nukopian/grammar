@@ -78,9 +78,10 @@ func canStart(c scan, at int) bool {
 
 // A scan's next gives the positions that canStart does, from every position of
 // every text, for every Raku case's grammar and some that start with a regex,
-// with ^ or with characters outside ASCII.
+// with one or a character, with ^ or with characters outside ASCII.
 func TestNextStarts(t *testing.T) {
 	grammars := []*Grammar{pay, payErr, shapes, New("R").Token("TOP", Re(`£\d+`)),
+		New("M").Token("TOP", Alt(Re(`£\d+`), Lit("a"), Re(`\bp`))), New("N").Token("TOP", Alt(Lit("é"), Re(`\d`))),
 		MustCompile(`grammar A { token TOP { ^ \w+ } }`), MustCompile(`grammar B { token TOP { <[é–£a]> } }`),
 		MustCompile(`grammar C { token TOP { :i É | \d } }`)}
 	texts := []string{"", "£", "a", "£1 £2 and £3", "É – é, 1", "none here", "pay: £45k – £55,000 per annum"}

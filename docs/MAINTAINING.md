@@ -507,7 +507,7 @@ patch (v0.1.2 to v0.1.3). Claude asks before tagging.
 
    If `TODO.md` is there, its tasks come first: do them, or move a
    feature word for word into ROADMAP.md, or a decision awaiting Iain
-   to a Claude Doc, and delete the file before going on. `go.mod`
+   to its item's change record, and delete the file before going on. `go.mod`
    names a scalar tag, such as `v0.5.2`, and never a pseudo-version
    (`v0.5.3-0.2026...`) or a `replace` pointing at `../scalar`.
 

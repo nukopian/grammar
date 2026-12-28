@@ -1,6 +1,6 @@
 # 2026-0051. A search skips to its next start sooner
 
-**Status:** shipped, unreleased
+**Status:** shipped in v0.10.2
 
 **Decisions:** None.
 
@@ -95,3 +95,7 @@ faster by most of what the profile allows, and no other benchmark is slower.
   ba5a95c8e4b44b42f9457df8cc73fc08035c6f73: every pipeline stage's is the same
   over 29,597 ads, and so are all 120,439 facts and 12,706 checks in the
   952,836 lines of its samples.
+- **The wash-up** found no fault in it. Every search and error report was the
+  same as v0.10.1's on 45,000 made-up texts, for nine grammars, some starting
+  with several regexes, or with a regex or a character. `TestNextStarts` had
+  none of that last kind, so it has two now.

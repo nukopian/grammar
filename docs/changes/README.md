@@ -80,9 +80,9 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [A search skips to its next start sooner](2026-0051-a-search-skips-to-its-next-start.md)
-  (roadmap 2026-0051), shipped, unreleased
+  (roadmap 2026-0051), shipped in v0.10.2
 - [Structured parsing against Participle](2026-0050-structured-parsing-against-participle.md)
-  (roadmap 2026-0050), shipped, unreleased
+  (roadmap 2026-0050), shipped in v0.10.2
 - [Parsing leaves an action's own data alone](2026-0049-parsing-leaves-an-actions-data-alone.md)
   (roadmap 2026-0049), shipped in v0.10.1
 - [Structs filled from a native match](2026-0046-structs-from-a-native-match.md)

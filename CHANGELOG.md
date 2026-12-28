@@ -11,6 +11,12 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.10.2 (2026-12-28)
+
+Searching is quicker where a match can start in few places
+
 - **`Find`, `FindAll` and `Split` are quicker where a match can start in few
   places,** as they now go straight to the next one instead of asking at each
   character. Finding pay in a 4 KB posting takes 36% less time, or 44% less

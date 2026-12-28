@@ -1,6 +1,6 @@
 # 2026-0050. Structured parsing against Participle
 
-**Status:** shipped, unreleased
+**Status:** shipped in v0.10.2
 
 **Decisions:** D1 settled: it lives here, beside the pay comparison. D2
 settled: a query language with `OR` and brackets. D3 settled: what's
