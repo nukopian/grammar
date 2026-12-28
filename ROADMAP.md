@@ -54,7 +54,14 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
+### 2026-0049. Parsing leaves an action's own data alone
+
+**Serves:** Raku. **Size:** M (3)
+
+Parsing never writes to a scalar hash or array an action returned, and an
+action that reads a capture that isn't there doesn't add it to the match.
+The [record](docs/changes/2026-0049-parsing-leaves-an-actions-data-alone.md)
+has the plan. It needs scalar's `Quieted` (scalar 2026-0013).
 
 ## Next
 
@@ -70,15 +77,6 @@ An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
 
-### 2026-0049. Parsing leaves an action's own data alone
-
-**Added:** 2026-12-28. **Size:** M (3)
-
-`Parse` turns autovivification off in a scalar hash or array an action
-returned, even one the action keeps, which changes it, and is a data race
-between goroutines. The documents say to return a `Clone`; parsing
-shouldn't write to what it doesn't own. The reference's
-[gaps](docs/REFERENCE.md#engineering) have two ways to do it, and what
-copying costs.
+No ideas yet.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions
