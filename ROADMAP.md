@@ -34,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0049.
+commits is 2026-0007. Last id: 2026-0050.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -70,6 +70,16 @@ An idea is a heading with its id, the date it was added, its size, and
 a line or two on what and why. Each wash-up prunes them: each is kept,
 promoted to Later or Next with its id, or dropped.
 
-No ideas yet.
+### 2026-0050. Structured parsing against Participle
+
+**Added:** 2026-12-28
+
+**Size:** M (3)
+
+The guide compares grammar with Participle on pay, which suits grammar. A
+small query language, with `AND`, `OR` and brackets, read into a typed tree,
+is what Participle is for. The same language in both, with the time, the
+errors and what it takes to add an operator side by side, would show where
+the line between them is, whichever does better.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions
