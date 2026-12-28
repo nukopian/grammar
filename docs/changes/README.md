@@ -79,6 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Structured parsing against Participle](2026-0050-structured-parsing-against-participle.md)
+  (roadmap 2026-0050), in progress
 - [Parsing leaves an action's own data alone](2026-0049-parsing-leaves-an-actions-data-alone.md)
   (roadmap 2026-0049), shipped in v0.10.1
 - [Structs filled from a native match](2026-0046-structs-from-a-native-match.md)
