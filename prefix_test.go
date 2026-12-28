@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -247,5 +248,101 @@ func TestPrefixTablesChangeNothing(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Every character's point is found again, however many there are and
+// wherever they land in the table.
+func TestRunePoints(t *testing.T) {
+	var points *runePoints
+	want := map[rune]*point{}
+	for i := range rune(3000) {
+		r := 0x80 + i*i%0x10000 // some of them twice
+		if want[r] == nil {
+			want[r] = &point{}
+		}
+		points = points.with(r, want[r])
+		if points.get(r) != want[r] {
+			t.Fatalf("%U isn't there once it's added", r)
+		}
+	}
+	for r, p := range want {
+		if points.get(r) != p {
+			t.Errorf("%U leads to another's point", r)
+		}
+	}
+	if points.n != len(want) || points.get('a') != nil || (*runePoints)(nil).get('a') != nil {
+		t.Errorf("n = %d, want %d; get('a') = %v, want nil", points.n, len(want), points.get('a'))
+	}
+}
+
+// listAmongBranches has a list among branches that match the same text, so that
+// its branches are put in order for each text alone, with ranker.follow.
+func listAmongBranches() (*Grammar, []string) {
+	jobs := NewWordList("jobs", FoldCase(), WholeWords()).Add("java developer").Add("senior")
+	g := MustCompile(`grammar D { token TOP { [ @jobs | \w+ \s developer | <lead> | senior \s \w+ ] }; token lead { lead \s @jobs } }`, jobs)
+	var texts []string
+	for i := range 64 {
+		texts = append(texts, strings.Repeat(fmt.Sprintf("the senior java developer %d, lead java developer, ", i), 1+i%4))
+	}
+	return g, texts
+}
+
+// Goroutines that share a grammar put its branches in the same order as one
+// alone does.
+func TestPrefixesTogether(t *testing.T) {
+	_, texts := listAmongBranches()
+	want := make([]string, len(texts))
+	for i, text := range texts {
+		alone, _ := listAmongBranches()
+		want[i] = fmt.Sprint(alone.FindAll(text))
+	}
+	g, _ := listAmongBranches() // with nothing worked out yet
+	var wg sync.WaitGroup
+	for w := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range texts {
+				i = (i + 8*w) % len(texts)
+				if got := fmt.Sprint(g.FindAll(texts[i])); got != want[i] {
+					t.Errorf("%q: got %s, want %s", texts[i], got, want[i])
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func BenchmarkListAmong(b *testing.B) {
+	g, texts := listAmongBranches()
+	for i := 0; b.Loop(); i++ {
+		g.FindAll(texts[i%len(texts)])
+	}
+}
+
+// BenchmarkListAmongParallel is the same from a goroutine for each
+// processor, which mustn't wait for each other.
+func BenchmarkListAmongParallel(b *testing.B) {
+	g, texts := listAmongBranches()
+	b.RunParallel(func(pb *testing.PB) {
+		for i := 0; pb.Next(); i++ {
+			g.FindAll(texts[i%len(texts)])
+		}
+	})
+}
+
+// BenchmarkNewCharacters searches Chinese text with a grammar that has seen
+// none, so each character is new to it.
+func BenchmarkNewCharacters(b *testing.B) {
+	text := make([]rune, 4000)
+	for i := range text {
+		text[i] = 0x4e00 + rune(i*i%6000)
+		if i%7 == 6 {
+			text[i] = ' '
+		}
+	}
+	for b.Loop() {
+		MustCompile(`grammar A { token TOP { \w+ | pay | <[一..龥]> \w+ \s \w+ } }`).FindAll(string(text))
 	}
 }

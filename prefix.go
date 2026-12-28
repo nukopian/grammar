@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"encoding/binary"
+	"maps"
 	"math"
 	"slices"
 	"sync"
@@ -466,12 +467,57 @@ type ranker struct {
 	alone  []int32   // each branch: alone[f:f+1] is the order with only f to try
 
 	// mu guards the rest, which grows as texts reach new points.
-	mu     sync.Mutex
+	mu sync.Mutex
+	automaton
+	points map[string]*point
+
+	// walks are automatons for follow, each used by one goroutine at a time.
+	// Sharing the one above would have goroutines wait for each other while
+	// a list or a regex is matched.
+	walks sync.Pool
+}
+
+// automaton is the states of an alternation's branches, and of the rules
+// they call, which are added as a text reaches the calls.
+type automaton struct {
 	states []rankState
 	rules  map[*rule][][]edge // the states of the rules called
-	points map[string]*point
-	marks  []int // for each state, the last closure to reach it
+	marks  []int              // for each state, the last closure to reach it
 	mark   int
+
+	// What follow needs, kept for the next time.
+	stack, from []int32
+	coming      []arrival
+	ends        []jumpEnd
+}
+
+// arrival is a state that follow reaches at a place in the text, perhaps by
+// the last of a literal.
+type arrival struct {
+	at    int
+	state int32
+	lit   bool
+}
+
+// jumpEnd is where follow found that a list's or a regex's edge ends.
+type jumpEnd struct {
+	edge *edge
+	end  int
+}
+
+// walk is an automaton for one goroutine to follow, a copy of rk's unless
+// there's one to use again.
+func (rk *ranker) walk() *automaton {
+	if a, ok := rk.walks.Get().(*automaton); ok {
+		return a
+	}
+	rk.mu.Lock()
+	defer rk.mu.Unlock()
+	a := &automaton{states: slices.Clone(rk.states), rules: maps.Clone(rk.rules)}
+	for i := range a.states {
+		a.states[i].edges = slices.Clone(a.states[i].edges) // enter changes them
+	}
+	return a
 }
 
 // rankState is a state of one branch, fate.
@@ -518,7 +564,61 @@ type point struct {
 
 	crlf  bool // a class that takes \r\n whole is next
 	ascii [128]atomic.Pointer[point]
-	other atomic.Pointer[map[rune]*point]
+	other atomic.Pointer[runePoints]
+}
+
+// runePoints is the points that characters beyond ASCII lead to: a hash
+// table, with an entry in the first free slot from its character's own. One
+// goroutine at a time adds to it, while others read it.
+type runePoints struct {
+	slots []atomic.Pointer[runePoint] // a power of two of them, at least half free
+	n     int
+}
+
+type runePoint struct {
+	r  rune
+	to *point
+}
+
+// slot is where r is in t, or would go.
+func (t *runePoints) slot(r rune) *atomic.Pointer[runePoint] {
+	mask := len(t.slots) - 1
+	for i := int(uint32(r)*0x9E3779B1>>7) & mask; ; i = (i + 1) & mask {
+		if e := t.slots[i].Load(); e == nil || e.r == r {
+			return &t.slots[i]
+		}
+	}
+}
+
+// get is the point r leads to, or nil if it's not in t, which can be nil.
+func (t *runePoints) get(r rune) *point {
+	if t != nil {
+		if e := t.slot(r).Load(); e != nil {
+			return e.to
+		}
+	}
+	return nil
+}
+
+// with is t with r leading to p: t itself, or a table twice the size if it's
+// half full.
+func (t *runePoints) with(r rune, p *point) *runePoints {
+	if t == nil {
+		t = &runePoints{slots: make([]atomic.Pointer[runePoint], 8)}
+	} else if 2*(t.n+1) > len(t.slots) {
+		bigger := &runePoints{slots: make([]atomic.Pointer[runePoint], 2*len(t.slots)), n: t.n}
+		for i := range t.slots {
+			if e := t.slots[i].Load(); e != nil {
+				bigger.slot(e.r).Store(e)
+			}
+		}
+		t = bigger
+	}
+	if s := t.slot(r); s.Load() == nil {
+		t.n++
+		s.Store(&runePoint{r, p})
+	}
+	return t
 }
 
 // jump is a list or a regex, in the branch fate. Its edge never changes, as
@@ -564,7 +664,7 @@ func (st *state) ranks(n *alt, ci bool) *ranker {
 }
 
 func newRanker(g *Grammar, n *alt, ci bool, gen uint64) *ranker {
-	rk := &ranker{g: g, ci: ci, gen: gen, rules: map[*rule][][]edge{}, points: map[string]*point{}}
+	rk := &ranker{g: g, ci: ci, gen: gen, automaton: automaton{rules: map[*rule][][]edge{}}, points: map[string]*point{}}
 	rk.first = make([]int32, len(n.branches))
 	rk.alone = make([]int32, len(n.branches))
 	rk.starts = make([]*starts, len(n.branches))
@@ -582,11 +682,11 @@ func newRanker(g *Grammar, n *alt, ci bool, gen uint64) *ranker {
 	return rk
 }
 
-// embed adds a rule's or branch's states to rk's, for branch fate, and
+// embed adds a rule's or branch's states to a's, for branch fate, and
 // returns the one it starts at. Where the rule ends, the states go to
 // state end; a branch, for which end is negative, ends its prefix.
-func (rk *ranker) embed(states [][]edge, fate, end int32, seen *callChain) int32 {
-	base := int32(len(rk.states)) - 1 // state 0 isn't copied
+func (a *automaton) embed(states [][]edge, fate, end int32, seen *callChain) int32 {
+	base := int32(len(a.states)) - 1 // state 0 isn't copied
 	for _, edges := range states[1:] {
 		edges = slices.Clone(edges)
 		for i := range edges {
@@ -603,15 +703,15 @@ func (rk *ranker) embed(states [][]edge, fate, end int32, seen *callChain) int32
 				e.to = -1 // made below, as few need it
 			}
 		}
-		rk.states = append(rk.states, rankState{edges, fate, seen})
+		a.states = append(a.states, rankState{edges, fate, seen})
 	}
 	last := int32(-1)
-	for i := base + 1; i < int32(len(rk.states)); i++ {
-		for j := range rk.states[i].edges {
-			if e := &rk.states[i].edges[j]; e.to < 0 {
+	for i := base + 1; i < int32(len(a.states)); i++ {
+		for j := range a.states[i].edges {
+			if e := &a.states[i].edges[j]; e.to < 0 {
 				if last < 0 {
-					last = int32(len(rk.states))
-					rk.states = append(rk.states, rankState{[]edge{{kind: eFate}}, fate, seen})
+					last = int32(len(a.states))
+					a.states = append(a.states, rankState{[]edge{{kind: eFate}}, fate, seen})
 				}
 				e.to = last
 			}
@@ -622,17 +722,17 @@ func (rk *ranker) embed(states [][]edge, fate, end int32, seen *callChain) int32
 
 // enter makes e, a call from state s, go to the states of the rule it
 // calls, or end the prefix if it has none.
-func (rk *ranker) enter(s int32, e *edge) {
-	from := rk.states[s]
+func (a *automaton) enter(g *Grammar, s int32, e *edge) {
+	from := a.states[s]
 	r := e.rule
 	if r == nil {
-		r = rk.g.lookup(e.name)
+		r = g.lookup(e.name)
 	}
 	if r == nil || !traced(r) || from.seen.has(e.name) {
 		*e = edge{kind: eFate}
 		return
 	}
-	states, ok := rk.rules[r]
+	states, ok := a.rules[r]
 	if !ok {
 		if r.proto {
 			states = make([][]edge, 2)
@@ -640,11 +740,11 @@ func (rk *ranker) enter(s int32, e *edge) {
 				states[1] = append(states[1], edge{kind: eCall, name: v.name, rule: v})
 			}
 		} else {
-			states = prefixOf(rk.g, r.body, false)
+			states = prefixOf(g, r.body, false)
 		}
-		rk.rules[r] = states
+		a.rules[r] = states
 	}
-	to := rk.embed(states, from.fate, e.to, &callChain{e.name, from.seen})
+	to := a.embed(states, from.fate, e.to, &callChain{e.name, from.seen})
 	*e = edge{to: to}
 }
 
@@ -654,35 +754,35 @@ func (rk *ranker) enter(s int32, e *edge) {
 // to try after them. jump is asked where an
 // edge for a list or a regex goes, and those that match no text are
 // followed too; it's nil if that's not known yet.
-func (rk *ranker) closure(from []int32, jump func(*edge) int, at int) (live, ended, last []int32) {
-	rk.mark++
-	stack := slices.Clone(from)
+func (a *automaton) closure(g *Grammar, from []int32, jump func(*edge) int, at int) (live, ended, last []int32) {
+	a.mark++
+	stack := append(a.stack[:0], from...)
 	for len(stack) > 0 {
 		s := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		for len(rk.marks) < len(rk.states) {
-			rk.marks = append(rk.marks, 0)
+		for len(a.marks) < len(a.states) {
+			a.marks = append(a.marks, 0)
 		}
-		if rk.marks[s] == rk.mark {
+		if a.marks[s] == a.mark {
 			continue
 		}
-		rk.marks[s] = rk.mark
+		a.marks[s] = a.mark
 		takes := false
-		edges := rk.states[s].edges // shared with rk.states, which enter grows
+		edges := a.states[s].edges // shared with a.states, which enter grows
 		for i := range edges {
 			e := &edges[i]
 			if e.kind == eCall {
-				rk.enter(s, e)
+				a.enter(g, s, e)
 			}
 			switch e.kind {
 			case eEpsilon:
 				stack = append(stack, e.to)
 			case eFate:
-				if f := rk.states[s].fate; !slices.Contains(ended, f) {
+				if f := a.states[s].fate; !slices.Contains(ended, f) {
 					ended = append(ended, f)
 				}
 			case eLast:
-				last = append(last, rk.states[s].fate)
+				last = append(last, a.states[s].fate)
 			case eWords, eRegex:
 				takes = true
 				if jump != nil && jump(e) == at {
@@ -696,6 +796,7 @@ func (rk *ranker) closure(from []int32, jump func(*edge) int, at int) (live, end
 			live = append(live, s)
 		}
 	}
+	a.stack = stack
 	slices.Sort(live)
 	slices.Sort(last)
 	return live, ended, last
@@ -732,13 +833,13 @@ func rank(order, ended, last, lits []int32) []int32 {
 // settled reports whether no more text can change order: nothing's left to
 // match, or only for the branch that's first already. A branch that's the
 // only one left needn't be followed either, as it's the only one to try.
-func (rk *ranker) settled(order, live []int32) ([]int32, bool) {
+func (a *automaton) settled(order, live []int32) ([]int32, bool) {
 	if len(live) == 0 {
 		return order, true
 	}
-	f := rk.states[live[0]].fate
+	f := a.states[live[0]].fate
 	for _, s := range live[1:] {
-		if rk.states[s].fate != f {
+		if a.states[s].fate != f {
 			return order, false
 		}
 	}
@@ -751,7 +852,7 @@ func (rk *ranker) settled(order, live []int32) ([]int32, bool) {
 // keep is the point where following states from, with before's order and
 // lits, comes to. It's the one kept, if there is one the same.
 func (rk *ranker) keep(before *point, from []int32) *point {
-	live, ended, last := rk.closure(from, nil, 0)
+	live, ended, last := rk.closure(rk.g, from, nil, 0)
 	p := &point{lits: before.lits, live: live, dead: len(live) == 0}
 	p.order, p.done = rk.settled(rank(before.order, ended, last, p.lits), live)
 	if p.done {
@@ -866,16 +967,9 @@ func (rk *ranker) step(p *point, r rune) *point {
 		p.ascii[r].Store(next)
 		return next
 	}
-	kept := map[rune]*point{r: next}
-	if old := p.other.Load(); old != nil {
-		if len(*old) >= maxPoints {
-			return next
-		}
-		for r, p := range *old {
-			kept[r] = p
-		}
+	if old := p.other.Load(); old == nil || old.n < maxPoints {
+		p.other.Store(old.with(r, next))
 	}
-	p.other.Store(&kept)
 	return next
 }
 
@@ -941,8 +1035,8 @@ func (rk *ranker) reach(p *point, r rune) *point {
 	var next *point
 	if r >= 0 && r < 128 {
 		next = p.ascii[r].Load()
-	} else if others := p.other.Load(); others != nil {
-		next = (*others)[r]
+	} else {
+		next = p.other.Load().get(r)
 	}
 	if next == nil {
 		next = rk.step(p, r)
@@ -1002,37 +1096,34 @@ func (rk *ranker) ends(s int32) bool {
 // follow is order, worked out for this text alone, where an edge can take
 // more than one character.
 func (rk *ranker) follow(st *state, pos int) []int32 {
-	rk.mu.Lock()
-	defer rk.mu.Unlock()
-	type arrival struct {
-		at    int
-		state int32
-		lit   bool
-	}
+	a := rk.walk() // not put back after a panic, but another's soon made
 	in := st.in
 	var order []int32
 	lits := make([]int32, len(rk.first))
-	var coming []arrival
-	from := slices.Clone(rk.first)
+	coming := a.coming[:0]
+	from := append(a.from[:0], rk.first...)
 	for at := pos; ; {
-		ends := map[*edge]int{}
+		a.ends = a.ends[:0]
 		jump := func(e *edge) int {
-			end, ok := ends[e]
-			if !ok {
-				end = e.end(st, at)
-				ends[e] = end
+			for _, j := range a.ends {
+				if j.edge == e {
+					return j.end
+				}
 			}
+			end := e.end(st, at)
+			a.ends = append(a.ends, jumpEnd{e, end})
 			return end
 		}
-		live, ended, last := rk.closure(from, jump, at)
+		live, ended, last := a.closure(rk.g, from, jump, at)
 		order = rank(order, ended, last, lits)
 		if len(coming) == 0 {
-			if settled, done := rk.settled(order, live); done {
-				return settled
+			var done bool
+			if order, done = a.settled(order, live); done {
+				break
 			}
 		}
 		for _, s := range live {
-			edges := rk.states[s].edges
+			edges := a.states[s].edges
 			for i := range edges {
 				e := &edges[i]
 				to := -1
@@ -1055,28 +1146,31 @@ func (rk *ranker) follow(st *state, pos int) []int32 {
 			}
 		}
 		if len(coming) == 0 {
-			return order
+			break
 		}
 		next := coming[0].at
-		for _, a := range coming {
-			next = min(next, a.at)
+		for _, c := range coming {
+			next = min(next, c.at)
 		}
 		st.looked(next - at)
 		at = next
 		from = from[:0]
 		rest := coming[:0]
-		for _, a := range coming {
-			if a.at != at {
-				rest = append(rest, a)
+		for _, c := range coming {
+			if c.at != at {
+				rest = append(rest, c)
 				continue
 			}
-			from = append(from, a.state)
-			if a.lit {
-				lits[rk.states[a.state].fate] = int32(at - pos)
+			from = append(from, c.state)
+			if c.lit {
+				lits[a.states[c.state].fate] = int32(at - pos)
 			}
 		}
 		coming = rest
 	}
+	a.coming, a.from = coming[:0], from[:0]
+	rk.walks.Put(a)
+	return order
 }
 
 // end is where e, a list's or a regex's edge, ends its match at pos, or -1.

@@ -224,14 +224,15 @@ func (g *Grammar) Token(name string, body Node) *Grammar { return g.add(name, bo
 // Proto declares name a proto, as proto token name {*} does: a family of
 // rules, the variants, each named name:sym<…> and added with Token or
 // Regex, which extensions and roles can add to without changing the
-// grammar that declares it. A call to <name> matches each variant the
+// grammar that declares it. A call to <name> tries the variants the
 // grammar being parsed with can see, its own, its parents' and its
-// roles', and keeps the longest, the first declared on a tie; as in Raku,
-// it commits to that one, even in a regex. The match is the variant's,
-// captured under name, and the action that runs is the variant's: a
-// method named after both, such as PeriodSymHour for period:sym<hour>, or
-// in a map, "period:sym<hour>". An extension's variant of the same sym
-// replaces its parent's. Sym is <sym>.
+// roles', in the order Alt tries its branches, and takes the first that
+// matches. As in Raku, it never tries another after that, even in a regex,
+// though a variant that's a regex can match another way there. The match
+// is the variant's, captured under name, and the action that runs is the
+// variant's: a method named after both, such as PeriodSymHour for
+// period:sym<hour>, or in a map, "period:sym<hour>". An extension's variant
+// of the same sym replaces its parent's. Sym is <sym>.
 func (g *Grammar) Proto(name string) *Grammar {
 	if old, ok := g.rules[name]; ok && !old.proto && g.fromRole[name] == "" {
 		panic(fmt.Sprintf("grammar %s: %s is a rule already, so it can't be a proto", g.name, name))

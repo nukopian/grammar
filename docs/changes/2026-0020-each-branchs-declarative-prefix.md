@@ -215,3 +215,25 @@ On the branch:
 - **It passes D5:** 20 literals are 2.4 times as fast, nothing is more than
   2 percent slower, and jdc-lab reads facts 7.6 percent faster (561 to 518
   ms, 8 runs each), its output the same over 29,597 ads.
+- **The wash-up before v0.9.0 found two costs** that no benchmark had
+  looked for, and both are fixed. The first search of text beyond ASCII was
+  slow, as each new character copied the table of those before it: 20,000
+  Chinese characters took 270 ms, and take 14 now, against 7 in v0.8.0,
+  with later searches faster than in v0.8.0. And goroutines sharing a
+  grammar waited for each other where a list overlaps other branches, as
+  the automaton's lock was held while the list was matched: eight took as
+  long as one, and now take a third as long.
+- **Two costs are left,** both small. With a list among branches that match
+  the same text, as in `[ @jobs | \w+ \s developer | senior \s \w+ ]`, a
+  search takes about a third longer than in v0.8.0, on a grammar made to be
+  the worst case. And the first parse after any grammar or list in the
+  program changes works the order out again: for an alternation of 100
+  words that took 0.17 ms, against 0.07 before. A program that builds
+  its lists and compiles its grammars before it parses pays it only once.
+- **A slowdown that wasn't one:** after those fixes `FindPhrases` measured
+  5 percent slower, in code that none of this touches. Built eight times
+  with the linker's `-randlayout`, which shuffles where functions go, the
+  versions before and after had medians of 39.3 and 39.2 µs. The first
+  attempt, padding the package with unused functions, had seemed to rule
+  layout out, and was wrong. jdc-lab reads facts 8.7 percent faster than
+  with v0.8.0, its output the same.

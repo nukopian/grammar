@@ -143,7 +143,7 @@ func (f *phraseFinder) rule(name string) phraseSet {
 }
 
 // listPhrases returns a word list's phrase needs: for each phrase, made
-// plurals included, its longest word, a run of characters between spacing,
+// plurals and forms included, its longest word, a run of characters between spacing,
 // which every match of it holds, however LooseSpacing or JoinedSpacing
 // lets its spacing be written. A phrase with a character in a word that
 // isn't ASCII can't match ASCII text, and needs nothing from it; with

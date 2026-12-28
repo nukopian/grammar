@@ -2411,7 +2411,8 @@ func main() {
 </details>
 
 The function sees the whole phrase, so which word changes is up to you:
-here it's the first, the verb. Its rules can be simple. "run a team"
+here it's the first, the verb. For "visit" alone it gives "visiting " with
+a space at the end, which the list ignores. Its rules can be simple. "run a team"
 would get "runing a team", which does no harm, as no posting says it, but
 "running a team" wouldn't match until you added it as a synonym. The
 language is yours too, as grammar knows nothing of it. Where you only need
@@ -6430,7 +6431,7 @@ the end of each match. That's a decision too, as pay in another
 currency would need another loop. grammar's `FindAll` searches, and
 works out for itself where a match can start.
 
-On **speed**, Participle is about two and a half times as fast at both
+On **speed**, Participle is between two and three times as fast at both
 jobs; the reference's [Speed](REFERENCE.md#speed) has the measurements,
 and the benchmarks are beside the program. Most of grammar's extra time
 goes on building the match as data you can read by name.

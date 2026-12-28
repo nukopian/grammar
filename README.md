@@ -60,7 +60,7 @@ wondered whether rules could do that part locally.
 For the reasons behind
 [`scalar`](https://github.com/nukopian/scalar#rationale), I wanted that in
 Go without the usual cost. Go's parser generators, such as Participle, are
-faster: about two and a half times as fast at parsing pay into a struct.
+faster: a little over twice as fast at parsing pay into a struct.
 But each grammar there is Go code, with types and struct tags, and often
 a lexer to design first. That's a lot of schlepping just to find out
 whether rules can do a job at all. `grammar` borrows from where the ideas are best
@@ -75,7 +75,7 @@ and changing a rule means changing a line. It's for getting from "could
 rules do this?" to a measured answer quickly: its pay grammar went from
 first sketch to agreeing with a language model on every posting tried, in
 a day. It's also for keeping the rules readable once they work. At about
-5 µs to match a pay string, and 14 µs to fill a struct from it, it gets
+5 µs to match a pay string, and 12 µs to fill a struct from it, it gets
 through the 134,000 postings it was built for in seconds. Where
 production volumes need more, a rule set that has settled can be ported.
 
@@ -138,7 +138,7 @@ recipes that use every function and method, each run as a test, see the
   structure: several pieces, each following rules, that you'd otherwise
   glue together by hand.
 - **At high volumes, once a grammar has settled.** Go's parser generators
-  are faster: Participle is about two and a half times as fast at
+  are faster: Participle is a little over twice as fast at
   parsing pay into a struct, as the how-to's
   [A grammar or a parser generator?](docs/HOWTO.md#a-grammar-or-a-parser-generator)
   shows and measures. `grammar` is for finding out whether rules can do the job, and

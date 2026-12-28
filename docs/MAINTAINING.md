@@ -295,9 +295,9 @@ A word list's needs of characters are weak, the first letters of its
 phrases, in every case under `FoldCase`, which most lines of prose
 hold. So `Find` and `FindAll` also work out phrase needs: strings every
 match holds one of. A literal needs itself; a word list, for each of
-its phrases, plurals and other forms included, the phrase's longest word, which every
-way of writing it holds, however its spacing is written; a sequence
-needs its best item's, guessed by its shortest string; an alternation
+its phrases, plurals and other forms included, the phrase's longest
+word, which every way of writing it holds, however its spacing is
+written; a sequence needs its best item's, guessed by its shortest string; an alternation
 and a pattern list all their branches'. A text that holds a needed
 character is checked for them too, in one pass, before it's read into
 runes; as only ASCII text is answered for, a phrase with a character
@@ -335,7 +335,12 @@ where one could match, and it matters whether it does, the order is worked
 out for that text alone (`ranker.follow`). That's slower, but rare: a
 list's first characters rule it out in most places, and one that matches
 where nothing else goes as far is simply first. Where it ended is kept
-(`state.listed`), so its phrase isn't looked for again.
+(`state.listed`), so its phrase isn't looked for again. `follow` uses an
+automaton of its own from a pool, not the one the tables grow from, so that
+goroutines sharing a grammar don't wait for each other while a list is
+matched (`BenchmarkListAmongParallel`). A character beyond ASCII has its
+place in a hash table, which one goroutine adds to while others read
+(`BenchmarkNewCharacters`).
 `TestPrefixTablesChangeNothing` checks the tables against `follow`, with
 `prefixTables` off, on every Raku case. `prefixThrough` has a case for each
 thing that ends a prefix or doesn't: when a new Rakudo changes one,
