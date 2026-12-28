@@ -80,8 +80,9 @@ is between two and three times as fast. Matching a pay string takes 1.4 µs,
 building its scalar data 3.5, and filling a struct from that 3.9, where
 Participle does the whole job in 5.5. It should be possible to have it both
 ways: `Parse` and `At` as they are, and the quick way chosen by an option,
-or by a call that gives a struct, not a match. To settle: which of the two,
-and what actions, which are given a match, would get.
+or by a call that gives a struct, not a match. The call looks the better of
+the two, as `Parse` has to return a match whatever its options. To settle:
+what actions, which are given a match, would get.
 
 It takes up 2026-0031, dropped on 2026-12-13, now that each step has been
 measured. The reference's gap "Building a match's scalar data takes most
