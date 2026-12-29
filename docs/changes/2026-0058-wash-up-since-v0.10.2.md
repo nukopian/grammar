@@ -5,8 +5,8 @@
 **Decisions:** D1 settled: a backreference after a repeated capture follows
 Raku. D2 settled: a lookbehind that runs past its place waits, as 2026-0057.
 D3 settled: what looks like Rakudo's fault is listed with care. D4 settled:
-the release is v0.11.0, once CI passes on every platform. D5 open: whether to
-ship the repeats that are slower than in v0.10.2, or to hold a change back.
+the release is v0.11.0, once CI passes on every platform. D5 settled:
+the repeats that are slower than in v0.10.2 ship, documented.
 
 **Origin:** a `TODO.md` task from grammar's own session, 2026-12-29
 
@@ -15,11 +15,11 @@ so was drawing `EBNF`'s output with RR, which isn't installed.
 
 **Started:** 2026-12-29, from 636a681
 
-**Finished:** not yet: D5 is open
+**Finished:** not yet: its last fixes are to be reviewed
 
 ## Decisions
 
-D1 to D4 were settled by Iain on 2026-12-29.
+All were settled by Iain on 2026-12-29.
 
 - [x] **D1.** Should `$<x>` after `<x>+` match all of them, as in Raku, or the
   last? As in Raku, as a change of meaning, with repeated captures tested.
@@ -30,12 +30,11 @@ D1 to D4 were settled by Iain on 2026-12-29.
 - [x] **D4.** What is the release? v0.11.0, as matches and captures change. It
   waits for CI on the candidate itself, macOS and Windows included. A cancelled
   job is missing evidence, neither a pass nor a failure.
-- [ ] **D5.** Do the slower repeats, under Left, ship as they are? Either they
-  ship, documented; or b2f38ea, which keeps an empty match in a limited repeat,
-  is held back, with the counting built on it. That undoes the slower nested
-  ones and those whose captures are read, and most of what's now quicker. It
-  doesn't undo the worst, which come from 636a681's separator alone.
-  Recommended: ship them.
+- [x] **D5.** Do the slower repeats, under Left, ship as they are? Yes,
+  documented. The other choice was to hold back b2f38ea, which keeps an empty
+  match in a limited repeat, with the counting built on it. That would undo the
+  slower nested ones and those whose captures are read, but most of what's now
+  quicker too, and not the worst, which come from 636a681's separator alone.
 
 ## The plan
 
