@@ -55,23 +55,18 @@ var exhaustiveCases = []rakuCase{
 // exhaustiveDiffers are the rakuCases that aren't compared with Raku's :ex,
 // each with why. A case that comes to agree must leave the list.
 var exhaustiveDiffers = map[string]string{
-	"WithBack":    paramsLost,
-	"WithBackIn":  paramsLost,
-	"WithCheck":   paramsLost,
-	"MyBack":      varsLost,
-	"MyCheck":     varsLost,
-	"Proto6e":     varsLost,
-	"Code5":       "Rakudo's :ex loses a group's $/ after its first match: see Differences from Raku",
-	"Sig6":        sepSpace,
-	"Sig7":        sepSpace,
-	"Sig9":        sepSpace,
-	"RefSpaceSep": sepSpace,
+	"WithBack":   paramsLost,
+	"WithBackIn": paramsLost,
+	"WithCheck":  paramsLost,
+	"MyBack":     varsLost,
+	"MyCheck":    varsLost,
+	"Proto6e":    varsLost,
+	"Code5":      "Rakudo's :ex loses a group's $/ after its first match: see Differences from Raku",
 }
 
 const (
 	paramsLost = "Rakudo dies when it backtracks into a regex with parameters: see Differences from Raku"
 	varsLost   = "Rakudo loses a regex's variables when it backtracks into it: see Differences from Raku"
-	sepSpace   = "a rule's repeat with a separator leaves the spaces after it, which Raku takes, by FindAll too: the next commit mends it"
 )
 
 // everyWay is every way of matching text that FindAll finds with

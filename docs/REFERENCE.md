@@ -476,7 +476,7 @@ count is exactly as in Raku:
 | `a }`, `a ]` | `a <.ws>`: a space at the end does, so a rule takes the spaces after it |
 | `a+ b` | `a+ <.ws> b` |
 | `a + b` | `[ a <.ws> ]+ <.ws> b`: a space before a quantifier is repeated with what's before it |
-| `<skill>+ % ','` | the space after a separator is part of it, so "x, y" matches and "x , y" doesn't; write `<skill> + % ','` for both |
+| `<skill>+ % ','` | the space after a separator is part of it, so "x, y" matches and "x , y" doesn't; write `<skill> + % ','` for both. The space before the `%` comes after the whole list, so "x, y " matches too |
 | `'a b'` | "a b", with exactly one space, as quoted text is matched as it's written |
 | `^ a` | `^ <.ws> a`, so the text may start with spaces |
 

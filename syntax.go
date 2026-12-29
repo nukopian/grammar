@@ -753,7 +753,8 @@ func namesEach(atom Node) bool {
 // quantifier reads any quantifier after atom, and reports whether
 // whitespace follows. Under :sigspace, as in Raku, whitespace between an
 // atom and its quantifier is part of what's repeated (a + is [a <.ws>]+),
-// and whitespace after a separator is part of the separator.
+// whitespace before a % comes after the whole repeat (a+ % b is
+// [a+ % b] <.ws>), and whitespace after a separator is part of the separator.
 func (p *parser) quantifier(atom Node) (Node, bool) {
 	sig := p.sig
 	nothing := p.nothing
@@ -813,7 +814,6 @@ func (p *parser) quantifier(atom Node) (Node, bool) {
 		if p.space() && sig {
 			sep = Seq(sep, Silent("ws"))
 		}
-		spaced = false // the separator took it
 		if trailing {
 			q = q.SepTrailing(sep)
 		} else {

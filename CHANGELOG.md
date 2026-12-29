@@ -18,6 +18,12 @@ release's entry when `main` is moved to it and tagged
   be a great many, and each is kept, so each counts towards `StepLimit` by its
   size (roadmap 2026-0054;
   [record](docs/changes/2026-0054-every-way-a-pattern-can-match.md)).
+- **A repeat with a separator, in a `rule`, takes the spaces after it,** as
+  in Raku. `rule { <skill>+ % ',' }` didn't match "Go, Raku " whole, nor
+  `<skill>+ % ',' ';'` "Go, Raku ;", as the space before the `%` was
+  ignored. **A grammar can match more text:** in a search, the match now ends
+  after the spaces. Without a space before the `%`, as in `<skill>+% ','`, it
+  doesn't take them, as in Raku.
 
 ## v0.10.2 (2026-12-28)
 
