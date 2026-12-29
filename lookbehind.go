@@ -135,7 +135,7 @@ func (g *Grammar) width(n Node, calling map[string]bool) (lo, hi int) {
 		}
 		seps := max(n.max-1, 0)
 		if n.trailing {
-			seps = n.max
+			seps = max(n.max, 1) // it can come alone, with no items
 		}
 		return lo, n.max*ih + seps*sh
 	case *call:

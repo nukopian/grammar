@@ -42,6 +42,7 @@ type Grammar struct {
 	rules    map[string]*rule
 	role     bool
 	fromRole map[string]string // rule name → the role it was composed from
+	reads    atomic.Uint64     // whether it reads captures, and the generation that was so at; see readsCaptures
 	checked  atomic.Uint64     // the generation at which Check last passed
 	asks     atomic.Bool       // whether a native code assertion is in a rule, as of checked
 	starts   atomic.Pointer[startsEntry]

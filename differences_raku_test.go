@@ -37,6 +37,16 @@ func compiled(src string) string {
 	return "compiles"
 }
 
+// matches says whether src matches each text, as Raku prints it.
+func matches(src string, texts ...string) string {
+	g := grammar.MustCompile(src)
+	var out []string
+	for _, text := range texts {
+		out = append(out, map[bool]string{true: "True", false: "False"}[g.Parse(text).Defined()])
+	}
+	return strings.Join(out, " ")
+}
+
 const (
 	undonePer = ` token n { \d+ }; token per { ' a ' $*PER }`
 	undoneG   = `token TOP { [ '£' :my $*PER = 'year'; <n> k || '£' <n> ] <per> };` + undonePer
@@ -371,6 +381,63 @@ my $m = G.parse('9 to 5'); say ~$m<from>, ' ', ~$m<to>`,
 			return strings.Join(matched, " ")
 		},
 		prints: "False False False False False False True False",
+	},
+	{
+		row: "A backreference to a capture made more than once matches the last,",
+		raku: `grammar G { token TOP { <x>+ '-' $<x> }; token x { \w } }; grammar H { token TOP { $<all>=[ <x>+ ] '-' $<all> }; token x { \w } }
+say <ab-b ab-ab>.map({ G.parse($_).so }).join(" "); say <ab-b ab-ab>.map({ H.parse($_).so }).join(" ")`,
+		rakuPrints: "False True\nFalse True",
+		grammar: func() string {
+			return matches(`grammar G { token TOP { <x>+ '-' $<x> }; token x { \w } }`, "ab-b", "ab-ab") + "\n" +
+				matches(`grammar H { token TOP { $<all>=[ <x>+ ] '-' $<all> }; token x { \w } }`, "ab-b", "ab-ab")
+		},
+		prints: "True False\nFalse True",
+	},
+	{
+		row: "A lookbehind's piece that keeps its match can run past the place,",
+		raku: `grammar G { token TOP { per <?after [ per | 'per annum' ]> ' annum' } }; grammar H { token TOP { \d <?after <n>> \d+ }; token n { \d+ } }
+say G.parse('per annum').so, ' ', H.parse('123').so`,
+		rakuPrints: "True True",
+		grammar: func() string {
+			unit := grammar.NewWordList("unit").Add("per").Add("per annum")
+			g := grammar.MustCompile(`grammar G { token TOP { per <?after [ per | 'per annum' ]> ' annum' } }`)
+			l := grammar.MustCompile(`grammar L { token TOP { per <?after @unit> ' annum' } }`, unit)
+			h := grammar.MustCompile(`grammar H { token TOP { \d <?after <n>> \d+ }; token n { \d+ } }`)
+			return fmt.Sprint(g.Parse("per annum").Defined(), " ", h.Parse("123").Defined(), " ", l.Parse("per annum").Defined())
+		},
+		prints: "false false false", // the last a list, which Raku reads backwards
+	},
+	{
+		row: "A frugal count keeps to its maximum,",
+		raku: `grammar G { regex TOP { <d> **? 0..3 b }; regex d { a?? } }
+say <aaab aaaab aaaaaab>.map({ G.parse($_).so }).join(" ")`,
+		rakuPrints: "True True True",
+		grammar: func() string {
+			return matches(`grammar G { regex TOP { <d> **? 0..3 b }; regex d { a?? } }`, "aaab", "aaaab", "aaaaaab")
+		},
+		prints: "True False False",
+	},
+	{
+		row: "A negated escape can be added to a character class,",
+		raku: `say <b ! B>.map({ so $_ ~~ /^ <[b] + [\W]> $/ }).join(" ");
+say <b ! B>.map({ so $_ ~~ /^ <[b \W]> $/ }).join(" "); say <B C>.map({ so $_ ~~ /^ <[B] + [\X41]> $/ }).join(" ")`,
+		rakuPrints: "False False False\nTrue True False\nTrue False",
+		grammar: func() string {
+			return matches(`grammar G { token TOP { <[b] + [\W]> } }`, "b", "!", "B") + "\n" +
+				matches(`grammar G { token TOP { <[b \W]> } }`, "b", "!", "B") + "\n" +
+				matches(`grammar G { token TOP { <[B] + [\X41]> } }`, "B", "C")
+		},
+		prints: "True True False\nTrue True False\nTrue True",
+	},
+	{
+		row:        "A set under `:i` has its own characters in it,",
+		raku:       `say (so("ß" ~~ /^ :i <[ß]> $/), so("ŉ" ~~ /^ :i <[ŉ]> $/), so("ﬁ" ~~ /^ :i <[ﬁ]> $/), so("ß" ~~ /^ :i ß $/)).join(" ")`,
+		rakuPrints: "False False False True",
+		grammar: func() string {
+			return strings.Join([]string{matches(`grammar G { token TOP { :i <[ß]> } }`, "ß"), matches(`grammar G { token TOP { :i <[ŉ]> } }`, "ŉ"),
+				matches(`grammar G { token TOP { :i <[ﬁ]> } }`, "ﬁ"), matches(`grammar G { token TOP { :i ß } }`, "ß")}, " ")
+		},
+		prints: "True True True True",
 	},
 	{
 		row: "A check inside `( … )` sees the group as it is now,",

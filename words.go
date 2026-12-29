@@ -537,8 +537,17 @@ func (l *WordList) Canonical(phrase string) []string {
 	// out (JoinedSpacing), or with its words in capitals that aren't the
 	// list's acronyms ("BANKING" for "banking", with ExactAcronyms), which
 	// foldKey kept in capitals as if they were.
-	in := []rune(key)
+	// The second time, the phrase is as written, as the text is when it's
+	// matched: folding it first loses the capitals of "NHSTrust".
+	written := nfc(phrase)
+	if l.loose {
+		written = strings.Join(strings.FieldsFunc(written, isListSpace), " ")
+	}
 	for _, fold := range []bool{false, true} {
+		in := []rune(key)
+		if fold {
+			in = []rune(written)
+		}
 		if end, t := l.longest(in, 0, fold, nil); end == len(in) {
 			return slices.Clone(l.valuesIn(fold)[t.key])
 		}
@@ -759,6 +768,9 @@ func (l *WordList) longest(in []rune, pos int, fold bool, st *state) (int, *trie
 			if next != nil {
 				walk(next, i+width)
 			}
+		}
+		if !l.joined {
+			return // it's only an acronym's capitals that branch
 		}
 		for _, next := range t.spacing {
 			if seen == nil {

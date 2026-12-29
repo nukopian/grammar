@@ -349,3 +349,27 @@ func BenchmarkNewCharacters(b *testing.B) {
 		MustCompile(`grammar A { token TOP { \w+ | pay | <[一..龥]> \w+ \s \w+ } }`).FindAll(string(text))
 	}
 }
+
+// Three places where the tables hand over to follow, or settle an order
+// with a list in it, each of which nothing else here would notice going
+// wrong: a class that takes \r\n whole, a regex that can match at the end
+// of the text, and a list that goes further than all the rest.
+func TestPrefixTablesHandOver(t *testing.T) {
+	defer func() { prefixTables = true }()
+	words := NewWordList("l").Add("per annum")
+	for _, c := range []struct{ body, text, want string }{
+		{`[ $<two>=[ \v ] | $<one>=[ \n b ] ] .*`, "\r\nb", "one"},
+		{`[ $<two>=[ a ] | $<one>=[ a \n ] ] .*`, "a\r\n", "one"},
+		{`[ $<two>=[ \w ] | a $<one>=<re> ]`, "a", "one"},
+		{`[ $<one>=[ @l ] | $<two>=[ \w ] ] .*`, "per annum", "one"},
+		{`[ $<two>=[ \w ] | $<one>=[ @l ] ] .*`, "per annum", "one"},
+	} {
+		base := New("Base").Token("re", Re(`z*`))
+		g := MustCompile(`grammar G is Base { token TOP { `+c.body+` } }`, words, base)
+		for _, prefixTables = range []bool{true, false} {
+			if m := g.Parse(c.text); !m.At(c.want).Defined() {
+				t.Errorf("%s on %q, tables %t: %v, want %s", c.body, c.text, prefixTables, m, c.want)
+			}
+		}
+	}
+}

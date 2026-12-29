@@ -21,6 +21,11 @@ func init() {
 		rakuCase{Src: `grammar HexLong { token TOP { [ <a> | <b> | <c> ] .* } ; token a { \w b } ; token b { \x[41,62] } ; token c { \x41 \w } }`, Inputs: []string{"Abc", "Acc", "xbc"}},
 		rakuCase{Src: `grammar HexLongSet { token TOP { [ <a> | <b> ] .* } ; token a { \w b } ; token b { <[\x41]> b } }`, Inputs: []string{"Abc", "xbc"}},
 		rakuCase{Src: `grammar HexTab { token TOP { \x9 <[\x[20]]> \x[7E] } }`, Inputs: []string{"\t ~", " \t~"}},
+		// A character that Unicode's composed form changes, as the Kelvin sign
+		// is a K there, is the one the text has. A range isn't changed.
+		rakuCase{Src: `grammar HexKelvin { token TOP { 1 \x[212A] | 2 <[\x[212A] \x[212B]]> | 3 <-[\x[212A]]> | 4 \X[212A] | 5 <[\X[212A]]> | 6 <[\x[212A]..\x[212C]]> | 7 [ :i \x[212A] ] | 8 <[\x[40]..\x[212A]]> } }`,
+			Inputs: []string{"1K", "1\u212a", "2K", "2Å", "2k", "3K", "3L", "4K", "4L", "5K", "5L", "6K", "6Å", "6\u212c", "7k", "7K", "8é", "8K", "8\u212c"}},
+		rakuCase{Src: `grammar HexCompose { token TOP { 1 \x[41,301] | 2 <[\x[41,301]]> } }`, Inputs: []string{"1Á", "1A", "2Á", "2A"}},
 	)
 }
 

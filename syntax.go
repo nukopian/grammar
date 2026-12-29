@@ -191,7 +191,7 @@ func (p *parser) ws() {
 		case unicode.IsSpace(r):
 			p.i++
 		case r == '#':
-			for !p.eof() && p.src[p.i] != '\n' {
+			for !p.eof() && !isVSpace(p.src[p.i]) { // as in Raku, not only at \n
 				p.i++
 			}
 		default:
@@ -401,7 +401,7 @@ func (p *parser) rules(g *Grammar) {
 func (p *parser) statementEnd(what string) {
 	for i := p.i; i < len(p.src); i++ {
 		switch r := p.src[i]; {
-		case r == '\n' || r == '\r' || r == '\v' || r == '\f' || r == 0x85 || r == 0x2028 || r == 0x2029:
+		case isVSpace(r):
 			return
 		case r == ';' || r == '}' || r == '#': // a # comment runs to the end of the line
 			return
@@ -910,7 +910,7 @@ func (p *parser) atom() Node {
 		return AnyChar
 	case p.eat(`\x`):
 		caseMatters := false // to :i, as in Raku
-		return &mode{inner: lit{p.numbered()}, ci: &caseMatters}
+		return &mode{inner: lit{composed(p.numbered())}, ci: &caseMatters}
 	case p.eat(`\`):
 		start := p.i - 1
 		p.newline = false
@@ -1049,6 +1049,9 @@ func (p *parser) stringEscape(e rune, b *strings.Builder) {
 	b.WriteString(string(p.numbered()))
 }
 
+// composed is rs in NFC, as the text is: the Kelvin sign, 212A, is a K there.
+func composed(rs []rune) []rune { return []rune(nfc(string(rs))) }
+
 // numbered reads the numbers of the characters after a \x: 41, or [41, 42].
 func (p *parser) numbered() (rs []rune) {
 	hex := func() {
@@ -1151,6 +1154,9 @@ func (p *parser) escape() func(rune) bool {
 		rs := p.numbered()
 		if len(rs) > 1 {
 			p.fail(`\X takes one character's number, as \X41`)
+		}
+		if c := composed(rs); len(c) == 1 {
+			rs = c
 		}
 		return func(c rune) bool { return c != rs[0] }
 	}
@@ -1500,6 +1506,13 @@ func (p *parser) set() (in, inCI func(rune) bool, kind setKind) {
 		numbered := false
 		if p.eat(`\x`) {
 			rs := p.numbered()
+			// The last may start a range, whose ends are as written.
+			p.spaces()
+			if last := len(rs) - 1; p.peek("..") {
+				rs = append(composed(rs[:last]), rs[last])
+			} else {
+				rs = composed(rs)
+			}
 			for _, r := range rs[:len(rs)-1] {
 				chars = 1
 				is := func(c rune) bool { return c == r }

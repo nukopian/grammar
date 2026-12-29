@@ -44,7 +44,9 @@ release's entry when `main` is moved to it and tagged
   so do `<a> ** 0..2`, `(b*)?` and the first of `<a>* % ','`. The same texts
   match. **A capture can be there that wasn't:** it's defined, so an `Or` after
   it does nothing. `<a>*` and `<a>+` still stop at an empty match, where Raku
-  loops for ever.
+  loops for ever. Empty matches are counted, not each tried, so
+  `[ a? ] ** 0..30 b` fails at once on a text without a "b", where Raku takes
+  for ever.
 - **Three things about repeats now follow Raku:**
   - `a* %% ','` matches a separator alone, as do `a? %% ','` and
     `a ** 0..3 %% ','`. **A grammar can match more text.**
@@ -56,12 +58,30 @@ release's entry when `main` is moved to it and tagged
 - **A lookbehind misses nothing after one item:** `<?after x a? %% [ ','+ ]>`
   took the separator for no wider than the item, so it could fail to look back
   far enough.
-- **Another fault of Rakudo's is listed as a difference:** `a*? % ','` doesn't
-  match "a" there, and matches ",a".
-- **Another difference from Raku is listed,** which was there all along:
-  `[ a+ ]: ab` doesn't match "aab", as a `:` after a bracket keeps what the
-  bracket matched, as Raku's design says. Rakudo can still go back into it,
-  which is a fault of its own.
+- **`ExactAcronyms` no longer lets spacing be left out.** With `FoldCase`, or
+  under `:i`, a list with it matched as if it had `JoinedSpacing` too, so
+  "on call" matched "oncall", and `Canonical` said the same. It has done since
+  v0.1.0. **A list can match less text:** give it `JoinedSpacing` if you want
+  that. `Find` could also miss such a match that `Parse` made.
+- **With both, `Canonical` knows an acronym run into a word,** as "NHSTrust" for
+  "NHS trust", which the list matched without a canonical value.
+- **A `#` comment ends wherever Raku says a line does,** at a carriage return, a
+  vertical tab, a form feed, or Unicode's own line endings, as well as at a new
+  line. What came after one of those was taken as more of the comment, without
+  a word.
+- **Four more faults of Rakudo's are listed as differences:** `a*? % ','`
+  doesn't match "a" there, and matches ",a"; a frugal count can take more than
+  its maximum; `<[b] + [\W]>` matches neither "b" nor "!"; and `:i <[ß]>`
+  doesn't match "ß".
+- **Three more differences from Raku are listed,** which were there all along:
+  - **A lookbehind can miss what's just before it,** where the text goes on to
+    match more. With "per" and "per annum" in a list, `<?after @unit>` isn't true
+    after the "per" of "per annum", so `<!after @unit>` is.
+  - A backreference to a capture made more than once, as in `(a)+ $0`, matches
+    the last, where Raku matches them all, joined.
+  - `[ a+ ]: ab` doesn't match "aab", as a `:` after a bracket keeps what the
+    bracket matched, as Raku's design says. Rakudo can still go back into it,
+    which is a fault of its own.
 
 ## v0.10.2 (2026-12-28)
 

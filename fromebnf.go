@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"fmt"
+	"iter"
 	"regexp"
 	"slices"
 	"strconv"
@@ -124,6 +125,7 @@ var w3cPieces = regexp.MustCompile(`(?is)"[^"]*"|'[^']*'|/\*(.*?)\*/|\[\s*((?:vc
 
 // readW3C reads rules in the W3C's notation.
 func readW3C(text string) ([]ebnfRule, error) {
+	text = nfc(text) // as the parse reads it, so that its positions are the text's
 	m, err := w3cEBNF().ParseErr(text)
 	if err != nil {
 		return nil, err
@@ -132,11 +134,8 @@ func readW3C(text string) ([]ebnfRule, error) {
 	productions := m.At("production").AV()
 	// What's before the first rule goes with it, and so does a comment on a
 	// line of its own before any other.
-	first := text
-	if i := strings.Index(text, productions.Get(0).At("~").Str()); i >= 0 {
-		first = text[:i]
-	}
-	notes, more := w3cNotes(first)
+	before := string([]rune(text)[:productions.Get(0).At("from").Int()])
+	notes, more := w3cNotes(before)
 	notes = append(notes, more...)
 	for _, p := range productions.All() {
 		body, err := w3cChoice(p.At("choice"))
@@ -325,7 +324,8 @@ func (w *ebnfSource) source(name string) string {
 			b.WriteByte('\n')
 		}
 		for _, note := range slices.Concat(r.notes, w.notes) {
-			for line := range strings.Lines(strings.TrimSpace(note)) {
+			// Whatever ends a line in Raku ends a comment.
+			for line := range linesOf(note) {
 				b.WriteString(strings.TrimRight("    # "+strings.TrimSpace(line), " ") + "\n")
 			}
 		}
@@ -355,6 +355,17 @@ func (w *ebnfSource) lines(alt ebnfAlt) string {
 		line += " " + s
 	}
 	return strings.Join(append(lines, line), "\n")
+}
+
+// linesOf is the lines of a note, ended by anything that ends one in Raku.
+func linesOf(note string) iter.Seq[string] {
+	note = strings.ReplaceAll(strings.TrimSpace(note), "\r\n", "\n")
+	return strings.Lines(strings.Map(func(r rune) rune {
+		if isVSpace(r) {
+			return '\n'
+		}
+		return r
+	}, note))
 }
 
 func (w *ebnfSource) note(format string, args ...any) {
@@ -599,13 +610,15 @@ func obscure(r rune) bool { return unseen(r) || unicode.Is(unicode.M, r) }
 
 // writeSet writes a character class.
 func writeSet(n ebnfSet) string {
-
 	if !n.not && len(n.ranges) == 1 && n.ranges[0] == [2]rune{0, unicode.MaxRune} {
 		return "."
 	}
 	var parts []string
 	for _, r := range n.ranges {
-		plain := func(r rune) bool { return isASCIIDigit(r) || unicode.Is(unicode.Latin, r) }
+		// One that NFC changes, as the source is read in it, needs its number.
+		plain := func(r rune) bool {
+			return isASCIIDigit(r) || unicode.Is(unicode.Latin, r) && nfc(string(r)) == string(r)
+		}
 		switch {
 		case r[0] != r[1] && plain(r[0]) && plain(r[1]):
 			parts = append(parts, string(r[0])+".."+string(r[1]))

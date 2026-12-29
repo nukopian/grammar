@@ -93,6 +93,10 @@ type state struct {
 	whole bool
 	found *mnode
 
+	// reads is whether the grammar reads captures, 2 if it does and 1 if it
+	// doesn't, or 0 before it's asked; see readsCaptures.
+	reads int8
+
 	// ways, for Exhaustive, takes each way of matching from a position,
 	// instead of found the first; see keep.
 	ways *[]*mnode
@@ -516,13 +520,14 @@ func (q *Quant) take(st *state, pos int, c *capList, e env) (int, *capList, int)
 		}
 	}
 	count := 0
+	deep := 0 // the items iter would recurse for: not those of empty, below
 	for {
 		st.tick()
-		reach(1 + 2*count) // iter, for this item
+		reach(1 + 2*deep) // iter, for this item
 		if q.max >= 0 && count >= q.max {
 			break
 		}
-		reach(2 + 2*count) // step, matching the item
+		reach(2 + 2*deep) // step, matching the item
 		var p int
 		var ok bool
 		switch item := q.item.(type) {
@@ -533,8 +538,13 @@ func (q *Quant) take(st *state, pos int, c *capList, e env) (int, *capList, int)
 		default:
 			var cc *capList
 			p, cc, ok = firstAt(item, st, pos, c, e)
-			if ok && p == pos && count >= q.min && q.endless(count) {
-				ok = false // an empty item would repeat forever
+			if ok && p == pos && count >= q.min {
+				if q.endless(count) || cc == c && !st.apart(c, cc) {
+					// It would repeat for ever, or to no effect.
+					ok = false
+				} else if !st.apart(c, cc) {
+					deep-- // the rest are the same, which iter doesn't recurse for
+				}
 			}
 			if ok {
 				c = cc
@@ -545,6 +555,7 @@ func (q *Quant) take(st *state, pos int, c *capList, e env) (int, *capList, int)
 		}
 		pos = p
 		count++
+		deep++
 	}
 	st.depth = base
 	return pos, c, count
@@ -1226,10 +1237,10 @@ type backref struct{ key string }
 // the text the capture last matched, as Raku's does: a separator used
 // again, as in \d+ $<sep>=<[,.]> \d ** 3 - \d+ $<sep> \d ** 3, or a
 // closing quote. Of a capture that matched more than once, it's the last
-// match; inside a repeated group, this time round's. As in Raku, it
-// matches exactly, even under :i, and fails if the capture hasn't matched
-// yet. It sees captures in the rule it's in, not in a capture group around
-// it.
+// match, where Raku's is all of them, joined; inside a repeated group, this
+// time round's. As in Raku, it matches exactly, even under :i, and fails if
+// the capture hasn't matched yet. It sees captures in the rule it's in, not
+// in a capture group around it.
 func Backref(name string) Node { return backref{name} }
 
 func (n backref) match(st *state, pos int, c *capList, e env, k cont) bool {
@@ -1319,9 +1330,13 @@ func (q *Quant) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if fastPaths && !e.ratchet && st.tr == nil && q.atomItem() {
 		return q.backtrack(st, pos, c, e, k)
 	}
-	return q.iter(st, pos, c, e, 0, k)
+	if q.endless(0) || solid(q.item) {
+		return q.iter(st, pos, c, e, 0, k)
+	}
+	return q.counting(st, pos, c, e, 0, k, nil)
 }
 
+// iter matches q from its count-th item on.
 func (q *Quant) iter(st *state, pos int, c *capList, e env, count int, k cont) bool {
 	st.tick()
 	st.deeper()
@@ -1362,13 +1377,7 @@ func (q *Quant) iter(st *state, pos int, c *capList, e env, count int, k cont) b
 		return item(pos, c)
 	}
 	done := func() bool {
-		if count < q.min {
-			return false
-		}
-		if q.trailing && step(q.sep, st, pos, c, e, k) {
-			return true
-		}
-		return k(pos, c)
+		return count >= q.min && q.end(st, pos, c, e, k)
 	}
 	if q.frugal {
 		return done() || more()
@@ -1382,6 +1391,334 @@ func (q *Quant) iter(st *state, pos int, c *capList, e env, count int, k cont) b
 	}
 	st.vars = before
 	return done()
+}
+
+// counting is iter where an item that matches no text may be kept, and is
+// counted rather than tried again. failed is where q is known not to match,
+// or nil; see emptied. It's apart from iter because what its closures hold
+// for that made every repeat about 6% slower.
+func (q *Quant) counting(st *state, pos int, c *capList, e env, count int, k cont, failed failures) bool {
+	st.tick()
+	if failed.has(pos, count) {
+		return false
+	}
+	st.deeper()
+	defer st.shallower()
+	var em *emptied // only where an empty item is kept; it's never set again
+	if count >= q.min && count != q.max && !q.endless(count) && !solid(q.item) {
+		em = &emptied{q: q, st: st, pos: pos, e: e, before: c, count: count, k: k, failed: failed, depth: st.depth}
+	}
+	more := func() bool {
+		if q.max >= 0 && count >= q.max {
+			return false
+		}
+		item := func(p0 int, c0 *capList) bool {
+			// An item beyond the minimum is optional: note where it
+			// starts, for failure reports, while it's being tried.
+			t := st.tr
+			optional := t != nil && count >= q.min
+			if optional {
+				t.opt = append(t.opt, p0)
+			}
+			ok := step(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
+				if p == pos && count >= q.min && q.endless(count) {
+					return false // an empty item would repeat forever
+				}
+				if optional {
+					t.opt = t.opt[:len(t.opt)-1]
+				}
+				var res bool
+				switch {
+				case em == nil:
+					res = q.counting(st, p, cc, e, count+1, k, failed)
+				case p == pos && !q.vars && !st.apart(c, cc):
+					res = em.empty(cc)
+				default:
+					res = em.deepest() || q.counting(st, p, cc, e, count+1, k, em.failed)
+				}
+				if optional {
+					t.opt = append(t.opt, p0)
+				}
+				return res
+			})
+			if optional {
+				t.opt = t.opt[:len(t.opt)-1]
+			}
+			return ok
+		}
+		if count > 0 && q.sep != nil {
+			return step(q.sep, st, pos, c, e, item)
+		}
+		return item(pos, c)
+	}
+	done := func() bool {
+		if count < q.min || em != nil && em.seen && !q.frugal {
+			return false // too few, or it has been tried, after an empty item
+		}
+		return q.end(st, pos, c, e, k)
+	}
+	if q.frugal {
+		if done() || more() {
+			return true
+		}
+		em.fail(failed, pos, count)
+		return false
+	}
+	if !q.vars {
+		if more() || done() {
+			return true
+		}
+		em.fail(failed, pos, count)
+		return false
+	}
+	before := st.vars
+	if more() {
+		return true
+	}
+	st.vars = before
+	return done()
+}
+
+// end goes on after q's last item, and perhaps a separator.
+func (q *Quant) end(st *state, pos int, c *capList, e env, k cont) bool {
+	return q.trailing && step(q.sep, st, pos, c, e, k) || k(pos, c)
+}
+
+// one matches one more of q's items at pos, with a separator before it, as
+// iter does for those past the minimum.
+func (q *Quant) one(st *state, pos int, c *capList, e env, k cont) bool {
+	item := func(p0 int, c0 *capList) bool {
+		t := st.tr
+		if t == nil {
+			return step(q.item, st, p0, c0, e, k)
+		}
+		t.opt = append(t.opt, p0)
+		ok := step(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
+			t.opt = t.opt[:len(t.opt)-1]
+			res := k(p, cc)
+			t.opt = append(t.opt, p0)
+			return res
+		})
+		t.opt = t.opt[:len(t.opt)-1]
+		return ok
+	}
+	if q.sep != nil {
+		return step(q.sep, st, pos, c, e, item)
+	}
+	return item(pos, c)
+}
+
+// solid reports whether n is an atom that always matches some text.
+func solid(n Node) bool {
+	switch n := n.(type) {
+	case class:
+		return true
+	case lit:
+		return len(n.rs) > 0
+	}
+	return false
+}
+
+// emptied is what one count of a repeat with a maximum knows of its items
+// that match no text. Raku keeps those, up to the maximum, and so tries what
+// follows, and the item's other ways of matching, after every number of them:
+// [ a? ] ** 0..30 b on twelve a's takes it for ever. An empty item leads
+// nowhere new, though. With fewer to come, what failed before it fails again,
+// so they're counted rather than tried:
+//
+//   - After the first, only more of them can matter, up to the maximum, and
+//     then what follows the repeat, once. That's empty.
+//   - If that fails, the ways the item has after its empty one are tried, as
+//     in a??, after as many empty ones as can be, then one fewer, as Raku
+//     tries them, until one leads to a match. That's deepest.
+//
+// What fails is kept, so that it's tried once from each place and count.
+//
+// This holds only if nothing tells one number of empty items from another;
+// see state.apart.
+type emptied struct {
+	q      *Quant
+	st     *state
+	pos    int
+	e      env
+	before *capList
+	count  int // the items before
+	k      cont
+	failed failures
+	depth  int // of the count's own iter
+
+	seen  bool       // an empty item has been tried
+	tried bool       // and so have the ways after it, following more of them
+	after []*capList // the captures after one empty item, two, and so on
+}
+
+// empty goes on after the first empty item, whose captures are then c.
+func (em *emptied) empty(c *capList) bool {
+	if em.seen {
+		return false // as after the last
+	}
+	em.seen = true
+	q, st := em.q, em.st
+	em.after = []*capList{c}
+	if q.sep != nil && em.count == 0 {
+		// A separator comes before the next, so it isn't the same again.
+		return q.counting(st, em.pos, c, em.e, 1, em.k, em.failed)
+	}
+	if q.frugal {
+		return false // what follows was tried before the item was
+	}
+	defer em.level()()
+	return q.end(st, em.pos, em.fill(), em.e, em.k)
+}
+
+// level puts the matcher's depth back to the count's own, as the matches of
+// an empty item aren't one inside another, until what it returns is called.
+func (em *emptied) level() func() {
+	was := em.st.depth
+	em.st.depth = em.depth
+	return func() { em.st.depth = was }
+}
+
+// fill matches empty items up to the maximum, if they have captures to
+// keep, and gives the captures after the last.
+func (em *emptied) fill() *capList {
+	c := em.after[len(em.after)-1]
+	if !em.captures() {
+		return c
+	}
+	if t := em.st.tr; t != nil {
+		// What fails here fails for the first of them too, in its turn.
+		t.quiet++
+		defer func() { t.quiet-- }()
+	}
+	for n := em.count + len(em.after); ; n++ {
+		em.st.tick()
+		if n >= em.q.max {
+			return c
+		}
+		em.q.one(em.st, em.pos, c, em.e, func(p int, cc *capList) bool {
+			if p == em.pos {
+				c = cc
+			}
+			return p == em.pos
+		})
+		em.after = append(em.after, c)
+	}
+}
+
+// captures reports whether an empty item captures anything.
+func (em *emptied) captures() bool { return em.after[0] != em.before }
+
+// deepest tries the ways the item has after its empty one, following two
+// empty items or more: most first. It does nothing if there has been none.
+func (em *emptied) deepest() bool {
+	q, st := em.q, em.st
+	if !em.seen || em.tried || q.sep != nil && em.count == 0 {
+		return false
+	}
+	em.tried = true
+	if em.count+1 >= q.max {
+		return false
+	}
+	defer em.level()()
+	if q.frugal {
+		em.fill()
+	}
+	if em.failed == nil && !st.readsCaptures() {
+		em.failed = failures{}
+	}
+	for n := q.max - 1; n > em.count; n-- {
+		c := em.after[min(n-em.count, len(em.after))-1]
+		past := false
+		if q.one(st, em.pos, c, em.e, func(p int, cc *capList) bool {
+			if p == em.pos && !st.apart(c, cc) {
+				past = true
+				return false
+			}
+			if !past {
+				return false
+			}
+			return q.counting(st, p, cc, em.e, n+1, em.k, em.failed)
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// failures are the places a repeat has failed to go on from, each with the
+// fewest items it had when it did. With more, it can only do less.
+type failures map[int]int
+
+func (f failures) has(pos, count int) bool {
+	if f == nil {
+		return false
+	}
+	least, ok := f[pos]
+	return ok && count >= least
+}
+
+// fail notes that a repeat has failed from pos, after count items, if
+// failures are being kept. Before the first item there's no separator to
+// match, and before the minimum it can't end, so those say nothing of others.
+func (em *emptied) fail(f failures, pos, count int) {
+	if em != nil {
+		f = em.failed
+	}
+	if f != nil && count > 0 && !f.has(pos, count) {
+		f[pos] = count
+	}
+}
+
+// apart reports whether something could tell a match after an empty item,
+// with the captures after, from one without it, with those before: Exhaustive,
+// which wants every way of matching, or, if the item captured anything,
+// whatever in the grammar reads captures.
+func (st *state) apart(before, after *capList) bool {
+	return !countEmpties || st.ways != nil || before != after && st.readsCaptures()
+}
+
+// countEmpties turns on counting a limited repeat's empty items rather than
+// trying each; see emptied. Tests turn it off to check that it changes nothing.
+var countEmpties = true
+
+// readsCaptures reports whether anything in the state's grammar can depend
+// on what has been captured. It's worked out when it's first asked for.
+func (st *state) readsCaptures() bool {
+	if st.reads == 0 {
+		st.reads = 1
+		if st.g.readsCaptures() {
+			st.reads = 2
+		}
+	}
+	return st.reads == 2
+}
+
+// readsCaptures reports whether a rule of g's has a backreference, a code
+// assertion, a variable or an argument in it, cached until any grammar
+// changes.
+func (g *Grammar) readsCaptures() bool {
+	gen := generation.Load()
+	if r := g.reads.Load(); r>>1 == gen && r != 0 {
+		return r&1 == 1
+	}
+	found := uint64(0)
+	for _, gg := range g.mro {
+		for _, r := range gg.rules {
+			walk(r.body, func(n Node) {
+				switch n := n.(type) {
+				case backref, *code, *textOf, *myVar:
+					found = 1
+				case *call:
+					if len(n.args) > 0 {
+						found = 1
+					}
+				}
+			})
+		}
+	}
+	g.reads.Store(gen<<1 | found)
+	return found == 1
 }
 
 // Calls and captures.

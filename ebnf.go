@@ -3,6 +3,7 @@ package grammar
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -397,8 +398,18 @@ func (p *ebnf) called(n *call) (string, int) {
 // times is written out, and a comment says how many a larger one is.
 func (p *ebnf) repeat(n *Quant) (string, int) {
 	item, level := p.write(n.item)
-	if item == "" {
-		return "", single // only <.ws>
+	if item == "" { // only <.ws>
+		if n.sep == nil || n.max == 1 && !n.trailing || n.max == 0 {
+			return "", single
+		}
+		sep, level := p.write(n.sep) // which still comes between the spaces
+		if sep == "" {
+			return "", single
+		}
+		if level != single {
+			sep = brackets(sep)
+		}
+		return sep + "* " + note(rakuCount(n)), joined
 	}
 	if level != single {
 		item = brackets(item)
@@ -701,10 +712,24 @@ func rangesOf(in func(rune) bool) (ranges [][2]rune, less bool) {
 	return yes, false
 }
 
+// ruleNumber is what a set would be read as if it had only digits, or began
+// with one: the number that specifications give a rule, [12] or [12a].
+var ruleNumber = regexp.MustCompile(`^\[\d+\w*\]$`)
+
 // setOf writes ranges in square brackets.
 func setOf(ranges [][2]rune, less bool) string {
+	s := writeRanges(ranges, less, false)
+	if ruleNumber.MatchString(s) {
+		s = writeRanges(ranges, less, true)
+	}
+	return s
+}
+
+// writeRanges writes ranges in square brackets, their digits by number too
+// if digits is true.
+func writeRanges(ranges [][2]rune, less, digits bool) string {
 	coded := func(r rune) bool {
-		return r <= ' ' || unseen(r) || strings.ContainsRune("[]^-#\\", r) || unicode.Is(unicode.M, r)
+		return digits && isASCIIDigit(r) || r <= ' ' || unseen(r) || strings.ContainsRune("[]^-#\\", r) || unicode.Is(unicode.M, r)
 	}
 	char := func(r rune, code bool) string {
 		if code {

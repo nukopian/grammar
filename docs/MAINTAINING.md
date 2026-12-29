@@ -437,6 +437,14 @@ each change's numbers, and what was tried and reverted. scalar v0.6.4 then
 made a match's hash values in one allocation, which took a pay parse
 to 5.0 µs, with 86 allocations rather than 126.
 
+A repeat with a maximum keeps its items that match no text, as Raku does, up
+to that maximum, but counts them rather than trying what follows after each
+(`emptied`, in `node.go`): `[ a? ] ** 0..30 b` on twelve a's would otherwise
+reach `StepLimit`, as Raku takes for ever over it. It steps aside where the
+number could matter: for `Exhaustive`, and where the items capture and
+something in the grammar reads captures. `countEmpties` turns it off, and
+`TestCountEmptiesChangesNothing` compares the two over made-up patterns.
+
 ### The depth limit
 
 Matching recurses, and Go ends the program when a goroutine's stack

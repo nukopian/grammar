@@ -217,3 +217,28 @@ func init() {
 		}
 	}
 }
+
+// What ends a line in Raku ends a # comment, so it mustn't be in one: what
+// came after would be source.
+func TestFromEBNFCommentsEndWithTheLine(t *testing.T) {
+	for _, end := range []string{"\n", "\r", "\r\n", "\v", "\f", "\u0085", "\u2028", "\u2029"} {
+		for _, ebnf := range []string{
+			`a ::= "a" /* x` + end + `token b { z } */`,
+			`a ::= "a" [VC: x` + end + `token b { z } ]`,
+			`a ::= "a" | [http://x` + end + `token b { z }]`,
+		} {
+			src, err := FromEBNF("G", ebnf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, line := range strings.FieldsFunc(src, isVSpace) {
+				if strings.HasPrefix(strings.TrimSpace(line), "token") {
+					t.Errorf("%q becomes a rule in\n%q", ebnf, src)
+				}
+			}
+			if _, err := Compile(src); err != nil {
+				t.Errorf("%q: %v", ebnf, err)
+			}
+		}
+	}
+}
