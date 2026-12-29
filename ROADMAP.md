@@ -36,7 +36,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0060.
+commits is 2026-0007. Last id: 2026-0063.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -60,7 +60,60 @@ Nothing yet.
 
 ## Next
 
-Nothing yet.
+### 2026-0063. Native calls that say why, and a native `Split`
+
+**Serves:** speed
+
+**Size:** M (3)
+
+**What:** native forms of `ParseErr`, `SubparseErr`, `FindErr`, `FindAllErr` and
+`Split`.
+
+**Why:** a native match is much the quicker to get, but the calls that say why
+there isn't one give only scalar data, so a program that wants both has to go
+back to it.
+
+**Done when:** each gives the same matches and the same errors as the scalar
+call, on every case in `rakuCases`. What the calls are named is open, as D10 in
+2026-0061's [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
+
+### 2026-0062. A native match read by path
+
+**Serves:** speed
+
+**Size:** M (3)
+
+**What:** `At` on a native match, reading the paths that scalar's `At` does, and
+a way to give a default for what isn't there.
+
+**Why:** reading a path in one go, and carrying on when part of it is missing, is
+what makes scalar data forgiving. A native match has only a `Get` for each step.
+
+**Done when:** a path gives the same on both kinds of match, for every capture
+and made value in `rakuCases`, and `CheckPath` holds for both. What `At` gives
+back, and how a default is given, are open, as D8 and D9 in 2026-0061's
+[record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
+
+### 2026-0061. A grammar says which match it gives
+
+**Serves:** speed
+
+**Size:** M (3)
+
+**Depends on:** 2026-0062 and 2026-0063
+
+**What:** a grammar can be declared native, and its `Parse`, `Find` and the rest
+then give a native match. `ParseScalar` and the others join `ParseNative`, for a
+call that says which it wants. A grammar that says nothing gives scalar data, as
+now, and no code that works today has to change.
+
+**Why:** a grammar is nearly always read one way throughout, and now each call
+has to say so again.
+
+**Done when:** a native grammar gives native matches from every call, works
+wherever an ordinary one does, and the guide says what to look for when
+declaring one. Its name, and whether `To` and `Assertion` can take either match,
+are open, as D7 and D11 in its [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
 
 ## Later
 
