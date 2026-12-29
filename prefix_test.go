@@ -236,6 +236,7 @@ func TestPrefixTablesChangeNothing(t *testing.T) {
 	}
 	texts = append(texts, "Salary: £45k – £55,000 per annum, plus £5k bonus", "", "££", "£", "£ 1",
 		"IT and it, an NHS Trust, nhs trust, PAY and pay, ITs, IT4", "£45,000 - £55,000 per annum")
+	texts = eachOnce(texts)
 	for _, g := range grammars {
 		for _, text := range texts {
 			prefixTables = true

@@ -49,6 +49,7 @@ func TestStartsChangeNothing(t *testing.T) {
 	}
 	texts = append(texts, "Salary: £45k – £55,000 per annum, plus £5k bonus", "", "££", "£", "£ 1",
 		"IT and it, an NHS Trust, nhs trust, PAY and pay, ITs")
+	texts = eachOnce(texts)
 	for _, g := range grammars {
 		for _, text := range texts {
 			with, without := findBoth(g, text)
@@ -59,6 +60,15 @@ func TestStartsChangeNothing(t *testing.T) {
 			}
 		}
 	}
+}
+
+// eachOnce is texts with each only once. The Raku cases share many of theirs,
+// and the tests that try every case's grammar on every text take as long over
+// one they've had already: 2,019 texts were 528 different ones when those
+// tests ran out of time in CI (2026-12-29).
+func eachOnce(texts []string) []string {
+	slices.Sort(texts)
+	return slices.Compact(texts)
 }
 
 // canStart says whether a match can start at position at, asking the starts of

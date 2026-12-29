@@ -71,6 +71,7 @@ func TestNeedsChangeNothing(t *testing.T) {
 			}, in))
 		}
 	}
+	texts = eachOnce(texts)
 	rejected := 0
 	for n, g := range grammars {
 		needs := g.needsOf("TOP")

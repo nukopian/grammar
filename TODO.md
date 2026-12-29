@@ -31,6 +31,39 @@
   than when failures are tracked throughout, if they're as many as `Parse`
   makes.
 
+**Found already,** by asking the questions given to Copilot about the same
+changes (2026-12-29, at 636a6812333cee901f55585a4241c96d1588a1f2). Each was
+reproduced, and none is fixed:
+
+1. **A limited repeat of something that can be empty can reach a limit on a
+   text it used to match.** Since b2f38ea each empty match is kept, up to the
+   maximum. `regex TOP { [ a* ] ** 0..100000 }` on `""` or `"aaa"` panics with
+   DepthLimitError from `Parse`, where f7d6d72 matched in 10 µs and Raku matches.
+   A failure is worse, as every count is tried: `[ a? ] ** 0..30 b` on twelve
+   a's, and `[ [ a? ] ** 0..8 ] ** 0..8 c` on `""`, reach StepLimit, where
+   f7d6d72 said no at once. Raku is as slow on the last (25 s). As a token, the
+   first is well at 100,000 and too deep at 1,000,000 with `ParseErr`. An empty
+   match past the minimum leads nowhere new, so perhaps the rest could be counted
+   and not tried, keeping the captures Raku gives.
+2. **A `#` comment ends only at `\n`** (`ws` in `syntax.go`, and the check for
+   an empty statement). Raku also ends one at `\r`, `\v`, `\f`, U+0085, U+2028
+   and U+2029. So `FromEBNF`, which splits a note only at `\n`, writes source
+   that grammar compiles and Raku refuses, or reads as another rule: try
+   `a ::= "a" /* x`, a carriage return, `token b { z } */`. Both want fixing.
+3. **`\x[212A]`, the Kelvin sign, never matches,** bare or in a set, as the
+   text is put in NFC, which makes it K, and the character isn't. `<-[\x[212A]]>`
+   matches K, wrongly. `\x[212B]` in a set, and any other character NFC changes,
+   is the same. In quotes, or written as itself, it's right, as in Raku.
+4. **Three differences from Raku in sets, neither listed nor settled:** `:i
+   <[ß]>` matches ß here and not in Raku, though `:i ß` does in both; Raku drops
+   an added `[\X41]`, as in `<[B] + [\X41]>`; and `<[b é] + [\W] + upper>` loses
+   b and é in Raku. They look like Raku's faults, so perhaps rows in Differences.
+
+Nothing was wrong in 6,300 random grammars, each tried on 341 short texts: the
+fast paths and starts on and off agree, what `EBNF` prints allows all that the
+grammar matches, and `FromEBNF`'s source matches what its EBNF does. Those
+grammars don't reach `phrases.go`, `needs.go` or word lists much, so look there.
+
 **Steps:** as the practice's Wash-ups and [MAINTAINING.md](docs/MAINTAINING.md)
 say: save the outputs and benchmarks first, on v0.10.2 and on `develop`, as
 no benchmark has been run since the last three of those changes. Reproduce each

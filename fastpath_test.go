@@ -71,6 +71,7 @@ func TestFastPathsChangeNothing(t *testing.T) {
 	}
 	texts = append(texts, "Salary: £45k – £55,000 per annum, plus £5k bonus", "", "££", "£", "£ 1",
 		"IT and it, an NHS Trust, nhs trust, PAY and pay, ITs", "£45,000 - £55,000 per annum")
+	texts = eachOnce(texts)
 	compared := 0
 	for _, g := range grammars {
 		for _, text := range texts {
