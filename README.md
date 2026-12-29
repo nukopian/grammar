@@ -178,7 +178,7 @@ recipes that use every function and method, each run as a test, see the
   partnership with Claude in which judgement stayed with Iain.
 - [Changes](CHANGELOG.md): what each release changed, and what's waiting
   for the next.
-- [Roadmap](ROADMAP.md): what's planned, and why.
+- [Roadmap](docs/changes/ROADMAP.md): what's planned, and why.
 - [Maintaining](docs/MAINTAINING.md): the guide to branches, releases,
   and the git and GitHub work done by hand.
 
@@ -195,7 +195,7 @@ real postings, hundreds of thousands of searches at a time, in my own
 projects, and was made faster where that showed it was slow. It has also
 been used successfully on real workloads, beyond those experiments. The API
 may still change before 1.0. What's planned is in the
-[roadmap](ROADMAP.md). What it doesn't do yet is listed, with what each
+[roadmap](docs/changes/ROADMAP.md). What it doesn't do yet is listed, with what each
 would take, in
 [Gaps and possible additions](docs/REFERENCE.md#gaps-and-possible-additions).
 

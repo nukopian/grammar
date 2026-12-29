@@ -34,6 +34,10 @@ each form run on every release from v0.6.1. Older releases have none.
   one that a test watches, and [the main concepts](docs/DESIGN.md#the-main-concepts),
   from their Go types (roadmap 2026-0060;
   [record](docs/changes/2026-0060-a-parse-and-the-main-concepts-drawn.md)).
+- Docs: the roadmap is now
+  [docs/changes/ROADMAP.md](docs/changes/ROADMAP.md), beside the change records,
+  and its items go by priority, in High, Medium and Low lanes, rather than in
+  Next and Later. A test, `TestRoadmap`, holds it to the rules.
 
 ### Upgrading
 
@@ -896,7 +900,7 @@ before.
   plan as it was written, then what happened, with changes from the
   plan, measurements, and what was tried and reverted. The CHANGELOG
   links to it.
-- Docs: the [roadmap](ROADMAP.md)'s Later items (4 to 11) are now ideas:
+- Docs: the [roadmap](docs/changes/ROADMAP.md)'s Later items (4 to 11) are now ideas:
   might be done, or never, rather than meant to be done. Code
   assertions (3) move from Next to Later.
 
@@ -907,7 +911,7 @@ Documentation only: a numbered roadmap, with Ideas
 No change in behaviour or in the API: no Go code changed. Needs scalar
 v0.5.9, as before.
 
-- Docs: the [roadmap](ROADMAP.md) numbers its items, and has a fourth
+- Docs: the [roadmap](docs/changes/ROADMAP.md) numbers its items, and has a fourth
   group, Ideas, after Later, for what might be done, or never, kept so
   it isn't lost. A number stays with its item as it moves between
   groups and is never used again, so an item can be named by number, in
@@ -932,7 +936,7 @@ Documentation only: a roadmap
 No change in behaviour or in the API: no Go code changed. Needs scalar
 v0.5.7, as before.
 
-- Docs: a [roadmap](ROADMAP.md) says what grammar means to do next, and
+- Docs: a [roadmap](docs/changes/ROADMAP.md) says what grammar means to do next, and
   why: what's being worked on (at most three items, and none yet), what's
   decided (a parse trace, limit errors that say where, and code
   assertions), and ideas worth keeping. The README and the reference's

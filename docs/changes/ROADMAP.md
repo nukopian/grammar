@@ -1,11 +1,24 @@
+---
+last-id: 2026-0063
+---
+
 # Roadmap
 
-What grammar means to do, and why. The [CHANGELOG](CHANGELOG.md) says
-what it has done, and the [README](README.md) what it is now. The
-reference's [Gaps and possible additions][gaps] has the detail behind
-each item: when you'd need it, what it would take, and the effort.
+What grammar means to do, and why. The [CHANGELOG](../../CHANGELOG.md) says
+what it has done, and the [README](../../README.md) what it is now. Each item
+that's planned has a [change record](README.md) beside this page, with its
+decisions and how it went, and the reference's
+[Gaps and possible additions][gaps] has the detail behind it: when you'd need
+it, what it would take, and the effort.
 
-Each item in Now, Next and Later names what it serves:
+What's being worked on is under Now. What's meant to be done is in three lanes,
+by its priority, from 1, the most urgent, to 9, and an idea may never be done at
+all. An item keeps its id, such as 2026-0007, as it moves, and when it ships it
+leaves here for the CHANGELOG. The
+[rules](https://github.com/nukopian/claude-practice/blob/main/PRACTICE.md#the-roadmap)
+are the shared practice's, and `TestRoadmap` checks those that a test can.
+
+Each item says what it serves:
 
 - **debugging:** seeing why a grammar matches what it does, or doesn't;
 - **Raku:** doing more of what Raku's grammars do, as Raku does it;
@@ -17,52 +30,17 @@ Each item in Now, Next and Later names what it serves:
 - **design:** knowing what grammar's parts are and why, so that a change
   can be held against it.
 
-Items come in four groups, the most useful first in each:
-
-- **Now:** being worked on, each with a plan detailed enough to pick up
-  cold, in its [change record](docs/changes/README.md); never more than
-  three, so that it stays a queue;
-- **Next:** decided, but not started;
-- **Later:** meant to be done, but not yet planned;
-- **Ideas:** might be done, or never; kept so they aren't lost, in a
-  line or two, newest last.
-
-Each item has an id, its year and a serial, such as 2026-0007. The year
-is when the item was added, and the serial counts from 0001, starting
-again each year. An id is given when the item is added, whichever group
-it goes in, and is kept as the item moves, so that 2026-0007 means the
-same item in a commit message years later. It names the item's change
-record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
-for it. A `TODO.md` task with a record takes an id from the same
-sequence, though it never appears here. Items numbered 1 to 27 before
-2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0063.
-
-Each item has a size too, a guess at how much work it is, as a T-shirt
-size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
-with each other; they aren't a measure of time. The reference's Effort
-for the gap behind an item guides it. An item bigger than L is split
-into items that aren't, each saying what it was split from ("Split
-from:"). An item that can't be done before another says so ("Depends
-on:"), and is never in a group ahead of it.
-
-An item whose questions aren't all settled says so, and its record
-lists them. Work on it starts only once each is settled, or moved to
-another item or task.
-
-When an item ships, it leaves here for the CHANGELOG, whose line for it
-ends with its id and links to its record. An item that's dropped is
-deleted, and the commit that drops it names its id.
-
 ## Now
 
-Nothing yet.
+Nothing.
 
-## Next
+## High priority
 
 ### 2026-0063. Native calls that say why, and a native `Split`
 
 **Serves:** speed
+
+**Priority:** H (1)
 
 **Size:** M (3)
 
@@ -76,11 +54,13 @@ back to it.
 **Done when:** each gives the same matches and the same errors as the scalar
 call, on every case in `rakuCases`. Their names end in `Native`, as
 `ParseErrNative`. The decisions are in 2026-0061's
-[record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
+[record](2026-0061-a-grammar-says-which-match-it-gives.md).
 
 ### 2026-0062. A native match read by path
 
 **Serves:** speed
+
+**Priority:** H (2)
 
 **Size:** M (3)
 
@@ -94,11 +74,13 @@ what makes scalar data forgiving. A native match has only a `Get` for each step.
 
 **Done when:** a path gives the same on both kinds of match, for every capture
 and made value in `rakuCases`, and `CheckPath` holds for both. The decisions are
-in 2026-0061's [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
+in 2026-0061's [record](2026-0061-a-grammar-says-which-match-it-gives.md).
 
 ### 2026-0061. A grammar says which match it gives
 
 **Serves:** speed
+
+**Priority:** H (3)
 
 **Size:** M (3)
 
@@ -115,13 +97,15 @@ has to say so again.
 **Done when:** a native grammar gives native matches from every call, works
 wherever an ordinary one does, and the guide says what to look for when
 declaring one. `To` and `ToAll` take either kind of match. The decisions are in its
-[record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
+[record](2026-0061-a-grammar-says-which-match-it-gives.md).
 
-## Later
+## Medium priority
 
 ### 2026-0057. A lookbehind that stops at its place
 
 **Serves:** Raku
+
+**Priority:** M (5)
 
 **Size:** M (3)
 
@@ -131,11 +115,11 @@ lets through what it should stop. Raku stops at the place. It changes the core
 of the matcher, so it's to be measured, and tested against Raku, in a change
 of its own.
 
-## Ideas
+## Low priority
 
-An idea is a heading with its id, the date it was added, its size, and
-a line or two on what and why. Each wash-up prunes them: each is kept,
-promoted to Later or Next with its id, or dropped.
+Nothing.
+
+## Ideas
 
 ### 2026-0052. A search looks for its start before making runes
 
@@ -162,4 +146,4 @@ as text first, for a terminal or a comment, then as SVG from the same layout.
 Wrapping a long rule is the hard part, and what EBNF can't say needs a note in
 the diagram.
 
-[gaps]: docs/REFERENCE.md#gaps-and-possible-additions
+[gaps]: ../REFERENCE.md#gaps-and-possible-additions

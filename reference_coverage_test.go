@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/nukopian/grammar"
+	"github.com/nukopian/grammar/internal/docref"
 	"github.com/nukopian/scalar"
 )
 
@@ -324,11 +325,21 @@ func anchors(t *testing.T, path string) map[string]bool {
 	return out
 }
 
-// What the reference, MAINTAINING.md and DESIGN.md link to, and the tests they name,
-// exist: MAINTAINING has the matcher's history, which names many.
+// TestRoadmap: the roadmap keeps the practice's rules, and every change record
+// is listed.
+func TestRoadmap(t *testing.T) { docref.CheckRoadmap(t, "docs/changes") }
+
+// What the documents link to exists, and so do the tests that the reference,
+// MAINTAINING.md and DESIGN.md name: MAINTAINING has the matcher's history,
+// which names many. The CHANGELOG and the records may name one that has gone.
 func TestReferenceResolves(t *testing.T) {
 	funcs := testFuncs(t)
-	for _, doc := range []string{referencePath, "docs/MAINTAINING.md", designPath} {
+	namesTests := []string{referencePath, "docs/MAINTAINING.md", designPath}
+	records, err := filepath.Glob("docs/changes/*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, doc := range slices.Concat(namesTests, []string{"README.md", "CHANGELOG.md", "docs/HOWTO.md"}, records) {
 		b, err := os.ReadFile(doc)
 		if err != nil {
 			t.Fatal(err)
@@ -341,7 +352,7 @@ func TestReferenceResolves(t *testing.T) {
 			path, anchor, hasAnchor := strings.Cut(m[1], "#")
 			file := doc
 			if path != "" {
-				file = filepath.Join("docs", path)
+				file = filepath.Join(filepath.Dir(doc), path)
 			}
 			if _, err := os.Stat(file); err != nil {
 				t.Errorf("%s links to %s: %v", doc, m[1], err)
@@ -350,7 +361,7 @@ func TestReferenceResolves(t *testing.T) {
 			}
 		}
 		for _, name := range testName.FindAllString(text, -1) {
-			if !funcs[name] {
+			if slices.Contains(namesTests, doc) && !funcs[name] {
 				t.Errorf("%s names %s, which isn't in the package's tests", doc, name)
 			}
 		}

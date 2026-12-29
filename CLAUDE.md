@@ -110,9 +110,9 @@ make it honest for everyone else.
   that builds a pay grammar step by step, recipes, and a regex beside a
   grammar) and `docs/REFERENCE.md` (each feature in depth, what you
   might assume, testing against Raku, and the gaps), with `docs/DESIGN.md` (its parts, rules and decisions), `CHANGELOG.md` (what each release changed),
-  `ROADMAP.md` (what grammar means to do next, and why),
-  `docs/changes/` (a record of each planned change: the plan, and what
-  happened) and `docs/MAINTAINING.md` (branches, releases, the git
+  `docs/changes/` (`ROADMAP.md`, what grammar means to do next, and why,
+  which `TestRoadmap` checks, and a record of each planned change: the plan,
+  and what happened) and `docs/MAINTAINING.md` (branches, releases, the git
   and GitHub work done by hand, and how the matcher works and is fast) beside them.
 - The how-to is the one guide, which replaced the examples and the
   phrasebook (roadmap 2026-0033 to 2026-0036; the
