@@ -138,6 +138,14 @@ reproduced:
    tried again what a higher one had shown to fail. It now starts below those,
    and answers in 20 ms.
 
+**CI then found a fifth,** as a test took 3 seconds where it was allowed 2. One
+limited repeat inside another was 50 to 100 times slower than in v0.10.2, which
+was slow there already: `[ <w> ** 0..12 ] ** 0..12 '!'`, with `w` as
+`\w* \W?`, on "Go, Raku and" took 0.9 million steps then and over 30 million
+in be2b74b. A repeat kept what had failed only once it had met an empty item. It
+now does from its first, and takes 78 thousand. The test now counts steps, not
+seconds.
+
 The tests missed the first because no grammar in them read a capture outside
 the repeat's own rule. The made-up grammars now have readers of each kind: in the
 rule, in one that calls it, in one it calls, and in one apart. Of five bugs

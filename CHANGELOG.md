@@ -55,7 +55,8 @@ Grammars to and from EBNF, every way of matching, and repeats that follow Raku
   for ever. **One case is slower than in v0.10.2,** and can reach `StepLimit`:
   where a backreference or a code assertion could read what such a repeat
   captures, each is tried. [The reference](docs/REFERENCE.md#engineering) says
-  when, and what to write instead.
+  when, and what to write instead. Otherwise, one limited repeat inside another,
+  as in `[ [ \w* \W? ] ** 1..12 ] ** 0..12`, now fails far sooner than it did.
 - **Three things about repeats now follow Raku:**
   - `a* %% ','` matches a separator alone, as do `a? %% ','` and
     `a ** 0..3 %% ','`. **A grammar can match more text.**

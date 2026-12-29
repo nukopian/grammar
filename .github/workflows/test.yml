@@ -15,6 +15,7 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false # one's failure says nothing of the other
       matrix:
         # The oldest Go that go.mod allows, and the newest.
         go: ['1.25', 'stable']

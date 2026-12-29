@@ -1340,7 +1340,11 @@ func (q *Quant) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if q.endless(0) || solid(q.item) {
 		return q.iter(st, pos, c, e, 0, k)
 	}
-	return q.counting(st, pos, c, e, 0, k, nil)
+	var failed failures
+	if q.max != 1 && countEmpties && st.ways == nil && !st.reads(q) {
+		failed = failures{}
+	}
+	return q.counting(st, pos, c, e, 0, k, failed)
 }
 
 // iter matches q from its count-th item on.
@@ -1441,7 +1445,7 @@ func (q *Quant) counting(st *state, pos int, c *capList, e env, count int, k con
 				case p == pos && !q.vars && !st.apart(q, c, cc):
 					res = em.empty(cc)
 				default:
-					res = em.deepest() || q.counting(st, p, cc, e, count+1, k, em.failed)
+					res = em.deepest() || q.counting(st, p, cc, e, count+1, k, failed)
 				}
 				if optional {
 					t.opt = append(t.opt, p0)
@@ -1468,14 +1472,14 @@ func (q *Quant) counting(st *state, pos int, c *capList, e env, count int, k con
 		if done() || more() {
 			return true
 		}
-		em.fail(failed, pos, count)
+		failed.add(q, pos, count)
 		return false
 	}
 	if !q.vars {
 		if more() || done() {
 			return true
 		}
-		em.fail(failed, pos, count)
+		failed.add(q, pos, count)
 		return false
 	}
 	before := st.vars
@@ -1634,9 +1638,6 @@ func (em *emptied) deepest() bool {
 		return false
 	}
 	defer em.level()()
-	if em.failed == nil && !st.reads(q) {
-		em.failed = failures{}
-	}
 	most := q.max - 1
 	if least, ok := em.failed[em.pos]; ok {
 		most = min(most, least-1) // the rest failed when those before did
@@ -1664,7 +1665,11 @@ func (em *emptied) deepest() bool {
 }
 
 // failures are the places a repeat has failed to go on from, each with the
-// fewest items it had when it did. With more, it can only do less.
+// fewest items it had when it did. With more, it can only do less, and with
+// nothing reading its captures, how it got there doesn't matter. So each is
+// tried once, however many ways lead to it, as they do in
+// [ [ \w* \W? ] ** 1..12 ] ** 0..12. It's nil where they aren't kept: where
+// something reads the captures, for Exhaustive, and for one item at most.
 type failures map[int]int
 
 func (f failures) has(pos, count int) bool {
@@ -1675,14 +1680,11 @@ func (f failures) has(pos, count int) bool {
 	return ok && count >= least
 }
 
-// fail notes that a repeat has failed from pos, after count items, if
-// failures are being kept. Before the first item there's no separator to
-// match, and before the minimum it can't end, so those say nothing of others.
-func (em *emptied) fail(f failures, pos, count int) {
-	if em != nil {
-		f = em.failed
-	}
-	if f != nil && count > 0 && !f.has(pos, count) {
+// add notes that q has failed from pos, after count items. Before the first
+// item there's no separator to match, and before the minimum q can't end, so
+// those say nothing of others.
+func (f failures) add(q *Quant, pos, count int) {
+	if f != nil && count > 0 && count >= q.min && !f.has(pos, count) {
 		f[pos] = count
 	}
 }

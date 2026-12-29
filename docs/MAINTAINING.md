@@ -439,7 +439,8 @@ to 5.0 µs, with 86 allocations rather than 126.
 
 A repeat with a maximum keeps its items that match no text, as Raku does, up
 to that maximum, but counts them rather than trying what follows after each
-(`emptied`, in `node.go`): `[ a? ] ** 0..30 b` on twelve a's would otherwise
+(`emptied`, in `node.go`), and tries what follows once from each place, however
+many ways lead there (`failures`): `[ a? ] ** 0..30 b` on twelve a's would otherwise
 reach `StepLimit`, as Raku takes for ever over it. It steps aside where the
 number could matter: for `Exhaustive`, and where the items capture and
 something could read that (`unreadQuants`): a backreference, an argument or a

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/nukopian/scalar"
 )
@@ -34,7 +33,7 @@ var emptySeed, emptyTries uint64 = 2, 800
 // the text, its captures or a report, over made-up patterns and short texts.
 func TestCountEmptiesChangesNothing(t *testing.T) {
 	defer func(limit int) { countEmpties, StepLimit = true, limit }(StepLimit)
-	StepLimit = 200_000
+	StepLimit = 30_000
 	rnd := rand.New(rand.NewPCG(1, emptySeed))
 	pick := func(from ...string) string { return from[rnd.IntN(len(from))] }
 	var node func(depth int) string
@@ -130,6 +129,8 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 // A repeat of something that can match nothing answers at once, however
 // high its maximum, whether it matches or not, and so for a report.
 func TestEmptiesAreCounted(t *testing.T) {
+	defer func(limit int) { StepLimit = limit }(StepLimit)
+	StepLimit = 2_500_000 // rather than a time, which a busy machine can miss
 	many := strings.Repeat("a", 12)
 	for _, c := range []struct {
 		body, text string
@@ -142,6 +143,8 @@ func TestEmptiesAreCounted(t *testing.T) {
 		{strings.Repeat("[ a* ]* % ',' ", 30) + "b", "", false},
 		{"<d> ** 0..3000 b", many, false}, {"<d> ** 0..3000", many, true}, {"<d> **? 0..3000 b", many, false},
 		{"<w> ** 0..12 '!'", "Go, Raku and Perl, please", false}, {"[ <w> ** 0..12 ] ** 0..12 '!'", "Go, Raku", false},
+		{"[ <w> ** 0..12 ] ** 0..12 '!'", "Go, Raku and Perl", false}, {"[ <w> ** 1..12 ] ** 0..12 '!'", "Go, Raku and Perl", false},
+		{"[ <w> ** 2..12 % '' ] ** 1..12 '!'", "Go, Raku and Perl", false},
 		{`$<k>=<[a"]> <a> ** 0..100000 $<k>`, "aaa", true},
 	} {
 		for _, kind := range []string{"regex", "token"} {
@@ -151,15 +154,11 @@ func TestEmptiesAreCounted(t *testing.T) {
 			// Some of the grammar's other rules read captures, but not these.
 			g := MustCompile("grammar G { "+kind+" TOP { "+c.body+" }; regex a { a* }; regex d { a?? }; regex w { \\w* \\W? }; "+
 				"token q { $<a>=a $<a> {} <u($<a>)> <?{ no($/) }> }; token u($t) { $t } }", Assertion("no", func(*scalar.SV) bool { return false }))
-			began := time.Now()
 			if got := g.Parse(c.text).Defined(); got != c.matches {
 				t.Errorf("%s %s on %q: %v", kind, c.body, c.text, got)
 			}
 			if m, err := g.ParseErr(c.text); m.Defined() != c.matches || err != nil && strings.Contains(err.Error(), "Limit") {
 				t.Errorf("%s %s on %q: %v", kind, c.body, c.text, err)
-			}
-			if took := time.Since(began); took > 2*time.Second {
-				t.Errorf("%s %s on %q took %v", kind, c.body, c.text, took)
 			}
 		}
 	}
