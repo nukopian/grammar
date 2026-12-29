@@ -58,7 +58,22 @@ Nothing yet.
 
 ## Next
 
-Nothing yet.
+### 2026-0053. Print a grammar as EBNF
+
+**Serves:** handing on
+
+**Size:** M (3)
+
+A grammar's rules written out in EBNF, the standard notation, for reviewing
+or documenting it, with a comment wherever Raku has something that EBNF
+doesn't, such as a lookbehind or a backreference. An existing tool can then
+draw railroad diagrams from it. It's meant for the next release. Its questions
+aren't all settled: the
+[record](docs/changes/2026-0053-print-a-grammar-as-ebnf.md) has them.
+
+**Done when** every grammar in the tests prints, a program that reads the
+notation accepts what's printed, nothing a rule holds is left out without a
+comment, and the guide and reference cover it.
 
 ## Later
 
@@ -82,16 +97,5 @@ of what it allocates. Where every match must start with one of a few
 characters, looking for them in the string first would save most of it. But
 lookbehinds, anchors, word boundaries, regexes and positions all read the
 runes, so the risk is much greater, and it helps fewer grammars.
-
-### 2026-0053. Print a grammar as EBNF
-
-**Added:** 2026-12-29
-
-**Size:** S (2)
-
-A grammar's rules written out in EBNF, the standard notation, for reviewing
-or documenting it, with a note wherever Raku has something that EBNF doesn't,
-such as a lookbehind or a backreference. An existing tool could then draw
-railroad diagrams from it.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions
