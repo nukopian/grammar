@@ -24,6 +24,9 @@ release's entry when `main` is moved to it and tagged
   ignored. **A grammar can match more text:** in a search, the match now ends
   after the spaces. Without a space before the `%`, as in `<skill>+% ','`, it
   doesn't take them, as in Raku.
+- **Another difference from Raku is listed,** which was there all along:
+  `[ a+ ]: ab` doesn't match "aab", as a `:` after a bracket keeps what the
+  bracket matched, where Rakudo can still go back into it.
 
 ## v0.10.2 (2026-12-28)
 
