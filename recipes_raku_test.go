@@ -41,6 +41,7 @@ type recipeRaku struct {
 var recipeTexts = map[string]recipeRaku{
 	"ExampleTo_pay":                     {texts: []string{posting}},
 	"ExampleGrammar_ParseNative_pay":    {texts: []string{"£45k – £55,000 per annum", "£18.50 per hour", "negotiable"}},
+	"ExampleMatch_At_paths":             {texts: []string{"£45,000 - £55,000 per year", "£600"}},
 	"ExampleMatch_Chunks":               {texts: []string{"Pays £45,000 to £55,000, plus £500 for a referral."}},
 	"ExampleToNative_structs":           {texts: []string{"£45k – £55,000 per year, 37 hours", "Days £150 per day, nights £21.50 per hour, 12 hours.", "negotiable"}},
 	"ExampleGrammar_ParseErrNative_why": {texts: []string{"£45,000 per year", "£450 per shift", "Nights £21 per hour, days £18 per hour.", "Nights £21 or more"}},

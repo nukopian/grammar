@@ -2,8 +2,11 @@ package grammar
 
 import (
 	"cmp"
+	"fmt"
 	"iter"
 	"slices"
+	"sync"
+	"sync/atomic"
 
 	"github.com/nukopian/scalar"
 )
@@ -66,10 +69,47 @@ func (m Match) To() int {
 	return m.m.to
 }
 
+// TextOr returns Text, or def if there's no match: m.Get("k").TextOr("none")
+// is "none" if there's no k. A capture that matched no text is there, so it
+// gives "".
+func (m Match) TextOr(def string) string {
+	if m.m == nil {
+		return def
+	}
+	return m.Text()
+}
+
 // Get returns the capture called name, or no match if there isn't one.
 // Positional captures are "0", "1" and so on. If it matched more than once,
-// Get returns the first; All returns them all.
+// Get returns the first; All returns them all. For a path, use At.
+//
+// Get panics for "~", "from", "to" and "made", which At reads, as no capture
+// can be called any of them: use Text, From, To and Made.
 func (m Match) Get(name string) Match {
+	notReserved("Get", name)
+	return m.get(name)
+}
+
+// notReserved panics if name is one a match keeps for itself, which the method
+// called was given for a capture's.
+func notReserved(method, name string) {
+	use := ""
+	switch name {
+	case "~":
+		use = "Text"
+	case "from":
+		use = "From"
+	case "to":
+		use = "To"
+	case "made":
+		use = "Made"
+	default:
+		return
+	}
+	panic(fmt.Sprintf("grammar: Match.%s(%q): no capture can be called %s, use %s() or At(%q)", method, name, name, use, name))
+}
+
+func (m Match) get(name string) Match {
 	if m.m == nil {
 		return Match{}
 	}
@@ -89,13 +129,18 @@ func (m Match) Get(name string) Match {
 }
 
 // All returns every match of the capture called name, in the order they
-// came, or nil if there are none.
+// came, or nil if there are none. It panics for the names that Get does.
 func (m Match) All(name string) []Match {
+	notReserved("All", name)
+	return m.all(name)
+}
+
+func (m Match) all(name string) []Match {
 	if m.m == nil {
 		return nil
 	}
 	if !m.m.sc.many[name] {
-		if one := m.Get(name); one.Defined() {
+		if one := m.get(name); one.Defined() {
 			return []Match{one}
 		}
 		return nil
@@ -182,6 +227,126 @@ func (m Match) Made() any {
 		return v
 	}
 	return nil
+}
+
+// At reads a path, as scalar's At does in Parse's match, and gives the same
+// scalar data: m.At("max.amount.~").Str() is the text of max's amount, and
+// m.At("skill[0].from"), m.At("made.currency") and m.At("skill").Items() are
+// read alike too. A step that isn't there gives undef, so Or gives a default
+// after any path, and a malformed path panics.
+//
+// Only what the path ends at is made into scalar data, afresh at each call, so
+// writing to it changes nothing in the match. A path that ends at a capture
+// builds all of it: to ask only whether one is there, use Get and Defined.
+func (m Match) At(path string) *scalar.SV {
+	if m.m == nil {
+		return noMatch().At(path)
+	}
+	steps := pathSteps(path)
+	for i := 0; i < len(steps); i++ {
+		st := steps[i]
+		if st.Kind == scalar.StepIndex {
+			return readOn(scalar.Value(scalar.Hash().Autovivify(false)), steps[i:]) // a match isn't a list
+		}
+		switch st.Key {
+		case "~":
+			return readOn(scalar.Value(m.Text()), steps[i+1:])
+		case "from":
+			return readOn(scalar.Value(m.m.from), steps[i+1:])
+		case "to":
+			return readOn(scalar.Value(m.m.to), steps[i+1:])
+		case "made":
+			return readOn(m.madeScalar(), steps[i+1:])
+		}
+		if !m.m.sc.many[st.Key] {
+			one := m.get(st.Key)
+			if one.m == nil {
+				return readOn(scalar.Value(scalar.Hash().Autovivify(false)), steps[i:])
+			}
+			m = one
+			continue
+		}
+		all := m.all(st.Key)
+		if i++; i == len(steps) {
+			return m.list(all)
+		}
+		n := steps[i].Index
+		if n < 0 {
+			n += len(all)
+		}
+		if steps[i].Kind == scalar.StepKey || n < 0 || n >= len(all) {
+			return readOn(scalar.Value(scalar.Array().Autovivify(false)), steps[i:])
+		}
+		m = all[n]
+	}
+	return m.Scalar()
+}
+
+// pathSteps is the steps of a path, which are read and never changed. A
+// malformed path panics, as scalar's At does.
+func pathSteps(path string) []scalar.AtStep {
+	if steps, ok := knownPaths.Load(path); ok {
+		return steps.([]scalar.AtStep)
+	}
+	steps, err := scalar.AtSteps(path)
+	if err != nil {
+		panic(err.Error())
+	}
+	if knownCount.Add(1) > maxKnownPaths {
+		knownPaths.Clear()
+		knownCount.Store(1)
+	}
+	knownPaths.Store(path, steps)
+	return steps
+}
+
+// knownPaths is the steps of the paths that At has read, as working them out
+// takes several times as long as following them. A program's own paths are
+// few, but it may build them from data, so past maxKnownPaths it starts again
+// empty.
+var (
+	knownPaths sync.Map // path → []scalar.AtStep
+	knownCount atomic.Int64
+)
+
+const maxKnownPaths = 4096
+
+// readOn takes the rest of a path's steps from v, as scalar's At does, once
+// they've left the matches: for a match's text, its place or what an action
+// made, or for a step that isn't there, when v is an empty hash or list.
+func readOn(v *scalar.SV, steps []scalar.AtStep) *scalar.SV {
+	for _, st := range steps {
+		if st.Kind == scalar.StepIndex || st.Kind == scalar.StepEither && v.Kind() != scalar.HashRef {
+			v = v.Get(st.Index)
+		} else {
+			v = v.Get(st.Key)
+		}
+	}
+	return v
+}
+
+// madeScalar is Made as scalar data, as it's kept in Parse's match.
+func (m Match) madeScalar() *scalar.SV {
+	switch made := m.Made().(type) {
+	case string, bool, int, float64:
+		return scalar.Value(made)
+	default:
+		return scalar.Hash().Autovivify(false).Set("made", quieted(made))
+	}
+}
+
+// list is matches of one capture of m as scalar data, in an array.
+func (m Match) list(all []Match) *scalar.SV {
+	b := &builder{in: m.src.in, built: map[*mnode]*scalar.SV{}}
+	var kept []keptMade
+	list := scalar.Array().Autovivify(false)
+	for _, one := range all {
+		list.Push(b.buildNode(one.m, &kept))
+	}
+	if len(kept) > 0 {
+		storeKept(kept)
+	}
+	return scalar.Value(list)
 }
 
 // Scalar returns the match as Parse gives it, as scalar data, or undef for

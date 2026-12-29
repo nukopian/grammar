@@ -618,6 +618,34 @@ grammar Skills {
 	// 2 Go (3 years)
 }
 
+// A native match read by path, as Parse's is, with a default for what may be
+// missing, and a pointer for a struct that has to tell missing from empty.
+func ExampleMatch_At_paths() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <range> [ ' per ' <unit> ]? }
+    token range  { <min=amount> [ ' - ' <max=amount> ]? }
+    token amount { '£' \d+ [ ',' \d ** 3 ]* }
+    token unit   { hour | day | year }
+}`)
+	type Range struct {
+		Min string  `json:"min"`
+		Max *string `json:"max"` // nil if there's no max
+	}
+	for _, text := range []string{"£45,000 - £55,000 per year", "£600"} {
+		m := pay.ParseNative(text)
+		fmt.Println(m.At("range.min.~"), m.At("range.max.~").Or("no max"), m.Get("unit").TextOr("no unit"))
+
+		r, err := grammar.ToNative[Range](m.Get("range"))
+		fmt.Println(r.Min, r.Max != nil, err)
+	}
+	// Output:
+	// £45,000 £55,000 year
+	// £45,000 true <nil>
+	// £600 no max no unit
+	// £600 false <nil>
+}
+
 // A native match's chunks: the money in a posting's line in bold, and the
 // rest of the text as it was. A piece of text between captures is a Match
 // too, so it's read as they are, and knows its place.

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/nukopian/scalar"
@@ -391,4 +392,217 @@ func TestNativeErrorsAgree(t *testing.T) {
 			t.Errorf("no call gave a %s, only %v", kind, reached)
 		}
 	}
+}
+
+// atPaths are paths to read from match m: every one that it has, what follows
+// each, whether it's there or not, and some that no match has.
+func atPaths(m *scalar.SV) []string {
+	paths := []string{"", "$", "$.~", "~", "from", "to", "made", "nope", "nope.~", "nope[0].made", "[0]", "[-1]", "0", "0.~", "[0].~"}
+	for _, p := range realPaths(m, "") {
+		paths = append(paths, p)
+		for _, next := range []string{".~", ".0", "[0]", "[-1]", "[-1].~", "[-9]", "[9]", ".k", ".k[1]", ".k.0", `["~"]`, "{made}", ".-1.from"} {
+			paths = append(paths, p+next)
+		}
+	}
+	return paths
+}
+
+// sameAt fails unless every path reads alike from m and n, the same match by
+// either route, and gives how many of them led to something.
+func sameAt(t *testing.T, m *scalar.SV, n Match) (there int) {
+	t.Helper()
+	for _, path := range atPaths(m) {
+		want, got := m.At(path), n.At(path)
+		if got.Dump() != want.Dump() || got.Kind() != want.Kind() || got.Or("none").Dump() != want.Or("none").Dump() {
+			t.Fatalf("%q in %q:\n native: %s\n scalar: %s", path, n, got.Dump(), want.Dump())
+		}
+		if got.Defined() {
+			there++
+		}
+		exists := func(v *scalar.SV) string {
+			return tryNative(func() string { return fmt.Sprint(v.Exists("x", "y")) }) + tryNative(func() string { return fmt.Sprint(v.Exists(0)) })
+		}
+		if want, got := exists(want), exists(got); got != want {
+			t.Fatalf("%q in %q: Exists is %s, and for scalar data %s", path, n, got, want)
+		}
+		if got.At("x.y").Defined() || got.At("[1].y").Defined() || got.Dump() != want.Dump() {
+			t.Fatalf("%q in %q: reading on from it made something: %s", path, n, got.Dump())
+		}
+	}
+	return there
+}
+
+// At reads every path of a native match as scalar's At does in Parse's: those
+// the match has, those it hasn't, and into what the actions made.
+func TestNativeAtMatchesScalar(t *testing.T) {
+	made := func(text string) any {
+		switch len(text) % 6 {
+		case 0:
+			return map[string]any{"k": []any{text, 7}, "0": "zero", "~": "own"}
+		case 1:
+			return []any{text, map[string]any{"k": 1.5}}
+		case 2:
+			return text
+		case 3:
+			return scalar.Value(map[string]any{"k": text})
+		case 4:
+			return nil
+		}
+		return struct {
+			K string `json:"k"`
+		}{text}
+	}
+	reads, there := 0, 0
+	for _, c := range rakuCases {
+		g, err := Compile(c.Src, c.uses()...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		acts := map[string]func(Match) any{}
+		for name := range g.rules {
+			if len(name)%3 != 0 { // some matches have no made value
+				acts[name] = func(m Match) any { return made(m.Text()) }
+			}
+		}
+		for _, text := range c.Inputs {
+			for _, opts := range [][]Option{nil, {Actions(acts)}, {Actions(c.Acts)}} {
+				there += sameAt(t, g.Parse(text, opts...), g.ParseNative(text, opts...))
+				all, alln := g.FindAll(text, opts...), g.FindAllNative(text, opts...)
+				for i, m := range all.All() {
+					there += sameAt(t, m, alln[i])
+					reads++
+				}
+				reads++
+			}
+		}
+	}
+	t.Logf("%d matches read, %d paths that led somewhere", reads, there)
+	if reads < 1_000 || there < 10_000 {
+		t.Error("too few read")
+	}
+}
+
+// A path that isn't written properly panics as scalar's At does, and reading a
+// match that isn't there gives undef, and stays that way.
+func TestNativeAtEdges(t *testing.T) {
+	g := MustCompile(`grammar G { token TOP { <a>* <b>? }; token a { a }; token b { b* } }`)
+	m, n := g.Parse("aa"), g.ParseNative("aa")
+	for _, path := range []string{"a..b", "a[", "a[x]", "a.", ".", "{a", "$x"} {
+		want := tryNative(func() string { return m.At(path).Dump() })
+		for _, n := range []Match{n, {}} {
+			if got := tryNative(func() string { return n.At(path).Dump() }); got != want || !strings.HasPrefix(got, "panic: ") {
+				t.Errorf("%q: native %s, scalar %s", path, got, want)
+			}
+		}
+	}
+	if none := (Match{}).At("a[0].~"); none.Defined() || none.Or("none").Str() != "none" || none.At("b").Defined() || none.Defined() {
+		t.Errorf("no match: %s", none.Dump())
+	}
+	n.At("a[0]").HV().Set("~", "changed")
+	if got := n.At("a[0].~").Str(); got != "a" {
+		t.Errorf("writing to what At gave changed the match: %q", got)
+	}
+	for _, c := range []struct {
+		m    Match
+		want string
+	}{{n.Get("a"), "a"}, {n.Get("b"), ""}, {n.Get("c"), "none"}, {n.Get("c").Get("d"), "none"}, {Match{}, "none"}} {
+		if got := c.m.TextOr("none"); got != c.want {
+			t.Errorf("TextOr gave %q, want %q", got, c.want)
+		}
+	}
+	for name, use := range map[string]string{"~": "Text()", "from": "From()", "to": "To()", "made": "Made()"} {
+		if !slices.Contains(reserved, name) {
+			t.Errorf("%s isn't reserved", name)
+		}
+		for _, n := range []Match{n, {}} {
+			if got := tryNative(func() string { return n.Get(name).Text() }); !strings.HasPrefix(got, "panic: grammar: Match.Get(") || !strings.Contains(got, use) {
+				t.Errorf("Get(%q): %s", name, got)
+			}
+			if got := tryNative(func() string { return fmt.Sprint(n.All(name)) }); !strings.HasPrefix(got, "panic: grammar: Match.All(") || !strings.Contains(got, use) {
+				t.Errorf("All(%q): %s", name, got)
+			}
+		}
+	}
+	for _, name := range reserved {
+		if got := tryNative(func() string { return n.Get(name).Text() }); !strings.HasPrefix(got, "panic: ") {
+			t.Errorf("Get(%q) didn't panic, and it's reserved", name)
+		}
+	}
+}
+
+// The paths kept are bounded, however many a program reads, and from however
+// many goroutines.
+func TestKnownPathsBounded(t *testing.T) {
+	n := MustCompile(`grammar G { token TOP { <a>+ }; token a { a } }`).ParseNative("aa")
+	var wg sync.WaitGroup
+	for w := range 4 {
+		wg.Go(func() {
+			for i := range maxKnownPaths {
+				if got := n.At(fmt.Sprintf("a[%d].~", i*4+w)).Defined(); got != (i*4+w < 2) {
+					t.Errorf("a[%d] is there: %v", i*4+w, got)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	kept := 0
+	knownPaths.Range(func(any, any) bool { kept++; return true })
+	if kept == 0 || kept > maxKnownPaths+4 {
+		t.Errorf("%d paths are kept", kept)
+	}
+}
+
+// What a path costs, against Get, and against scalar data.
+func BenchmarkMatchAt(b *testing.B) {
+	g := MustCompile(`grammar Pay { rule TOP { <min=money> '–' <max=money> per <unit> }
+    token money { '£' <amount=num> <k>? }; token num { \d+ [ ',' \d+ ]* }; token k { k }; token unit { \w+ } }`)
+	const text = "£45k – £55,000 per year"
+	m, n := g.Parse(text), g.ParseNative(text)
+	if m.At("max.amount.~").Str() != "55,000" || n.At("max.amount.~").Str() != "55,000" {
+		b.Fatal("no match")
+	}
+	b.Run("text/At", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = n.At("max.amount.~").Str()
+		}
+	})
+	b.Run("text/Get", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = n.Get("max").Get("amount").Text()
+		}
+	})
+	b.Run("text/scalar At", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = m.At("max.amount.~").Str()
+		}
+	})
+	four := []string{"min.amount.~", "min.k.~", "max.amount.~", "unit.~"}
+	b.Run("parse/scalar At", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			m := g.Parse(text)
+			for _, p := range four {
+				_ = m.At(p).Str()
+			}
+		}
+	})
+	b.Run("parse/At", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			m := g.ParseNative(text)
+			for _, p := range four {
+				_ = m.At(p).Str()
+			}
+		}
+	})
+	b.Run("parse/Get", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			m := g.ParseNative(text)
+			_, _, _, _ = m.Get("min").Get("amount").Text(), m.Get("min").Get("k").Text(), m.Get("max").Get("amount").Text(), m.Get("unit").Text()
+		}
+	})
 }

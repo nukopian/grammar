@@ -32,17 +32,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2026-0062. A native match read by path
-
-**Serves:** speed
-
-**Priority:** H (2)
-
-**Size:** M (3)
-
-`At` on a native match, which reads the paths that scalar's `At` does, and
-`TextOr`, for a default after `Get`. The plan is in its
-[record](2026-0062-a-native-match-read-by-path.md).
+Nothing.
 
 ## High priority
 
@@ -53,8 +43,6 @@ Each item says what it serves:
 **Priority:** H (3)
 
 **Size:** M (3)
-
-**Depends on:** 2026-0062
 
 **What:** a grammar can be declared native, and its `Parse`, `Find` and the rest
 then give a native match. `ParseScalar` and the others join `ParseNative`, for a

@@ -236,6 +236,7 @@ func FuzzMatch(f *testing.F) {
 			if n2, err2 := nativeErr(text); nativeDump(n2) != nativeDump(n) || !reflect.DeepEqual(err2, err) {
 				t.Fatalf("ParseErrNative differs (sub %v): %s, %v, not %s, %v", sub, nativeDump(n2), err2, nativeDump(n), err)
 			}
+			sameAt(t, m, n)
 			if m.Defined() {
 				checkRealPaths(t, g, m) // CheckPath takes every path a match has
 			}

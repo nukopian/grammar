@@ -67,6 +67,7 @@ guide says a grammar prints something, it does.
   - [Every match into a slice](#every-match-into-a-slice)
   - [Captures in order](#captures-in-order)
   - [Plain Go values, sooner](#plain-go-values-sooner)
+  - [A path, or a default](#a-path-or-a-default)
   - [Structs, sooner](#structs-sooner)
   - [Native checks](#native-checks)
   - [Native calls that say why](#native-calls-that-say-why)
@@ -3257,7 +3258,7 @@ grammar Skills {
 
 A capture that can match more than once is read with `All`, and `Get`
 gives the first. `Scalar` turns any match into the data `Parse` gives, for
-the parts where a path is handier. The reference's [Native
+code that wants it whole. The reference's [Native
 matches](REFERENCE.md#native-matches) has the details, and how much time
 they save.
 
@@ -3323,6 +3324,89 @@ grammar Line {
 ```
 
 </details>
+
+### A path, or a default
+
+A native match reads paths too. `At` takes the ones you'd use on what `Parse`
+gives, and answers the same, so `Or` gives a default when any step of the path
+isn't there. If you're reading captures with `Get`, `TextOr` does that job:
+
+<!-- recipe: ExampleMatch_At_paths -->
+```go
+pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <range> [ ' per ' <unit> ]? }
+    token range  { <min=amount> [ ' - ' <max=amount> ]? }
+    token amount { '£' \d+ [ ',' \d ** 3 ]* }
+    token unit   { hour | day | year }
+}`)
+type Range struct {
+	Min string  `json:"min"`
+	Max *string `json:"max"` // nil if there's no max
+}
+for _, text := range []string{"£45,000 - £55,000 per year", "£600"} {
+	m := pay.ParseNative(text)
+	fmt.Println(m.At("range.min.~"), m.At("range.max.~").Or("no max"), m.Get("unit").TextOr("no unit"))
+
+	r, err := grammar.ToNative[Range](m.Get("range"))
+	fmt.Println(r.Min, r.Max != nil, err)
+}
+```
+
+```
+£45,000 £55,000 year
+£45,000 true <nil>
+£600 no max no unit
+£600 false <nil>
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A native match read by path, as Parse's is, with a default for what may be
+// missing, and a pointer for a struct that has to tell missing from empty.
+func main() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <range> [ ' per ' <unit> ]? }
+    token range  { <min=amount> [ ' - ' <max=amount> ]? }
+    token amount { '£' \d+ [ ',' \d ** 3 ]* }
+    token unit   { hour | day | year }
+}`)
+	type Range struct {
+		Min string  `json:"min"`
+		Max *string `json:"max"` // nil if there's no max
+	}
+	for _, text := range []string{"£45,000 - £55,000 per year", "£600"} {
+		m := pay.ParseNative(text)
+		fmt.Println(m.At("range.min.~"), m.At("range.max.~").Or("no max"), m.Get("unit").TextOr("no unit"))
+
+		r, err := grammar.ToNative[Range](m.Get("range"))
+		fmt.Println(r.Min, r.Max != nil, err)
+	}
+}
+```
+
+</details>
+
+"£600" has no `max`, and each way of reading it says so. A plain `string`
+field would be empty there, which is usually all you need. Make the field a
+`*string` when your program has to know that the capture was missing, and not
+only empty.
+
+`Get` is the quicker of the two, as `At` makes scalar data for what the path
+ends at. That's worth knowing for a path to a whole capture, such as
+`m.At("range")`, which builds all of it: to ask only whether it's there, write
+`m.Get("range").Defined()`.
 
 ### Structs, sooner
 

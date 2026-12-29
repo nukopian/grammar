@@ -45,10 +45,22 @@ each form run on every release from v0.6.1. Older releases have none.
   Until now a program that wanted a reason had to go back to the scalar calls
   (roadmap 2026-0063;
   [record](docs/changes/2026-0063-native-calls-that-say-why.md)).
+- **A native match can be read by path.** `At` takes the paths that it takes on
+  what `Parse` gives, such as `m.At("max.amount.~")`, and gives the same scalar
+  data, made only for what the path ends at. `TextOr` is a native match's text,
+  or a default if there's none. Parsing pay and reading four pieces by path
+  takes less than half the time it does with `Parse` (roadmap 2026-0062;
+  [record](docs/changes/2026-0062-a-native-match-read-by-path.md)).
 
 ### Upgrading
 
-Nothing to do.
+- **Behaves differently:** `Get` and `All` on a native match, given `"~"`,
+  `"from"`, `"to"` or `"made"`, now panic. They gave no match, as no capture can
+  be called any of those, so code that has one never read what it meant to. Look
+  for `Get("made")` and the like on what `ParseNative` and the other native calls
+  give, and on what a native action or assertion is given: write `Made()`,
+  `Text()`, `From()` or `To()` instead, or read it by path, as in
+  `m.At("made")`. On what `Parse` gives, nothing has changed.
 
 ## v0.11.0 (2026-12-29)
 

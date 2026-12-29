@@ -192,4 +192,8 @@ func TestUpgradingAdvice(t *testing.T) {
 	if !MustCompile("grammar G { token TOP { @w } }", l).Parse("oncall").Defined() {
 		t.Error("JoinedSpacing doesn't bring back oncall")
 	}
+	m := MustCompile("grammar G { token TOP { a+ } }").ParseNative("aa", Actions(map[string]func(Match) any{"TOP": func(m Match) any { return "made " + m.Text() }}))
+	if m.Made() != "made aa" || m.At("made").Str() != "made aa" || m.Text() != "aa" || m.From() != 0 || m.To() != 2 {
+		t.Errorf("a native match's own methods don't give what Get(\"made\") and the like were for: %v", m.Made())
+	}
 }

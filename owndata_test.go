@@ -318,3 +318,41 @@ func BenchmarkActions(b *testing.B) {
 		})
 	}
 }
+
+// Reading what an action made by path, from a native match, copies it as
+// Parse's match has it copied: the action's own data stays as it was, still
+// autovivifies, and can be shared by goroutines, each reading its own match.
+// Data that's quiet already is shared, not copied.
+func TestNativeAtKeepsTheirData(t *testing.T) {
+	table := scalar.Hash("k", 1)
+	table.Set("d", scalar.Hash("e", 1))
+	quiet := scalar.Hash("k", 1).Autovivify(false)
+	before := table.Dump()
+	var wg sync.WaitGroup
+	for name, value := range kept(table) {
+		acts := Actions(nativeActs{"money": func(Match) any { return value() }})
+		for range 2 {
+			wg.Go(func() {
+				m := ownPay.ParseNative("£1", acts)
+				underMade(m.At("min.made"))
+				for _, path := range []string{"min", "money", "min.made.t", "min.made[0]"} {
+					m.At(path).At("nope.x.y").Defined()
+				}
+				if m.At("min.made").Dump() != ownPay.Parse("£1", acts).At("min.made").Dump() {
+					t.Errorf("%s: made is %s", name, m.At("min.made").Dump())
+				}
+				if made := m.At("min.made"); made.Ref() == "HASH" {
+					made.Get("k").Set(2)
+					made.At("t.k").Set(2)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	if table.Dump() != before || !table.Autovivifies() || !table.Get("d").Autovivifies() {
+		t.Errorf("reading by path changed the action's data: %s, autovivifies %v", table.Dump(), table.Autovivifies())
+	}
+	if m := ownPay.ParseNative("£1", Actions(nativeActs{"money": func(Match) any { return quiet }})); m.At("min.made").HV() != quiet {
+		t.Error("data that's quiet already was copied")
+	}
+}
