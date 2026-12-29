@@ -69,6 +69,7 @@ guide says a grammar prints something, it does.
   - [Plain Go values, sooner](#plain-go-values-sooner)
   - [Structs, sooner](#structs-sooner)
   - [Native checks](#native-checks)
+  - [Native calls that say why](#native-calls-that-say-why)
 - [Real postings](#real-postings)
   - [Job titles](#job-titles)
   - [A title, part by part](#a-title-part-by-part)
@@ -3598,6 +3599,100 @@ func main() {
 
 Each line but the first fails a different check: the same figure twice,
 running downwards, too short, and too long.
+
+### Native calls that say why
+
+A native match that isn't there says nothing about the reason. When you want
+one, call `ParseErrNative`: it gives the match `ParseNative` does and, when
+there's none, the error `ParseErr` gives. `SubparseErrNative`, `FindErrNative`
+and `FindAllErrNative` do the same for the other calls, and `SplitNative`
+gives you `Split`'s pieces as strings:
+
+<!-- recipe: ExampleGrammar_ParseErrNative_why -->
+```go
+pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <amount> ' per ' <unit> }
+    token amount { '£' \d+ [ ',' \d ** 3 ]* }
+    token unit   { hour | day | year }
+}`)
+for _, text := range []string{"£45,000 per year", "£450 per shift"} {
+	m, err := pay.ParseErrNative(text)
+	if err != nil {
+		fmt.Println(err)
+		continue
+	}
+	fmt.Println(m.Get("amount"), "a", m.Get("unit"))
+}
+
+line := "Nights £21 per hour, days £18 per hour."
+all, err := pay.FindAllErrNative(line)
+fmt.Println(len(all), err)
+_, err = pay.FindErrNative("Nights £21 or more")
+fmt.Println(err)
+_, err = pay.SubparseErrNative(line) // Subparse must match from the start
+fmt.Println(err)
+
+fmt.Printf("%q\n", pay.SplitNative(line))
+```
+
+```
+£45,000 a year
+grammar Pay: line 1, column 10: expected <unit>, found "shift"
+2 <nil>
+grammar Pay: line 1, column 11: expected ',' or ' per ', found " or more" (trying from line 1, column 8)
+grammar Pay: line 1, column 1: expected <amount>, found "Nights £21 per hour,"
+["Nights " "£21 per hour" ", days " "£18 per hour" "."]
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// The native calls that say why there's no match, with the errors ParseErr
+// and FindErr give, and Split's pieces as strings.
+func main() {
+	pay := grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <amount> ' per ' <unit> }
+    token amount { '£' \d+ [ ',' \d ** 3 ]* }
+    token unit   { hour | day | year }
+}`)
+	for _, text := range []string{"£45,000 per year", "£450 per shift"} {
+		m, err := pay.ParseErrNative(text)
+		if err != nil {
+			fmt.Println(err)
+			continue
+		}
+		fmt.Println(m.Get("amount"), "a", m.Get("unit"))
+	}
+
+	line := "Nights £21 per hour, days £18 per hour."
+	all, err := pay.FindAllErrNative(line)
+	fmt.Println(len(all), err)
+	_, err = pay.FindErrNative("Nights £21 or more")
+	fmt.Println(err)
+	_, err = pay.SubparseErrNative(line) // Subparse must match from the start
+	fmt.Println(err)
+
+	fmt.Printf("%q\n", pay.SplitNative(line))
+}
+```
+
+</details>
+
+A shift isn't one of the grammar's units, so the first error points at the
+word. It's worked out only when nothing matches, so a text that does match
+is still about four times as quick to read as with `ParseErr`. [Where it
+failed](#where-it-failed) has what else you can do with an error.
 
 ## Real postings
 

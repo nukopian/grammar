@@ -306,12 +306,19 @@ func (g *Grammar) SubparseNative(text string, opts ...Option) Match {
 	return g.parseNative(text, false, opts)
 }
 
+// prepareNative is prepare for a call that gives a Match, whose made values
+// are all kept on the matches.
+func (g *Grammar) prepareNative(opts []Option) options {
+	o := g.prepare(opts)
+	o.onNodes = o.actions != nil
+	return o
+}
+
 func (g *Grammar) parseNative(text string, whole bool, opts []Option) Match {
-	o, in := g.prepare(opts), []rune(nfc(text))
+	o, in := g.prepareNative(opts), []rune(nfc(text))
 	if o.pos > len(in) {
 		return Match{}
 	}
-	o.onNodes = o.actions != nil
 	st := g.newState(in)
 	defer g.done(st)
 	return st.native(g.runState(st, o.pos, whole, o))
@@ -319,8 +326,7 @@ func (g *Grammar) parseNative(text string, whole bool, opts []Option) Match {
 
 // FindNative is Find, giving a Match, as ParseNative does.
 func (g *Grammar) FindNative(text string, opts ...Option) Match {
-	o := g.prepare(opts)
-	o.onNodes = o.actions != nil
+	o := g.prepareNative(opts)
 	in, ok := g.read(o.rule, text)
 	if !ok {
 		return Match{}
@@ -333,8 +339,7 @@ func (g *Grammar) FindNative(text string, opts ...Option) Match {
 // FindAllNative is FindAll, giving each match as a Match, as ParseNative
 // does. It returns nil if there are none.
 func (g *Grammar) FindAllNative(text string, opts ...Option) []Match {
-	o := g.prepare(opts)
-	o.onNodes = o.actions != nil
+	o := g.prepareNative(opts)
 	in, ok := g.read(o.rule, text)
 	if !ok {
 		return nil
@@ -344,4 +349,46 @@ func (g *Grammar) FindAllNative(text string, opts ...Option) []Match {
 	var all []Match
 	g.findAllIn(st, o, func(m *mnode) { all = append(all, st.native(m)) })
 	return all
+}
+
+// ParseErrNative is ParseErr, giving a Match, as ParseNative does: when the
+// text doesn't match, the *ParseError says why, just as ParseErr's does.
+func (g *Grammar) ParseErrNative(text string, opts ...Option) (Match, error) {
+	return g.parseErrNative(text, true, opts)
+}
+
+// SubparseErrNative is SubparseErr, giving a Match, as ParseNative does.
+func (g *Grammar) SubparseErrNative(text string, opts ...Option) (Match, error) {
+	return g.parseErrNative(text, false, opts)
+}
+
+func (g *Grammar) parseErrNative(text string, whole bool, opts []Option) (match Match, err error) {
+	err = g.parseErr(text, whole, g.prepareNative(opts), func(st *state, m *mnode) { match = st.native(m) })
+	return match, err
+}
+
+// FindErrNative is FindErr, giving a Match, as ParseNative does.
+func (g *Grammar) FindErrNative(text string, opts ...Option) (match Match, err error) {
+	err = g.findErr(text, opts, false, func() bool {
+		match = g.FindNative(text, opts...)
+		return match.Defined()
+	})
+	return match, err
+}
+
+// FindAllErrNative is FindAllErr, giving each match as a Match, as ParseNative
+// does. The matches are nil if there are none.
+func (g *Grammar) FindAllErrNative(text string, opts ...Option) (all []Match, err error) {
+	err = g.findErr(text, opts, true, func() bool {
+		all = g.FindAllNative(text, opts...)
+		return len(all) > 0
+	})
+	return all, err
+}
+
+// SplitNative is Split, giving the pieces as strings.
+func (g *Grammar) SplitNative(text string, opts ...Option) []string {
+	var pieces []string
+	g.split(text, opts, func(piece string) { pieces = append(pieces, piece) })
+	return pieces
 }

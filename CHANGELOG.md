@@ -38,6 +38,13 @@ each form run on every release from v0.6.1. Older releases have none.
   [docs/changes/ROADMAP.md](docs/changes/ROADMAP.md), beside the change records,
   and its items go by priority, in High, Medium and Low lanes, rather than in
   Next and Later. A test, `TestRoadmap`, holds it to the rules.
+- **Native calls that say why.** `ParseErrNative`, `SubparseErrNative`,
+  `FindErrNative` and `FindAllErrNative` give the same errors as `ParseErr` and
+  the rest, with a native match when there is one, which for a line of pay takes
+  about a quarter of the time. `SplitNative` gives `Split`'s pieces as strings.
+  Until now a program that wanted a reason had to go back to the scalar calls
+  (roadmap 2026-0063;
+  [record](docs/changes/2026-0063-native-calls-that-say-why.md)).
 
 ### Upgrading
 

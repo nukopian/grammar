@@ -32,18 +32,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2026-0063. Native calls that say why, and a native `Split`
-
-**Serves:** speed
-
-**Priority:** H (1)
-
-**Size:** M (3)
-
-Native forms of `ParseErr`, `SubparseErr`, `FindErr`, `FindAllErr` and `Split`,
-as `ParseErrNative`, so that a program can have the quicker match and still be
-told why there isn't one. The plan is in its
-[record](2026-0063-native-calls-that-say-why.md).
+Nothing.
 
 ## High priority
 
@@ -75,7 +64,7 @@ in 2026-0061's [record](2026-0061-a-grammar-says-which-match-it-gives.md).
 
 **Size:** M (3)
 
-**Depends on:** 2026-0062 and 2026-0063
+**Depends on:** 2026-0062
 
 **What:** a grammar can be declared native, and its `Parse`, `Find` and the rest
 then give a native match. `ParseScalar` and the others join `ParseNative`, for a

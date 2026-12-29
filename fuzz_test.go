@@ -1,6 +1,7 @@
 package grammar
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -228,6 +229,13 @@ func FuzzMatch(f *testing.F) {
 			if read, built := nativeDump(n), n.Scalar().Dump(); read != m.Dump() || built != read {
 				t.Fatalf("the native match differs (sub %v):\n native: %s\n Scalar: %s\n scalar: %s", sub, read, built, m.Dump())
 			}
+			nativeErr := g.ParseErrNative
+			if sub {
+				nativeErr = g.SubparseErrNative
+			}
+			if n2, err2 := nativeErr(text); nativeDump(n2) != nativeDump(n) || !reflect.DeepEqual(err2, err) {
+				t.Fatalf("ParseErrNative differs (sub %v): %s, %v, not %s, %v", sub, nativeDump(n2), err2, nativeDump(n), err)
+			}
 			if m.Defined() {
 				checkRealPaths(t, g, m) // CheckPath takes every path a match has
 			}
@@ -239,6 +247,17 @@ func FuzzMatch(f *testing.F) {
 		}
 		checkTrace(t, trace.String())
 		natives := g.FindAllNative(text)
+		_, err = g.FindAllErr(text)
+		if found, err2 := g.FindAllErrNative(text); len(found) != len(natives) || !reflect.DeepEqual(err2, err) {
+			t.Fatalf("FindAllErrNative found %d, %v, not %d, %v", len(found), err2, len(natives), err)
+		}
+		_, err = g.FindErr(text)
+		if m, err2 := g.FindErrNative(text); nativeDump(m) != nativeDump(g.FindNative(text)) || !reflect.DeepEqual(err2, err) {
+			t.Fatalf("FindErrNative gives %s, %v, not %s, %v", nativeDump(m), err2, nativeDump(g.FindNative(text)), err)
+		}
+		if want, got := g.Split(text).StrSlice(), g.SplitNative(text); !slices.Equal(got, want) {
+			t.Fatalf("SplitNative gives %q, Split %q", got, want)
+		}
 		if len(natives) != all.Length() {
 			t.Fatalf("FindAllNative found %d, FindAll %d", len(natives), all.Length())
 		}

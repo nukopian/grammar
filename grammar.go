@@ -822,9 +822,15 @@ func (g *Grammar) findAllIn(st *state, o options, found func(*mnode)) {
 // and there's always text before the first match and after the last, even
 // if it's empty. For a match's captures, use FindAll.
 func (g *Grammar) Split(text string, opts ...Option) *scalar.AV {
+	pieces := scalar.Array()
+	g.split(text, opts, func(piece string) { pieces.Push(piece) })
+	return pieces
+}
+
+// split gives each of Split's pieces to piece, in order.
+func (g *Grammar) split(text string, opts []Option, piece func(string)) {
 	o, in := g.prepare(opts), []rune(nfc(text))
 	sc := g.scanner(o.rule, in)
-	pieces := scalar.Array()
 	st := g.newState(in)
 	defer g.done(st)
 	from := min(o.pos, len(in))
@@ -834,11 +840,12 @@ func (g *Grammar) Split(text string, opts ...Option) *scalar.AV {
 			at++
 			continue
 		}
-		pieces.Push(string(in[from:m.from]), string(in[m.from:m.to]))
+		piece(string(in[from:m.from]))
+		piece(string(in[m.from:m.to]))
 		from = m.to
 		at = max(m.to, at+1)
 	}
-	return pieces.Push(string(in[from:]))
+	piece(string(in[from:]))
 }
 
 // prepare applies opts, and panics if Check finds a problem, as a bad regex
@@ -1008,33 +1015,41 @@ func (m *mnode) weight() int {
 // there. Working that out means matching the text again, so it costs
 // nothing when the text matches, and Parse never does it.
 func (g *Grammar) ParseErr(text string, opts ...Option) (*scalar.SV, error) {
-	return g.parseErr(text, true, opts)
+	return g.parseErrScalar(text, true, opts)
 }
 
 // SubparseErr is Subparse, with a *ParseError when the text doesn't match,
 // as ParseErr has.
 func (g *Grammar) SubparseErr(text string, opts ...Option) (*scalar.SV, error) {
-	return g.parseErr(text, false, opts)
+	return g.parseErrScalar(text, false, opts)
 }
 
-func (g *Grammar) parseErr(text string, whole bool, opts []Option) (match *scalar.SV, err error) {
-	o, in := g.prepare(opts), []rune(nfc(text))
+func (g *Grammar) parseErrScalar(text string, whole bool, opts []Option) (match *scalar.SV, err error) {
+	err = g.parseErr(text, whole, g.prepare(opts), func(st *state, m *mnode) { match = st.result(m) })
+	if match == nil {
+		match = noMatch()
+	}
+	return match, err
+}
+
+// parseErr gives found the match of text, with the state it was made in, or
+// says why there's none. What found makes of the match is the caller's kind.
+func (g *Grammar) parseErr(text string, whole bool, o options, found func(*state, *mnode)) (err error) {
+	in := []rune(nfc(text))
 	defer func() {
 		if e := limitErr(recover()); e != nil {
-			match, err = noMatch(), e
+			err = e
 		}
 	}()
 	if o.pos > len(in) {
 		e := newParseError(g.name, in, len(in), nil)
 		e.From = len(in)
-		return noMatch(), e
+		return e
 	}
 	// A traced parse is tracked from the start: it's written once, and shows
 	// every branch tried, where Parse skips those it can see won't match.
-	if trackLate && o.trace == nil {
-		if m := g.untracked(in, whole, o); m != nil {
-			return m, nil
-		}
+	if trackLate && o.trace == nil && g.untracked(in, whole, o, found) {
+		return nil
 	}
 	// The text doesn't match, or reached a limit: this says why, or where.
 	// It could match now, if an assertion's function doesn't always answer
@@ -1042,11 +1057,12 @@ func (g *Grammar) parseErr(text string, whole bool, opts []Option) (match *scala
 	st := g.newState(in)
 	st.tr = &tracker{}
 	if m := g.runState(st, o.pos, whole, o); m != nil {
-		return st.result(m), nil
+		found(st, m)
+		return nil
 	}
 	e := newParseError(g.name, in, st.tr.far, st.tr.exp)
 	e.From = o.pos
-	return noMatch(), e
+	return e
 }
 
 // trackLate has ParseErr and SubparseErr match without tracking failures
@@ -1054,10 +1070,10 @@ func (g *Grammar) parseErr(text string, whole bool, opts []Option) (match *scala
 // again. Tests turn it off to check that it changes no result.
 var trackLate = true
 
-// untracked is Parse's match, or Subparse's, of in, or nil if there's none
-// or a limit was reached. Only matching's limits are taken for that: a
-// panic from an action is the caller's.
-func (g *Grammar) untracked(in []rune, whole bool, o options) *scalar.SV {
+// untracked gives found Parse's match, or Subparse's, of in, and reports
+// whether there is one: not if a limit was reached. Only matching's limits are
+// taken for that: a panic from an action is the caller's.
+func (g *Grammar) untracked(in []rune, whole bool, o options, found func(*state, *mnode)) bool {
 	st := g.newState(in)
 	defer g.done(st)
 	m := func() (m *mnode) {
@@ -1068,10 +1084,10 @@ func (g *Grammar) untracked(in []rune, whole bool, o options) *scalar.SV {
 		}()
 		return g.runState(st, o.pos, whole, o)
 	}()
-	if m == nil {
-		return nil
+	if m != nil {
+		found(st, m)
 	}
-	return st.result(m)
+	return m != nil
 }
 
 // limitErr turns running out of steps or depth, recovered from a panic, into
@@ -1099,29 +1115,41 @@ func limitErr(r any) error {
 // Raku has nothing like it. Working it out means searching the text again,
 // so it costs nothing when there's a match, and Find never does it.
 func (g *Grammar) FindErr(text string, opts ...Option) (match *scalar.SV, err error) {
-	defer func() {
-		if e := limitErr(recover()); e != nil {
-			match, err = noMatch(), g.limitWhere(e, text, opts, false)
-		}
-	}()
-	if m := g.Find(text, opts...); m.Defined() {
-		return m, nil
+	err = g.findErr(text, opts, false, func() bool {
+		match = g.find(text, opts)
+		return match != nil
+	})
+	if match == nil {
+		match = noMatch()
 	}
-	return noMatch(), g.whyNotFound(text, opts)
+	return match, err
 }
 
 // FindAllErr is FindAll, with FindErr's *ParseError when there are no
 // matches at all.
 func (g *Grammar) FindAllErr(text string, opts ...Option) (all *scalar.AV, err error) {
+	err = g.findErr(text, opts, true, func() bool {
+		all = g.findAll(text, opts)
+		return all != nil && all.Length() > 0
+	})
+	if all == nil {
+		all = scalar.Array()
+	}
+	return all, err
+}
+
+// findErr runs search, and says why if it finds nothing or reaches a limit.
+// all is whether search looks for every match, or only the first.
+func (g *Grammar) findErr(text string, opts []Option, all bool, search func() bool) (err error) {
 	defer func() {
 		if e := limitErr(recover()); e != nil {
-			all, err = scalar.Array(), g.limitWhere(e, text, opts, true)
+			err = g.limitWhere(e, text, opts, all)
 		}
 	}()
-	if all = g.FindAll(text, opts...); all.Length() > 0 {
-		return all, nil
+	if search() {
+		return nil
 	}
-	return all, g.whyNotFound(text, opts)
+	return g.whyNotFound(text, opts)
 }
 
 // limitWhere is e, an error for a limit that Find or FindAll reached, with

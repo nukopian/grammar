@@ -126,7 +126,7 @@ Two more things set it apart:
 | Parsing and searching | `Parse`, `Subparse`, `Find`, `FindAll`, `Split`; `Pos` and `Rule` to start elsewhere; `Overlap` for every match, overlaps included, `Outermost` for those not inside another, and `Exhaustive` for every way of matching | `.parse`, `.subparse`, `m:g//`, `split(:v)`, `:ov`, `:ex` |
 | Reading a match | ordinary `scalar` data: `At("min.amount.~")`, `Or`; `Caps` and `Chunks`; `CheckPath` to catch a misspelt path; or plain Go values, sooner, from `ParseNative` and `FindNative`, with `ToNative` into a struct | `$/`, `.caps`, `.chunks` |
 | Values from a match | `Actions`, methods named after rules, whose results are `made`; `To[T]` into a Go struct, `ToAll[T]` for every match `FindAll` finds, and `Values` | action classes, `make` and `.made` |
-| When text doesn't match | `ParseErr` and `SubparseErr`, saying where the parse got furthest and what it expected; `FindErr` and `FindAllErr`, saying why a search found nothing; `Trace` to watch each rule tried, and what it matched; `Check` for mistakes in a grammar; `StepLimit` and `DepthLimit` for runaway matches | `Grammar::Tracer` |
+| When text doesn't match | `ParseErr` and `SubparseErr`, saying where the parse got furthest and what it expected; `FindErr` and `FindAllErr`, saying why a search found nothing; `ParseErrNative` and the rest for a native match; `Trace` to watch each rule tried, and what it matched; `Check` for mistakes in a grammar; `StepLimit` and `DepthLimit` for runaway matches | `Grammar::Tracer` |
 | EBNF, both ways | `EBNF`, a grammar's rules in the notation specifications use, which a tool can draw as railroad diagrams; `FromEBNF`, the source of a grammar to start from, written from rules in it | |
 
 For how each feature behaves, see the [reference](docs/REFERENCE.md); for
@@ -155,7 +155,7 @@ recipes that use every function and method, each run as a test, see the
   when a match runs past `StepLimit` or `DepthLimit`, or uses a `$*CUR`
   that isn't there, and `MustCompile`
   on a malformed grammar. `ParseErr`, `SubparseErr`, `FindErr`,
-  `FindAllErr` and `Compile` return errors instead.
+  `FindAllErr`, their native forms and `Compile` return errors instead.
 
 ## Documentation
 
