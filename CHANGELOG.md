@@ -9,6 +9,20 @@ Work collects under Unreleased on the `develop` branch, and becomes a
 release's entry when `main` is moved to it and tagged
 ([docs/MAINTAINING.md](docs/MAINTAINING.md) has the steps).
 
+**Moving to a newer version?** Each release ends with Upgrading: what in it
+can affect a program that uses grammar, and what to do. Read each one between
+your version and the new one. Its lines open with one of three things:
+
+- **Won't compile:** the Go, or the grammar, is refused until you change it.
+  `go build` doesn't see a grammar, so run your program or its tests: `Compile`
+  gives the error, and `MustCompile` panics with it.
+- **Behaves differently:** it still compiles, so nothing tells you. These
+  need looking for.
+- **Slower:** the same result, for more work.
+
+Those for v0.7.0 to v0.11.0 were added after their tags, on 2026-12-29, with
+each form run on every release from v0.6.1. Older releases have none.
+
 ## Unreleased
 
 Nothing yet.
@@ -107,6 +121,34 @@ Grammars to and from EBNF, every way of matching, and repeats that follow Raku
   - `[ a+ ]: ab` doesn't match "aab", as a `:` after a bracket keeps what the
     bracket matched, as Raku's design says. Rakudo can still go back into it.
 
+### Upgrading
+
+- **Won't compile:** a frugal count written `a ** 0..2?`. Write `a **? 0..2`.
+- **Behaves differently:** a capture counted with `**` is a list, even with a
+  maximum of 1, so `m.At("a.~")` on `<a> ** 0..1` finds nothing. Write `<a>?`,
+  or in Go `Opt(n)` for `Repeat(n, 0, 1)`, for a single one.
+- **Behaves differently:** `<a>?`, or another limited repeat, of a rule that can
+  match nothing. Its capture is there, and empty, where there was none, so
+  `Defined` is true. Have the rule match something, as `a+` for `a*`, to keep
+  it out. A frugal item in a token, as `[ \w?? ]?`, can stop matching: write
+  `[ \w? ]?`.
+- **Behaves differently:** in a `rule`, `<s>+ % ','`, with a space before the
+  `%`, takes the spaces after the list. To leave them, take out that space:
+  `<s>+% ','`.
+- **Behaves differently:** `a* %% ','`, and any `%%` whose repeat may have no
+  items, matches a separator alone. To refuse it, write `[ a+ %% ',' ]?`.
+- **Behaves differently:** a backreference to a repeated capture, as in
+  `<x>+ '-' $<x>`, matches all of them, not the last. For the last alone,
+  capture it by itself: `regex { <x>* <last=x> '-' $<last> }`.
+- **Behaves differently:** a list with `ExactAcronyms` and `FoldCase` no longer
+  matches "oncall" for "on call". Add `JoinedSpacing()` if you relied on it.
+- **Behaves differently:** a `#` comment ends at any line ending, a lone
+  carriage return included, so what follows it is now part of the grammar.
+- **Slower:** some repeats of an item that can match nothing, on a text that
+  fails, and they can reach `StepLimit`: one whose captures a backreference or
+  a code assertion reads, one inside another, and one with `%%` inside another
+  repeat. Have the item match something.
+
 ## v0.10.2 (2026-12-28)
 
 Searching is quicker where a match can start in few places
@@ -131,6 +173,10 @@ Searching is quicker where a match can start in few places
   bare word after `%`, `<in=value>` capturing under `value` as well, and the
   names `from`, `to` and `made` (roadmap 2026-0050).
 
+### Upgrading
+
+Nothing to do.
+
 ## v0.10.1 (2026-12-28)
 
 Parsing leaves an action's own data alone, and reading in an action adds nothing to the match
@@ -154,6 +200,17 @@ Parsing leaves an action's own data alone, and reading in an action adds nothing
 - **`Match` has `Chunks`,** the captures of a native match with the text
   between them, as the function `Chunks` gives for a scalar one.
 - grammar needs scalar v0.6.8, for its `Quieted`.
+
+### Upgrading
+
+- **Behaves differently:** a match has its own copy of the scalar data an
+  action returns, so changing `made` in one no longer changes the action's own.
+  Keep a reference to the action's data if you mean to change it.
+- **Behaves differently:** reading a missing capture in an action adds nothing
+  to the match, so its JSON can lose empty keys it had.
+- **Slower:** an action that returns a large scalar table at each parse, as it's
+  copied. Make the table read-only once, with `Autovivify(false).Lock()`, and
+  it's shared.
 
 ## v0.10.0 (2026-12-28)
 
@@ -203,6 +260,18 @@ Matches as plain Go values, and structs from them, in about a quarter of the tim
   so every value came back as plain text. A map type with a name of its own,
   which was ignored too, works (found in the wash-up).
 
+### Upgrading
+
+- **Behaves differently:** `Actions` panics if it's given a map of the wrong
+  type, such as `map[string]any`, whose actions never ran. Give it a
+  `map[string]func(*scalar.SV) any`.
+- **Behaves differently:** `ParseErr` can call a code assertion's function twice
+  at the same place when a text fails. One that counts its calls, or changes
+  something, will show it.
+- **Behaves differently:** `ParseErr` can give a match where it gave a limit's
+  error, as `Parse` does.
+- **Slower:** `ParseErr` on a text that doesn't match, by about a fifth.
+
 ## v0.9.0 (2026-12-28)
 
 Alternations try their branches in Raku's order, and word lists match other forms
@@ -246,6 +315,16 @@ Alternations try their branches in Raku's order, and word lists match other form
   that can make a grammar match differently, and how to write one that runs
   the same in both.
 
+### Upgrading
+
+- **Behaves differently:** `|` takes the first branch that matches in Raku's
+  order, not the longest match. Look first for phrases in a `rule`:
+  `[ sales assistant | sales assistant manager ]` finds only "sales assistant"
+  in "sales assistant manager". Quote each phrase, or put the longer first.
+  Look too for branches with a lookahead, `<ws>` or `{}` inside.
+- **Behaves differently:** a `regex` that a proto chose can match another way
+  when what follows fails, so a grammar can match a text it didn't.
+
 ## v0.8.0 (2026-12-27)
 
 Rules can take arguments and declare variables, as in Raku
@@ -282,6 +361,18 @@ Rules can take arguments and declare variables, as in Raku
   a grammar compiling, where `"\d"` needs to be `"\\d"` or in single quotes.
 - `$<k>=$<q>+` and `$<k>=$0+` capture each match under `k`, as Raku does.
   They captured the whole run once.
+
+### Upgrading
+
+- **Won't compile:** a `$` before a name in double quotes, as in `"$k"`, which
+  was text. Write `"\$k"`, or `'$k'`.
+- **Won't compile:** a `\` before most letters in double quotes, as in `"\d"`.
+  Write `"\\d"`, or `'\d'`.
+- **Behaves differently:** `"\r"`, `"\x41"`, `"\0"`, `"\a"`, `"\b"`, `"\e"`,
+  `"\f"` and `"\$"`, in double quotes, are the characters Raku has, not a
+  backslash and what follows. For those, use single quotes.
+- **Behaves differently:** `$<k>=$<q>+` gives a list, one for each. For the whole
+  run as one, write `$<k>=[ $<q>+ ]`.
 
 ## v0.7.0 (2026-12-27)
 
@@ -347,6 +438,18 @@ Lines end where Raku's do, and character classes can use your own rules
   Raku" says which test runs what, and the gaps keep speed in a table of
   its own (roadmap 2026-0040;
   [record](docs/changes/2026-0039-the-reference-as-the-map.md)).
+
+### Upgrading
+
+- **Behaves differently:** on text with Windows line endings, `\n` takes `\r\n`
+  whole, and `\N+` and `$$` stop before it, where they left the `\r` in the
+  match. Take out code that trimmed it.
+- **Behaves differently:** `$$` no longer matches after a line ending that ends
+  the text. Write `[ $$ | $ ]` for both.
+- **Behaves differently:** `<+alpha>` uses the grammar's own `alpha`, if it has
+  one, rather than the built-in. Rename yours to keep the built-in.
+- **Behaves differently:** `ParseErr`'s messages, where a space is missing: they
+  say so, at the place it's missing from.
 
 ## v0.6.1 (2026-12-13)
 

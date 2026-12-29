@@ -4,8 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/nukopian/scalar"
 )
 
 // TestChangelogUnreleased: CHANGELOG.md's Unreleased section holds
@@ -68,5 +71,125 @@ func TestCheckUnreleased(t *testing.T) {
 	}
 	if err := checkUnreleased("# Changes\n\n## v0.6.0\n"); err == nil {
 		t.Error("no Unreleased heading: should fail")
+	}
+}
+
+// TestChangelogUpgrading: each release since v0.6.1, and Unreleased once it
+// has entries, ends with what a program that uses grammar has to do.
+func TestChangelogUpgrading(t *testing.T) {
+	data, err := os.ReadFile("CHANGELOG.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkUpgrading(string(data), "v0.6.1"); err != nil {
+		t.Error(err)
+	}
+}
+
+// upgradingKinds are what a line under Upgrading can open with.
+var upgradingKinds = []string{"- **Won't compile:** ", "- **Behaves differently:** ", "- **Slower:** "}
+
+// checkUpgrading says what's wrong with the Upgrading parts of a changelog's
+// releases, down to the one named last, which needn't have one.
+func checkUpgrading(changelog, last string) error {
+	for _, release := range strings.Split(changelog, "\n## ")[1:] {
+		name, body, _ := strings.Cut(release, "\n")
+		if strings.HasPrefix(name, last+" ") {
+			return nil
+		}
+		if strings.TrimSpace(body) == "Nothing yet." {
+			continue
+		}
+		_, part, ok := strings.Cut(body, "\n### Upgrading\n")
+		if !ok {
+			return fmt.Errorf(`%s has no ### Upgrading: say what a program has to do, or "Nothing to do."`, name)
+		}
+		if part = strings.TrimSpace(part); part == "Nothing to do." {
+			continue
+		}
+		if !strings.HasPrefix(part, "- ") {
+			return fmt.Errorf("%s: Upgrading is neither lines nor \"Nothing to do.\"", name)
+		}
+		for line := range strings.Lines(part) {
+			line = strings.TrimRight(line, "\n")
+			opens := func(kind string) bool { return strings.HasPrefix(line, kind) }
+			if !strings.HasPrefix(line, "  ") && !slices.ContainsFunc(upgradingKinds, opens) {
+				return fmt.Errorf("%s: Upgrading has %q, which doesn't open with one of %q", name, line, upgradingKinds)
+			}
+		}
+	}
+	return fmt.Errorf("CHANGELOG.md has no %s", last)
+}
+
+// TestCheckUpgrading: the check passes each right way of writing the part,
+// and catches each wrong one.
+func TestCheckUpgrading(t *testing.T) {
+	for name, c := range map[string]struct {
+		unreleased string
+		ok         bool
+	}{
+		"nothing yet":     {"Nothing yet.", true},
+		"nothing to do":   {"- One.\n\n### Upgrading\n\nNothing to do.", true},
+		"each kind":       {"- One.\n\n### Upgrading\n\n- **Won't compile:** a,\n  wrapped.\n- **Behaves differently:** b.\n- **Slower:** c.", true},
+		"no part":         {"- One.", false},
+		"an empty part":   {"- One.\n\n### Upgrading\n", false},
+		"another kind":    {"- One.\n\n### Upgrading\n\n- **Breaking:** a.", false},
+		"no kind":         {"- One.\n\n### Upgrading\n\n- a.", false},
+		"prose, no lines": {"- One.\n\n### Upgrading\n\nChange a.", false},
+	} {
+		err := checkUpgrading("# Changes\n\n## Unreleased\n\n"+c.unreleased+"\n\n## v0.6.1 (2026-10-26)\n\n- old\n", "v0.6.1")
+		if (err == nil) != c.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if checkUpgrading("# Changes\n\n## Unreleased\n\nNothing yet.\n", "v0.6.1") == nil {
+		t.Error("the last release needn't be there")
+	}
+}
+
+// TestUpgradingAdvice: what Upgrading says to write does what it says. The
+// old forms, and what they did, were run on every release from v0.6.1 when
+// the lines were written.
+func TestUpgradingAdvice(t *testing.T) {
+	const x, s = "token x { \\w }", "token s { \\w+ }"
+	for _, c := range []struct {
+		rules, text string
+		matches     bool
+	}{
+		{`token TOP { [ \w? ]? }`, "a", true},
+		{"rule TOP { <s>+% ',' }; " + s, "Go, Raku ", false},
+		{"rule TOP { <s>+% ',' }; " + s, "Go, Raku", true},
+		{"token TOP { [ a+ %% ',' ]? }", ",", false},
+		{"token TOP { [ a+ %% ',' ]? }", "a,a,", true},
+		{"regex TOP { <x>* <last=x> '-' $<last> }; " + x, "ab-b", true},
+		{"regex TOP { <x>* <last=x> '-' $<last> }; " + x, "ab-ab", false},
+		{"rule TOP { [ 'sales assistant' | 'sales assistant manager' ] }", "sales assistant manager", true},
+		{"rule TOP { [ sales assistant manager | sales assistant ] }", "sales assistant manager", true},
+		{`token TOP { "\$k" }`, "$k", true},
+		{`token TOP { '$k' }`, "$k", true},
+		{`token TOP { "\\d" }`, `\d`, true},
+		{`token TOP { '\d' }`, `\d`, true},
+		{`token TOP { a \n [ $$ | $ ] }`, "a\n", true},
+	} {
+		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).Defined(); got != c.matches {
+			t.Errorf("%s on %q: %v", c.rules, c.text, got)
+		}
+	}
+	for _, c := range []struct {
+		rules, text, path string
+		kind              scalar.Kind
+	}{
+		{"token TOP { <a>? }; token a { a }", "a", "a", scalar.HashRef},
+		{"token TOP { <a>? b }; token a { a+ }", "b", "a", scalar.Undef},
+		{"token TOP { $<q>=a $<k>=[ $<q>+ ] }", "aaa", "k", scalar.HashRef},
+	} {
+		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).At(c.path).Kind(); got != c.kind {
+			t.Errorf("%s on %q: %s is %v", c.rules, c.text, c.path, got)
+		}
+	}
+	l := NewWordList("w", ExactAcronyms(), FoldCase(), JoinedSpacing())
+	l.Add("on call")
+	if !MustCompile("grammar G { token TOP { @w } }", l).Parse("oncall").Defined() {
+		t.Error("JoinedSpacing doesn't bring back oncall")
 	}
 }

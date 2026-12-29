@@ -521,6 +521,12 @@ patch (v0.1.2 to v0.1.3). Claude asks before tagging.
    names a scalar tag, such as `v0.5.2`, and never a pseudo-version
    (`v0.5.3-0.2026...`) or a `replace` pointing at `../scalar`.
 
+   Then rehearse the release, as the practice says, on each program that
+   uses grammar, and compare its whole output before and after. For
+   jdc-lab that's `pipeline compare`, as its own guide's
+   [Taking up a new grammar](https://github.com/nukopian/jdc-lab/blob/develop/docs/MAINTAINING.md#taking-up-a-new-grammar)
+   says.
+
 2. **Turn Unreleased into the release** in [CHANGELOG.md](../CHANGELOG.md):
    rename the heading to the version and date, as in
    `## v0.1.3 (2026-10-22)`, start the entry with a sentence that sums it
@@ -537,7 +543,11 @@ patch (v0.1.2 to v0.1.3). Claude asks before tagging.
 
    The first change after the release replaces `Nothing yet.` with its
    entry. `TestChangelogUnreleased` fails if Unreleased is blank, or
-   holds both. In each change record whose status is "unreleased", and
+   holds both. The entry ends with `### Upgrading`, what a program that
+   uses grammar has to do, or `Nothing to do.`, and `TestChangelogUpgrading`
+   fails without it. Read each line as someone who has only the line: it
+   says which kind of change it is, what to look for in their code, and what
+   to write instead, which `TestUpgradingAdvice` tries. In each change record whose status is "unreleased", and
    its line in the records' README, put "shipped in" and the version in
    its place, as in "shipped in v0.1.3"; the `grep` lists both, and
    nothing once they're done. Commit (`docs: changes for v0.1.3`), push,

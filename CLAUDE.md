@@ -178,5 +178,7 @@ included, and gaps found by reading them have led to real features.
 - **The other repositories** whose `TODO.md` this one hands tasks to,
   and checks at a release, are scalar's and jdc-lab's, both on `develop`.
 - **`TestChangelogUnreleased`** checks the CHANGELOG's Unreleased
-  section. [MAINTAINING.md](docs/MAINTAINING.md) has the release steps
+  section, and `TestChangelogUpgrading` that each release ends with
+  Upgrading, as the practice asks. What a line there says to write instead
+  goes in `TestUpgradingAdvice`. [MAINTAINING.md](docs/MAINTAINING.md) has the release steps
   and the git and GitHub work done by hand.
