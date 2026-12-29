@@ -165,6 +165,10 @@ make it honest for everyone else.
   so read it, and say in the commit why. Only Iain's decisions go under
   Decisions. A change that doesn't fit the page changes the page, or isn't
   made. Read it before a change to the code's structure or its API.
+  Its parse is drawn by running `testdata/design` with a watched copy of the
+  source (`go run -overlay`), and its concepts from the types: `steps`,
+  `concepts` and `makers`, in `design_drawn_test.go`, choose what's drawn, and
+  the first sentence of each one's comment goes on the page.
 - `internal/docref` is a copy of scalar's, kept identical, byte for byte.
   Change it in one repository and copy the change to the other in the
   same session. job-meta has a copy too, but its code has been frozen

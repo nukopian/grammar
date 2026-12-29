@@ -1827,6 +1827,7 @@ func captures(n Node, keys map[string]bool) bool {
 
 // Calls and captures.
 
+// call is a node that matches another rule, by its name.
 type call struct {
 	name    string
 	id      int    // the name's number, for ruleOf; see ruleID
@@ -1895,6 +1896,7 @@ func Alias(alias, name string) Node {
 // AliasOnly is <alias=.name>, captured only as alias.
 func AliasOnly(alias, name string) Node { return &call{name: name, id: ruleID(name), alias: alias} }
 
+// match finds the rule that n names, and matches it.
 func (n *call) match(st *state, pos int, c *capList, e env, k cont) bool {
 	st.tick()
 	st.deeper()
@@ -1961,9 +1963,9 @@ func (n *call) run(st *state, pos int, c *capList, e env, k cont, r *rule) bool 
 	return ok
 }
 
-// captured is c with the match of r from pos to p, its captures inner,
-// captured as the call captures it: under its name, its alias, both or
-// neither.
+// captured is c with the match of r added, as the call captures it: under its
+// name, its alias, both or neither. The match is from pos to p, and inner are
+// its captures.
 func (n *call) captured(c *capList, r *rule, pos, p int, inner *capList) *capList {
 	m := mnode{rule: r.name, from: pos, to: p, caps: inner, sc: r.sc, words: r.words}
 	switch {

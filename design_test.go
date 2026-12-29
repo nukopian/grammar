@@ -39,6 +39,24 @@ type packageSource struct {
 	files    []string
 	uses     map[string]map[string]bool
 	switches []speedSwitch
+	pkg      *types.Package
+	declared map[string]declaration // by name: Compile, or call.match for a method
+}
+
+// declaration is a function or a type: the file it's in, the first sentence
+// of its comment, without its name, and for a function, where in the file its
+// body starts, just after the brace.
+type declaration struct {
+	file, does string
+	body       int
+}
+
+// firstSentence is the first sentence of the comment on name, up to a colon if
+// it has one, without name.
+func firstSentence(doc *ast.CommentGroup, name string) string {
+	does, _, _ := strings.Cut(strings.Join(strings.Fields(doc.Text()), " "), ". ")
+	does, _, _ = strings.Cut(does, ": ")
+	return strings.TrimSuffix(strings.TrimPrefix(does, name+" "), ".")
 }
 
 // speedSwitch is a package variable that's true, and that tests turn off.
@@ -52,7 +70,7 @@ func readSource(t *testing.T, instead map[string]string) packageSource {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := packageSource{uses: map[string]map[string]bool{}}
+	src := packageSource{uses: map[string]map[string]bool{}, declared: map[string]declaration{}}
 	fset := token.NewFileSet()
 	var parsed []*ast.File
 	for _, path := range paths {
@@ -77,6 +95,7 @@ func readSource(t *testing.T, instead map[string]string) packageSource {
 	if err != nil {
 		t.Fatal(err) // without every type, a use could be missed
 	}
+	src.pkg = pkg
 	for id, obj := range info.Uses {
 		if obj.Pkg() != pkg {
 			continue
@@ -88,8 +107,23 @@ func readSource(t *testing.T, instead map[string]string) packageSource {
 	}
 	for _, f := range parsed {
 		for _, d := range f.Decls {
-			g, ok := d.(*ast.GenDecl)
-			if !ok || g.Tok != token.VAR {
+			if fn, ok := d.(*ast.FuncDecl); ok {
+				name := fn.Name.Name
+				if fn.Recv != nil {
+					name = strings.TrimPrefix(types.ExprString(fn.Recv.List[0].Type), "*") + "." + name
+				}
+				at := fset.Position(fn.Body.Lbrace)
+				src.declared[name] = declaration{at.Filename, firstSentence(fn.Doc, fn.Name.Name), at.Offset + 1}
+				continue
+			}
+			g := d.(*ast.GenDecl)
+			if g.Tok == token.TYPE {
+				for _, spec := range g.Specs {
+					s := spec.(*ast.TypeSpec)
+					src.declared[s.Name.Name] = declaration{file: fset.Position(s.Pos()).Filename, does: firstSentence(g.Doc, s.Name.Name)}
+				}
+			}
+			if g.Tok != token.VAR {
 				continue
 			}
 			for _, spec := range g.Specs {
@@ -101,8 +135,7 @@ func readSource(t *testing.T, instead map[string]string) packageSource {
 					continue
 				}
 				name := v.Names[0].Name
-				does, _, _ := strings.Cut(strings.Join(strings.Fields(g.Doc.Text()), " "), ". ")
-				src.switches = append(src.switches, speedSwitch{name, fset.Position(v.Pos()).Filename, strings.TrimPrefix(does, name+" ")})
+				src.switches = append(src.switches, speedSwitch{name, fset.Position(v.Pos()).Filename, firstSentence(g.Doc, name)})
 			}
 		}
 	}
@@ -337,10 +370,24 @@ func TestDesign(t *testing.T) {
 	if err := checkDecisions(doc, testFuncs(t)); err != nil {
 		t.Error(err)
 	}
+	parse, ways, err := watchParses(t, src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	arrows, err := conceptArrows(src, concepts, makers)
+	if err != nil {
+		t.Fatal(err)
+	}
 	got := doc
 	for _, g := range []struct{ name, text string }{
 		{"parts", partsDiagram(parts, src)},
 		{"files", filesTable(src)},
+		{"program", "```go\n" + read(designProgram+"/main.go") + "```\n\nIt prints `" + parse.printed + "`."},
+		{"parse", parseDiagram(parts, src, parse)},
+		{"steps", stepsTable(src)},
+		{"ways", waysTable(ways)},
+		{"concepts", conceptsDiagram(concepts, arrows)},
+		{"types", conceptsTable(src, concepts)},
 		{"tangled", knotsText(src)},
 		{"switches", switchesTable(src)},
 		{"rakudo", rakudoDiffers(t, read(referencePath))},
@@ -492,6 +539,7 @@ func TestDesignChecksNotice(t *testing.T) {
 	if checkTangled(src, append([]string{"nfc.go"}, tangled...)) == nil {
 		t.Error("a file that has left the tangle isn't noticed")
 	}
+	checkDrawingsNotice(t, src)
 	added := readSource(t, map[string]string{"lines.go": string(lines) + "\n// planted is a switch.\nvar planted = true\n"})
 	if checkSwitches(added.switches, switchedOff(t)) == nil {
 		t.Error("a switch that no test turns off isn't noticed")

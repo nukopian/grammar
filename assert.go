@@ -125,8 +125,8 @@ func AssertNotWithNative(name string, fn func(m Match, args ...string) bool, arg
 	return &code{name: name, withNative: fn, args: valuesOf(args), neg: true}
 }
 
-// code is a code assertion. Its function is one of fn, with, native and
-// withNative.
+// code is a node that asks a Go function whether the match can go on. The
+// function is one of fn, with, native and withNative.
 type code struct {
 	name  string
 	fn    func(*scalar.SV) bool

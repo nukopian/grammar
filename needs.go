@@ -163,8 +163,8 @@ func lastNeeded(needs *starts, in []rune) int {
 }
 
 // read returns text in NFC, as runes, for a search for rule, or false if it
-// can't hold a match, by the rule's needs, which is worked out before the
-// runes are made: most lines searched are prose with nothing to find, and
+// can't hold a match, by the rule's needs. That's worked out before the
+// runes are made, as most lines searched are prose with nothing to find, and
 // making them costs more than the search would. It reads from the end, as
 // lastNeeded does, so that where the text holds a needed character, the two
 // stop at the same place.

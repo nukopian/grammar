@@ -56,16 +56,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0060. A parse and the main concepts, drawn
-
-**Serves:** design
-
-**Size:** M (3)
-
-Two more diagrams for the [design page](docs/DESIGN.md), both written from the
-code: a text's way from `Parse` to a match, and the main concepts, with how they
-relate. The plan is in its
-[record](docs/changes/2026-0060-a-parse-and-the-main-concepts-drawn.md).
+Nothing yet.
 
 ## Next
 

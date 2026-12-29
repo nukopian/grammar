@@ -57,6 +57,7 @@ type Grammar struct {
 // roles', and the lists they use.
 var generation atomic.Uint64
 
+// rule is a node with a name, and how it's to be matched.
 type rule struct {
 	name    string
 	body    Node
@@ -906,8 +907,8 @@ func (g *Grammar) newState(in []rune) *state {
 	return &state{in: in, g: g, limit: StepLimit, maxDepth: DepthLimit}
 }
 
-// done is finished with st, a state from newState, keeping it for the
-// grammar's next search, so that once's slots and runState's call are
+// done is finished with st, a state from newState, and keeps it for the
+// grammar's next search. That way once's slots and runState's call are
 // made once for many searches rather than for each, as when searching a
 // posting line by line. Everything else is reset, so a state a limit
 // stopped in the middle of a match, as done is deferred, is as good as
@@ -923,6 +924,8 @@ func (g *Grammar) done(st *state) {
 	g.states.Put(st)
 }
 
+// runState matches the rule asked for at one place in the text, and gives its
+// match, or nil if it doesn't match there.
 func (g *Grammar) runState(st *state, from int, whole bool, o options) *mnode {
 	if o.trace != nil && st.trace == nil {
 		st.trace = &tracer{w: o.trace}
@@ -1239,6 +1242,7 @@ type ParseError struct {
 	fromLine, fromColumn int
 }
 
+// newParseError says where a parse got furthest, and what it expected there.
 func newParseError(name string, in []rune, at int, expected []string) *ParseError {
 	e := &ParseError{Grammar: name, Offset: at, Expected: slices.Clone(expected), atEnd: at >= len(in)}
 	e.Line, e.Column = lineCol(in, at)
@@ -1292,6 +1296,7 @@ func (e *ParseError) Error() string {
 	return msg
 }
 
+// result is m as scalar data, or undef if there's no match.
 func (st *state) result(m *mnode) *scalar.SV {
 	if m == nil {
 		return noMatch()
@@ -1366,11 +1371,12 @@ type builder struct {
 	src     *source // for native actions' matches, made when it's needed
 }
 
-// build is m as scalar data, with autovivification off from the start, so
-// that reading a match creates nothing, as in Raku: a capture it hasn't got
-// reads as undef, and isn't added, in an action or an assertion too. What's
-// stored in a hash with it off takes the setting, and scalar leaves alone
-// what has it off already, as the captures here do, so none is set twice.
+// build is m as scalar data, and the matches in it. Autovivification is
+// off from the start, so that reading a match creates nothing, as in
+// Raku: a capture it hasn't got reads as undef, and isn't added, in an
+// action or an assertion too. What's stored in a hash with it off takes
+// the setting, and scalar leaves alone what has it off already, as the
+// captures here do, so none is set twice.
 func (b *builder) build(m *mnode) *scalar.SV {
 	var kept []keptMade
 	sv := b.buildNode(m, &kept)

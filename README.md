@@ -171,8 +171,8 @@ recipes that use every function and method, each run as a test, see the
   grammar looks like a regex, but doesn't always behave like one.
 - [Design](docs/DESIGN.md): what grammar's parts are, what depends on
   what, and what's been decided and why, for anyone changing or reviewing
-  it. Its diagram is drawn from the code, and a test fails when the page is
-  out of date.
+  it. Its diagrams, of the parts, a parse and the main concepts, are drawn
+  from the code, and a test fails when the page is out of date.
 - [The process](https://github.com/nukopian/claude-practice/blob/main/thoughts/PROCESS.md): how `grammar` and
   [`scalar`](https://github.com/nukopian/scalar) were made, as a
   partnership with Claude in which judgement stayed with Iain.

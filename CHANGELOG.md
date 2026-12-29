@@ -30,6 +30,10 @@ each form run on every release from v0.6.1. Older releases have none.
   doesn't follow Rakudo. A test writes the diagram from the code, and fails when
   anything on the page is no longer so (roadmap 2026-0059;
   [record](docs/changes/2026-0059-a-design-page-that-cant-go-out-of-date.md)).
+- Docs: the design page draws [a parse](docs/DESIGN.md#how-a-parse-goes), from
+  one that a test watches, and [the main concepts](docs/DESIGN.md#the-main-concepts),
+  from their Go types (roadmap 2026-0060;
+  [record](docs/changes/2026-0060-a-parse-and-the-main-concepts-drawn.md)).
 
 ### Upgrading
 

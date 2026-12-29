@@ -7,7 +7,7 @@ the inside, see [Changing the matcher](MAINTAINING.md#changing-the-matcher).
 
 This page says only what something keeps true:
 
-- **A fact is written from the code.** The diagram and the tables below aren't
+- **A fact is written from the code.** The diagrams and the tables below aren't
   drawn by hand, and `TestDesign` fails when the code no longer gives them.
 - **A rule is held by a test,** which fails when the code breaks it. Where the
   code doesn't keep to one yet, the exceptions are listed, and the list only
@@ -108,6 +108,195 @@ The same, file by file:
 
 Go lets the files of one package use each other freely, so nothing but this
 page says whether they should.
+
+## How a parse goes
+
+This program parses a rate of pay:
+
+<!-- design:program -->
+```go
+// The parse that docs/DESIGN.md draws: a rate of pay, with an action that
+// takes the pound sign off each amount, and one that puts the two together.
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+	"github.com/nukopian/scalar"
+)
+
+var pay = grammar.MustCompile(`
+grammar Pay {
+    token TOP    { <amount> '-' <amount> }
+    token amount { '£' \d+ }
+}`)
+
+var actions = map[string]func(*scalar.SV) any{
+	"amount": func(m *scalar.SV) any { return m.At("~").String()[len("£"):] },
+	"TOP": func(m *scalar.SV) any {
+		return m.At("amount.0.made").String() + " to " + m.At("amount.1.made").String()
+	},
+}
+
+func main() {
+	m := pay.Parse("£30-£40", grammar.Actions(actions))
+	fmt.Println(m.At("made"))
+}
+```
+
+It prints `30 to 40`.
+<!-- /design:program -->
+
+Here's what grammar does for its one call to `Parse`. It isn't a sketch: the
+test runs this program with a copy of grammar whose functions say when they
+start, and draws what they said. Read it from the top. Each arrow is one
+function calling another, and its column is the part of grammar the function
+is in. An arrow back to its own column is a part calling itself, and a rule's
+name after a step is the rule the step is for.
+
+<!-- design:parse -->
+```mermaid
+sequenceDiagram
+  participant you as Your program
+  participant p1 as Grammar
+  participant p2 as Matcher
+  you->>p1: Grammar.Parse
+  p1->>p1: Grammar.prepare
+  p1->>p2: nfc
+  p1->>p1: Grammar.newState
+  p1->>p1: Grammar.runState
+  p1->>p2: call.match TOP
+  p2->>p2: call.match amount
+  p2->>p2: call.captured amount
+  p2->>p2: call.match amount
+  p2->>p2: call.captured amount
+  p2->>p2: call.captured TOP
+  p1->>p1: state.result
+  p1->>p1: builder.build
+  p1->>p1: actions.call amount
+  p1->>p1: actions.call amount
+  p1->>p1: actions.call TOP
+  p1->>p1: Grammar.done
+```
+<!-- /design:parse -->
+
+Look for where the actions are: after all the matching, once the whole text has
+matched. A grammar with a code assertion is the exception, as an assertion that
+reads a match has its actions run first. That's one of the
+[differences from Raku](REFERENCE.md#differences-from-raku), which says when it
+matters.
+
+Between a call to a rule and the calls inside it, the nodes of the rule's body
+do the work: a literal, a sequence, a repeat. They aren't drawn, to keep the
+picture small. [Changing the matcher](MAINTAINING.md#changing-the-matcher) has how
+they fit together.
+
+The steps drawn, and the ones that the other calls take:
+
+<!-- design:steps -->
+| Step | In | What the code says of it |
+|---|---|---|
+| `Grammar.Parse` | `grammar.go` | matches the whole of text, as Raku's .parse does, and returns the match, or undef if text doesn't match |
+| `Grammar.ParseNative` | `match.go` | is Parse, giving a Match |
+| `Grammar.Find` | `grammar.go` | returns the first match anywhere in text, or undef |
+| `Grammar.FindNative` | `match.go` | is Find, giving a Match, as ParseNative does |
+| `Grammar.ParseErr` | `grammar.go` | is Parse, but when the text doesn't match it also returns a \*ParseError, saying where the parse got furthest and what it expected there |
+| `Grammar.prepare` | `grammar.go` | applies opts, and panics if Check finds a problem, as a bad regex panics in scalar |
+| `nfc` | `nfc.go` | returns s in NFC, and s itself if it's valid UTF-8 in NFC already, which it checks without copying |
+| `Grammar.read` | `needs.go` | returns text in NFC, as runes, for a search for rule, or false if it can't hold a match, by the rule's needs |
+| `Grammar.newState` | `grammar.go` | starts a match over in, with the step and depth limits in force now |
+| `Grammar.scanner` | `starts.go` | starts a scan of in for a match of rule |
+| `Grammar.runState` | `grammar.go` | matches the rule asked for at one place in the text, and gives its match, or nil if it doesn't match there |
+| `call.match` | `node.go` | finds the rule that n names, and matches it |
+| `call.captured` | `node.go` | is c with the match of r added, as the call captures it |
+| `state.result` | `grammar.go` | is m as scalar data, or undef if there's no match |
+| `builder.build` | `grammar.go` | is m as scalar data, and the matches in it |
+| `actions.call` | `grammar.go` | calls rule's action with m, and reports whether it has one |
+| `state.native` | `match.go` | is m as a Match, once its actions have run |
+| `builder.runActions` | `match.go` | runs the actions for m and the matches in it, innermost first, and keeps what they make on the matches |
+| `newParseError` | `grammar.go` | says where a parse got furthest, and what it expected there |
+| `Grammar.done` | `grammar.go` | is finished with st, a state from newState, and keeps it for the grammar's next search |
+<!-- /design:steps -->
+
+The other ways in share most of the steps, and differ at the ends. These were
+watched in the same way, with the same grammar:
+
+<!-- design:ways -->
+| Call | Its steps, in the order each first runs |
+|---|---|
+| `Parse` | `Grammar.prepare`, `nfc`, `Grammar.newState`, `Grammar.runState`, `call.match`, `call.captured`, `state.result`, `builder.build`, `Grammar.done` |
+| `ParseNative`, with a native action | `Grammar.prepare`, `nfc`, `Grammar.newState`, `Grammar.runState`, `call.match`, `call.captured`, `state.native`, `builder.runActions`, `Grammar.done` |
+| `Find` | `Grammar.prepare`, `Grammar.read`, `nfc`, `Grammar.newState`, `Grammar.scanner`, `Grammar.runState`, `call.match`, `call.captured`, `state.result`, `builder.build`, `Grammar.done` |
+| `FindNative`, with a native action | `Grammar.prepare`, `Grammar.read`, `nfc`, `Grammar.newState`, `Grammar.scanner`, `Grammar.runState`, `call.match`, `call.captured`, `state.native`, `builder.runActions`, `Grammar.done` |
+| `Find`, in a text that can't hold a match | `Grammar.prepare`, `Grammar.read` |
+| `ParseErr` | `Grammar.prepare`, `nfc`, `Grammar.newState`, `Grammar.runState`, `call.match`, `call.captured`, `state.result`, `builder.build`, `Grammar.done` |
+| `ParseErr`, when the text doesn't match | `Grammar.prepare`, `nfc`, `Grammar.newState`, `Grammar.runState`, `call.match`, `call.captured`, `Grammar.done`, `newParseError` |
+<!-- /design:ways -->
+
+## The main concepts
+
+Each box is a Go type, and each arrow is in the code. A solid arrow is a field,
+with its name: what it's from holds what it's to, or a function that's given
+it. A dotted one is either "is a", for a type that's one kind of another, or the
+name of a function that's given the first and gives back the second.
+
+<!-- design:concepts -->
+```mermaid
+flowchart TD
+  c0["grammar"]
+  c1["rule"]
+  c2["node"]
+  c3["call to a rule"]
+  c4["word list"]
+  c5["pattern list"]
+  c6["code assertion"]
+  c7["capture"]
+  c8["match"]
+  c9["actions"]
+  c10["native match"]
+  c11["scalar data"]
+  c0 -->|"parents, mro"| c0
+  c0 -->|"rules"| c1
+  c1 -->|"body"| c2
+  c1 -->|"words"| c4
+  c1 -->|"variants"| c1
+  c3 -.->|"is a"| c2
+  c5 -->|"nodes"| c2
+  c6 -->|"native, withNative"| c10
+  c6 -->|"fn, with"| c11
+  c6 -.->|"is a"| c2
+  c7 -->|"next"| c7
+  c7 -->|"m"| c8
+  c8 -->|"words"| c4
+  c8 -->|"caps"| c7
+  c9 -->|"natives"| c10
+  c9 -->|"funcs"| c11
+  c10 -->|"m"| c8
+  c4 -.->|"Words"| c2
+  c3 -.->|"state.ruleOf"| c1
+  c1 -.->|"call.captured"| c7
+  c8 -.->|"state.native"| c10
+  c8 -.->|"state.result"| c11
+```
+<!-- /design:concepts -->
+
+<!-- design:types -->
+| Concept | Type | In | What the code says of it |
+|---|---|---|---|
+| grammar | `Grammar` | `grammar.go` | is a set of named rules, and the grammars it extends, if any |
+| rule | `rule` | `grammar.go` | is a node with a name, and how it's to be matched |
+| node | `Node` | `node.go` | is one piece of a grammar |
+| call to a rule | `call` | `node.go` | is a node that matches another rule, by its name |
+| word list | `WordList` | `words.go` | is a list of words and phrases, each with a canonical value |
+| pattern list | `PatternList` | `patterns.go` | is a list of patterns, each a regex in Raku syntax, for \<@name> to match, as Raku's \<@array> does |
+| code assertion | `code` | `assert.go` | is a node that asks a Go function whether the match can go on |
+| capture | `capList` | `node.go` | is the captures made so far in one scope, newest first |
+| match | `mnode` | `node.go` | is a finished match of a rule or a capture group |
+| actions | `actions` | `grammar.go` | are a set of action functions, keyed by rule name (from a map) or by method name (from a value's methods), looked up once |
+| native match | `Match` | `match.go` | is a match as plain Go values, as ParseNative and the other calls ending in Native give it, and as a native action is given it (see Actions) |
+| scalar data | `scalar.SV` | [scalar](https://github.com/nukopian/scalar) | another module's, so its own documentation has it |
+<!-- /design:types -->
 
 ## The rules
 
