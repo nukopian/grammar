@@ -74,8 +74,9 @@ there isn't one give only scalar data, so a program that wants both has to go
 back to it.
 
 **Done when:** each gives the same matches and the same errors as the scalar
-call, on every case in `rakuCases`. What the calls are named is open, as D10 in
-2026-0061's [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
+call, on every case in `rakuCases`. Their names end in `Native`, as
+`ParseErrNative`. The decisions are in 2026-0061's
+[record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
 
 ### 2026-0062. A native match read by path
 
@@ -112,8 +113,8 @@ has to say so again.
 
 **Done when:** a native grammar gives native matches from every call, works
 wherever an ordinary one does, and the guide says what to look for when
-declaring one. Its name, and whether `To` and `Assertion` can take either match,
-are open, as D7 and D11 in its [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
+declaring one. Whether `To` and `Assertion` can take either match is open, as
+D11 in its [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
 
 ## Later
 

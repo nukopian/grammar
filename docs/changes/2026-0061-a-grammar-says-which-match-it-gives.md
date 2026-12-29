@@ -6,9 +6,9 @@
 nothing that works now changes. D3 settled: `ParseScalar` and `ParseNative`
 work on either. D4 settled: a grammar gives scalar data unless it's declared
 native. D5 settled: the native form is complete before it can be declared. D6
-settled: a path reads the same on both. D7 open: its name. D8 open: what a path
-gives back. D9 open: defaults. D10 open: the names of the native error forms.
-D11 open: whether `To` and `Assertion` can take either match.
+settled: a path reads the same on both. D7 settled: `Native()`. D8 open: what a
+path gives back. D9 open: defaults. D10 settled: `ParseErrNative` and the rest,
+with `Native` last. D11 open: whether `To` and `Assertion` can take either match.
 
 **Origin:** roadmap 2026-0061. It keeps the decisions for 2026-0062, reading a
 native match by path, and 2026-0063, native error forms and `Split`, too.
@@ -26,8 +26,6 @@ say which where it's declared:
 var Pay   = grammar.MustCompile(src)          // Pay.Parse gives scalar data, as now
 var Hours = grammar.MustCompile(src).Native() // Hours.Parse gives a Match
 ```
-
-`Native` is a sketch of the name: see D7.
 
 ## Decisions
 
@@ -59,8 +57,8 @@ Settled by Iain on 2026-12-29, as recommended, but for those still open.
   Yes: `min.amount`, with `~` and `made` included. Two methods with one name
   mustn't mean two things, as code written for one can compile against the
   other. `Get` stays for a capture by its plain name.
-- [ ] **D7.** What's the method called? `Native()` is the recommendation: it's
-  short, and it's the word the calls use already.
+- [x] **D7.** What's the method called? `Native()`: it's short, and it's the
+  word the calls use already.
 - [ ] **D8.** What does `At` give back? A path to a capture is a `Match`. One
   that ends in `~` is text and one in `made` is any Go value, and may go on into
   it, as `made.currency` does. A `Match` can't hold those today. Either `At`
@@ -69,9 +67,9 @@ Settled by Iain on 2026-12-29, as recommended, but for those still open.
 - [ ] **D9.** What's the native way to give a default, as scalar's `Or` does?
   It depends on D8: `Or` on whatever `At` gives back, or a method for text
   alone.
-- [ ] **D10.** What are the native error forms called on an ordinary grammar:
-  `ParseErrNative`, which is the recommendation, as `Native` ends the others, or
-  `ParseNativeErr`? On a native grammar they're `ParseErr` and the rest.
+- [x] **D10.** What are the native error forms called on an ordinary grammar?
+  `ParseErrNative` and the rest, as `Native` ends the other names, and not
+  `ParseNativeErr`. On a native grammar they're `ParseErr` and the rest.
 - [ ] **D11.** Can `To`, `ToAll` and `Assertion` take either kind of match under
   one name, by generics, as `Actions` does by its argument? If so, `ToNative`,
   `ToAllNative` and `AssertionNative` are only for whoever wants to be explicit.
