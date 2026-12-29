@@ -26,7 +26,8 @@ release's entry when `main` is moved to it and tagged
   doesn't take them, as in Raku.
 - **Another difference from Raku is listed,** which was there all along:
   `[ a+ ]: ab` doesn't match "aab", as a `:` after a bracket keeps what the
-  bracket matched, where Rakudo can still go back into it.
+  bracket matched, as Raku's design says. Rakudo can still go back into it,
+  which is a fault of its own.
 
 ## v0.10.2 (2026-12-28)
 

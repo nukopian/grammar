@@ -343,18 +343,18 @@ my $m = G.parse('9 to 5'); say ~$m<from>, ' ', ~$m<to>`,
 	},
 	{
 		row: "A `:` after a bracket always keeps what the bracket matched,",
-		raku: `say ('[ a+ ]: ab', '[ a a? ]: ab', '[ a | aa ]: ab', 'a+: ab', '( a+ ): ab', '[ a+ ] ab', '[ a+: ] ab').map(-> $r {
+		raku: `say ('[ a+ ]: ab', '[ a a? ]: ab', '[ [ a | aa ] ]: ab', '[ a | aa ]: ab', 'a+: ab', '( a+ ): ab', '[ a+ ] ab', '[ a+: ] ab').map(-> $r {
     use MONKEY-SEE-NO-EVAL; ("aab" ~~ EVAL "/^ $r/").so }).join(" ")`,
-		rakuPrints: "True True False False False True False",
+		rakuPrints: "True True True False False False True False",
 		grammar: func() string {
 			var matched []string
-			for _, p := range []string{`[ a+ ]: ab`, `[ a a? ]: ab`, `[ a | aa ]: ab`, `a+: ab`, `( a+ ): ab`, `[ a+ ] ab`, `[ a+: ] ab`} {
+			for _, p := range []string{`[ a+ ]: ab`, `[ a a? ]: ab`, `[ [ a | aa ] ]: ab`, `[ a | aa ]: ab`, `a+: ab`, `( a+ ): ab`, `[ a+ ] ab`, `[ a+: ] ab`} {
 				g := grammar.MustCompile(`grammar G { regex TOP { ` + p + ` } }`)
 				matched = append(matched, map[bool]string{true: "True", false: "False"}[g.Parse("aab").Defined()])
 			}
 			return strings.Join(matched, " ")
 		},
-		prints: "False False False False False True False",
+		prints: "False False False False False False True False",
 	},
 	{
 		row: "A check inside `( … )` sees the group as it is now,",
