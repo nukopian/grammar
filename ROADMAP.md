@@ -84,16 +84,17 @@ call, on every case in `rakuCases`. Their names end in `Native`, as
 
 **Size:** M (3)
 
-**What:** `At` on a native match, reading the paths that scalar's `At` does, and
-a way to give a default for what isn't there.
+**What:** `At` on a native match, which reads the paths that scalar's `At` does
+and gives scalar data, made only for what the path ends at; `TextOr`, for a
+default after `Get`; and a `Get` that panics for `~`, `from`, `to` and `made`,
+which no capture can be called.
 
 **Why:** reading a path in one go, and carrying on when part of it is missing, is
 what makes scalar data forgiving. A native match has only a `Get` for each step.
 
 **Done when:** a path gives the same on both kinds of match, for every capture
-and made value in `rakuCases`, and `CheckPath` holds for both. What `At` gives
-back, and how a default is given, are open, as D8 and D9 in 2026-0061's
-[record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
+and made value in `rakuCases`, and `CheckPath` holds for both. The decisions are
+in 2026-0061's [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
 
 ### 2026-0061. A grammar says which match it gives
 
