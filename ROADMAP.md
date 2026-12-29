@@ -34,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0052.
+commits is 2026-0007. Last id: 2026-0054.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -58,7 +58,22 @@ Nothing yet.
 
 ## Next
 
-Nothing yet.
+### 2026-0054. Every way a pattern can match
+
+**Serves:** Raku
+
+**Size:** S (2)
+
+An option for `FindAll` that gives every way a pattern can match from each
+position, as Raku's `:ex` does, not only the first: `regex { a+ }` on "aaa"
+gives "aaa", "aa" and "a" from the start. It's a feature of Raku's that
+grammar lacks, and the matcher can already try every way, so little of it is
+new. Its questions aren't all settled: the
+[record](docs/changes/2026-0054-every-way-a-pattern-can-match.md) has them.
+
+**Done when** `FindAll` gives the matches Raku does, in the same order, on
+cases checked against Raku, a search with far too many matches stops with an
+error that says why, and the guide and reference cover the option.
 
 ## Later
 
@@ -82,5 +97,16 @@ of what it allocates. Where every match must start with one of a few
 characters, looking for them in the string first would save most of it. But
 lookbehinds, anchors, word boundaries, regexes and positions all read the
 runes, so the risk is much greater, and it helps fewer grammars.
+
+### 2026-0053. Print a grammar as EBNF
+
+**Added:** 2026-12-29
+
+**Size:** S (2)
+
+A grammar's rules written out in EBNF, the standard notation, for reviewing
+or documenting it, with a note wherever Raku has something that EBNF doesn't,
+such as a lookbehind or a backreference. An existing tool could then draw
+railroad diagrams from it.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions
