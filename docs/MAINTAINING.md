@@ -176,6 +176,20 @@ cd ~/Git/github.com/nukopian
 diff -r grammar/internal/docref scalar/internal/docref
 ```
 
+GitHub sometimes has no macOS runner to give, and CI's macOS job is then
+cancelled, with "The job was not acquired by Runner" beside it. That says
+nothing about the code. On a Mac, this runs the same checks on a fresh clone
+from GitHub, in about a minute, once the commit is pushed:
+
+```
+scripts/macos-check.sh
+```
+
+It checks the commit that's checked out, or the one it's given, such as
+`v0.11.0`. It says which macOS and which Go it used, as they may be newer than
+the runner's: it's good evidence, but not the same machine. A macOS job that
+ran and failed still has to be looked into.
+
 Commits are signed, and use conventional prefixes (`feat:`, `fix:`,
 `docs:`, `test:`, `ci:`, `build:`, `refactor:`, `chore:`), saying why as
 well as what. To check the signatures of the last ten (`G` is good, `N` is
