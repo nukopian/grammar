@@ -1,0 +1,2 @@
+go test fuzz v1
+string("grammar WithField { token TOP { <field('Salary')> \\n <field('/*/0000000000', '0')>0}; token field($label, $sep = '0') {00000000000000000$<A0000>0[000]0} }")

@@ -127,6 +127,7 @@ Two more things set it apart:
 | Reading a match | ordinary `scalar` data: `At("min.amount.~")`, `Or`; `Caps` and `Chunks`; `CheckPath` to catch a misspelt path; or plain Go values, sooner, from `ParseNative` and `FindNative`, with `ToNative` into a struct | `$/`, `.caps`, `.chunks` |
 | Values from a match | `Actions`, methods named after rules, whose results are `made`; `To[T]` into a Go struct, `ToAll[T]` for every match `FindAll` finds, and `Values` | action classes, `make` and `.made` |
 | When text doesn't match | `ParseErr` and `SubparseErr`, saying where the parse got furthest and what it expected; `FindErr` and `FindAllErr`, saying why a search found nothing; `Trace` to watch each rule tried, and what it matched; `Check` for mistakes in a grammar; `StepLimit` and `DepthLimit` for runaway matches | `Grammar::Tracer` |
+| Showing a grammar to others | `EBNF`, its rules in the notation specifications use, which a tool can draw as railroad diagrams | |
 
 For how each feature behaves, see the [reference](docs/REFERENCE.md); for
 recipes that use every function and method, each run as a test, see the
@@ -214,8 +215,8 @@ What's checked, and how often, so you can judge for yourself:
   known vulnerabilities.
 - **Code:** `go vet` and staticcheck; the tests with the race detector
   on Linux, and on macOS and Windows; and a run of each fuzz target,
-  `FuzzCompile`, `FuzzMatch`, `FuzzWords` and `FuzzPlainNumbers`, on every
-  push.
+  `FuzzCompile`, `FuzzEBNF`, `FuzzMatch`, `FuzzWords` and
+  `FuzzPlainNumbers`, on every push.
 - **Secrets:** gitleaks scans the whole history on every push, and
   GitHub's secret scanning and push protection are on.
 - **Provenance:** every commit and release tag is signed, and `main`,

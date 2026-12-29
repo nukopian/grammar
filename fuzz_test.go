@@ -32,6 +32,22 @@ func FuzzCompile(f *testing.F) {
 	})
 }
 
+// Whatever grammar compiles, EBNF prints it, and what it prints can be read.
+func FuzzEBNF(f *testing.F) {
+	for _, c := range rakuCases {
+		f.Add(c.Src)
+	}
+	f.Fuzz(func(t *testing.T, src string) {
+		g, err := Compile(src, fuzzList(), fuzzAssertion)
+		if err != nil {
+			return
+		}
+		if _, err := readEBNF(g.EBNF()); err != nil {
+			t.Errorf("%s\nprints\n%s\n%v", src, g.EBNF(), err)
+		}
+	})
+}
+
 // fuzzAssertion is a code assertion for fuzzed grammars to call, as
 // <?{ f($/) }>. What it says depends only on the match so far, so it's
 // the same each time the matcher reaches the same place the same way: its

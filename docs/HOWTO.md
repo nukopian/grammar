@@ -79,6 +79,7 @@ guide says a grammar prints something, it does.
   - [Cutting a description into sections](#cutting-a-description-into-sections)
   - [Sections with their headings](#sections-with-their-headings)
   - [Sharing rules between grammars](#sharing-rules-between-grammars)
+  - [Showing a grammar to others](#showing-a-grammar-to-others)
 - [When a grammar won't match](#when-a-grammar-wont-match)
   - [Where it failed](#where-it-failed)
   - [When a search finds nothing](#when-a-search-finds-nothing)
@@ -4383,6 +4384,79 @@ Each grammar is compiled once, and passed to `MustCompile` for the
 grammars that use it, so money is written once. `Pay` reads
 `range.max.amount.num`: the capture names go down through the rules,
 from `Pay` to `Salary` to `Money`, wherever each was defined.
+
+### Showing a grammar to others
+
+Someone who knows the postings may need to check your rules without knowing
+any Raku. `EBNF` prints them in EBNF, the notation that specifications such
+as XML's use: `::=` means "is", `|` means "or", and `?`, `*` and `+` mean
+what they do in a regex.
+
+<!-- recipe: ExampleGrammar_EBNF_pay -->
+```go
+periods := grammar.NewWordList("periods", grammar.FoldCase()).
+	Add("per year", "per annum", "p.a.", "a year").
+	Add("per hour", "an hour", "hourly")
+pay := grammar.MustCompile(`
+grammar Pay {
+    rule  TOP    { <min=money> [ '-' <max=money> ]? <period>? }
+    token money  { '£' <num> k? <!before \d> }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+    token period { @periods }
+}`, periods)
+fmt.Print(pay.EBNF())
+```
+
+```
+/* grammar Pay: which texts may match, but not which way is tried first */
+TOP    ::= /* spaces allowed between the parts: <.ws> */ money ( "-" money )? period?
+money  ::= "£" num "k"? /* <!before \d> */
+period ::= "a year" | "an hour" | "hourly" | "p.a." | "per annum" | "per hour"
+         | "per year" /* in any case */
+num    ::= digit digit? digit? ( "," digit digit digit )*
+digit  ::= [0-9] /* and others beyond ASCII: \d */
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// EBNF prints a grammar's rules in EBNF, the notation that specifications
+// use, for someone who doesn't read Raku, or for a tool that draws
+// diagrams from it.
+func main() {
+	periods := grammar.NewWordList("periods", grammar.FoldCase()).
+		Add("per year", "per annum", "p.a.", "a year").
+		Add("per hour", "an hour", "hourly")
+	pay := grammar.MustCompile(`
+grammar Pay {
+    rule  TOP    { <min=money> [ '-' <max=money> ]? <period>? }
+    token money  { '£' <num> k? <!before \d> }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+    token period { @periods }
+}`, periods)
+	fmt.Print(pay.EBNF())
+}
+```
+
+</details>
+
+`TOP` comes first, then each rule in the order it's first used, the word list
+and `\d` among them. What EBNF has no way to say is in a comment, as the
+grammar writes it: here, that no digit may follow the pay, and that a `rule`
+allows spaces between its parts.
+
+Tools that read this notation, such as
+[RR](https://github.com/GuntherRademacher/rr), can draw it as railroad
+diagrams.
 
 ## When a grammar won't match
 

@@ -13,6 +13,7 @@ method, and Raku beside Go, see the [how-to guide](HOWTO.md).
 - [The match](#the-match)
 - [Parsing](#parsing)
 - [Errors](#errors)
+- [Rules as EBNF: `EBNF`](#rules-as-ebnf-ebnf)
 - [Differences from Raku](#differences-from-raku)
 - [Testing against Raku](#testing-against-raku)
 - [Gaps and possible additions](#gaps-and-possible-additions)
@@ -2714,6 +2715,36 @@ panics then. `Check` finds the same mistakes when you ask it to, as the
 guide's [Finding mistakes sooner](HOWTO.md#finding-mistakes-sooner)
 shows.
 
+## Rules as EBNF: `EBNF`
+
+`EBNF` returns a grammar's rules in EBNF, the notation of the W3C's
+specifications, such as XML's. Raku has nothing like it. The guide's [Showing a
+grammar to others](HOWTO.md#showing-a-grammar-to-others) prints one.
+
+EBNF says which texts may match, and a grammar says more: which way is tried
+first, and what a `token` won't give back. So **a text the EBNF allows may
+still not match.** The other way round, a text that matches is always one that
+the EBNF allows, unless a comment says there's more to it:
+
+| In the grammar | In the EBNF |
+|---|---|
+| `TOP` | first, then each rule in the order it's first used, those from roles and parents included, then any that `TOP` doesn't lead to |
+| a lookaround, an anchor, a code assertion, a backreference, a variable or a `Re` | a comment in its place, as the grammar would write it: `/* <!before \d> */`; the last three stand for some text, which the comment can't show |
+| the spaces a `rule` takes between its parts, or any `<.ws>` | left out, with a comment at the start of the rule |
+| `:i` | `/* :i */` before what it covers, and the text as it's written |
+| `x ** 3`, `x ** 1..2` | written out if it's short, as `x x x` and `x x?`; otherwise `x+` or `x*`, with the count in a comment |
+| `x+ % ','` | `x ( "," x )*` |
+| `x & y` | `x`, with `y` in a comment |
+| `\d`, `\w`, `<:Lu>` and other large classes | a rule of its own, after the grammar's, with its ASCII characters and a comment that there are others |
+| a word list | a rule of its own, with its first 20 phrases, and a comment with how many more there are and what options it has; a pattern list is the same |
+| a proto | the choice of its variants; `period:sym<hour>` is named `period.hour` |
+| a rule's parameters, and the arguments it's given | a comment |
+| captures, their names, and frugal quantifiers | nothing, as they don't change which texts may match |
+
+`TestEBNFMeansTheSame` checks this for the grammars compared with Raku: it
+reads what's printed back, with a grammar of the notation, and checks that it
+allows every text the grammar matches.
+
 ## Differences from Raku
 
 A grammar that works in Raku usually works here unchanged. This is where
@@ -2784,6 +2815,9 @@ affected: it matches as it would without them.
 - **`CheckPath`:** whether a path can ever be defined in a match, from
   the grammar alone. See [Paths that can't
   match](HOWTO.md#paths-that-cant-match).
+- **`EBNF`:** a grammar's rules in EBNF, for people and tools that don't
+  read Raku. See [Showing a grammar to
+  others](HOWTO.md#showing-a-grammar-to-others).
 - **`Re`:** a Perl-style regex, rather than Raku's syntax, for patterns
   you already have. See [Regexes you already
   have](HOWTO.md#regexes-you-already-have).
@@ -2823,11 +2857,12 @@ raku -e 'grammar G { token TOP { [ a .*? ] b } }; say G.parse("aaab")'
 ### Fuzz tests
 
 A fuzz test makes up inputs, looking for one that breaks a promise the
-package makes. There are four:
+package makes. There are five:
 
 | Test | Checks |
 |---|---|
 | `FuzzCompile` | `Compile` never panics, however mangled the source |
+| `FuzzEBNF` | `EBNF` prints any grammar that compiles, in EBNF that can be read, with every name it uses defined |
 | `FuzzMatch` | for grammars built around a fuzzed rule, with a proto, a pattern list, a regex terminal, rules that take arguments or use variables, and code assertions to call: no panics; `Parse` and `ParseErr` agree; a parse matches all of the text; `Find` finds what `FindAll` finds first; skipping start positions changes nothing; rejecting by needs changes nothing, nor `FindErr`'s report; the matcher's fast paths change nothing; naming the assertion's reads changes nothing; `CheckPath` takes every path a match has |
 | `FuzzPlainNumbers` | a number `ToNative` reads from text itself is the one scalar reads |
 | `FuzzWords` | synonym rules never panic, and every phrase in a list matches itself; with `JoinedSpacing`, run together too, with `Plurals`, its plural, and with `Forms`, each form |
@@ -2907,7 +2942,8 @@ see [Speed](#speed).
 
 grammar is for getting rules working quickly on messy text. Once yours
 have settled, you might want to hand them on to another tool, as `To`
-hands loose data on to typed Go. Nothing does that yet.
+hands loose data on to typed Go. So far, only [`EBNF`](#rules-as-ebnf-ebnf)
+does that, for people and tools that read the notation.
 
 The first row works for any grammar. The other three are steps towards
 [Participle](https://github.com/alecthomas/participle), each building on
@@ -2924,7 +2960,7 @@ tokens.
 
 | Gap | When you'd need it | What it would take | Fixable | Effort |
 |---|---|---|---|---|
-| **No picture of a grammar.** There's no way to print a grammar as EBNF, the standard notation, or to draw it as a railroad diagram. | Documenting, reviewing or learning a grammar: a diagram of the pay grammar beside its rules shows at a glance what the rules take a while to read. | Walk the rules and print EBNF, with a note wherever a Raku feature has no EBNF form: backreferences, lookbehind, word lists, a token's ratchet. Draw the diagrams from the EBNF with an existing tool rather than writing one; check which before relying on it (Participle's repository may have one). | yes | 1–2 |
+| **No railroad diagrams.** [`EBNF`](#rules-as-ebnf-ebnf) prints a grammar in a notation that tools can draw, but nothing here draws it. | Documenting or learning a grammar: a diagram of the pay grammar beside its rules shows at a glance what the rules take a while to read. | Give what `EBNF` prints to a tool that draws it, rather than writing one. RR reads the same notation, by its documentation, but hasn't been tried on it. | yes | 1 |
 | **No phrasebook from Raku to Participle.** | Raku programmers curious about Participle, and anyone choosing between the two. It's also the specification for the dialect (next row). | A page like `scalar`'s Perl phrasebook: each construct in Raku grammar syntax, the same thing as Participle structs and tags, and what Participle can't do. That covers backreferences, lookbehind and frugal quantifiers, as Participle works on tokens rather than characters, and word lists' canonical values, as it captures only the text. Every row runs as a test, the Raku form through `grammar` and the Participle form through Participle, on the same inputs, so the page can't drift from either. There's a start: the guide has [pay](HOWTO.md#a-grammar-or-a-parser-generator) and a query language written both ways, as tested programs, but they compare whole grammars, not each construct. | yes | 2 |
 | **No Participle dialect.** There's no way to write a Participle grammar in a Raku-like syntax. | Describing a Participle grammar the Raku way: readable rules, with Participle's typed output at the end. | A restricted mode of the Raku-syntax parser that accepts exactly what the phrasebook covers. Anything else fails when the grammar compiles, saying why, such as "backreferences need the text, and Participle works on tokens". A `token` becomes a lexer rule, so in the dialect it must be a regular pattern, with no calls to rules and no captures; a `rule` becomes a grammar rule, with whitespace skipped between tokens. The same grammar still runs in `grammar` itself, which the generator (next row) relies on. | yes | 2–3 |
 | **No generator for Participle.** | Graduating a dialect grammar: when a typed syntax tree, structure checked when the code compiles, and Participle's error messages and ecosystem are worth more than Raku compatibility. | Generate Go source with `go generate`, as Participle's grammars are struct tags and must exist when the code compiles: structs with their tags, and a lexer from the tokens. Word lists become lexer tokens or literal alternatives, and their canonical values a generated lookup map. It's a starting point you own and edit, not one kept in step with the grammar. As the dialect has already refused what can't translate, the output is complete, with nothing to mark as missing. Prove it as the Raku tests prove `grammar`: run the grammar and the generated parser on the same inputs, and compare. | yes | 3 |

@@ -58,22 +58,7 @@ Nothing yet.
 
 ## Next
 
-### 2026-0053. Print a grammar as EBNF
-
-**Serves:** handing on
-
-**Size:** M (3)
-
-A grammar's rules written out in EBNF, the standard notation, for reviewing
-or documenting it, with a comment wherever Raku has something that EBNF
-doesn't, such as a lookbehind or a backreference. An existing tool can then
-draw railroad diagrams from it. It's meant for the next release. Its questions
-aren't all settled: the
-[record](docs/changes/2026-0053-print-a-grammar-as-ebnf.md) has them.
-
-**Done when** every grammar in the tests prints, a program that reads the
-notation accepts what's printed, nothing a rule holds is left out without a
-comment, and the guide and reference cover it.
+Nothing yet.
 
 ## Later
 

@@ -18,6 +18,12 @@ release's entry when `main` is moved to it and tagged
   be a great many, and each is kept, so each counts towards `StepLimit` by its
   size (roadmap 2026-0054;
   [record](docs/changes/2026-0054-every-way-a-pattern-can-match.md)).
+- **`EBNF` prints a grammar's rules in EBNF,** the notation of the W3C's
+  specifications, to show to someone who doesn't read Raku, or to give to a
+  tool that draws railroad diagrams. What EBNF can't say, such as a lookbehind
+  or a backreference, is in a comment, so nothing is left out without a word
+  (roadmap 2026-0053;
+  [record](docs/changes/2026-0053-print-a-grammar-as-ebnf.md)).
 - **A repeat with a separator, in a `rule`, takes the spaces after it,** as
   in Raku. `rule { <skill>+ % ',' }` didn't match "Go, Raku " whole, nor
   `<skill>+ % ',' ';'` "Go, Raku ;", as the space before the `%` was

@@ -118,6 +118,7 @@ var recipeTexts = map[string]recipeRaku{
 	"ExampleGrammar_Split_raku":        {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
 	"ExampleOverlap_raku":              {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
 	"ExampleExhaustive_raku":           {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
+	"ExampleGrammar_EBNF_pay":          {skip: "it prints a grammar, which Raku has nothing like, and parses nothing"},
 	"ExampleExhaustive_splits":         {texts: []string{"Sales and Marketing Manager"}},
 	"ExampleRule_raku":                 {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
 	"ExampleGrammar_FindAll_regexRefs": {texts: []string{"Ref: JOB-20417. Also see JOB-20533."}},

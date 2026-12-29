@@ -1116,6 +1116,31 @@ func ExampleGrammar_Check_mistakes() {
 	// grammar Skills: rule TOP is left-recursive: TOP → TOP calls itself again before matching any text
 }
 
+// EBNF prints a grammar's rules in EBNF, the notation that specifications
+// use, for someone who doesn't read Raku, or for a tool that draws
+// diagrams from it.
+func ExampleGrammar_EBNF_pay() {
+	periods := grammar.NewWordList("periods", grammar.FoldCase()).
+		Add("per year", "per annum", "p.a.", "a year").
+		Add("per hour", "an hour", "hourly")
+	pay := grammar.MustCompile(`
+grammar Pay {
+    rule  TOP    { <min=money> [ '-' <max=money> ]? <period>? }
+    token money  { '£' <num> k? <!before \d> }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+    token period { @periods }
+}`, periods)
+	fmt.Print(pay.EBNF())
+	// Output:
+	// /* grammar Pay: which texts may match, but not which way is tried first */
+	// TOP    ::= /* spaces allowed between the parts: <.ws> */ money ( "-" money )? period?
+	// money  ::= "£" num "k"? /* <!before \d> */
+	// period ::= "a year" | "an hour" | "hourly" | "p.a." | "per annum" | "per hour"
+	//          | "per year" /* in any case */
+	// num    ::= digit digit? digit? ( "," digit digit digit )*
+	// digit  ::= [0-9] /* and others beyond ASCII: \d */
+}
+
 // Roles, protos and extensions in Go: NewRole makes a role, Does takes
 // it in, Proto declares a family of rules, and Extend makes a grammar
 // that inherits another's rules and can add variants to its protos.
