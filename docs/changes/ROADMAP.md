@@ -32,18 +32,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2026-0061. A grammar says which match it gives
-
-**Serves:** speed
-
-**Priority:** H (3)
-
-**Size:** M (3)
-
-A grammar can be declared native, and its `Parse`, `Find` and the rest then give a
-native match. `ParseScalar` and the others join `ParseNative`, for a call that says
-which it wants, and `To` and `ToAll` take either. The plan is in its
-[record](2026-0061-a-grammar-says-which-match-it-gives.md).
+Nothing.
 
 ## High priority
 

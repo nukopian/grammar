@@ -27,7 +27,7 @@ and new code goes where it fits or changes the table.
 | Part | What belongs in it | Files |
 |---|---|---|
 | **Syntax** | Reading a grammar written in Raku's syntax, and making its nodes. | `syntax.go`, `uniprops.go` |
-| **Grammar** | A grammar and its rules, the calls that parse and search with one, and turning a match into scalar data, with its actions. | `grammar.go` |
+| **Grammar** | A grammar and its rules, the calls that parse and search with one, and turning a match into scalar data, with its actions. | `grammar.go`, `native.go` |
 | **Matcher** | The nodes, how each one matches, and what a match in progress knows. | `node.go`, `params.go`, `vars.go`, `assert.go`, `lookbehind.go`, `prefix.go`, `nfc.go`, `lines.go` |
 | **Lists** | Words and patterns that come from data. | `words.go`, `patterns.go` |
 | **Searching** | Ruling out a text, or a place in one, without matching. | `starts.go`, `needs.go`, `phrases.go` |
@@ -90,6 +90,7 @@ The same, file by file:
 | `lines.go` | `node.go` |
 | `lookbehind.go` | `assert.go`, `grammar.go`, `node.go`, `patterns.go`, `starts.go`, `vars.go`, `words.go` |
 | `match.go` | `caps.go`, `grammar.go`, `needs.go`, `nfc.go`, `node.go`, `words.go` |
+| `native.go` | `grammar.go`, `match.go` |
 | `needs.go` | `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `phrases.go`, `starts.go`, `words.go` |
 | `nfc.go` | nothing |
 | `node.go` | `assert.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `nfc.go`, `params.go`, `patterns.go`, `prefix.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
@@ -256,6 +257,7 @@ flowchart TD
   c9["actions"]
   c10["native match"]
   c11["scalar data"]
+  c12["native grammar"]
   c0 -->|"parents, mro"| c0
   c0 -->|"rules"| c1
   c1 -->|"body"| c2
@@ -273,6 +275,7 @@ flowchart TD
   c9 -->|"natives"| c10
   c9 -->|"funcs"| c11
   c10 -->|"m"| c8
+  c12 -->|"Grammar"| c0
   c4 -.->|"Words"| c2
   c3 -.->|"state.ruleOf"| c1
   c1 -.->|"call.captured"| c7
@@ -296,6 +299,7 @@ flowchart TD
 | actions | `actions` | `grammar.go` | are a set of action functions, keyed by rule name (from a map) or by method name (from a value's methods), looked up once |
 | native match | `Match` | `match.go` | is a match as plain Go values, as ParseNative and the other calls ending in Native give it, and as a native action is given it (see Actions) |
 | scalar data | `scalar.SV` | [scalar](https://github.com/nukopian/scalar) | another module's, so its own documentation has it |
+| native grammar | `NativeGrammar` | `native.go` | is a grammar whose own calls give native matches |
 <!-- /design:types -->
 
 ## The rules
@@ -306,7 +310,7 @@ These files each depend on all the others in the group, directly or through
 another, so none can be moved without the rest:
 
 <!-- design:tangled -->
-17 of the 24 files: `assert.go`, `caps.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
+17 of the 25 files: `assert.go`, `caps.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
 <!-- /design:tangled -->
 
 A file may leave the group, and none may join it. `TestDesignRules` holds the
@@ -382,14 +386,29 @@ table is what grammar hasn't got, or does in its own way.
 ### A match is the same whichever way it's read
 
 **Decided:** 2026-12-28.
-**Held by:** `TestNativeMatchesScalar`, `TestToNativeMatchesTo` and
-`TestNativeAssertionsAgree`.
+**Held by:** `TestNativeMatchesScalar`, `TestNativeAtMatchesScalar`,
+`TestToNativeMatchesTo` and `TestNativeAssertionsAgree`.
 
 A match can be read as scalar data or as plain Go values, and both give the
 same captures, text and made values. The first came first, and suits finding
 out what's there. The second is much quicker, and suits a grammar that has
 settled. The [record](changes/2026-0045-native-matches-and-actions.md) has why
 the second was added beside the first.
+
+### A grammar says which match it gives, and scalar data is what it gives if not
+
+**Decided:** 2026-12-29.
+**Held by:** `TestNativeGrammarIsNative` and `TestNativeGrammarCalls`.
+
+A grammar is nearly always read one way throughout, so it says which once, where
+it's declared: `Native()` gives a grammar whose calls all give native matches. One
+that says nothing gives scalar data, which is the more forgiving, and what a
+grammar needs while it's being worked out. It's a type of its own, so that the
+compiler finds the code that has to change. A call that gives scalar data has to
+have a form that ends in `Scalar` and one that ends in `Native`, both working on
+either kind of grammar, or a native one would give scalar data without a word. The
+[record](changes/2026-0061-a-grammar-says-which-match-it-gives.md) has the
+decisions.
 
 ### Clear and forgiving comes before fast
 

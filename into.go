@@ -16,7 +16,47 @@ import (
 	"github.com/nukopian/scalar"
 )
 
-// ToNative is To for a native match: it fills a T from it directly, with
+// To fills a T from a match, of either kind, so a grammar fills a struct
+// directly:
+//
+//	title, err := grammar.To[Title](g.Parse(text))
+//
+// It reduces a match that's scalar data with Values, and converts it with
+// scalar.To. It fills a T from a native match, a Match, as ToNative does, which
+// comes to the same, sooner.
+//
+// It returns ErrNoMatch if there's no match, so a failed parse isn't mistaken
+// for an empty T; otherwise its errors are scalar.To's.
+func To[T any, M *scalar.SV | Match](m M) (T, error) {
+	switch m := any(m).(type) {
+	case Match:
+		return ToNative[T](m)
+	case *scalar.SV:
+		if m.Defined() {
+			return scalar.To[T](Values(m))
+		}
+	}
+	var zero T
+	return zero, ErrNoMatch
+}
+
+// ToAll is To for what FindAll gives, from an ordinary grammar or a native one:
+// it converts each match, and gives them as a []T, in order, so a word list's
+// canonical values come back as Go strings:
+//
+//	kinds, err := grammar.ToAll[string](g.FindAll(text))
+//
+// No match gives an empty slice; its errors are scalar.To's, which name
+// the match by its index. Raku's nearest idiom is @matches».made.
+func ToAll[T any, M *scalar.AV | []Match](matches M) ([]T, error) {
+	if native, ok := any(matches).([]Match); ok {
+		return ToAllNative[T](native)
+	}
+	all, _ := any(matches).(*scalar.AV)
+	return scalar.To[[]T](all.Map(func(m *scalar.SV) any { return Values(m) }))
+}
+
+// ToNative is To for a native match alone: it fills a T from it directly, with
 // no scalar data built:
 //
 //	pay, err := grammar.ToNative[Pay](g.ParseNative(text, acts))

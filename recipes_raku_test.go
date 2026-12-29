@@ -44,6 +44,8 @@ var recipeTexts = map[string]recipeRaku{
 	"ExampleMatch_At_paths":             {texts: []string{"£45,000 - £55,000 per year", "£600"}},
 	"ExampleMatch_Chunks":               {texts: []string{"Pays £45,000 to £55,000, plus £500 for a referral."}},
 	"ExampleToNative_structs":           {texts: []string{"£45k – £55,000 per year, 37 hours", "Days £150 per day, nights £21.50 per hour, 12 hours.", "negotiable"}},
+	"ExampleGrammar_Native_declared":    {texts: []string{"Days are 37.5 hours per week, and nights 12 hours.", "8 hours per day", "8 hours per shift"}},
+	"ExampleGrammar_ParseScalar_either": {texts: []string{"Go (3), SQL (5)", "Go"}},
 	"ExampleGrammar_ParseErrNative_why": {texts: []string{"£45,000 per year", "£450 per shift", "Nights £21 per hour, days £18 per hour.", "Nights £21 or more"}},
 	"ExampleAssertionNative_checks": {
 		texts: []string{"Ref 20417: £450, or 60 per hour. 8 hours a day, not 48 hours a day."},

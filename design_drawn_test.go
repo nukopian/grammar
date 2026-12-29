@@ -301,6 +301,7 @@ var concepts = []concept{
 	{"actions", "actions"},
 	{"native match", "Match"},
 	{"scalar data", "scalar.SV"},
+	{"native grammar", "NativeGrammar"},
 }
 
 // makers are the functions drawn as arrows, from what each is given to what it

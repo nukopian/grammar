@@ -192,6 +192,12 @@ func TestUpgradingAdvice(t *testing.T) {
 	if !MustCompile("grammar G { token TOP { @w } }", l).Parse("oncall").Defined() {
 		t.Error("JoinedSpacing doesn't bring back oncall")
 	}
+	kept := To[string, *scalar.SV]
+	keptAll := ToAll[string, *scalar.AV]
+	var typed func(*scalar.SV) (string, error) = To[string]
+	if _, err := To[string]((*scalar.SV)(nil)); err != ErrNoMatch || kept == nil || keptAll == nil || typed == nil {
+		t.Errorf("To of no match: %v", err)
+	}
 	m := MustCompile("grammar G { token TOP { a+ } }").ParseNative("aa", Actions(map[string]func(Match) any{"TOP": func(m Match) any { return "made " + m.Text() }}))
 	if m.Made() != "made aa" || m.At("made").Str() != "made aa" || m.Text() != "aa" || m.From() != 0 || m.To() != 2 {
 		t.Errorf("a native match's own methods don't give what Get(\"made\") and the like were for: %v", m.Made())

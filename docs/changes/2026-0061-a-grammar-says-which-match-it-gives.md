@@ -1,6 +1,6 @@
 # 2026-0061. A grammar says which match it gives
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: by the grammar's type, declared once. D2 settled:
 nothing that works now changes. D3 settled: `ParseScalar` and `ParseNative`
@@ -19,6 +19,8 @@ native match by path, and 2026-0063, native error forms and `Split`, too.
 **Depends on:** 2026-0062 and 2026-0063
 
 **Started:** 2026-12-29, from 5b0ba1f
+
+**Finished:** 2026-12-29
 
 ## The idea
 
@@ -207,3 +209,33 @@ word of a declaration.
 **Done when:** a native grammar gives native matches from every call, works
 wherever an ordinary one does, and the guide says what to look for when declaring
 one. `To` and `ToAll` take either kind of match.
+
+## What happened
+
+- **Outcome:** done as planned. `Native()` gives a `*NativeGrammar`, whose nine
+  calls give native matches. It's given to `Compile`, extended, and checked with
+  `CheckPath` as any grammar is, and `To` and `ToAll` take either kind of match.
+- **What holds it:** `TestNativeGrammarIsNative` goes through every method by
+  reflection. A call that gives scalar data with no `Scalar` or `Native` form, or
+  that a native grammar passes on, fails it: with a native grammar's own `FindErr`
+  taken out, it said so. `TestNativeGrammarCalls` compares what each gives.
+- **Measurements,** on an Apple M2, 2026-12-29. A native grammar's `Parse` takes as
+  long as `ParseNative`, with the same allocations. `To` on scalar data takes what it
+  did, with the same 86 allocations for a struct from `BenchmarkToNative`, and on a
+  native match one more than `ToNative`'s 9, for about 20 ns.
+- **Changes from the plan:** none. One thing the decisions didn't foresee: `To` kept
+  without being called, as `read := grammar.To[Pay]`, no longer compiles either, as
+  Go can't tell which kind it's for. It's under Upgrading with the bare `nil`, and
+  what to write instead is compiled by `TestUpgradingAdvice`.
+- **What compiles for both and differs** is a table in the guide, and
+  `TestDeclaredNativeDiffers` keeps the rows about printing, JSON and `Get` true. The
+  row about `UnmarshalText` was known already, and `TestToNativeReadsText` has it.
+- **Left as it is:** `Token`, `Extend` and the rest give an ordinary grammar when
+  called on a native one. A chain that ends with one of them isn't native, and its
+  type says so. The documents say to put `Native()` last.
+- **In programs that use grammar:** jdc-lab and another program build on it as they
+  are, and their tests pass. Neither was changed to declare a grammar native, and
+  their whole output wasn't compared: that's for the release's rehearsal.
+- **Size:** M (3) was about right for the three together, and too big for this one,
+  which took well under an hour.
+- **What's left:** jdc-lab takes it up a grammar at a time, after the release.

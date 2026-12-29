@@ -451,6 +451,15 @@ func BenchmarkToNative(b *testing.B) {
 			}
 		}
 	})
+	b.Run("To/native", func(b *testing.B) {
+		b.ReportAllocs()
+		m := g.ParseNative(text)
+		for b.Loop() {
+			if _, err := To[Pay](m); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 	b.Run("ToNative", func(b *testing.B) {
 		b.ReportAllocs()
 		m := g.ParseNative(text)

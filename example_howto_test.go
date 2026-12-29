@@ -761,6 +761,84 @@ grammar Pay {
 	// ["Nights " "£21 per hour" ", days " "£18 per hour" "."]
 }
 
+// A grammar declared native: every call gives plain Go values, with nothing in
+// its name to say so.
+func ExampleGrammar_Native_declared() {
+	hours := grammar.MustCompile(`
+grammar Hours {
+    token TOP   { <n> ' hours' [ ' per ' <per> ]? }
+    token n     { \d+ [ '.' \d+ ]? }
+    token per   { day | week }
+}`).Native()
+
+	type Hours struct {
+		N   float64 `json:"n"`
+		Per string  `json:"per"`
+	}
+	text := "Days are 37.5 hours per week, and nights 12 hours."
+	m := hours.Find(text) // a Match
+	fmt.Println(m.Get("n"), m.At("per.~").Or("no period"))
+
+	all, err := grammar.ToAll[Hours](hours.FindAll(text))
+	fmt.Println(all, err)
+	one, err := grammar.To[Hours](hours.Parse("8 hours per day"))
+	fmt.Println(one, err)
+
+	_, err = hours.ParseErr("8 hours per shift")
+	fmt.Println(err)
+	// Output:
+	// 37.5 week
+	// [{37.5 week} {12 }] <nil>
+	// {8 day} <nil>
+	// grammar Hours: line 1, column 13: expected <per>, found "shift"
+}
+
+// The same grammar either way: a call can say which match it gives, whichever
+// kind of grammar it's called on.
+func ExampleGrammar_ParseScalar_either() {
+	ordinary := grammar.MustCompile(`
+grammar Skill {
+    token TOP   { <name> ' (' <years> ')' }
+    token name  { <:L>+ }
+    token years { \d+ }
+}`)
+	native := ordinary.Native()
+
+	text := "Go (3), SQL (5)"
+	fmt.Println(ordinary.Subparse(text).At("name.~"), native.Subparse(text).Get("name"))
+	fmt.Println(native.SubparseScalar(text).At("name.~"), ordinary.SubparseNative(text).Get("name"))
+
+	for _, m := range native.FindAllScalar(text).All() { // scalar data, from a native grammar
+		fmt.Println(m.At("name.~"), m.At("years.~").Int()+1)
+	}
+	fmt.Println(native.FindScalar(text).At("years.~"), native.ParseScalar(text).Defined())
+	fmt.Println(native.Split(text)[1], native.SplitScalar(text).Get(1)) // a string, and a scalar
+
+	// The calls that say why give the same reason either way.
+	_, why := native.FindErr("Go")
+	_, whyScalar := native.FindErrScalar("Go")
+	fmt.Println(why, whyScalar.Error() == why.Error())
+	_, why = native.SubparseErr("Go")
+	_, whyScalar = native.SubparseErrScalar("Go")
+	fmt.Println(why, whyScalar.Error() == why.Error())
+	_, whyScalar = native.ParseErrScalar("Go")
+	fmt.Println(whyScalar)
+	none, err := native.FindAllErr("Go")
+	noneScalar, errScalar := native.FindAllErrScalar("Go")
+	fmt.Println(len(none), err != nil, noneScalar.Length(), errScalar != nil)
+	// Output:
+	// Go Go
+	// Go Go
+	// Go 4
+	// SQL 6
+	// 3 false
+	// Go (3) Go (3)
+	// grammar Skill: line 1, column 3: expected ' (', found end of text (trying from line 1, column 1) true
+	// grammar Skill: line 1, column 3: expected ' (', found end of text true
+	// grammar Skill: line 1, column 3: expected ' (', found end of text
+	// 0 true 0 true
+}
+
 // ToAll is To for every match FindAll found. A capture by position, such
 // as ( … )'s 0, fills the field whose json tag names it.
 func ExampleToAll_bands() {

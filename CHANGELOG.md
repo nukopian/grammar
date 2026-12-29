@@ -51,9 +51,22 @@ each form run on every release from v0.6.1. Older releases have none.
   or a default if there's none. Parsing pay and reading four pieces by path
   takes less than half the time it does with `Parse` (roadmap 2026-0062;
   [record](docs/changes/2026-0062-a-native-match-read-by-path.md)).
+- **A grammar can be declared native,** by ending its declaration with
+  `Native()`. Its `Parse`, `Find` and the rest then give native matches, without
+  saying so at every call. A call that wants a particular kind can say so on
+  either kind of grammar: `ParseScalar` and eight others join `ParseNative` and
+  the rest. `To` and `ToAll` take either kind of match, and a grammar that isn't
+  declared native gives scalar data, as before (roadmap 2026-0061;
+  [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md)).
 
 ### Upgrading
 
+- **Won't compile:** `To` and `ToAll` where Go can't tell which kind of match
+  they're for. Look for a bare `nil`, as in `To[Pay](nil)`, and for one that's
+  kept without being called, as in `read := grammar.To[Pay]`. Write
+  `To[Pay]((*scalar.SV)(nil))`, and `grammar.To[Pay, *scalar.SV]`, or
+  `ToAll[Pay, *scalar.AV]`. A call with a match needs nothing, nor does one kept
+  in a variable whose type is written out.
 - **Behaves differently:** `Get` and `All` on a native match, given `"~"`,
   `"from"`, `"to"` or `"made"`, now panic. They gave no match, as no capture can
   be called any of those, so code that has one never read what it meant to. Look

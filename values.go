@@ -51,30 +51,3 @@ func Values(m *scalar.SV) *scalar.SV {
 	}
 	return scalar.Value(out)
 }
-
-// To reduces a match with Values and converts it to a T with scalar.To, so
-// a grammar fills a struct directly:
-//
-//	title, err := grammar.To[Title](g.Parse(text))
-//
-// It returns ErrNoMatch for an undef match, so a failed parse isn't
-// mistaken for an empty T; otherwise its errors are scalar.To's.
-func To[T any](m *scalar.SV) (T, error) {
-	if !m.Defined() {
-		var zero T
-		return zero, ErrNoMatch
-	}
-	return scalar.To[T](Values(m))
-}
-
-// ToAll is To for FindAll: it reduces each match with Values and converts
-// them to a []T, in order, so a word list's canonical values come back as
-// Go strings:
-//
-//	kinds, err := grammar.ToAll[string](g.FindAll(text))
-//
-// No match gives an empty slice; its errors are scalar.To's, which name
-// the match by its index. Raku's nearest idiom is @matches».made.
-func ToAll[T any](matches *scalar.AV) ([]T, error) {
-	return scalar.To[[]T](matches.Map(func(m *scalar.SV) any { return Values(m) }))
-}

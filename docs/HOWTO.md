@@ -71,6 +71,7 @@ guide says a grammar prints something, it does.
   - [Structs, sooner](#structs-sooner)
   - [Native checks](#native-checks)
   - [Native calls that say why](#native-calls-that-say-why)
+  - [Declaring a grammar native](#declaring-a-grammar-native)
 - [Real postings](#real-postings)
   - [Job titles](#job-titles)
   - [A title, part by part](#a-title-part-by-part)
@@ -3777,6 +3778,214 @@ A shift isn't one of the grammar's units, so the first error points at the
 word. It's worked out only when nothing matches, so a text that does match
 is still about four times as quick to read as with `ParseErr`. [Where it
 failed](#where-it-failed) has what else you can do with an error.
+
+### Declaring a grammar native
+
+Once you've settled on native matches for a grammar, you can say so where you
+declare it, and leave it out of every call. End the declaration with
+`Native()`, and `Parse`, `Find` and the rest give what `ParseNative`,
+`FindNative` and the rest do. `To` and `ToAll` take either kind of match:
+
+<!-- recipe: ExampleGrammar_Native_declared -->
+```go
+hours := grammar.MustCompile(`
+grammar Hours {
+    token TOP   { <n> ' hours' [ ' per ' <per> ]? }
+    token n     { \d+ [ '.' \d+ ]? }
+    token per   { day | week }
+}`).Native()
+
+type Hours struct {
+	N   float64 `json:"n"`
+	Per string  `json:"per"`
+}
+text := "Days are 37.5 hours per week, and nights 12 hours."
+m := hours.Find(text) // a Match
+fmt.Println(m.Get("n"), m.At("per.~").Or("no period"))
+
+all, err := grammar.ToAll[Hours](hours.FindAll(text))
+fmt.Println(all, err)
+one, err := grammar.To[Hours](hours.Parse("8 hours per day"))
+fmt.Println(one, err)
+
+_, err = hours.ParseErr("8 hours per shift")
+fmt.Println(err)
+```
+
+```
+37.5 week
+[{37.5 week} {12 }] <nil>
+{8 day} <nil>
+grammar Hours: line 1, column 13: expected <per>, found "shift"
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A grammar declared native: every call gives plain Go values, with nothing in
+// its name to say so.
+func main() {
+	hours := grammar.MustCompile(`
+grammar Hours {
+    token TOP   { <n> ' hours' [ ' per ' <per> ]? }
+    token n     { \d+ [ '.' \d+ ]? }
+    token per   { day | week }
+}`).Native()
+
+	type Hours struct {
+		N   float64 `json:"n"`
+		Per string  `json:"per"`
+	}
+	text := "Days are 37.5 hours per week, and nights 12 hours."
+	m := hours.Find(text) // a Match
+	fmt.Println(m.Get("n"), m.At("per.~").Or("no period"))
+
+	all, err := grammar.ToAll[Hours](hours.FindAll(text))
+	fmt.Println(all, err)
+	one, err := grammar.To[Hours](hours.Parse("8 hours per day"))
+	fmt.Println(one, err)
+
+	_, err = hours.ParseErr("8 hours per shift")
+	fmt.Println(err)
+}
+```
+
+</details>
+
+A grammar that says nothing gives scalar data, which is the easier to explore
+while you're still working out what you want from it. So start there, and add
+the word when you know.
+
+When you add it to a grammar that's in use, let the compiler find what has to
+change: nearly everything that reads scalar data won't compile until you've
+changed it. `At`, `Defined`, `To` and `ToAll` go on as they are. These few
+compile too, and don't mean what they did, so look for them yourself:
+
+| Your code | With scalar data | With a native match |
+|---|---|---|
+| `fmt.Println(m)`, or `m.String()` | `HASH(0x…)` | the text it matched |
+| `m` written as JSON | everything in the match | the text it matched |
+| `m.Get("made")`, and `~`, `from` or `to` | the value | a panic, which names the method to use |
+| `To` into a type with an `UnmarshalText` method, from a capture that has captures | an error | the type, read from the capture's text |
+
+`Caps(m)` and `Chunks(m)` become `m.Caps()` and `m.Chunks()`, and a function of
+your own that takes a match takes a `grammar.Match`. For code that's better left
+alone, `m.Scalar()` gives what `Parse` gave.
+
+You can still ask for the other kind, whichever way the grammar was declared.
+Each call has a form that says what it gives, ending in `Native` or in
+`Scalar`:
+
+<!-- recipe: ExampleGrammar_ParseScalar_either -->
+```go
+ordinary := grammar.MustCompile(`
+grammar Skill {
+    token TOP   { <name> ' (' <years> ')' }
+    token name  { <:L>+ }
+    token years { \d+ }
+}`)
+native := ordinary.Native()
+
+text := "Go (3), SQL (5)"
+fmt.Println(ordinary.Subparse(text).At("name.~"), native.Subparse(text).Get("name"))
+fmt.Println(native.SubparseScalar(text).At("name.~"), ordinary.SubparseNative(text).Get("name"))
+
+for _, m := range native.FindAllScalar(text).All() { // scalar data, from a native grammar
+	fmt.Println(m.At("name.~"), m.At("years.~").Int()+1)
+}
+fmt.Println(native.FindScalar(text).At("years.~"), native.ParseScalar(text).Defined())
+fmt.Println(native.Split(text)[1], native.SplitScalar(text).Get(1)) // a string, and a scalar
+
+// The calls that say why give the same reason either way.
+_, why := native.FindErr("Go")
+_, whyScalar := native.FindErrScalar("Go")
+fmt.Println(why, whyScalar.Error() == why.Error())
+_, why = native.SubparseErr("Go")
+_, whyScalar = native.SubparseErrScalar("Go")
+fmt.Println(why, whyScalar.Error() == why.Error())
+_, whyScalar = native.ParseErrScalar("Go")
+fmt.Println(whyScalar)
+none, err := native.FindAllErr("Go")
+noneScalar, errScalar := native.FindAllErrScalar("Go")
+fmt.Println(len(none), err != nil, noneScalar.Length(), errScalar != nil)
+```
+
+```
+Go Go
+Go Go
+Go 4
+SQL 6
+3 false
+Go (3) Go (3)
+grammar Skill: line 1, column 3: expected ' (', found end of text (trying from line 1, column 1) true
+grammar Skill: line 1, column 3: expected ' (', found end of text true
+grammar Skill: line 1, column 3: expected ' (', found end of text
+0 true 0 true
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// The same grammar either way: a call can say which match it gives, whichever
+// kind of grammar it's called on.
+func main() {
+	ordinary := grammar.MustCompile(`
+grammar Skill {
+    token TOP   { <name> ' (' <years> ')' }
+    token name  { <:L>+ }
+    token years { \d+ }
+}`)
+	native := ordinary.Native()
+
+	text := "Go (3), SQL (5)"
+	fmt.Println(ordinary.Subparse(text).At("name.~"), native.Subparse(text).Get("name"))
+	fmt.Println(native.SubparseScalar(text).At("name.~"), ordinary.SubparseNative(text).Get("name"))
+
+	for _, m := range native.FindAllScalar(text).All() { // scalar data, from a native grammar
+		fmt.Println(m.At("name.~"), m.At("years.~").Int()+1)
+	}
+	fmt.Println(native.FindScalar(text).At("years.~"), native.ParseScalar(text).Defined())
+	fmt.Println(native.Split(text)[1], native.SplitScalar(text).Get(1)) // a string, and a scalar
+
+	// The calls that say why give the same reason either way.
+	_, why := native.FindErr("Go")
+	_, whyScalar := native.FindErrScalar("Go")
+	fmt.Println(why, whyScalar.Error() == why.Error())
+	_, why = native.SubparseErr("Go")
+	_, whyScalar = native.SubparseErrScalar("Go")
+	fmt.Println(why, whyScalar.Error() == why.Error())
+	_, whyScalar = native.ParseErrScalar("Go")
+	fmt.Println(whyScalar)
+	none, err := native.FindAllErr("Go")
+	noneScalar, errScalar := native.FindAllErrScalar("Go")
+	fmt.Println(len(none), err != nil, noneScalar.Length(), errScalar != nil)
+}
+```
+
+</details>
+
+Building goes on with the ordinary grammar, so what `Extend` or `Token` gives
+back isn't native, whatever you called it on. Put `Native()` last. In a
+grammar's source it makes no difference: give `Compile` a native grammar, and
+others can extend it as usual.
 
 ## Real postings
 

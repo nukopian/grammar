@@ -1961,6 +1961,31 @@ give the same [errors](#errors). The guide's [Native calls that say
 why](HOWTO.md#native-calls-that-say-why) has the last five. When nothing
 matches, `FindAllNative` and `FindAllErrNative` give nil.
 
+**A grammar can be declared native,** with `Native()`, and its own calls then
+give native matches: on a `*NativeGrammar`, `Parse` is `ParseNative`, and so on
+through the table. The guide's [Declaring a grammar
+native](HOWTO.md#declaring-a-grammar-native) does it, and lists what to look for
+in the code that reads the matches.
+
+| An ordinary grammar's | Gives | A native grammar's | Gives |
+|---|---|---|---|
+| `Grammar.Parse`, `Grammar.Subparse`, `Grammar.Find` | scalar data | `NativeGrammar.Parse`, `NativeGrammar.Subparse`, `NativeGrammar.Find` | a `Match` |
+| `Grammar.FindAll` | an array of scalar data | `NativeGrammar.FindAll` | a `[]Match` |
+| `Grammar.ParseErr`, `Grammar.SubparseErr`, `Grammar.FindErr`, `Grammar.FindAllErr` | the same, and an error | `NativeGrammar.ParseErr`, `NativeGrammar.SubparseErr`, `NativeGrammar.FindErr`, `NativeGrammar.FindAllErr` | the same, and an error |
+| `Grammar.Split` | an array | `NativeGrammar.Split` | a `[]string` |
+
+The calls that say which match they give work on both, and give the same from
+either: `ParseNative` and the others above, and `ParseScalar`,
+`SubparseScalar`, `FindScalar`, `FindAllScalar`, `ParseErrScalar`,
+`SubparseErrScalar`, `FindErrScalar`, `FindAllErrScalar` and `SplitScalar`.
+
+- **It's the same grammar,** not a copy, with its rules. It's inside the native
+  one, as `Hours.Grammar`, for a function that takes a `*Grammar`.
+- **Everything else is the grammar's own:** `Name`, `Check`, `CheckPath` and
+  `EBNF`. `Compile` takes either, for another grammar to extend.
+- **`Native` goes last.** `Token`, `Regex`, `Proto`, `Does` and `Extend` give an
+  ordinary grammar, whichever kind they're called on.
+
 | Method | Gives | In scalar data |
 |---|---|---|
 | `Match.Defined` | whether there was a match | `m.Defined()` |
@@ -2212,7 +2237,10 @@ an empty slice and no error, as finding nothing is an answer. When a
 value doesn't fit its field, the error says where, and `ToAll`'s starts
 with the match's index, as in `[1]`.
 
-**For a [native match](#native-matches),** `ToNative` and `ToAllNative` do
+**For a [native match](#native-matches),** `To` and `ToAll` work as they are,
+and come to the same as `ToNative` and `ToAllNative`, which take nothing else.
+Go works out which kind of match it's given, so a bare `nil` won't do. To keep
+`To[Pay]` in a variable, say which: `To[Pay, *scalar.SV]`. The native ones do
 the same, sooner.
 
 ### Actions
@@ -2868,8 +2896,8 @@ affected: it matches as it would without them.
   each one wholly inside another. See [Overlapping
   matches](HOWTO.md#overlapping-matches).
 - **Native matches:** `ParseNative` and the calls like it, whose match is
-  plain Go values, and `ToNative` and `ToAllNative`, which fill structs
-  from them. See [Plain Go values,
+  plain Go values, `Native`, which has a grammar give them from every call, and
+  `ToNative` and `ToAllNative`, which fill structs from them. See [Plain Go values,
   sooner](HOWTO.md#plain-go-values-sooner), [Structs,
   sooner](HOWTO.md#structs-sooner) and [Native calls that say
   why](HOWTO.md#native-calls-that-say-why).
