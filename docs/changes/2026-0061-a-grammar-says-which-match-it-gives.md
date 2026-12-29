@@ -9,8 +9,9 @@ native. D5 settled: the native form is complete before it can be declared. D6
 settled: a path reads the same on both. D7 settled: `Native()`. D8 settled: a
 path gives scalar data, made only for what it ends at. D9 settled: scalar's `Or`
 after a path, and `TextOr` on a native match. D10 settled: `ParseErrNative` and
-the rest, with `Native` last. D12 settled: `Get` refuses the names a match keeps
-for itself. D11 open: whether `To` and `Assertion` can take either match.
+the rest, with `Native` last. D11 settled: `To` and `ToAll` take either match,
+and the assertions stay as they are. D12 settled: `Get` refuses the names a match
+keeps for itself.
 
 **Origin:** roadmap 2026-0061. It keeps the decisions for 2026-0062, reading a
 native match by path, and 2026-0063, native error forms and `Split`, too.
@@ -37,7 +38,8 @@ Settled by Iain on 2026-12-29, as recommended, but for those still open.
   gives the native form of a grammar, whose `Parse`, `Subparse`, `Find` and
   `FindAll` give a `Match`. A setting on the grammar couldn't do it, as a Go
   method has one return type, fixed when the program compiles.
-- [x] **D2.** Does anything break? No. `Parse` on an ordinary grammar gives
+- [x] **D2.** Does anything break? No, but for two small things agreed later, in
+  D11 and D12. `Parse` on an ordinary grammar gives
   scalar data, as it does now, and no name is taken away. The other way was to
   give `Parse` a new meaning over three releases: deprecate it, take it out so
   that the compiler finds every call, then bring it back giving a `Match`. That
@@ -79,17 +81,23 @@ Settled by Iain on 2026-12-29, as recommended, but for those still open.
 - [x] **D10.** What are the native error forms called on an ordinary grammar?
   `ParseErrNative` and the rest, as `Native` ends the other names, and not
   `ParseNativeErr`. On a native grammar they're `ParseErr` and the rest.
-- [ ] **D11.** Can `To`, `ToAll` and `Assertion` take either kind of match under
-  one name, by generics, as `Actions` does by its argument? If so, `ToNative`,
-  `ToAllNative` and `AssertionNative` are only for whoever wants to be explicit.
-  It hasn't been tried. Whatever is chosen, calls written today must compile as
-  they stand.
+- [x] **D11.** Can `To`, `ToAll` and `Assertion` take either kind of match under
+  one name, by generics, as `Actions` does by its argument? They can, and `To`
+  and `ToAll` will, so that `To[Pay](Hours.Parse(text))` goes on compiling when
+  `Hours` is declared native. `ToNative` and `ToAllNative` stay, for whoever
+  wants to be explicit. The six assertion functions stay as they are. An
+  assertion's kind is set by its own function, not by the grammar, so there's
+  less to gain, and the captures that `Assertion` names to be built mean nothing
+  to a native function: that can't compile now, and would fail only as the
+  program runs. The price is a bare `nil`, as in `To[Pay](nil)`, which no longer
+  compiles, as Go can't tell which kind it is. The release says so under
+  Upgrading.
 - [x] **D12.** What does `Get` do with `~`, `from`, `to` and `made`, the names a
   match keeps for itself? It panics, and names the method to use instead. No
   capture can have those names, so today it quietly gives no match, where
-  scalar's `Get("made")` gives the made value. It's the one change here to
-  something that compiles now, and only for a read that can't find anything, so
-  the release says so under Upgrading.
+  scalar's `Get("made")` gives the made value. It changes
+  something that compiles now, but only a read that can't find anything, so the
+  release says so under Upgrading.
 
 ## What's known
 
@@ -124,6 +132,23 @@ with Go 1.26:
 One piece of text took 93 ns by the sketch and 43 ns by `Get`. Asking whether a
 capture is there took 330 to 720 ns by the sketch, as it builds the capture, and
 20 ns by `Get`.
+
+**One name for both kinds.** Tried on 2026-12-29 in a scratch copy, with `To`,
+`ToAll` and the six assertion functions each made to take either:
+
+- jdc-lab and another program compiled as they were, and their tests passed.
+  So did grammar's own, but for two uses of a bare `nil`, one of them in a test
+  moved to the shared names, and the tests that hold the documents to the code.
+  The comparisons with
+  Raku and the four slowest tests weren't run, as nothing about matching had
+  changed. Go 1.25 and 1.26 compiled the same.
+- `To` took as long as before on scalar data, about 1.25 µs for a struct of two
+  fields. On a native match it took 203 ns, where `ToNative` took 188, for one
+  allocation more.
+- With `To` left in `values.go`, that file and `into.go` depended on each other,
+  which `TestDesignRules` refused. In `into.go`, beside `ToNative`, it passed.
+- The compiler's message for a function of the wrong type lists both types that
+  would do, and is about twice as long.
 
 **In programs that use grammar.** jdc-lab, and another program, were searched
 for a scalar match that's printed, given to anything that takes any type, or

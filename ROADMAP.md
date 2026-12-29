@@ -107,15 +107,15 @@ in 2026-0061's [record](docs/changes/2026-0061-a-grammar-says-which-match-it-giv
 **What:** a grammar can be declared native, and its `Parse`, `Find` and the rest
 then give a native match. `ParseScalar` and the others join `ParseNative`, for a
 call that says which it wants. A grammar that says nothing gives scalar data, as
-now, and no code that works today has to change.
+now.
 
 **Why:** a grammar is nearly always read one way throughout, and now each call
 has to say so again.
 
 **Done when:** a native grammar gives native matches from every call, works
 wherever an ordinary one does, and the guide says what to look for when
-declaring one. Whether `To` and `Assertion` can take either match is open, as
-D11 in its [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
+declaring one. `To` and `ToAll` take either kind of match. The decisions are in its
+[record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md).
 
 ## Later
 
