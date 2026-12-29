@@ -10,8 +10,7 @@ ship the repeats that are slower than in v0.10.2, or to hold a change back.
 
 **Origin:** a `TODO.md` task from grammar's own session, 2026-12-29
 
-**Scope:** `v0.10.2..d6c640e`, and the tests and documents that came with this
-record. Lookbehinds that run past their place were left out, as 2026-0057, and
+**Scope:** `v0.10.2..d6c640e`, and the tests and documents that came after it. Lookbehinds that run past their place were left out, as 2026-0057, and
 so was drawing `EBNF`'s output with RR, which isn't installed.
 
 **Started:** 2026-12-29, from 636a681
@@ -188,6 +187,14 @@ file has to be gone for.
   test that printed a nil pointer. **Got through because:** it was taken for the
   runner's fault. **Fixed in** af3ecb5. The jobs also no longer cancel each other,
   which had left macOS untested.
+- **F15. `TestNestedMadeCopiedOnce` failed now and then under the race
+  detector,** as it counts allocations, and `sync.Pool` then drops some of what
+  it's given. Four times the depth takes 4.37 times the allocations without it,
+  every time, and 3.8 to 5.2 times with it, where 5 is allowed. Since v0.10.1.
+  **Got through because:** it fails about once in a hundred runs: 2 in 240 here,
+  and once in CI, on 8f8a4d3. **Fixed in** the commit after that, which leaves
+  the count to the runs without the detector, as
+  `TestRejectedSearchAllocatesNothing` does.
 
 ## Suspected and cleared
 
@@ -245,8 +252,9 @@ file has to be gone for.
   Linux, windows-2025, macos-15, the fuzz targets, the history and the secrets.
   Before it, 8fee57e failed on Go stable and Windows, 5e8b4d8 and af3ecb5 had
   macOS cancelled for want of a runner, 67f88ff and 3edc708 passed, and be2b74b
-  failed on Go 1.25 (F3). The commit with this record changes tests and
-  documents, and is to pass too before a tag.
+  failed on Go 1.25 (F3). 8f8a4d3, which brought this record,
+  failed on Go stable (F15) and passed the other six. The commit after it changes
+  a test and this record, and is to pass too before a tag.
 - **Fuzzing:** all six targets for 60 seconds before 67f88ff. `FuzzMatch`,
   `FuzzCompile`, `FuzzEBNF` and `FuzzFromEBNF` again on be2b74b, and `FuzzMatch`
   and `FuzzCompile` on d6c640e, 60 seconds each. Nothing found.

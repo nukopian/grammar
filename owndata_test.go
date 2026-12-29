@@ -262,7 +262,8 @@ func TestNestedMadeCopiedOnce(t *testing.T) {
 			text := strings.Repeat("a,", n) + "a"
 			return testing.AllocsPerRun(5, func() { get(text) })
 		}
-		if a, b := allocs(50), allocs(200); b > 5*a {
+		// Not under the race detector, whose own allocations vary: see raceEnabled.
+		if a, b := allocs(50), allocs(200); !raceEnabled && b > 5*a {
 			t.Errorf("%s: four times the depth took %v allocations, from %v", name, b, a)
 		}
 		m := get("a,b,c")
