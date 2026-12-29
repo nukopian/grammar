@@ -592,15 +592,16 @@ func limitWhere(rule string, line, column int) string {
 type Option func(*options)
 
 type options struct {
-	rule      string
-	actions   *actions
-	pos       int  // where to start, in runes of the NFC text
-	overlap   bool // Overlap, or Outermost
-	outermost bool // Outermost
-	onNodes   bool // what's made is kept on the matches; see builder
-	trace     io.Writer
-	args      []val // Args
-	vars      *vars // With
+	rule       string
+	actions    *actions
+	pos        int  // where to start, in runes of the NFC text
+	overlap    bool // Overlap, or Outermost
+	outermost  bool // Outermost
+	exhaustive bool // Exhaustive
+	onNodes    bool // what's made is kept on the matches; see builder
+	trace      io.Writer
+	args       []val // Args
+	vars       *vars // With
 }
 
 // Pos starts matching n characters into the text (of its NFC form, as
@@ -630,6 +631,24 @@ func Overlap() Option { return func(o *options) { o.overlap = true } }
 func Outermost() Option {
 	return func(o *options) { o.overlap, o.outermost = true, true }
 }
+
+// Exhaustive has FindAll find every way of matching from each position where
+// one starts, in the order the matcher tries them, as Raku's :ex
+// (:exhaustive) does: with regex { a+ }, "aaa" gives "aaa", "aa" and "a"
+// from the start, then "aa" and "a", then "a". Overlap gives only the first
+// from each. Two ways of matching the same text are two matches, as in Raku,
+// and may differ in their captures. A token never gives anything back, so it
+// matches in one way from each position, and so does a word list.
+//
+// The ways can double with each character, as for regex { [ a | a ]+ }, and
+// each is kept, so give it short texts, or a grammar with few ways of
+// matching. Each counts towards StepLimit by its size, ten steps or more, so
+// a search that finds far too many stops there.
+//
+// The other methods ignore it, as they do Overlap, which it includes.
+// Outermost asks for the opposite, so giving both panics. An action runs once
+// for each match and capture, though several matches may share a capture.
+func Exhaustive() Option { return func(o *options) { o.exhaustive = true } }
 
 // Rule starts the match at the named rule instead of TOP, as :rule does.
 func Rule(name string) Option { return func(o *options) { o.rule = name } }
@@ -732,7 +751,7 @@ func (g *Grammar) findIn(st *state, o options) *mnode {
 }
 
 // FindAll returns every match in text, left to right and not overlapping,
-// unless Overlap or Outermost is given.
+// unless Overlap, Outermost or Exhaustive is given.
 func (g *Grammar) FindAll(text string, opts ...Option) *scalar.AV {
 	// Small enough to be inlined, as Find is, for the empty array.
 	if all := g.findAll(text, opts); all != nil {
@@ -759,6 +778,20 @@ func (g *Grammar) findAll(text string, opts []Option) *scalar.AV {
 // it's found.
 func (g *Grammar) findAllIn(st *state, o options, found func(*mnode)) {
 	sc := g.scanner(o.rule, st.in)
+	if o.exhaustive {
+		// Each position's matches are handed on once it has been tried in
+		// every way, so no action runs in the middle of matching.
+		var ways []*mnode
+		st.ways = &ways
+		for from := sc.next(o.pos); from <= sc.last; from = sc.next(from + 1) {
+			ways = ways[:0]
+			g.runState(st, from, false, o)
+			for _, m := range ways {
+				found(m)
+			}
+		}
+		return
+	}
 	// end is the furthest end of the matches so far. Overlap's matches
 	// come in order of where they start, one from each position, so a
 	// match is inside an earlier one exactly when it ends by then.
@@ -823,8 +856,13 @@ func (g *Grammar) prepare(opts []Option) options {
 		g.asks.Store(g.asksNatively())
 		g.checked.Store(gen)
 	}
-	if o.actions != nil && g.asks.Load() {
-		o.onNodes = true // a native assertion can read what an action made
+	if o.actions != nil && (o.exhaustive || g.asks.Load()) {
+		// A native assertion can read what an action made, and Exhaustive's
+		// matches can share captures, whose actions run once.
+		o.onNodes = true
+	}
+	if o.exhaustive && o.outermost {
+		panic(fmt.Sprintf("grammar %s: Exhaustive finds every way of matching, and Outermost leaves out matches inside others: give one or the other", g.name))
 	}
 	r := g.lookup(o.rule)
 	if r == nil {
@@ -897,6 +935,9 @@ func (g *Grammar) runState(st *state, from int, whole bool, o options) *mnode {
 				st.fail(p, aEnd, env{})
 				return false
 			}
+			if st.ways != nil {
+				return st.keep(c.m)
+			}
 			m = c.m
 			return true
 		})
@@ -911,6 +952,9 @@ func (g *Grammar) runState(st *state, from int, whole bool, o options) *mnode {
 				st.fail(p, aEnd, env{})
 				return false
 			}
+			if st.ways != nil {
+				return st.keep(c.m)
+			}
 			st.found = c.m
 			return true
 		}
@@ -920,6 +964,39 @@ func (g *Grammar) runState(st *state, from int, whole bool, o options) *mnode {
 	m := st.found
 	st.found = nil
 	return m
+}
+
+// keep adds m to the ways of matching from a position, for Exhaustive, and
+// reports false, as if it hadn't matched, so that the matcher goes on to
+// try the next way. A match costs far more memory than a step of the matcher
+// does, and there can be millions, so each counts as steps too, about one
+// for each 100 bytes it takes as scalar data. Without that, regex { .* } on
+// 6,000 characters took 32 GB to reach StepLimit (measured 2026-12-29).
+func (st *state) keep(m *mnode) bool {
+	st.steps += m.weight()
+	if st.limit > 0 && st.steps > st.limit {
+		e := &StepLimitError{Grammar: st.g.name, Limit: st.limit}
+		if st.tr != nil || st.trace != nil {
+			// No rule is being matched now: it's the whole match's.
+			e.Rule, e.Offset = m.rule, m.from
+			e.Line, e.Column = lineCol(st.in, m.from)
+		}
+		panic(e)
+	}
+	*st.ways = append(*st.ways, m)
+	return false
+}
+
+// weight is how many steps keeping m counts as: ten for it and for each
+// match in it, and one for each 100 characters of their text.
+func (m *mnode) weight() int {
+	w := 10 + (m.to-m.from)/100
+	for c := m.caps; c != nil; c = c.next {
+		if c.key != listSpan && c.key != startMark {
+			w += c.m.weight()
+		}
+	}
+	return w
 }
 
 // ParseErr is Parse, but when the text doesn't match it also returns a
@@ -1074,7 +1151,13 @@ func (g *Grammar) limitWhere(e error, text string, opts []Option, all bool) (whe
 	sc := g.scanner(o.rule, in)
 	st := g.newState(in)
 	st.tr = &tracker{}
+	if all && o.exhaustive { // the ways are tried again, not kept
+		st.ways = new([]*mnode)
+	}
 	for from := sc.next(o.pos); from <= sc.last; from = sc.next(from) {
+		if st.ways != nil {
+			*st.ways = (*st.ways)[:0]
+		}
 		m := g.runState(st, from, false, o)
 		switch {
 		case m == nil || all && o.overlap:
@@ -1218,7 +1301,11 @@ func (st *state) result(m *mnode) *scalar.SV {
 	// The parse's builder, if something made one already; otherwise one of
 	// its own, which needn't outlive this, so costs less.
 	b := st.b
-	if b == nil {
+	if st.ways != nil {
+		// Exhaustive's matches can share captures. Each is built afresh, so
+		// that a change to one match doesn't show in another.
+		b = &builder{in: st.in, onNodes: st.onNodes, built: map[*mnode]*scalar.SV{}}
+	} else if b == nil {
 		b = &builder{in: st.in, act: st.act, built: map[*mnode]*scalar.SV{}}
 	}
 	return b.build(m)

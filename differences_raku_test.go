@@ -341,6 +341,22 @@ my $m = G.parse('9 to 5'); say ~$m<from>, ' ', ~$m<to>`,
 |  * MATCH "hours"
 * MATCH "hours"`,
 	},
+	{
+		row: "A check inside `( … )` sees the group as it is now,",
+		raku: `sub even($m) { +$m %% 2 }; grammar G { regex TOP { ( \d+ <?{ even($/) }> ) } }
+say "1234".match(/<m=.G::TOP>/, :ex).map({ ~$_<m> }).join(" ")`,
+		rakuPrints: "1234 12 1 234 23 2 34 3 4",
+		grammar: func() string {
+			even := grammar.Assertion("even", func(m *scalar.SV) bool { return m.At("~").Int()%2 == 0 })
+			g := grammar.MustCompile(`grammar G { regex TOP { ( \d+ <?{ even($/) }> ) } }`, even)
+			var found []string
+			for _, m := range g.FindAll("1234", grammar.Exhaustive()).All() {
+				found = append(found, m.At("~").Str())
+			}
+			return strings.Join(found, " ")
+		},
+		prints: "1234 12 234 2 34 4",
+	},
 }
 
 var differenceRow = regexp.MustCompile(`(?m)^\| \*\*(.*)$`)

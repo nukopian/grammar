@@ -1301,6 +1301,19 @@ func ExampleOverlap_phrases() {
 	// ["In this role you will" "you will need" "Company Profile"]
 }
 
+// FindAll gives one match from each place. Exhaustive gives every way of
+// matching there: each place a title could divide in two.
+func ExampleExhaustive_splits() {
+	g := grammar.MustCompile(`grammar Title { regex TOP { ^ $<department>=[ .+ ] ' ' $<job>=[ .+ ] $ } }`)
+	for _, m := range g.FindAll("Sales and Marketing Manager", grammar.Exhaustive()).All() {
+		fmt.Printf("%s / %s\n", m.At("department.~"), m.At("job.~"))
+	}
+	// Output:
+	// Sales and Marketing / Manager
+	// Sales and / Marketing Manager
+	// Sales / and Marketing Manager
+}
+
 // Rule starts a match at another rule than TOP, and Pos starts it part
 // of the way into the text.
 func ExampleRule_rota() {
@@ -1472,6 +1485,18 @@ func ExampleOverlap_raku() {
 	fmt.Println(strings.Join(found, "|"))
 	// Output:
 	// in this role you will|you will need
+}
+
+// Every way of matching, as Raku's :ex.
+func ExampleExhaustive_raku() {
+	g := grammar.MustCompile(`grammar Digits { regex TOP { \d+ } }`)
+	var found []string
+	for _, m := range g.FindAll("2024", grammar.Exhaustive()).All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Println(strings.Join(found, "|"))
+	// Output:
+	// 2024|202|20|2|024|02|0|24|2|4
 }
 
 // Starting at another rule, or further into the text, as Raku's :rule

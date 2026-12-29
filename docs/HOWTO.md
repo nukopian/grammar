@@ -94,6 +94,7 @@ guide says a grammar prints something, it does.
 - [Speed and limits](#speed-and-limits)
   - [Runaway matches](#runaway-matches)
   - [Overlapping matches](#overlapping-matches)
+  - [Every way of matching](#every-way-of-matching)
   - [Starting somewhere else](#starting-somewhere-else)
   - [Regexes you already have](#regexes-you-already-have)
 - [Coming from Raku](#coming-from-raku)
@@ -104,6 +105,7 @@ guide says a grammar prints something, it does.
   - [Caps and chunks](#caps-and-chunks)
   - [Split](#split)
   - [Overlaps](#overlaps)
+  - [Every way, exhaustively](#every-way-exhaustively)
   - [Another rule, another place](#another-rule-another-place)
 - [A regex or a grammar?](#a-regex-or-a-grammar)
   - [One pattern](#one-pattern)
@@ -5465,6 +5467,55 @@ func main() {
 Raku has `:ov` but nothing like `Outermost`. The Raku check runs this
 grammar without either option.
 
+### Every way of matching
+
+A grammar gives you the first way it finds to match. Sometimes you want
+them all, to choose between them yourself. Where does "Sales and Marketing
+Manager" divide into a department and a job? A `regex` can try every
+place, and `Exhaustive` gives you each one, as Raku's `:ex` does.
+
+<!-- recipe: ExampleExhaustive_splits -->
+```go
+g := grammar.MustCompile(`grammar Title { regex TOP { ^ $<department>=[ .+ ] ' ' $<job>=[ .+ ] $ } }`)
+for _, m := range g.FindAll("Sales and Marketing Manager", grammar.Exhaustive()).All() {
+	fmt.Printf("%s / %s\n", m.At("department.~"), m.At("job.~"))
+}
+```
+
+```
+Sales and Marketing / Manager
+Sales and / Marketing Manager
+Sales / and Marketing Manager
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// FindAll gives one match from each place. Exhaustive gives every way of
+// matching there: each place a title could divide in two.
+func main() {
+	g := grammar.MustCompile(`grammar Title { regex TOP { ^ $<department>=[ .+ ] ' ' $<job>=[ .+ ] $ } }`)
+	for _, m := range g.FindAll("Sales and Marketing Manager", grammar.Exhaustive()).All() {
+		fmt.Printf("%s / %s\n", m.At("department.~"), m.At("job.~"))
+	}
+}
+```
+
+</details>
+
+Use a `regex` for this: a `token` never gives anything back, so it has only
+one way to match. The number of ways can grow very quickly with the length
+of the text, so it's best on something short, such as a title.
+
 ### Starting somewhere else
 
 A grammar's rules are useful on their own. `Rule` starts a match at
@@ -6100,6 +6151,55 @@ func main() {
 	g := grammar.MustCompile(`grammar Cue { token TOP { @cues } }`, cues)
 	var found []string
 	for _, m := range g.FindAll("in this role you will need", grammar.Overlap()).All() {
+		found = append(found, m.At("~").Str())
+	}
+	fmt.Println(strings.Join(found, "|"))
+}
+```
+
+</details>
+
+### Every way, exhaustively
+
+Raku's `:ex` is the option `Exhaustive`.
+
+<!-- raku: ExampleExhaustive_raku -->
+```raku
+say "2024".match(/ \d+ /, :ex).join("|");
+```
+
+<!-- recipe: ExampleExhaustive_raku -->
+```go
+g := grammar.MustCompile(`grammar Digits { regex TOP { \d+ } }`)
+var found []string
+for _, m := range g.FindAll("2024", grammar.Exhaustive()).All() {
+	found = append(found, m.At("~").Str())
+}
+fmt.Println(strings.Join(found, "|"))
+```
+
+```
+2024|202|20|2|024|02|0|24|2|4
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// Every way of matching, as Raku's :ex.
+func main() {
+	g := grammar.MustCompile(`grammar Digits { regex TOP { \d+ } }`)
+	var found []string
+	for _, m := range g.FindAll("2024", grammar.Exhaustive()).All() {
 		found = append(found, m.At("~").Str())
 	}
 	fmt.Println(strings.Join(found, "|"))

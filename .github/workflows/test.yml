@@ -100,6 +100,7 @@ jobs:
           if grep -E -- '--- SKIP' "$RUNNER_TEMP/raku.txt"; then exit 1; fi
           grep -q -- '--- PASS: TestMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestCapsMatchRaku' "$RUNNER_TEMP/raku.txt"
+          grep -q -- '--- PASS: TestExhaustiveMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestTourMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestRecipesMatchRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestSyntaxInGoMatchesRaku' "$RUNNER_TEMP/raku.txt"

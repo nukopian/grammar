@@ -58,22 +58,7 @@ Nothing yet.
 
 ## Next
 
-### 2026-0054. Every way a pattern can match
-
-**Serves:** Raku
-
-**Size:** S (2)
-
-An option for `FindAll` that gives every way a pattern can match from each
-position, as Raku's `:ex` does, not only the first: `regex { a+ }` on "aaa"
-gives "aaa", "aa" and "a" from the start. It's a feature of Raku's that
-grammar lacks, and the matcher can already try every way, so little of it is
-new. Its questions aren't all settled: the
-[record](docs/changes/2026-0054-every-way-a-pattern-can-match.md) has them.
-
-**Done when** `FindAll` gives the matches Raku does, in the same order, on
-cases checked against Raku, a search with far too many matches stops with an
-error that says why, and the guide and reference cover the option.
+Nothing yet.
 
 ## Later
 

@@ -49,6 +49,8 @@ make it honest for everyone else.
 
 - `TestMatchesRaku` and `TestCapsMatchRaku` run the same cases through
   Rakudo and compare: the match trees, and the captures in order.
+  `TestExhaustiveMatchesRaku` runs them with `:ex`, less those in
+  `exhaustiveDiffers`, each with why.
   `TestTourMatchesRaku` and `TestRecipesMatchRaku` run
   the how-to's tour and recipes in Raku and grammar, and
   `TestSyntaxInGoMatchesRaku` its table of the syntax in Go.

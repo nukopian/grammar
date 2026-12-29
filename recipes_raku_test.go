@@ -117,6 +117,8 @@ var recipeTexts = map[string]recipeRaku{
 	"ExampleCaps_raku":                 {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
 	"ExampleGrammar_Split_raku":        {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
 	"ExampleOverlap_raku":              {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
+	"ExampleExhaustive_raku":           {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
+	"ExampleExhaustive_splits":         {texts: []string{"Sales and Marketing Manager"}},
 	"ExampleRule_raku":                 {skip: "its own Raku program, beside it in the guide, runs in Raku by TestRakuParallels"},
 	"ExampleGrammar_FindAll_regexRefs": {texts: []string{"Ref: JOB-20417. Also see JOB-20533."}},
 	"ExampleGrammar_Find_regexLongest": {texts: []string{"Engineering Manager, London"}},

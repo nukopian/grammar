@@ -80,7 +80,7 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [Every way a pattern can match](2026-0054-every-way-a-pattern-can-match.md)
-  (roadmap 2026-0054), open
+  (roadmap 2026-0054), unreleased
 - [A search skips to its next start sooner](2026-0051-a-search-skips-to-its-next-start.md)
   (roadmap 2026-0051), shipped in v0.10.2
 - [Structured parsing against Participle](2026-0050-structured-parsing-against-participle.md)

@@ -11,7 +11,13 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
-Nothing yet.
+- **`FindAll` can find every way of matching,** not only the first from each
+  place, with the option `Exhaustive`, as Raku's `:ex` does: with
+  `regex { a+ }`, "aaa" gives "aaa", "aa" and "a" from the start, then "aa"
+  and "a", then "a". `FindAllNative` and `FindAllErr` take it too. There can
+  be a great many, and each is kept, so each counts towards `StepLimit` by its
+  size (roadmap 2026-0054;
+  [record](docs/changes/2026-0054-every-way-a-pattern-can-match.md)).
 
 ## v0.10.2 (2026-12-28)
 

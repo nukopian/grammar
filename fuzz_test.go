@@ -248,6 +248,27 @@ func FuzzMatch(f *testing.F) {
 		if i != all.Length() {
 			t.Fatalf("Overlap's matches leave out FindAll's from %v", all.Get(i).At("from"))
 		}
+		// With Exhaustive, Overlap's are the first from each position, and
+		// the fast paths find the same. It can reach the limit where they
+		// don't.
+		var ways *scalar.AV
+		if !limited(func() { ways = g.FindAll(text, Exhaustive()) }) {
+			firsts, last := scalar.Array(), int64(-1)
+			for _, m := range ways.All() {
+				if from := m.At("from").Int(); from != last {
+					last = from
+					firsts.Push(m)
+				}
+			}
+			if d := firsts.Diff(over); d != "" {
+				t.Fatalf("Exhaustive's first matches aren't Overlap's: %s", d)
+			}
+			var slowly *scalar.AV
+			withoutFastPaths(func() { slowly = g.FindAll(text, Exhaustive()) })
+			if d := ways.Diff(slowly); d != "" {
+				t.Fatalf("the fast paths changed FindAll with Exhaustive: %s", d)
+			}
+		}
 		// With Outermost, Overlap's matches less each inside a longer one,
 		// as jdc-lab first wrote it.
 		outer := g.FindAll(text, Outermost())

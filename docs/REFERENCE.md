@@ -2104,6 +2104,7 @@ An `Option` after the text changes how one call matches. The guide's
 | `Actions(a)` | Turns matches into values. See [Actions](#actions). |
 | `Overlap()` | Has `FindAll` find matches that overlap. |
 | `Outermost()` | The same, less any match that's inside another. |
+| `Exhaustive()` | Has `FindAll` find every way of matching from each place. |
 | `Trace(w)` | Writes each rule to `w` as it's tried. See [Watching a parse](#watching-a-parse-trace). |
 
 **`Pos`** is Raku's `:pos`. `Parse` and `Subparse` match from there, and
@@ -2127,9 +2128,30 @@ reaches past the end of the phrase before it, stays. It does what
 `Overlap` does as well, so you needn't give both. Raku has nothing like
 it.
 
-Only `FindAll` and `FindAllErr` take any notice of those two. Raku can
-also find every way to match at each place, with `:ex`, and grammar
-can't: see [the gaps](#missing-raku-features).
+**`Exhaustive`** is Raku's `:ex`. `Overlap` gives one match from each
+place, the first that the grammar finds. `Exhaustive` gives them all, in
+the order they're tried: with `regex { a+ }`, "aaa" gives "aaa", "aa" and
+"a" from the start, then "aa" and "a", then "a". The guide's [Every way of
+matching](HOWTO.md#every-way-of-matching) uses it.
+
+- Two ways of matching the same text are two matches, as in Raku, and
+  their captures may differ.
+- A `token` never gives anything back, so it matches in one way from each
+  place, and `Exhaustive` finds what `Overlap` does. Give the parts that
+  can vary a `regex`.
+- A `Re` gives one match from each place, as its engine gives no more.
+- An action runs once for each capture, though several matches may share
+  it.
+- `Outermost` asks for the opposite, so giving both panics.
+
+There can be a great many ways: `[ a | a ]+` doubles them with each
+letter. Every match is kept, so each counts towards `StepLimit` by its
+size, ten steps or more, and a search that finds far too many stops there.
+On 6,000 letters, `.*` stopped at about 0.9 GB, on 2026-12-29. Keep the
+texts short, or raise the [limit](#runaway-matches) if you have the memory.
+
+Only `FindAll`, `FindAllErr` and `FindAllNative` take any notice of those
+three.
 
 ### Into Go structs: `To`, `ToAll` and `Values`
 
@@ -2723,6 +2745,7 @@ why it can't be run in Raku.
 | **A capture passed on before it's ready is an error.** Raku passes nothing, and the match fails without a word. | When `{}` is missing before `<close($<q>)>`. | — | by design | — |
 | **Some captures can't be passed on, or put in a string:** one made more than once, as in `<q>+`, and one from outside the `( … )` it's used in. Each is an error when the grammar compiles. Raku joins the first's matches with spaces, and passes the second as it is. | For the first, rarely: the spaces are seldom in the text. For the second, group with `[ … ]`, or give the text its own capture inside the `( … )`. | Join a list's matches as Raku does, and keep the captures of the rule around a `( … )` within reach of what's in it. | yes | 2 |
 | **A `regex` that takes arguments, or declares variables, can be backtracked into.** Rakudo 2025.11 calls it again without its arguments, and dies, unless they all have defaults; and it loses the variables' values, so the match fails. | A `regex` that calls another that has variables, and has to try it again. Use a `token` for the one that has them, and the grammar runs in both. | — | by design | — |
+| **A check inside `( … )` sees the group as it is now,** each time `Exhaustive` tries another way. Rakudo 2025.11's `:ex` loses the group's `$/` once it has given a match, and passes the check nothing, so `( \d+ <?{ even($/) }> )` finds "1" in "1234". | A code assertion in a group, with `Exhaustive`. Put it after the group, and have it read `$0`, and Raku finds the same. | — | by design | — |
 | **A variable set on a path the match gave up goes back to what it was.** Raku leaves it as the failed path set it, so a later rule can match with a value that no part of the match set. | A `:my` in an alternative, a repeat or a negative lookahead that fails, with the variable read afterwards and not set again. Raku then matches text that this doesn't, or the other way round. [Variables](#variables) has an example, and how to write it to run the same in both. | Change the variable in place, and never put it back. | by design | — |
 | **A variable in a lookbehind is read forwards.** Rakudo 2025.11 reads it backwards, so `<?after $c>` finds "ab" before the "c" of "abc" only if `$c` is "ba". | A value of more than one character in a lookbehind. | — | by design | — |
 | **`{ … }` in double quotes is text,** where Raku runs it as code and matches what it gives, as it does `$( … )`. A `$` that starts no variable is text too, where Raku won't compile it. | Only for a grammar with code in a string. | Running Raku code would need a Raku interpreter. | by design | — |
@@ -2847,7 +2870,6 @@ it), or *by design* (it's deliberate; change it only for a good reason).
 | Feature | When you'd need it | What it would take | Fixable | Effort |
 |---|---|---|---|---|
 | **Code blocks**: `{ make … }` | Making values in the grammar itself. | Actions do this. Not worth adding unless grammars are written by people who won't write Go. | by design | — |
-| **Exhaustive matching**: `:ex` | Every way a pattern can match at each position, not only the first, as `Overlap` gives: "aaaa" with `regex { a+ }` gives "aaaa", "aaa", "aa" and "a" from the start. For a word list, or a token, which never gives anything back, Raku's `:ex` is the same as `:ov`, so word lists don't need it. | A `FindAll` option whose continuation records each match and returns false, so the matcher tries every other way; the state's failure tracking and step counting must cope with matches that are then thrown back. The Raku tests would need `:ex` cases. | yes | 2 |
 | **More kinds of parameter and variable**: named (`:$cur`), typed (`Int $n`) and arrays (`@words`), a count from one, `\d ** {$n}`, and assigning in a block, `{ $*CUR = ~$0 }` | Grammars brought from Raku that use them. For the last, a `:my` after the capture usually does. | Each is small beside what's there. Strings, numbers and defaults cover most of what a grammar passes, and a word list covers an array. | yes | 2 |
 | **Interpolated patterns**: `<$regex>`, `<{ … }>` | Patterns chosen at run time. A variable, `$name`, matches as text. | Word lists cover literal phrases, pattern lists (`<@name>`) patterns from data, and `Re` regex strings. | partly | 2 |
 | **Backtracking control beyond `:`**: `::`, `:::`, `<commit>`, `<cut>` | Taming slow, heavily backtracking `regex` rules. `:` after an atom (`[ a \| ab ]:`, `<w>:`) is supported, as Rakudo supports it. | Rakudo doesn't implement these either (2025.11: `::` and `:::` are "not yet implemented", and `<commit>` and `<cut>` are taken as calls to rules of those names), so there's nothing to check them against, and a grammar using them wouldn't run in Raku; `Compile` rejects `::` and `:::`. They need the matcher to unwind to a marked point, which continuation-passing makes awkward. `:`, tokens and `StepLimit` usually do the job. | partly | 3 |

@@ -93,6 +93,10 @@ type state struct {
 	whole bool
 	found *mnode
 
+	// ways, for Exhaustive, takes each way of matching from a position,
+	// instead of found the first; see keep.
+	ways *[]*mnode
+
 	// rules are the rules calls have found, by their names' numbers, as
 	// they were at generation rulesGen; see ruleOf.
 	rules    []*rule
