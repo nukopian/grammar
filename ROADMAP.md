@@ -56,25 +56,20 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
-
-## Next
-
 ### 2026-0060. A parse and the main concepts, drawn
 
 **Serves:** design
 
 **Size:** M (3)
 
-**What:** two more diagrams for the [design page](docs/DESIGN.md): a text's way from `Parse` to
-a match, and the main concepts, such as a rule, a node, a capture and a match,
-with how they relate.
+Two more diagrams for the [design page](docs/DESIGN.md), both written from the
+code: a text's way from `Parse` to a match, and the main concepts, with how they
+relate. The plan is in its
+[record](docs/changes/2026-0060-a-parse-and-the-main-concepts-drawn.md).
 
-**Why:** the first diagram shows how the files depend on each other, which says
-little to someone who wants to know how a parse works.
+## Next
 
-**Done when:** both are on the page, every name in them is checked against the
-code, and the order of the first is checked by a real parse.
+Nothing yet.
 
 ## Later
 

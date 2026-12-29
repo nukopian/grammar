@@ -79,6 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [A parse and the main concepts, drawn](2026-0060-a-parse-and-the-main-concepts-drawn.md)
+  (roadmap 2026-0060), in progress
 - [A design page that can't go out of date](2026-0059-a-design-page-that-cant-go-out-of-date.md)
   (roadmap 2026-0059), unreleased
 - [Wash-up since v0.10.2](2026-0058-wash-up-since-v0.10.2.md)
