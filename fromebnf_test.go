@@ -208,9 +208,7 @@ func init() {
 		xml = append(xml, text)
 	}
 	slices.Sort(xml)
-	// CharData? keeps an empty CharData in Raku and not here, so here it has
-	// some text: see TODO.md.
-	add("FromXML", strings.Replace(xmlRules, "[^<&]*\n", "[^<&]+\n", 1), xml...)
+	add("FromXML", xmlRules, xml...)
 	add("FromNames", namesEBNF[:strings.Index(namesEBNF, "from ::=")]+strings.ReplaceAll(namesEBNF[strings.Index(namesEBNF, "xml.name ::="):], "", "")+
 		"\nfrom ::= [a-c]", "1+22-b", `it's "`, "\t", "tab\tand $x", "é", "]", "-", " ", "+1", "1+")
 	for i, body := range ebnfBodies {

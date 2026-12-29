@@ -39,6 +39,12 @@ release's entry when `main` is moved to it and tagged
   ignored. **A grammar can match more text:** in a search, the match now ends
   after the spaces. Without a space before the `%`, as in `<skill>+% ','`, it
   doesn't take them, as in Raku.
+- **A limited repeat keeps an empty match,** as in Raku. Where `a` can match
+  no text, `<a>?` on "" now gives an `a` that's empty, where it gave none, and
+  so do `<a> ** 0..2`, `(b*)?` and the first of `<a>* % ','`. The same texts
+  match. **A capture can be there that wasn't:** it's defined, so an `Or` after
+  it does nothing. `<a>*` and `<a>+` still stop at an empty match, where Raku
+  loops for ever.
 - **Another difference from Raku is listed,** which was there all along:
   `[ a+ ]: ab` doesn't match "aab", as a `:` after a bracket keeps what the
   bracket matched, as Raku's design says. Rakudo can still go back into it,

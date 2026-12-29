@@ -119,7 +119,8 @@ first, in 358d1d8.
   first. Both are fixed.
 - **grammar drops the empty match of a limited repeat,** such as `<a>?` where
   `a` matches no text, and Raku keeps it. Raku's run of XML's grammar found
-  it. It changes what a match holds, so it's a task of its own in `TODO.md`.
+  it. It changes what a match holds, so it wasn't changed here. It was fixed
+  later the same day, and the Raku case for XML now has it.
 - **A `[VC: …]` note on a line of its own** was first given to the rule after
   it, as a comment there is.
 

@@ -475,6 +475,14 @@ func (q *Quant) atomItem() bool {
 	return false
 }
 
+// endless reports whether an item that matches no text, after count others,
+// could be followed by another for ever. One with a maximum can't, and nor
+// can the first of a list, as a separator comes next: they're kept, as in
+// Raku.
+func (q *Quant) endless(count int) bool {
+	return q.max < 0 && (q.sep == nil || count > 0)
+}
+
 // loop is what iter does for a loopable q under ratchet, when failures
 // aren't being tracked, without its closures or recursion: take items
 // while they match, up to the maximum, then go on if there are enough.
@@ -522,7 +530,7 @@ func (q *Quant) take(st *state, pos int, c *capList, e env) (int, *capList, int)
 		default:
 			var cc *capList
 			p, cc, ok = firstAt(item, st, pos, c, e)
-			if ok && p == pos && count >= q.min {
+			if ok && p == pos && count >= q.min && q.endless(count) {
 				ok = false // an empty item would repeat forever
 			}
 			if ok {
@@ -1324,7 +1332,7 @@ func (q *Quant) iter(st *state, pos int, c *capList, e env, count int, k cont) b
 				t.opt = append(t.opt, p0)
 			}
 			ok := step(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
-				if p == pos && count >= q.min {
+				if p == pos && count >= q.min && q.endless(count) {
 					return false // an empty item would repeat forever
 				}
 				if optional {

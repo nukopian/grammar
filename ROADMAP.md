@@ -34,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0055.
+commits is 2026-0007. Last id: 2026-0056.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -82,5 +82,16 @@ of what it allocates. Where every match must start with one of a few
 characters, looking for them in the string first would save most of it. But
 lookbehinds, anchors, word boundaries, regexes and positions all read the
 runes, so the risk is much greater, and it helps fewer grammars.
+
+### 2026-0056. Railroad diagrams
+
+**Added:** 2026-12-29
+
+**Size:** M (3)
+
+A grammar drawn as railroad diagrams, from the tree that `FromEBNF` reads: as
+text first, for a terminal or a comment, then as SVG from the same layout.
+Wrapping a long rule is the hard part, and what EBNF can't say needs a note in
+the diagram. RR draws SVG from the same EBNF already, so try that first.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions

@@ -56,7 +56,9 @@ func TestTrackLateChangesNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 		grammars = append(grammars, g)
-		own = append(own, c.Inputs)
+		if own = append(own, slices.Clone(c.Inputs)); g.Name() == "Code10" {
+			own[len(own)-1] = append(own[len(own)-1], "3d") // which only tracking calls num's action for
+		}
 		texts = append(texts, c.Inputs...)
 	}
 	for i := range own { // a different sample for each
