@@ -79,8 +79,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
-- [The wash-up since v0.10.2](2026-0058-the-wash-up-since-v0.10.2.md)
-  (a `TODO.md` task), shipped in v0.11.0
+- [Wash-up since v0.10.2](2026-0058-wash-up-since-v0.10.2.md)
+  (a `TODO.md` task), unreleased
 - [Start a grammar from EBNF](2026-0055-start-a-grammar-from-ebnf.md)
   (roadmap 2026-0055), shipped in v0.11.0
 - [Print a grammar as EBNF](2026-0053-print-a-grammar-as-ebnf.md)

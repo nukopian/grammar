@@ -47,16 +47,25 @@ Grammars to and from EBNF, every way of matching, and repeats that follow Raku
   doesn't take them, as in Raku.
 - **A limited repeat keeps an empty match,** as in Raku. Where `a` can match
   no text, `<a>?` on "" now gives an `a` that's empty, where it gave none, and
-  so do `<a> ** 0..2`, `(b*)?` and the first of `<a>* % ','`. The same texts
-  match. **A capture can be there that wasn't:** it's defined, so an `Or` after
-  it does nothing. `<a>*` and `<a>+` still stop at an empty match, where Raku
-  loops for ever. Empty matches are counted, not each tried, so
-  `[ a? ] ** 0..30 b` fails at once on a text without a "b", where Raku takes
-  for ever. **One case is slower than in v0.10.2,** and can reach `StepLimit`:
-  where a backreference or a code assertion could read what such a repeat
-  captures, each is tried. [The reference](docs/REFERENCE.md#engineering) says
-  when, and what to write instead. Otherwise, one limited repeat inside another,
-  as in `[ [ \w* \W? ] ** 1..12 ] ** 0..12`, now fails far sooner than it did.
+  so do `<a> ** 0..2`, `(b*)?` and the first of `<a>* % ','`. **A capture can
+  be there that wasn't:** it's defined, so an `Or` after it does nothing.
+  `<a>*` and `<a>+` still stop at an empty match, where Raku loops for ever.
+- **Which texts such a repeat matches can change,** both ways, as in Raku.
+  **Some match that didn't:** an empty item can have a separator after it, so
+  `<b> ** 0..3 % ','`, with `b` as `b?`, matches ",b", and
+  `[ [ b ] ** 0..40 ] ** 0..5 % <a>`, with `a` as `a*`, matches "a". **A few no
+  longer do:** `token { [ \w?? ]? }` doesn't match "a", as the empty match it
+  prefers is kept, and a token doesn't go back for another.
+- **How long such a repeat takes to fail has changed.** Its empty matches are
+  counted, not each tried, and it remembers where it failed. Most with a limit
+  fail sooner than in v0.10.2: `<w> ** 0..20 '!'`, with `w` as `\w* \W?`, takes
+  under 4 thousand steps on "Go, Raku and Perl, please", where it took 3
+  million. **Three kinds are slower,** and can reach `StepLimit` where they
+  didn't: a repeat whose captures a backreference or a code assertion could
+  read, some repeats inside another, and `%%` after an item that can be empty,
+  inside a repeat, as in `[ [ a? %% a ]+ ]+`. [The
+  reference](docs/REFERENCE.md#engineering) has the numbers, and what to write
+  instead ([record](docs/changes/2026-0058-wash-up-since-v0.10.2.md)).
 - **Three things about repeats now follow Raku:**
   - `a* %% ','` matches a separator alone, as do `a? %% ','` and
     `a ** 0..3 %% ','`. **A grammar can match more text.**

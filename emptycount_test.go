@@ -18,10 +18,12 @@ func init() {
 		"<a> ** 0..3 b?", "<d> ** 0..3 b", "<d> ** 0..3", "<e> ** 0..3 b", "<e> ** 1..3",
 		"[ <d> ** 0..2 ] ** 0..2 b", "<d> ** 0..3 % <c> b", "<d> ** 0..2 %% <c> b", "<e>? b", "<d>? <d>? b", "<d>* % ',' b",
 		"[ <d> | <c> ] ** 0..3 b", "$<x>=[ a?? ] ** 0..3 b",
+		// These match a text that v0.10.2 didn't, or no longer match one it did.
+		"<f> ** 0..3 % ','", "[ [ b ] ** 0..40 ] ** 0..5 % <a>", "<t>", "[ <t> | b ]",
 	} {
 		rakuCases = append(rakuCases, rakuCase{
 			Src: fmt.Sprintf("grammar Count%c { regex TOP { %s }; regex a { a* }; regex c { ','? }; "+
-				"regex d { a?? }; regex e { '' || ab || a } }", 'A'+i, body),
+				"regex d { a?? }; regex e { '' || ab || a }; regex f { b? }; token t { [ \\w?? ]? } }", 'A'+i, body),
 			Inputs: []string{"", "b", "ab", "aab", "aaab", "abab", "aaaab", "a,ab", ",b", "aa"},
 		})
 	}
