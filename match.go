@@ -301,7 +301,7 @@ func pathSteps(path string) []scalar.AtStep {
 }
 
 // knownPaths is the steps of the paths that At has read, as working them out
-// takes several times as long as following them. A program's own paths are
+// takes about twice as long as following them. A program's own paths are
 // few, but it may build them from data, so past maxKnownPaths it starts again
 // empty.
 var (
