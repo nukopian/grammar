@@ -99,9 +99,10 @@ runes, so the risk is much greater, and it helps fewer grammars.
 
 **Size:** M (3)
 
-A grammar drawn as railroad diagrams, from the tree that `FromEBNF` reads: as
-text first, for a terminal or a comment, then as SVG from the same layout.
+A grammar drawn as railroad diagrams by grammar itself, with no other software
+to install: Go packages at most. It works from the tree that `FromEBNF` reads:
+as text first, for a terminal or a comment, then as SVG from the same layout.
 Wrapping a long rule is the hard part, and what EBNF can't say needs a note in
-the diagram. RR draws SVG from the same EBNF already, so try that first.
+the diagram.
 
 [gaps]: docs/REFERENCE.md#gaps-and-possible-additions
