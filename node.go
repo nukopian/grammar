@@ -475,6 +475,9 @@ func (q *Quant) atomItem() bool {
 	return false
 }
 
+// sepFirst reports whether q can start with its separator, having no items.
+func (q *Quant) sepFirst() bool { return q.trailing && q.min == 0 }
+
 // endless reports whether an item that matches no text, after count others,
 // could be followed by another for ever. One with a maximum can't, and nor
 // can the first of a list, as a separator comes next: they're kept, as in
@@ -1269,22 +1272,26 @@ type Quant struct {
 	item     Node
 	min, max int // max < 0: no limit
 	sep      Node
-	trailing bool // %%: a separator may follow the last item
+	trailing bool // %%: a separator may follow the last item, or come alone if there are none
+	counted  bool // written as a count, whose captures are lists however few, as in Raku
 	frugal   bool
 	vars     bool // a :my is in it; see guarded
 }
 
 // Opt is n?.
-func Opt(n Node) *Quant { return Repeat(n, 0, 1) }
+func Opt(n Node) *Quant { return &Quant{item: n, max: 1} }
 
 // Star is n*.
-func Star(n Node) *Quant { return Repeat(n, 0, -1) }
+func Star(n Node) *Quant { return &Quant{item: n, max: -1} }
 
 // Plus is n+.
-func Plus(n Node) *Quant { return Repeat(n, 1, -1) }
+func Plus(n Node) *Quant { return &Quant{item: n, min: 1, max: -1} }
 
-// Repeat is n ** min..max; a negative max is no limit, as in ** 2..*.
-func Repeat(n Node, min, max int) *Quant { return &Quant{item: n, min: min, max: max} }
+// Repeat is n ** min..max; a negative max is no limit, as in ** 2..*. A
+// capture in n is a list, even with a max of 1, as in Raku, where Opt's isn't.
+func Repeat(n Node, min, max int) *Quant {
+	return &Quant{item: n, min: min, max: max, counted: true}
+}
 
 // Sep returns q with sep between items, as % does.
 func (q *Quant) Sep(sep Node) *Quant {
@@ -1294,7 +1301,7 @@ func (q *Quant) Sep(sep Node) *Quant {
 }
 
 // SepTrailing returns q with sep between items and optionally after the
-// last, as %% does.
+// last, as %% does. As in Raku, a q that may have no items matches sep alone.
 func (q *Quant) SepTrailing(sep Node) *Quant {
 	r := *q
 	r.sep, r.trailing = sep, true
@@ -1358,7 +1365,7 @@ func (q *Quant) iter(st *state, pos int, c *capList, e env, count int, k cont) b
 		if count < q.min {
 			return false
 		}
-		if q.trailing && count > 0 && step(q.sep, st, pos, c, e, k) {
+		if q.trailing && step(q.sep, st, pos, c, e, k) {
 			return true
 		}
 		return k(pos, c)

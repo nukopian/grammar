@@ -45,6 +45,19 @@ release's entry when `main` is moved to it and tagged
   match. **A capture can be there that wasn't:** it's defined, so an `Or` after
   it does nothing. `<a>*` and `<a>+` still stop at an empty match, where Raku
   loops for ever.
+- **Three things about repeats now follow Raku:**
+  - `a* %% ','` matches a separator alone, as do `a? %% ','` and
+    `a ** 0..3 %% ','`. **A grammar can match more text.**
+  - A count's captures are a list, however few it allows. **`<a> ** 0..1` and
+    `<a> ** 1` now give a list,** where they gave one capture, as `<a>?` still
+    does. So does `Repeat(n, 0, 1)`, where `Opt(n)` doesn't.
+  - A frugal count is written `a **? 0..2`, and a possessive one `a **: 0..2`.
+    **`a ** 0..2?` is an error,** as in Raku, which gives the new spelling.
+- **A lookbehind misses nothing after one item:** `<?after x a? %% [ ','+ ]>`
+  took the separator for no wider than the item, so it could fail to look back
+  far enough.
+- **Another fault of Rakudo's is listed as a difference:** `a*? % ','` doesn't
+  match "a" there, and matches ",a".
 - **Another difference from Raku is listed,** which was there all along:
   `[ a+ ]: ab` doesn't match "aab", as a `:` after a bracket keeps what the
   bracket matched, as Raku's design says. Rakudo can still go back into it,

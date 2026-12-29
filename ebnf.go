@@ -407,25 +407,31 @@ func (p *ebnf) repeat(n *Quant) (string, int) {
 	if n.max == 0 {
 		return note(rakuText(n)), joined
 	}
-	if n.sep != nil && n.max != 1 {
+	if n.sep != nil && (n.max != 1 || n.trailing) {
 		sep, level := p.write(n.sep)
 		if level == loosest {
 			sep, level = brackets(sep), single
 		}
-		s := item + " ( " + join(sep, item) + " )*"
-		if n.trailing && sep != "" {
-			if level != single {
-				sep = brackets(sep)
-			}
-			s += " " + sep + "?"
+		s, whole := item, single
+		if n.max != 1 {
+			s, whole = item+" ( "+join(sep, item)+" )*", joined
 		}
 		if n.min > 1 || n.max > 1 {
 			s += " " + count
 		}
 		if n.min == 0 {
-			return brackets(s) + "?", repeated
+			if whole != single {
+				s = brackets(s)
+			}
+			s, whole = s+"?", repeated
 		}
-		return s, joined
+		if n.trailing && sep != "" { // which can come alone
+			if level != single {
+				sep = brackets(sep)
+			}
+			s, whole = s+" "+sep+"?", joined
+		}
+		return s, whole
 	}
 	switch {
 	case n.min == 0 && n.max == 1:
@@ -757,23 +763,23 @@ func paramText(params []param) string {
 
 // rakuCount is n's quantifier: +, ** 2..5 % ','.
 func rakuCount(n *Quant) string {
-	var s string
-	switch {
-	case n.min == 0 && n.max == 1:
-		s = "?"
-	case n.min == 0 && n.max < 0:
-		s = "*"
-	case n.min == 1 && n.max < 0:
-		s = "+"
-	case n.max < 0:
-		s = fmt.Sprintf(" ** %d..*", n.min)
-	case n.min == n.max:
-		s = fmt.Sprintf(" ** %d", n.min)
-	default:
-		s = fmt.Sprintf(" ** %d..%d", n.min, n.max)
-	}
+	var s, frugal string
 	if n.frugal {
-		s += "?"
+		frugal = "?"
+	}
+	switch {
+	case n.counted && n.max < 0:
+		s = fmt.Sprintf(" **%s %d..*", frugal, n.min)
+	case n.counted && n.min == n.max:
+		s = fmt.Sprintf(" **%s %d", frugal, n.min)
+	case n.counted:
+		s = fmt.Sprintf(" **%s %d..%d", frugal, n.min, n.max)
+	case n.min == 0 && n.max == 1:
+		s = "?" + frugal
+	case n.min == 0 && n.max < 0:
+		s = "*" + frugal
+	default:
+		s = "+" + frugal
 	}
 	if n.sep != nil {
 		s += " %"

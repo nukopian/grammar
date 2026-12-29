@@ -349,12 +349,12 @@ possible](HOWTO.md#as-few-as-possible).
 | `x?` | `Opt(x)` | x, or nothing |
 | `x*` | `Star(x)` | any number of x, or none |
 | `x+` | `Plus(x)` | one x or more |
-| `x ** 3` | `Repeat(x, 3, 3)` | exactly three |
+| `x ** 3` | `Repeat(x, 3, 3)` | exactly three. A capture in a count is always a list, so `<a> ** 0..1` gives a list where `<a>?` doesn't |
 | `x ** 2..5` | `Repeat(x, 2, 5)` | from two to five |
 | `x ** 2..*` | `Repeat(x, 2, -1)` | two or more |
 | `x+ % ','` | `Plus(x).Sep(Lit(","))` | x, with a comma between each and the next |
-| `x+ %% ','` | `Plus(x).SepTrailing(Lit(","))` | the same, and a comma at the end if there is one |
-| `x*?`, `x+?` | `Star(x).Frugal()` | as few as will do |
+| `x+ %% ','` | `Plus(x).SepTrailing(Lit(","))` | the same, and a comma at the end if there is one. With `x* %% ','`, where there may be no x, it can be a comma alone |
+| `x*?`, `x+?`, `x **? 2..5` | `Star(x).Frugal()` | as few as will do. A count has its `?` before the numbers, and its `:` too |
 | `x+:`, `x:` | `Ratchet(Plus(x), true)` | the same as without the `:`, but never giving any back |
 
 `:` matters only in a `regex`, as a token never gives anything back:
@@ -2804,6 +2804,7 @@ why it can't be run in Raku.
 | **A word list is part of a branch's prefix,** as long as the phrase it matches, so `[ @short \| @long ]` takes the longer phrase whichever list it's in. In Raku, an array ends the prefix, so the first list that matches wins. | Two lists that share a start, in one alternation, with the shorter phrase's first. Put the longer's first, and the grammar runs in both. | — | by design | — |
 | **An alternation straight after `~` picks by longest prefix too,** as any other does. Rakudo 2025.11 takes the first branch that matches there, as if it were `\|\|`, so `'(' ~ ')' [ a \| ab ]` doesn't match "(ab)". | An alternation between brackets, as in `'(' ~ ')' [ … ]`, with a shorter branch before a longer. Give it a rule of its own, and the grammar runs in both. | — | by design | — |
 | **A quantifier in a `rule` or a `token` never gives anything back.** Rakudo 2025.11 lets one that has a space after it in a `rule` backtrack, so `rule { .* x }` matches "a x", and one with `%%` in either, so `token { [ a ]+ %% b a }` matches "aba". With no space or `%%`, it gives nothing back there either. | A `rule` with a repeat that can match what comes after it, as in `rule { [ <word> ]+ manager }`: Raku matches "senior sales manager", and this doesn't. Say what the repeat must stop at, `[ <!before manager> <word> ]+ manager`, and the grammar runs in both; or use a `regex`, with `:s` for its spaces. | Match such a quantifier as a `regex` would. Every `rule` would pay for it, and one that fails could take far longer to. | by design | 2 |
+| **A frugal list that may be empty matches its first item,** so `a*? % ','` matches "a" and "a,a" whole. Rakudo 2025.11 wants a separator before the first item, so it refuses both, and matches ",a". That's a fault: `a+? % ','`, which must have an item, doesn't do it. | A repeat with a separator that's frugal and may have no items: `*?`, `??` or `**? 0..3`. Write `[ a+? % ',' ]??`, and the grammar runs in both. | — | by design | — |
 | **Actions run after the whole match succeeds,** innermost first, but for the matches a code assertion reads, whose actions run when it reads them, which may be on a path the parse then abandons. Raku runs each as its rule matches, including for every match it later backtracks out of. | Only for actions with side effects, such as counting or logging. | Run actions in `call`'s `finish`, keeping their values on the `mnode`. Running after is easier to reason about, so keep it unless something needs the other. | by design | 2 |
 | **A code assertion calls a Go function by name,** `<?{ name($/) }>` or, with values, `<?{ name($/, $max) }>`, passed to `Compile` as an `Assertion` or an `AssertionWith`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A call with too few arguments, or too many, is an error,** when the grammar compiles. Raku fails only if the rule is called. | Never for calls that suit the rule. | — | by design | — |

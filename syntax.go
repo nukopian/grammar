@@ -779,8 +779,18 @@ func (p *parser) quantifier(atom Node) (Node, bool) {
 		atom = Seq(atom, Silent("ws"))
 	}
 	var q *Quant
+	var mode rune // of a count: ? for frugal, : for possessive, ! for greedy, as it is anyway
 	switch {
 	case p.eat("**"):
+		p.ws()
+		switch { // Raku has these before the count
+		case p.eat("?"):
+			mode = '?'
+		case p.eat("!"):
+			mode = '!'
+		case p.eat(":"):
+			mode = ':'
+		}
 		p.ws()
 		lo := p.number()
 		hi := lo
@@ -794,6 +804,11 @@ func (p *parser) quantifier(atom Node) (Node, bool) {
 		if hi >= 0 && hi < lo {
 			p.fail("empty range %d..%d can't be a quantifier", lo, hi)
 		}
+		for _, late := range []string{"?", "!", ":"} {
+			if p.peek(late) {
+				p.fail("%s goes before a count, as in **%s 0..2", late, late)
+			}
+		}
 		q = Repeat(atom, lo, hi)
 	case p.eat("?"):
 		q = Opt(atom)
@@ -802,9 +817,9 @@ func (p *parser) quantifier(atom Node) (Node, bool) {
 	case p.eat("+"):
 		q = Plus(atom)
 	}
-	frugal := p.eat("?")
-	possessive := !frugal && p.eat(":")
-	if !frugal && !possessive {
+	frugal := mode == '?' || !q.counted && p.eat("?")
+	possessive := mode == ':' || !frugal && !q.counted && p.eat(":")
+	if !frugal && !possessive && !q.counted {
 		p.eat("!") // explicitly greedy, as it is anyway
 	}
 	spaced = p.space()

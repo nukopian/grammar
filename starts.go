@@ -243,7 +243,7 @@ func (f *startFinder) add(n Node, ci bool, s *starts) bool {
 	case *Quant:
 		itemEmpty := f.add(n.item, ci, s)
 		sepEmpty := true
-		if itemEmpty && n.sep != nil {
+		if n.sep != nil && (itemEmpty || n.sepFirst()) {
 			sepEmpty = f.add(n.sep, ci, s)
 		}
 		return n.min == 0 || itemEmpty && (n.min <= 1 || sepEmpty)

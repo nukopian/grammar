@@ -145,6 +145,22 @@ say ~G.parse('y')`,
 		prints: "false false true",
 	},
 	{
+		row:        "A frugal list that may be empty matches its first item,",
+		raku:       "say (<a a,a ,a>.map({ so $_ ~~ /^ a*? % ',' $/ }), <a a,a ,a>.map({ so $_ ~~ /^ [ a+? % ',' ]?? $/ }))",
+		rakuPrints: "((False False True) (True True False))",
+		grammar: func() string {
+			var out []bool
+			for _, body := range []string{"a*? % ','", "[ a+? % ',' ]??"} {
+				g := grammar.MustCompile("grammar G { regex TOP { " + body + " } }")
+				for _, text := range []string{"a", "a,a", ",a"} {
+					out = append(out, g.Parse(text).Defined())
+				}
+			}
+			return fmt.Sprint(out)
+		},
+		prints: "[true true false true true false]",
+	},
+	{
 		row: "Actions run after the whole match succeeds,",
 		raku: `my $n = 0; class A { method num($/) { $n++ } }
 grammar G { token TOP { <num> x || <num> y }; token num { \d+ } }

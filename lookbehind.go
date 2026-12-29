@@ -130,7 +130,7 @@ func (g *Grammar) width(n Node, calling map[string]bool) (lo, hi int) {
 			sl, sh = g.width(n.sep, calling)
 		}
 		lo = n.min*il + max(n.min-1, 0)*sl
-		if n.max < 0 || ih < 0 || n.sep != nil && sh < 0 && n.max > 1 {
+		if n.max < 0 || ih < 0 || n.sep != nil && sh < 0 && (n.max > 1 || n.trailing) {
 			return lo, -1
 		}
 		seps := max(n.max-1, 0)

@@ -487,7 +487,7 @@ func leftCalls(n Node, empty map[string]bool, out []string) []string {
 		}
 	case *Quant:
 		out = leftCalls(n.item, empty, out)
-		if n.sep != nil && canBeEmpty(n.item, empty) {
+		if n.sep != nil && (n.sepFirst() || canBeEmpty(n.item, empty)) {
 			out = leftCalls(n.sep, empty, out)
 		}
 	default:
@@ -1550,7 +1550,7 @@ func (sc *scope) count(n Node, next int) (map[string]int, int) {
 			m, next = sc.count(c, next)
 			add(m)
 		}
-		if n.max != 1 {
+		if n.max != 1 || n.counted {
 			for k := range out {
 				out[k] = 2
 			}
