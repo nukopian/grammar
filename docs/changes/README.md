@@ -80,11 +80,11 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [Start a grammar from EBNF](2026-0055-start-a-grammar-from-ebnf.md)
-  (roadmap 2026-0055), unreleased
+  (roadmap 2026-0055), shipped in v0.11.0
 - [Print a grammar as EBNF](2026-0053-print-a-grammar-as-ebnf.md)
-  (roadmap 2026-0053), unreleased
+  (roadmap 2026-0053), shipped in v0.11.0
 - [Every way a pattern can match](2026-0054-every-way-a-pattern-can-match.md)
-  (roadmap 2026-0054), unreleased
+  (roadmap 2026-0054), shipped in v0.11.0
 - [A search skips to its next start sooner](2026-0051-a-search-skips-to-its-next-start.md)
   (roadmap 2026-0051), shipped in v0.10.2
 - [Structured parsing against Participle](2026-0050-structured-parsing-against-participle.md)

@@ -1,6 +1,6 @@
 # 2026-0053. Print a grammar as EBNF
 
-**Status:** unreleased
+**Status:** shipped in v0.11.0
 
 **Decisions:** D1 settled: the W3C's EBNF. D2 settled: `EBNF()`, `TOP` first
 and then in order of use. D3 settled: a `rule`'s spaces are left out, with a

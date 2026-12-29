@@ -1,6 +1,6 @@
 # 2026-0055. Start a grammar from EBNF
 
-**Status:** unreleased
+**Status:** shipped in v0.11.0
 
 **Decisions:** D1 settled: it writes source to edit, not a grammar. D2
 settled: `FromEBNF(name, ebnf string) (string, error)`. D3 settled: the W3C's

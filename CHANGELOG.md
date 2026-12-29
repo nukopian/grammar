@@ -11,6 +11,12 @@ release's entry when `main` is moved to it and tagged
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.11.0 (2026-12-29)
+
+Grammars to and from EBNF, every way of matching, and repeats that follow Raku
+
 - **`FindAll` can find every way of matching,** not only the first from each
   place, with the option `Exhaustive`, as Raku's `:ex` does: with
   `regex { a+ }`, "aaa" gives "aaa", "aa" and "a" from the start, then "aa"

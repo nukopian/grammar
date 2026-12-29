@@ -1,6 +1,6 @@
 # 2026-0054. Every way a pattern can match
 
-**Status:** unreleased
+**Status:** shipped in v0.11.0
 
 **Decisions:** D1 settled: `Exhaustive()`, for `FindAll`, `FindAllNative` and
 `FindAllErr`. D2 settled: matches of the same text are all kept. D3 settled:
