@@ -13,7 +13,9 @@ Each item in Now, Next and Later names what it serves:
 - **speed:** parsing and searching at high volumes;
 - **handing on:** taking a grammar that has settled to other tools;
 - **learning:** picking grammar up from scratch, with every example
-  tested, so that the documents can be trusted.
+  tested, so that the documents can be trusted;
+- **design:** knowing what grammar's parts are and why, so that a change
+  can be held against it.
 
 Items come in four groups, the most useful first in each:
 
@@ -34,7 +36,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0058.
+commits is 2026-0007. Last id: 2026-0060.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -54,11 +56,36 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
+### 2026-0059. A design page that can't go out of date
+
+**Serves:** design
+
+**Size:** M (3)
+
+What grammar's parts are, what depends on what, and what's been decided, on
+one page, `docs/DESIGN.md`, with a diagram drawn from the code. A test fails
+when any of it stops being true
+([record](docs/changes/2026-0059-a-design-page-that-cant-go-out-of-date.md)).
 
 ## Next
 
-Nothing yet.
+### 2026-0060. A parse and the main concepts, drawn
+
+**Serves:** design
+
+**Size:** M (3)
+
+**Depends on:** 2026-0059
+
+**What:** two more diagrams for the design page: a text's way from `Parse` to
+a match, and the main concepts, such as a rule, a node, a capture and a match,
+with how they relate.
+
+**Why:** the first diagram shows how the files depend on each other, which says
+little to someone who wants to know how a parse works.
+
+**Done when:** both are on the page, every name in them is checked against the
+code, and the order of the first is checked by a real parse.
 
 ## Later
 
