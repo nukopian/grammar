@@ -198,7 +198,8 @@ the results with it on and off.
 
 ### Where things are
 
-How the package is put together:
+How the main files work. For every file, the part of grammar it belongs to and
+what it depends on, see [Design](DESIGN.md#the-parts):
 
 - **[node.go](../node.go)** has the matcher: one type per kind of node, each
   with a `match` method. Matching is continuation-passing: a node calls
@@ -255,7 +256,7 @@ only start at a `£`, so a search for pay in a 4 KB posting skips almost
 everything, and takes about 17 µs (`BenchmarkFindAll`); trying the grammar
 at every position took 1.6 ms. The characters are kept as a table of the
 ASCII ones as well, worked out once, so most positions are a lookup
-(`startsTable`; `TestStartsTableChangesNothing` checks the table says
+(`starts.table`; `TestStartsTableChangesNothing` checks the table says
 what the starts do). A search goes from one start to the next in a single
 loop, the scan's `next`, with no call for each character, and where a match
 can start with only one character, it compares with that (roadmap 2026-0051;

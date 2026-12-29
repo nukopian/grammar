@@ -17,8 +17,8 @@ import (
 // skipped. The working out is cautious: where it can't tell, as with a rule
 // that can match nothing, it skips nothing.
 
-// skipStarts turns the skipping off, so tests can check that it changes no
-// results.
+// skipStarts has a search pass over places where no match can start. Tests
+// turn it off to check that it changes no results.
 var skipStarts = true
 
 // starts are the characters a match can start with, or more: any, or a
@@ -40,10 +40,6 @@ type starts struct {
 	one rune
 }
 
-// startsTable turns on starts' table of ASCII characters, so tests can
-// check that it changes no results.
-var startsTable = true
-
 // has reports whether a match can start with r, as far as the characters
 // say. A regex in res can start a match where has says no: ask a scan.
 func (s *starts) has(r rune) bool {
@@ -57,9 +53,6 @@ func (s *starts) has(r rune) bool {
 // which asks at every position, mostly looks it up instead of asking each
 // pred. s mustn't change after.
 func (s *starts) table() {
-	if !startsTable {
-		return
-	}
 	for r := rune(0); r < 128; r++ {
 		if s.has(r) {
 			s.ascii[r>>6] |= 1 << (r & 63)

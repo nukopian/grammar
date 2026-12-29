@@ -428,11 +428,11 @@ func step(n Node, st *state, pos int, c *capList, e env, k cont) bool {
 	return ok
 }
 
-// fastPaths turns on the matcher's fast paths, which skip machinery that
-// can't change the result: committing to an atom that matches only one way
-// (oneWay), a greedy repeat as a loop (loop), once's results in slots on
-// the state, and seq stepping over atoms in a loop. Tests turn it off to check that the fast paths change nothing,
-// as skipStarts does for Find.
+// fastPaths has the matcher skip machinery that can't change the result. That's
+// committing to an atom that matches only one way (oneWay), a greedy repeat as
+// a loop (loop), once's results in slots on the state, and seq stepping over
+// atoms in a loop. Tests turn it off to check that the fast paths change
+// nothing, as skipStarts does for Find.
 var fastPaths = true
 
 // oneWay reports whether n calls its continuation at most once, at the one
@@ -1697,8 +1697,8 @@ func (st *state) apart(q *Quant, before, after *capList) bool {
 	return !countEmpties || st.ways != nil || before != after && st.reads(q)
 }
 
-// countEmpties turns on counting a limited repeat's empty items rather than
-// trying each; see emptied. Tests turn it off to check that it changes nothing.
+// countEmpties has a limited repeat count its empty items rather than try
+// each. See emptied. Tests turn it off to check that it changes nothing.
 var countEmpties = true
 
 // reads reports whether anything in the state's grammar can depend on what q

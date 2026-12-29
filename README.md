@@ -169,6 +169,10 @@ recipes that use every function and method, each run as a test, see the
   what's not done yet. If you know regexes, start with
   [What you might assume](docs/REFERENCE.md#what-you-might-assume): a
   grammar looks like a regex, but doesn't always behave like one.
+- [Design](docs/DESIGN.md): what grammar's parts are, what depends on
+  what, and what's been decided and why, for anyone changing or reviewing
+  it. Its diagram is drawn from the code, and a test fails when the page is
+  out of date.
 - [The process](https://github.com/nukopian/claude-practice/blob/main/thoughts/PROCESS.md): how `grammar` and
   [`scalar`](https://github.com/nukopian/scalar) were made, as a
   partnership with Claude in which judgement stayed with Iain.

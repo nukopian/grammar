@@ -20,8 +20,9 @@ import (
 // terminal or a repeat that may match nothing, there are none, as for
 // needs of characters.
 
-// skipPhrases turns rejecting by phrase needs off, so tests can check that
-// it changes no results.
+// skipPhrases has a search reject a text without any phrase of a word list
+// that every match needs. Tests turn it off to check that it changes no
+// results.
 var skipPhrases = true
 
 // maxPhrases is the most strings a set of phrase needs keeps: past it, a

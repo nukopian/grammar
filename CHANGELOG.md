@@ -25,7 +25,15 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-Nothing yet.
+- Docs: a [design page](docs/DESIGN.md) has grammar's parts, a diagram of what
+  depends on what, and what's been decided and why, including where grammar
+  doesn't follow Rakudo. A test writes the diagram from the code, and fails when
+  anything on the page is no longer so (roadmap 2026-0059;
+  [record](docs/changes/2026-0059-a-design-page-that-cant-go-out-of-date.md)).
+
+### Upgrading
+
+Nothing to do.
 
 ## v0.11.0 (2026-12-29)
 

@@ -28,8 +28,8 @@ import (
 // reaches a call to it: Rakudo adds them all at the start, which doubles
 // them at each level of rules that call another twice.
 
-// prefixTables turns on keeping what's worked out about a text's characters
-// for the next, as a table of the automaton's states; see ranker. Tests
+// prefixTables has an alternation keep the order it works out for some text,
+// to use again, as a table of the automaton's states. See ranker. Tests
 // turn it off, so that ranker.follow works out every order afresh, to check
 // that the tables change no results.
 var prefixTables = true

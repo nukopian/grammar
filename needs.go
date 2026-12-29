@@ -14,8 +14,8 @@ import "unicode/utf8"
 // a regex terminal or a rule that can match nothing, there are no needs, and
 // every position is tried as before.
 
-// skipNeeds turns the rejecting off, so tests can check that it changes no
-// results.
+// skipNeeds has a search reject a text without a character that every match
+// needs. Tests turn it off to check that it changes no results.
 var skipNeeds = true
 
 // needFinder works out needs, each rule's once: nil for a rule that needs

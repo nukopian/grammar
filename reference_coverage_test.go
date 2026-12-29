@@ -324,11 +324,11 @@ func anchors(t *testing.T, path string) map[string]bool {
 	return out
 }
 
-// What the reference and MAINTAINING.md link to, and the tests they name,
+// What the reference, MAINTAINING.md and DESIGN.md link to, and the tests they name,
 // exist: MAINTAINING has the matcher's history, which names many.
 func TestReferenceResolves(t *testing.T) {
 	funcs := testFuncs(t)
-	for _, doc := range []string{referencePath, "docs/MAINTAINING.md"} {
+	for _, doc := range []string{referencePath, "docs/MAINTAINING.md", designPath} {
 		b, err := os.ReadFile(doc)
 		if err != nil {
 			t.Fatal(err)

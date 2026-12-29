@@ -1,6 +1,6 @@
 # 2026-0059. A design page that can't go out of date
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: three kinds of statement, each with what keeps it
 true. D2 settled: a page of its own, `docs/DESIGN.md`. D3 settled: Mermaid,
@@ -9,6 +9,8 @@ drawn from the code. D4 settled: Raku decides, but it can be wrong.
 **Origin:** roadmap 2026-0059
 
 **Started:** 2026-12-29, from dc5341b
+
+**Finished:** 2026-12-29
 
 ## Decisions
 
@@ -61,3 +63,27 @@ ever complained.
 **Done when:** the page is there, each check has been seen to fail when it
 should, and a change to the code's structure can't pass the tests without the
 page changing too.
+
+## What happened
+
+- **Outcome:** done as planned. `docs/DESIGN.md` has eight parts, a diagram and
+  a table of files written from the code, two rules and four decisions.
+  `TestDesignChecksNotice` keeps the planted bugs: a file that joins the tangle
+  or leaves it, a new use of one file by another, a switch no test turns off, a
+  file in no part or in two, and a decision with no date, or held by a test that
+  doesn't exist.
+- **Changes from the plan:** the speed switches were added, as a table and a
+  rule, and so was a list of where the differences from Raku are with what
+  Rakudo 2025.11 does, taken from the reference, so that D4's exceptions are
+  easy to find. The page also says where the evidence is, for a reviewer from
+  outside, and links to each wash-up's record. Iain asked for that while it was
+  being built.
+- **Found on the way:** `startsTable`, one of ten speed switches, was never
+  turned off by a test, though its comment said that it was. What it guards is
+  tested another way, by `TestStartsTableChangesNothing`, so the switch was
+  taken out. No result changes.
+- **Not covered:** whether a part's description is a good one, and whether what's
+  in a part belongs there. A test knows only that each file is in one. Nor does
+  a test see a use that goes through an interface or a function value: it counts
+  against the file that declares the type.
+- **What's left:** 2026-0060, a parse and the main concepts, drawn.

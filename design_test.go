@@ -1,0 +1,529 @@
+package grammar_test
+
+import (
+	"fmt"
+	"go/ast"
+	"go/importer"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// docs/DESIGN.md says only what something here keeps true. What's between a
+// pair of <!-- design:name --> markers is written from the code: after
+// changing how the files fit together, rewrite it with
+//
+//	go test -run TestDesign -update
+//
+// and read what changed, as it's the design that did.
+const designPath = "docs/DESIGN.md"
+
+// tangled are the files that each depend on all the others here, directly or
+// not. The list only shrinks: a file that leaves it comes off, and none is
+// added. Give the new code a place that doesn't need the rest instead.
+var tangled = []string{
+	"assert.go", "caps.go", "grammar.go", "lines.go", "lookbehind.go", "match.go", "needs.go", "node.go", "params.go",
+	"patterns.go", "phrases.go", "prefix.go", "starts.go", "syntax.go", "trace.go", "vars.go", "words.go",
+}
+
+// packageSource is the package without its tests: what each file uses that another
+// declares, by file, and its speed switches.
+type packageSource struct {
+	files    []string
+	uses     map[string]map[string]bool
+	switches []speedSwitch
+}
+
+// speedSwitch is a package variable that's true, and that tests turn off.
+type speedSwitch struct{ name, file, does string }
+
+// readSource type-checks the package's source, from the files named if any
+// are given in place of what's on disk.
+func readSource(t *testing.T, instead map[string]string) packageSource {
+	t.Helper()
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := packageSource{uses: map[string]map[string]bool{}}
+	fset := token.NewFileSet()
+	var parsed []*ast.File
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		var text any
+		if s, ok := instead[path]; ok {
+			text = s
+		}
+		f, err := parser.ParseFile(fset, path, text, parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src.files = append(src.files, path)
+		src.uses[path] = map[string]bool{}
+		parsed = append(parsed, f)
+	}
+	info := &types.Info{Uses: map[*ast.Ident]types.Object{}}
+	conf := types.Config{Importer: importer.ForCompiler(fset, "source", nil)}
+	pkg, err := conf.Check("grammar", fset, parsed, info)
+	if err != nil {
+		t.Fatal(err) // without every type, a use could be missed
+	}
+	for id, obj := range info.Uses {
+		if obj.Pkg() != pkg {
+			continue
+		}
+		from, to := fset.Position(id.Pos()).Filename, fset.Position(obj.Pos()).Filename
+		if from != to {
+			src.uses[from][to] = true
+		}
+	}
+	for _, f := range parsed {
+		for _, d := range f.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok || g.Tok != token.VAR {
+				continue
+			}
+			for _, spec := range g.Specs {
+				v := spec.(*ast.ValueSpec)
+				if len(v.Names) != 1 || len(v.Values) != 1 {
+					continue
+				}
+				if val, ok := v.Values[0].(*ast.Ident); !ok || val.Name != "true" {
+					continue
+				}
+				name := v.Names[0].Name
+				does, _, _ := strings.Cut(strings.Join(strings.Fields(g.Doc.Text()), " "), ". ")
+				src.switches = append(src.switches, speedSwitch{name, fset.Position(v.Pos()).Filename, strings.TrimPrefix(does, name+" ")})
+			}
+		}
+	}
+	return src
+}
+
+// reach is every file that file uses, directly or not.
+func (s packageSource) reach(file string) map[string]bool {
+	seen, todo := map[string]bool{}, []string{file}
+	for len(todo) > 0 {
+		f := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		for to := range s.uses[f] {
+			if !seen[to] {
+				seen[to] = true
+				todo = append(todo, to)
+			}
+		}
+	}
+	return seen
+}
+
+// knots are the groups of files that each depend on all the others in the
+// group, in order.
+func (s packageSource) knots() [][]string {
+	reach := map[string]map[string]bool{}
+	for _, f := range s.files {
+		reach[f] = s.reach(f)
+	}
+	var out [][]string
+	done := map[string]bool{}
+	for _, f := range s.files {
+		if done[f] {
+			continue
+		}
+		var knot []string
+		for _, g := range s.files {
+			if reach[f][g] && reach[g][f] {
+				knot = append(knot, g)
+				done[g] = true
+			}
+		}
+		if len(knot) > 0 {
+			out = append(out, knot)
+		}
+	}
+	return out
+}
+
+// part is a row of the page's table of parts.
+type part struct {
+	name  string
+	files []string
+}
+
+var goFile = regexp.MustCompile("`(\\w+\\.go)`")
+
+// designParts reads the table of parts, whose rows are a name in bold, what
+// belongs in it, and its files.
+func designParts(doc string) []part {
+	var out []part
+	_, section, _ := strings.Cut(doc, "\n## The parts\n")
+	section, _, _ = strings.Cut(section, "\n## ")
+	for _, line := range strings.Split(section, "\n") {
+		cells := strings.Split(line, "|")
+		if len(cells) != 5 || !strings.HasPrefix(strings.TrimSpace(cells[1]), "**") {
+			continue
+		}
+		p := part{name: strings.Trim(strings.TrimSpace(cells[1]), "*")}
+		for _, m := range goFile.FindAllStringSubmatch(cells[3], -1) {
+			p.files = append(p.files, m[1])
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// checkParts says which files aren't in exactly one part, or don't exist.
+func checkParts(parts []part, files []string) error {
+	in := map[string]string{}
+	for _, p := range parts {
+		for _, f := range p.files {
+			if !slices.Contains(files, f) {
+				return fmt.Errorf("%s has %s, which isn't one of the package's files", p.name, f)
+			}
+			if in[f] != "" {
+				return fmt.Errorf("%s is in %s and in %s", f, in[f], p.name)
+			}
+			in[f] = p.name
+		}
+	}
+	for _, f := range files {
+		if in[f] == "" {
+			return fmt.Errorf("%s isn't in any part: say in %s where it belongs", f, designPath)
+		}
+	}
+	return nil
+}
+
+// partsDiagram draws which part uses which, in Mermaid: a line with an arrow
+// at each end is two parts that use each other.
+func partsDiagram(parts []part, src packageSource) string {
+	of := map[string]int{}
+	for i, p := range parts {
+		for _, f := range p.files {
+			of[f] = i
+		}
+	}
+	uses := map[[2]int]bool{}
+	for from, tos := range src.uses {
+		for to := range tos {
+			if of[from] != of[to] {
+				uses[[2]int{of[from], of[to]}] = true
+			}
+		}
+	}
+	var b strings.Builder
+	b.WriteString("```mermaid\nflowchart TD\n")
+	for i, p := range parts {
+		fmt.Fprintf(&b, "  p%d[\"%s\"]\n", i, p.name)
+	}
+	for i := range parts {
+		for j := range parts {
+			switch {
+			case uses[[2]int{i, j}] && uses[[2]int{j, i}]:
+				if i < j {
+					fmt.Fprintf(&b, "  p%d <--> p%d\n", i, j)
+				}
+			case uses[[2]int{i, j}]:
+				fmt.Fprintf(&b, "  p%d --> p%d\n", i, j)
+			}
+		}
+	}
+	b.WriteString("```")
+	return b.String()
+}
+
+func codeList(names []string) string {
+	if len(names) == 0 {
+		return "nothing"
+	}
+	return "`" + strings.Join(names, "`, `") + "`"
+}
+
+func filesTable(src packageSource) string {
+	var b strings.Builder
+	b.WriteString("| File | Uses |\n|---|---|\n")
+	for _, f := range src.files {
+		fmt.Fprintf(&b, "| `%s` | %s |\n", f, codeList(slices.Sorted(maps.Keys(src.uses[f]))))
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func knotsText(src packageSource) string {
+	var out []string
+	for _, k := range src.knots() {
+		out = append(out, fmt.Sprintf("%d of the %d files: %s.", len(k), len(src.files), codeList(k)))
+	}
+	if out == nil {
+		return "None."
+	}
+	return strings.Join(out, "\n\n")
+}
+
+func switchesTable(src packageSource) string {
+	var b strings.Builder
+	b.WriteString("| Switch | In | What it does |\n|---|---|---|\n")
+	for _, s := range src.switches {
+		fmt.Fprintf(&b, "| `%s` | `%s` | %s |\n", s.name, s.file, s.does)
+	}
+	return strings.TrimSpace(b.String())
+}
+
+var rowLead = regexp.MustCompile(`^\| \*\*(.+?)\*\*(.*?[^\\])\|`)
+
+// rakudoDiffers lists the reference's differences whose rows say what Rakudo
+// 2025.11 does: those where the build is what grammar doesn't follow, rather
+// than something grammar hasn't, or does its own way.
+func rakudoDiffers(t *testing.T, reference string) string {
+	t.Helper()
+	_, section, ok := strings.Cut(reference, "\n## Differences from Raku\n")
+	if !ok {
+		t.Fatal("the reference has no Differences from Raku")
+	}
+	section, _, _ = strings.Cut(section, "\n### ")
+	var out []string
+	for _, line := range strings.Split(section, "\n") {
+		if m := rowLead.FindStringSubmatch(line); m != nil && strings.Contains(m[2], "Rakudo 2025.11") {
+			out = append(out, "- "+strings.TrimRight(m[1], ",.")+".")
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// washUps links to the records of the wash-ups, newest first.
+func washUps(t *testing.T) string {
+	t.Helper()
+	paths, err := filepath.Glob("docs/changes/*-wash-up-*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(paths)
+	slices.Reverse(paths)
+	var out []string
+	for _, path := range paths {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		title, _, _ := strings.Cut(strings.TrimPrefix(string(b), "# "), "\n")
+		out = append(out, "- ["+title+"](changes/"+filepath.Base(path)+")")
+	}
+	return strings.Join(out, "\n")
+}
+
+// TestDesign: docs/DESIGN.md's generated parts are what the code gives, every
+// file is in one part of the design, and every decision says when it was made
+// and what holds it.
+func TestDesign(t *testing.T) {
+	read := func(path string) string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	doc, src := read(designPath), readSource(t, nil)
+	parts := designParts(doc)
+	if err := checkParts(parts, src.files); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDecisions(doc, testFuncs(t)); err != nil {
+		t.Error(err)
+	}
+	got := doc
+	for _, g := range []struct{ name, text string }{
+		{"parts", partsDiagram(parts, src)},
+		{"files", filesTable(src)},
+		{"tangled", knotsText(src)},
+		{"switches", switchesTable(src)},
+		{"rakudo", rakudoDiffers(t, read(referencePath))},
+		{"washups", washUps(t)},
+	} {
+		open, end := "<!-- design:"+g.name+" -->\n", "\n<!-- /design:"+g.name+" -->"
+		before, rest, ok := strings.Cut(got, open)
+		_, after, ok2 := strings.Cut(rest, end)
+		if !ok || !ok2 {
+			t.Fatalf("%s has no %s block", designPath, g.name)
+		}
+		got = before + open + g.text + end + after
+	}
+	if got == doc {
+		return
+	}
+	if updating() {
+		if err := os.WriteFile(designPath, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Errorf("%s isn't what the code gives now: if the change to the design is meant, run go test -run TestDesign -update, and read what changed", designPath)
+}
+
+// checkDecisions says which decision has no date, or doesn't say what holds
+// it: tests that exist, or that nothing does.
+func checkDecisions(doc string, tests map[string]bool) error {
+	_, section, ok := strings.Cut(doc, "\n## Decisions\n")
+	if !ok {
+		return fmt.Errorf("%s has no Decisions", designPath)
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	decisions := strings.Split(section, "\n### ")[1:]
+	if len(decisions) == 0 {
+		return fmt.Errorf("%s has no decision", designPath)
+	}
+	for _, d := range decisions {
+		name, body, _ := strings.Cut(d, "\n")
+		if !regexp.MustCompile(`(?m)^\*\*Decided:\*\* \d{4}-\d\d-\d\d`).MatchString(body) {
+			return fmt.Errorf("%q doesn't say when it was decided", name)
+		}
+		_, held, ok := strings.Cut(body, "\n**Held by:** ")
+		if !ok {
+			return fmt.Errorf("%q doesn't say what holds it", name)
+		}
+		held, _, _ = strings.Cut(held, "\n\n")
+		names := testName.FindAllString(held, -1)
+		if len(names) == 0 && !strings.HasPrefix(held, "no test") {
+			return fmt.Errorf("%q names no test, nor says that no test holds it", name)
+		}
+		for _, n := range names {
+			if !tests[n] {
+				return fmt.Errorf("%q is held by %s, which doesn't exist", name, n)
+			}
+		}
+	}
+	return nil
+}
+
+// TestDesignRules: the code keeps the rules that DESIGN.md gives.
+func TestDesignRules(t *testing.T) {
+	src := readSource(t, nil)
+	if err := checkTangled(src, tangled); err != nil {
+		t.Error(err)
+	}
+	if err := checkSwitches(src.switches, switchedOff(t)); err != nil {
+		t.Error(err)
+	}
+}
+
+// checkTangled says how the files that depend on each other differ from those
+// listed.
+func checkTangled(src packageSource, listed []string) error {
+	var now []string
+	for _, k := range src.knots() {
+		now = append(now, k...)
+	}
+	for _, f := range now {
+		if !slices.Contains(listed, f) {
+			return fmt.Errorf("%s now depends on a file that depends on it, directly or not: undo that, as the list of such files only shrinks", f)
+		}
+	}
+	for _, f := range listed {
+		if !slices.Contains(now, f) {
+			return fmt.Errorf("%s is no longer tangled with the rest: take it off the list, so that it stays so", f)
+		}
+	}
+	return nil
+}
+
+// switchedOff are the package's variables that a test sets.
+func switchedOff(t *testing.T) map[string]bool {
+	t.Helper()
+	out := map[string]bool{}
+	paths, _ := filepath.Glob("*_test.go")
+	for _, path := range paths {
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if a, ok := n.(*ast.AssignStmt); ok && a.Tok == token.ASSIGN {
+				for _, l := range a.Lhs {
+					if id, ok := l.(*ast.Ident); ok {
+						out[id.Name] = true
+					}
+				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// checkSwitches says which speed switch no test turns off.
+func checkSwitches(switches []speedSwitch, off map[string]bool) error {
+	for _, s := range switches {
+		if !off[s.name] {
+			return fmt.Errorf("no test turns %s off, in %s, so nothing shows that it changes no result", s.name, s.file)
+		}
+		if s.does == "" {
+			return fmt.Errorf("%s, in %s, has no comment to say what it does", s.name, s.file)
+		}
+	}
+	return nil
+}
+
+// TestDesignChecksNotice: each check on the design fails for what it's there
+// to catch, on a change made only here.
+func TestDesignChecksNotice(t *testing.T) {
+	src := readSource(t, nil)
+	lines, err := os.ReadFile("lines.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nfc, err := os.ReadFile("nfc.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// nfc.go uses nothing of the package's, and the matcher uses it.
+	joined := readSource(t, map[string]string{"nfc.go": string(nfc) + "\nvar _ Node = class{}\n"})
+	if checkTangled(joined, tangled) == nil {
+		t.Error("a file that joins the tangle isn't noticed")
+	}
+	if filesTable(joined) == filesTable(src) {
+		t.Error("a new use isn't in the table of files")
+	}
+	if checkTangled(src, append([]string{"nfc.go"}, tangled...)) == nil {
+		t.Error("a file that has left the tangle isn't noticed")
+	}
+	added := readSource(t, map[string]string{"lines.go": string(lines) + "\n// planted is a switch.\nvar planted = true\n"})
+	if checkSwitches(added.switches, switchedOff(t)) == nil {
+		t.Error("a switch that no test turns off isn't noticed")
+	}
+	if checkSwitches(src.switches, switchedOff(t)) != nil || len(src.switches) == 0 {
+		t.Error("the switches there are now fail the check, or weren't found")
+	}
+
+	all := []part{{"A", []string{"a.go", "b.go"}}, {"B", []string{"c.go"}}}
+	if err := checkParts(all, []string{"a.go", "b.go", "c.go"}); err != nil {
+		t.Error(err)
+	}
+	for name, files := range map[string][]string{"a new file": {"a.go", "b.go", "c.go", "d.go"}, "a file that's gone": {"a.go", "b.go"}} {
+		if checkParts(all, files) == nil {
+			t.Errorf("%s isn't noticed", name)
+		}
+	}
+	if checkParts(append(all, part{"C", []string{"a.go"}}), []string{"a.go", "b.go", "c.go"}) == nil {
+		t.Error("a file in two parts isn't noticed")
+	}
+
+	tests := map[string]bool{"TestReal": true}
+	for body, ok := range map[string]bool{
+		"**Decided:** 2026-12-29\n**Held by:** `TestReal`.":                    true,
+		"**Decided:** 2026-12-29\n**Held by:** no test: it's for us to argue.": true,
+		"**Held by:** `TestReal`.":                                             false,
+		"**Decided:** 2026-12-29":                                              false,
+		"**Decided:** 2026-12-29\n**Held by:** good sense.":                    false,
+		"**Decided:** 2026-12-29\n**Held by:** `TestGone`.":                    false,
+	} {
+		if err := checkDecisions("# D\n\n## Decisions\n\n### One\n\n"+body+"\n\nWhy.\n", tests); (err == nil) != ok {
+			t.Errorf("%q: %v", body, err)
+		}
+	}
+}

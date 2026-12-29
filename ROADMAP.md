@@ -56,16 +56,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0059. A design page that can't go out of date
-
-**Serves:** design
-
-**Size:** M (3)
-
-What grammar's parts are, what depends on what, and what's been decided, on
-one page, `docs/DESIGN.md`, with a diagram drawn from the code. A test fails
-when any of it stops being true
-([record](docs/changes/2026-0059-a-design-page-that-cant-go-out-of-date.md)).
+Nothing yet.
 
 ## Next
 
@@ -75,9 +66,7 @@ when any of it stops being true
 
 **Size:** M (3)
 
-**Depends on:** 2026-0059
-
-**What:** two more diagrams for the design page: a text's way from `Parse` to
+**What:** two more diagrams for the [design page](docs/DESIGN.md): a text's way from `Parse` to
 a match, and the main concepts, such as a rule, a node, a capture and a match,
 with how they relate.
 

@@ -29,6 +29,10 @@ measurement shows a real cost.
   under "Differences from Raku" in the reference. Raise any new difference
   with Iain before building it, and document it there, with when it
   matters.
+- **Raku can be wrong, and has been.** Where Iain judges that it is,
+  grammar differs on purpose, and says so plainly: the row gives what each
+  does, when it matters, why, and a command that shows it, and names Rakudo
+  2025.11, so that it's in DESIGN.md's list too.
 - **Check what Raku does before writing an expected output.** Ask it
   directly, such as
   `raku -e 'grammar G { token TOP { a .*? b } }; say G.parse("aab")'`,
@@ -105,7 +109,7 @@ make it honest for everyone else.
   what's in it and when not to use it), `docs/HOWTO.md` (a guided tour
   that builds a pay grammar step by step, recipes, and a regex beside a
   grammar) and `docs/REFERENCE.md` (each feature in depth, what you
-  might assume, testing against Raku, and the gaps), with `CHANGELOG.md` (what each release changed),
+  might assume, testing against Raku, and the gaps), with `docs/DESIGN.md` (its parts, rules and decisions), `CHANGELOG.md` (what each release changed),
   `ROADMAP.md` (what grammar means to do next, and why),
   `docs/changes/` (a record of each planned change: the plan, and what
   happened) and `docs/MAINTAINING.md` (branches, releases, the git
@@ -152,6 +156,15 @@ make it honest for everyone else.
   do yet, when you'd need it, what it would take, and the effort, for a
   future reader with only the package as context. Keep it current: add a
   gap when one's found, and remove it when it's closed.
+- `docs/DESIGN.md` is what the parts are, what depends on what, and what's
+  been decided. **It has to be true, always,** so it says only what
+  something keeps true: a fact written from the code, a rule a test holds,
+  or a decision, dated, with why and what holds it. Anything else is left
+  out, as is what isn't settled. `TestDesign` fails when the code has moved
+  on: `-update` rewrites the page, and the diff is a change to the design,
+  so read it, and say in the commit why. Only Iain's decisions go under
+  Decisions. A change that doesn't fit the page changes the page, or isn't
+  made. Read it before a change to the code's structure or its API.
 - `internal/docref` is a copy of scalar's, kept identical, byte for byte.
   Change it in one repository and copy the change to the other in the
   same session. job-meta has a copy too, but its code has been frozen
@@ -170,7 +183,7 @@ included, and gaps found by reading them have led to real features.
 - **Benchmarks:** `BenchmarkParse`, `BenchmarkFindAll` and the others.
   Reverted ideas and their numbers go in the reference's gaps.
 - **Wash-ups** re-run the Raku differential tests to show nothing else
-  changed.
+  changed, and reread `docs/DESIGN.md`, as the practice asks.
 - **Dogfooding:** grammar is used in jdc-lab's `internal/sections`, and
   was in job-meta's programs until job-meta's code was frozen on
   2026-10-26, at grammar v0.3.0. A fix is checked by reworking jdc-lab's

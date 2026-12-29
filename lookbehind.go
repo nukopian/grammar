@@ -10,8 +10,8 @@ package grammar
 // where its pattern can start, from the characters it can start with, as
 // for <?after <[.!?:]> \s+>. What it matches doesn't change.
 
-// boundLookbehind turns the narrowing off, so tests can check that it
-// changes no results.
+// boundLookbehind has a lookbehind try only the places its pattern could
+// start. Tests turn it off to check that it changes no results.
 var boundLookbehind = true
 
 // lookKey is a lookbehind as one grammar sees it, with :i or not.
