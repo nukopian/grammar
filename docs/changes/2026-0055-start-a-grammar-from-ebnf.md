@@ -1,6 +1,6 @@
 # 2026-0055. Start a grammar from EBNF
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: it writes source to edit, not a grammar. D2
 settled: `FromEBNF(name, ebnf string) (string, error)`. D3 settled: the W3C's
@@ -11,6 +11,8 @@ a comment where it comes, and never dropped.
 **Origin:** roadmap 2026-0055
 
 **Started:** 2026-12-29
+
+**Finished:** 2026-12-29
 
 ## Decisions
 
@@ -89,3 +91,47 @@ who knows EBNF can start from that rather than from a blank page.
 **Done when:** rules copied from XML's specification become a grammar that
 matches what they should, `EBNF`'s output reads back, nothing in the EBNF is
 dropped without a comment, and the guide and reference cover it.
+
+## What happened
+
+`FromEBNF` is in `fromebnf.go`: a reader for the W3C's notation, a small tree,
+and a writer that knows nothing of the notation. `\x41` and `\x[41]` went in
+first, in 358d1d8.
+
+**Against Done when:**
+
+- **Rules copied from XML's specification** become a grammar that compiles as
+  it's written: 18 rules, for an element and what's in it. It takes and refuses
+  the 14 texts it should.
+- **`EBNF`'s output reads back.** For 37 regexes, the grammar made from it
+  matches the same of 1,365 short texts as the regex did. What's printed for
+  each Raku case's grammar compiles, but for those that start with a variable,
+  which is a comment in the EBNF, and so are then left-recursive.
+- **Nothing is dropped without a comment,** but for the rules' numbers. A
+  test holds the source for a grammar with every kind of change in it.
+- **Raku runs the source too:** XML's, the names' and nine of the regexes' are
+  among the Raku cases.
+
+**Found on the way:**
+
+- **`EBNF` could print a range that ends at a surrogate,** `#xDFFF`, which isn't
+  a character, and printed the rule for `.` twice. `FromEBNF` refused the
+  first. Both are fixed.
+- **grammar drops the empty match of a limited repeat,** such as `<a>?` where
+  `a` matches no text, and Raku keeps it. Raku's run of XML's grammar found
+  it. It changes what a match holds, so it's a task of its own in `TODO.md`.
+- **A `[VC: …]` note on a line of its own** was first given to the rule after
+  it, as a comment there is.
+
+- **A test of failure reports assumed too much.** The new Raku cases gave
+  `TestTrackLateChangesNothing` a text on which tracking failures throughout
+  calls an action for a branch `Parse` never tries. `ParseErr` calls as many as
+  `Parse` does, which the test now checks.
+
+Nine planted bugs are each caught. `FuzzFromEBNF` ran twice, for 40 and 30
+seconds, about 680,000 texts, and found nothing.
+
+**Changes from the plan:** none.
+
+**Left:** other notations, which are now a gap in the reference, with what each
+would take.

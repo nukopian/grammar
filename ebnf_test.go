@@ -234,10 +234,23 @@ func TestEBNFMeansTheSame(t *testing.T) {
 	}
 }
 
-// A regex tries every way, so what's printed for one allows the texts it
-// matches and no others: here, of every text of up to five of these four
-// characters.
-func TestEBNFAllowsNoMore(t *testing.T) {
+// ebnfBodies are the bodies of regexes to compare on every one of shortTexts,
+// before and after they've been EBNF. They can call x and y, in ebnfGrammar.
+var ebnfBodies = []string{
+	`a+ % ','`, `a* % ','`, `a+ %% ','`, `a* %% ','`, `a+ % [ ',' | ';' ]`, `a* %% [ ',' | ';' ]`, `a? % ','`,
+	`[ a | b ]+ % ','`, `[ a b ]* % ','`, `a+ % [ ','? ]`, `a+ % [ ',' b ]`, `[ a+ % ',' ]+ % ';'`, `[ a* %% ',' ] ';'`,
+	`a ** 3`, `a ** 2..*`, `a ** 1..3 b`, `a ** 0..2 b`, `[ a b ] ** 2`, `<x> ** 2..3 b`, `a+? b*?`, `[ a? b ]+`,
+	`[ a | b ',' ] ';'`, `a [ b || ',' ]`, `a | b ',' | ';'+`, `[ a+ ]? b`, `[ [ a? ]+ b ]*`,
+	`'(' ~ ')' a | a ~ b [ ',' | ';' ]`, `<[a]>+ <-[a]>`, `<-[a,]>+`, `<[a..b]> <[,;]>`, `<[a..z] - [b]>+`,
+	`<x> <y>? <x>`, `. a .`, `<+[a] +[;]>*`, `\w+ \W`, `<-alpha>+`, `(a) $<n>=[ b | ',' ]+`,
+}
+
+func ebnfGrammar(body string) *Grammar {
+	return MustCompile("grammar G { regex TOP { " + body + " }; regex x { a | b ',' }; regex y { ';'+ } }")
+}
+
+// shortTexts are every text of up to five of these four characters.
+func shortTexts() []string {
 	texts := []string{""}
 	for from := 0; len(texts) < 1365; {
 		to := len(texts)
@@ -248,15 +261,16 @@ func TestEBNFAllowsNoMore(t *testing.T) {
 		}
 		from = to
 	}
-	for _, body := range []string{
-		`a+ % ','`, `a* % ','`, `a+ %% ','`, `a* %% ','`, `a+ % [ ',' | ';' ]`, `a* %% [ ',' | ';' ]`, `a? % ','`,
-		`[ a | b ]+ % ','`, `[ a b ]* % ','`, `a+ % [ ','? ]`, `a+ % [ ',' b ]`, `[ a+ % ',' ]+ % ';'`, `[ a* %% ',' ] ';'`,
-		`a ** 3`, `a ** 2..*`, `a ** 1..3 b`, `a ** 0..2 b`, `[ a b ] ** 2`, `<x> ** 2..3 b`, `a+? b*?`, `[ a? b ]+`,
-		`[ a | b ',' ] ';'`, `a [ b || ',' ]`, `a | b ',' | ';'+`, `[ a+ ]? b`, `[ [ a? ]+ b ]*`,
-		`'(' ~ ')' a | a ~ b [ ',' | ';' ]`, `<[a]>+ <-[a]>`, `<-[a,]>+`, `<[a..b]> <[,;]>`, `<[a..z] - [b]>+`,
-		`<x> <y>? <x>`, `. a .`, `<+[a] +[;]>*`, `\w+ \W`, `<-alpha>+`, `(a) $<n>=[ b | ',' ]+`,
-	} {
-		g := MustCompile("grammar G { regex TOP { " + body + " }; regex x { a | b ',' }; regex y { ';'+ } }")
+	return texts
+}
+
+// A regex tries every way, so what's printed for one allows the texts it
+// matches and no others: here, of every text of up to five of these four
+// characters.
+func TestEBNFAllowsNoMore(t *testing.T) {
+	texts := shortTexts()
+	for _, body := range ebnfBodies {
+		g := ebnfGrammar(body)
 		m, err := readEBNF(g.EBNF())
 		if err != nil {
 			t.Fatalf("%s: %v", body, err)
@@ -305,6 +319,7 @@ func TestEBNFOfEachPart(t *testing.T) {
 		{`<-[\]^#-]>`, `[^#x23#x2D#x5D#x5E]`},
 		{`<+[-] +[a..z]>`, `[a-z#x2D]`},
 		{`<[é]>`, `[é]`},
+		{`<[\x[20]..\x[D7FF]]>`, `[#x20-#xD7FF]`},
 		{`a? b* c+ d*? e+: `, `"a"? "b"* "c"+ "d"* "e"+`},
 		{`[ a? ]* [ a b ]+`, `( "a"? )* ( "a" "b" )+`},
 		{`a ** 3`, `"a" "a" "a"`},
@@ -327,6 +342,7 @@ func TestEBNFOfEachPart(t *testing.T) {
 		{`[ :i a | b ] c`, `( /* :i */ "a" | /* :i */ "b" ) "c"`},
 		{`:i [ :!i a ] b`, `/* :i */ ( /* :!i */ "a" ) "b"`},
 		{`<x> <.x> <y=x> <y=.x>`, `x x x x`},
+		{`. \d . \d`, `any digit any digit`},
 		{`<x('a', 2)>`, `x /* ('a', 2) */`},
 		{`@none`, `/* @none has no phrases */`},
 	} {

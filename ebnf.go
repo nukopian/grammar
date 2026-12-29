@@ -621,7 +621,7 @@ func (p *ebnf) class(n class) (string, int) {
 		}
 	}
 	name = p.call(key, name)
-	if !strings.HasPrefix(n.desc, "<") && !strings.HasPrefix(n.desc, `\`) {
+	if classNames[n.desc] == "" && !strings.HasPrefix(n.desc, "<") {
 		delete(p.names, key) // Class's all have the same desc, so each has a rule
 	}
 	body := classBody(n.desc, ranges, less)
@@ -680,6 +680,13 @@ func rangesOf(in func(rune) bool) (ranges [][2]rune, less bool) {
 			was = is
 		} else {
 			(*is)[len(*is)-1][1] = r
+		}
+	}
+	for _, ranges := range [][][2]rune{yes, no} {
+		for i := range ranges {
+			if ranges[i][1] == 0xDFFF { // it isn't a character, so nothing can end at it
+				ranges[i][1] = 0xD7FF
+			}
 		}
 	}
 	if took > unicode.MaxRune/2 {

@@ -80,7 +80,7 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [Start a grammar from EBNF](2026-0055-start-a-grammar-from-ebnf.md)
-  (roadmap 2026-0055), in progress
+  (roadmap 2026-0055), unreleased
 - [Print a grammar as EBNF](2026-0053-print-a-grammar-as-ebnf.md)
   (roadmap 2026-0053), unreleased
 - [Every way a pattern can match](2026-0054-every-way-a-pattern-can-match.md)

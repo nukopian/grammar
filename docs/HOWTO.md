@@ -80,6 +80,7 @@ guide says a grammar prints something, it does.
   - [Sections with their headings](#sections-with-their-headings)
   - [Sharing rules between grammars](#sharing-rules-between-grammars)
   - [Showing a grammar to others](#showing-a-grammar-to-others)
+  - [Starting from EBNF](#starting-from-ebnf)
 - [When a grammar won't match](#when-a-grammar-wont-match)
   - [Where it failed](#where-it-failed)
   - [When a search finds nothing](#when-a-search-finds-nothing)
@@ -4457,6 +4458,95 @@ allows spaces between its parts.
 Tools that read this notation, such as
 [RR](https://github.com/GuntherRademacher/rr), can draw it as railroad
 diagrams.
+
+### Starting from EBNF
+
+If you know EBNF and not grammar, start from what you know. A format's
+specification often gives its rules in EBNF, and `FromEBNF` writes them as a
+grammar's source. These are XML's rules for an attribute, cut down a little,
+with the numbers the specification gives them:
+
+<!-- recipe: ExampleFromEBNF_attribute -->
+```go
+src, err := grammar.FromEBNF("Attributes", `
+[41] Attribute ::= Name Eq AttValue
+[5]  Name      ::= NameStart (NameStart | "-" | "." | [0-9])*
+[4]  NameStart ::= ":" | [A-Z] | "_" | [a-z]
+[25] Eq        ::= #x20* "=" #x20*
+[10] AttValue  ::= '"' [^<&"]* '"' | "'" [^<&']* "'"  /* no references */
+`)
+if err != nil {
+	panic(err)
+}
+fmt.Print(src)
+
+g := grammar.MustCompile(src)
+fmt.Println(g.Parse(`pay = "£45k"`).At("Attribute.AttValue.~"))
+```
+
+```
+# A place to start, written from EBNF by FromEBNF, for you to edit.
+#
+# Each rule is a regex, which tries every way of matching, as EBNF means it.
+# Make one a token, which is quicker, if it never has to give back what it
+# has matched, or a rule, which is a token, if spaces may come between its
+# parts. <name> keeps what it matches, and <.name> doesn't.
+grammar Attributes {
+    regex TOP { <Attribute> }
+
+    regex Attribute { <Name> <Eq> <AttValue> }
+    regex Name { <NameStart> [ <NameStart> | '-' | '.' | <[0..9]> ]* }
+    regex NameStart { ':' | <[A..Z]> | '_' | <[a..z]> }
+    regex Eq { ' '* '=' ' '* }
+
+    # no references
+    regex AttValue { '"' <-[< & "]>* '"' | '\'' <-[< & ']>* '\'' }
+}
+"£45k"
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// FromEBNF writes a grammar's source from rules in EBNF, to edit. The rules
+// are XML's for a name and an attribute, less most of its letters.
+func main() {
+	src, err := grammar.FromEBNF("Attributes", `
+[41] Attribute ::= Name Eq AttValue
+[5]  Name      ::= NameStart (NameStart | "-" | "." | [0-9])*
+[4]  NameStart ::= ":" | [A-Z] | "_" | [a-z]
+[25] Eq        ::= #x20* "=" #x20*
+[10] AttValue  ::= '"' [^<&"]* '"' | "'" [^<&']* "'"  /* no references */
+`)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Print(src)
+
+	g := grammar.MustCompile(src)
+	fmt.Println(g.Parse(`pay = "£45k"`).At("Attribute.AttValue.~"))
+}
+```
+
+</details>
+
+Set beside each other, the two show most of the syntax: a name goes in angle
+brackets, `[ … ]` groups, as `( … )` does in EBNF, and `[a-z]` is `<[a..z]>`.
+
+It's a place to start, so save the source and edit it. What would you change
+here? `Name`, `NameStart` and `Eq` never need to give anything back, so each
+can be a `token`. [Giving back: tokens and
+regexes](#giving-back-tokens-and-regexes) says how to tell. The reference has
+[what changes on the way](REFERENCE.md#from-ebnf-fromebnf).
 
 ## When a grammar won't match
 

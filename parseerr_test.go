@@ -3,6 +3,7 @@ package grammar
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -38,6 +39,9 @@ func BenchmarkParseErr(b *testing.B) {
 // One difference is allowed. Tracking tries branches Parse can see won't
 // match, so it takes more steps, and could reach a limit on a text Parse
 // matches. ParseErr gives Parse's match there now.
+//
+// For the same reason, tracking can call an action for a branch that Parse
+// never tries. ParseErr calls as many as Parse does.
 func TestTrackLateChangesNothing(t *testing.T) {
 	defer func(s, d int) { trackLate, StepLimit, DepthLimit = true, s, d }(StepLimit, DepthLimit)
 	grammars := []*Grammar{pay, payErr, shapes, MustCompile(`grammar B { regex TOP { [ \w+ \s? ]+ '!' } }`)}
@@ -98,6 +102,15 @@ func TestTrackLateChangesNothing(t *testing.T) {
 		}
 		return fmt.Sprint("match ", parse(text).Dump(), 0, " action calls\n")
 	}
+	calls := func(g *Grammar, text string, sub bool) string {
+		parse, n := g.Parse, 0
+		if sub {
+			parse = g.Subparse
+		}
+		parse(text, acts(&n))
+		return fmt.Sprint("}", n, " action calls")
+	}
+	lastCalls := regexp.MustCompile(`\}\d+ action calls$`)
 	kinds := map[string]int{}
 	for _, limits := range [][2]int{{20_000, DepthLimit}, {12, 0}, {20_000, 12}} {
 		StepLimit, DepthLimit = limits[0], limits[1]
@@ -112,7 +125,13 @@ func TestTrackLateChangesNothing(t *testing.T) {
 					if lateTrace != alwaysTrace {
 						t.Fatalf("%s, traced:\n late: %s\n always: %s", where, lateTrace, alwaysTrace)
 					}
-					if late != always {
+					if n := lastCalls.FindString(late); late != always && n != "" &&
+						lastCalls.ReplaceAllString(late, "") == lastCalls.ReplaceAllString(always, "") {
+						if want := calls(g, text, sub); n != want {
+							t.Fatalf("%s: %s, but Parse has %s", where, n, want)
+						}
+						kinds["fewer action calls"]++
+					} else if late != always {
 						limited := strings.HasPrefix(always, "*grammar.StepLimitError") || strings.HasPrefix(always, "*grammar.DepthLimitError")
 						if !limited || !strings.HasPrefix(late, parsed(g, text, sub)) {
 							t.Fatalf("%s:\n late: %s\n always: %s", where, late, always)
@@ -128,7 +147,7 @@ func TestTrackLateChangesNothing(t *testing.T) {
 			}
 		}
 	}
-	if len(kinds) != 5 {
+	if len(kinds) != 6 {
 		t.Errorf("not every kind of result was compared: %v", kinds)
 	}
 	t.Log(kinds)

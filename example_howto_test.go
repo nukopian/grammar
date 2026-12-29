@@ -1141,6 +1141,44 @@ grammar Pay {
 	// digit  ::= [0-9] /* and others beyond ASCII: \d */
 }
 
+// FromEBNF writes a grammar's source from rules in EBNF, to edit. The rules
+// are XML's for a name and an attribute, less most of its letters.
+func ExampleFromEBNF_attribute() {
+	src, err := grammar.FromEBNF("Attributes", `
+[41] Attribute ::= Name Eq AttValue
+[5]  Name      ::= NameStart (NameStart | "-" | "." | [0-9])*
+[4]  NameStart ::= ":" | [A-Z] | "_" | [a-z]
+[25] Eq        ::= #x20* "=" #x20*
+[10] AttValue  ::= '"' [^<&"]* '"' | "'" [^<&']* "'"  /* no references */
+`)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Print(src)
+
+	g := grammar.MustCompile(src)
+	fmt.Println(g.Parse(`pay = "£45k"`).At("Attribute.AttValue.~"))
+	// Output:
+	// # A place to start, written from EBNF by FromEBNF, for you to edit.
+	// #
+	// # Each rule is a regex, which tries every way of matching, as EBNF means it.
+	// # Make one a token, which is quicker, if it never has to give back what it
+	// # has matched, or a rule, which is a token, if spaces may come between its
+	// # parts. <name> keeps what it matches, and <.name> doesn't.
+	// grammar Attributes {
+	//     regex TOP { <Attribute> }
+	//
+	//     regex Attribute { <Name> <Eq> <AttValue> }
+	//     regex Name { <NameStart> [ <NameStart> | '-' | '.' | <[0..9]> ]* }
+	//     regex NameStart { ':' | <[A..Z]> | '_' | <[a..z]> }
+	//     regex Eq { ' '* '=' ' '* }
+	//
+	//     # no references
+	//     regex AttValue { '"' <-[< & "]>* '"' | '\'' <-[< & ']>* '\'' }
+	// }
+	// "£45k"
+}
+
 // Roles, protos and extensions in Go: NewRole makes a role, Does takes
 // it in, Proto declares a family of rules, and Extend makes a grammar
 // that inherits another's rules and can add variants to its protos.

@@ -48,6 +48,26 @@ func FuzzEBNF(f *testing.F) {
 	})
 }
 
+// FromEBNF never panics, and what it writes compiles, unless a rule isn't
+// defined, or gets back to itself before it matches anything.
+func FuzzFromEBNF(f *testing.F) {
+	for _, src := range append(slices.Clone(ebnfMistakes), xmlRules, namesEBNF, `a ::= a "b" | c - "d" | (e | #x9)*?`, "[1] a ::= /* b */ [^a-z#x5D]+ [VC: c]") {
+		f.Add(src)
+	}
+	for _, body := range ebnfBodies {
+		f.Add(ebnfGrammar(body).EBNF())
+	}
+	f.Fuzz(func(t *testing.T, ebnf string) {
+		src, err := FromEBNF("G", ebnf)
+		if err != nil {
+			return
+		}
+		if _, err := Compile(src); err != nil && !strings.Contains(err.Error(), "doesn't exist") && !strings.Contains(err.Error(), "left-recursive") {
+			t.Errorf("%s\nbecomes\n%s\n%v", ebnf, src, err)
+		}
+	})
+}
+
 // fuzzAssertion is a code assertion for fuzzed grammars to call, as
 // <?{ f($/) }>. What it says depends only on the match so far, so it's
 // the same each time the matcher reaches the same place the same way: its

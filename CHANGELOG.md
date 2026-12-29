@@ -21,6 +21,12 @@ release's entry when `main` is moved to it and tagged
 - **A character can be written by its number,** `\x41` or `\x[41]`, in a rule
   and in a set, such as `<[\x[2010]..\x[2015]]>`, as in Raku. It was an error
   outside double quotes.
+- **`FromEBNF` writes a grammar's source from rules in EBNF,** as the W3C's
+  specifications write them, for someone who knows EBNF and not grammar. It's
+  a place to start, to edit: rules copied from XML's specification become a
+  grammar that compiles, with a comment wherever something changed or
+  couldn't be carried over (roadmap 2026-0055;
+  [record](docs/changes/2026-0055-start-a-grammar-from-ebnf.md)).
 - **`EBNF` prints a grammar's rules in EBNF,** the notation of the W3C's
   specifications, to show to someone who doesn't read Raku, or to give to a
   tool that draws railroad diagrams. What EBNF can't say, such as a lookbehind

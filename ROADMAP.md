@@ -54,17 +54,7 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-### 2026-0055. Start a grammar from EBNF
-
-**Serves:** learning
-
-**Size:** M (3)
-
-The other way from `EBNF`: rules in EBNF, as a format's specification gives
-them, written out as a grammar's source, for someone who knows EBNF and not
-grammar. It's a place to start, to read and edit, not a finished grammar.
-It reads the W3C's EBNF first, and leaves room for the others. Its plan is in
-its [record](docs/changes/2026-0055-start-a-grammar-from-ebnf.md).
+Nothing yet.
 
 ## Next
 

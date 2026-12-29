@@ -137,6 +137,7 @@ jobs:
           go-version: stable
       - run: go test -run '^$' -fuzz '^FuzzCompile$' -fuzztime 30s .
       - run: go test -run '^$' -fuzz '^FuzzEBNF$' -fuzztime 30s .
+      - run: go test -run '^$' -fuzz '^FuzzFromEBNF$' -fuzztime 30s .
       - run: go test -run '^$' -fuzz '^FuzzMatch$' -fuzztime 30s .
       - run: go test -run '^$' -fuzz '^FuzzWords$' -fuzztime 30s .
       - run: go test -run '^$' -fuzz '^FuzzPlainNumbers$' -fuzztime 30s .
