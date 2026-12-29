@@ -214,6 +214,11 @@ func showValue(v reflect.Value) string {
 	if !v.IsValid() {
 		return "nil"
 	}
+	if v.Kind() == reflect.Pointer && v.IsNil() {
+		// Said here, as fmt recovers from a fault to say it of a Stringer,
+		// and on Windows a recovered fault can crash Go (golang/go#81238).
+		return "nil"
+	}
 	if v.CanInterface() {
 		switch x := v.Interface().(type) {
 		case *scalar.SV:

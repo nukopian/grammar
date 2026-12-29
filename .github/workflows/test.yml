@@ -114,6 +114,7 @@ jobs:
   # without it, and -short keeps the run quick.
   portability:
     strategy:
+      fail-fast: false # one's failure says nothing of the other
       matrix:
         os: [macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
