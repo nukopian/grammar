@@ -32,10 +32,6 @@ Each item says what it serves:
 
 ## Now
 
-Nothing.
-
-## High priority
-
 ### 2026-0061. A grammar says which match it gives
 
 **Serves:** speed
@@ -44,18 +40,14 @@ Nothing.
 
 **Size:** M (3)
 
-**What:** a grammar can be declared native, and its `Parse`, `Find` and the rest
-then give a native match. `ParseScalar` and the others join `ParseNative`, for a
-call that says which it wants. A grammar that says nothing gives scalar data, as
-now.
-
-**Why:** a grammar is nearly always read one way throughout, and now each call
-has to say so again.
-
-**Done when:** a native grammar gives native matches from every call, works
-wherever an ordinary one does, and the guide says what to look for when
-declaring one. `To` and `ToAll` take either kind of match. The decisions are in its
+A grammar can be declared native, and its `Parse`, `Find` and the rest then give a
+native match. `ParseScalar` and the others join `ParseNative`, for a call that says
+which it wants, and `To` and `ToAll` take either. The plan is in its
 [record](2026-0061-a-grammar-says-which-match-it-gives.md).
+
+## High priority
+
+Nothing.
 
 ## Medium priority
 

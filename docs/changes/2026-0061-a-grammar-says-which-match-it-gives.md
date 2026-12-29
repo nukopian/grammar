@@ -1,6 +1,6 @@
 # 2026-0061. A grammar says which match it gives
 
-**Status:** open
+**Status:** in progress
 
 **Decisions:** D1 settled: by the grammar's type, declared once. D2 settled:
 nothing that works now changes. D3 settled: `ParseScalar` and `ParseNative`
@@ -17,6 +17,8 @@ keeps for itself.
 native match by path, and 2026-0063, native error forms and `Split`, too.
 
 **Depends on:** 2026-0062 and 2026-0063
+
+**Started:** 2026-12-29, from 5b0ba1f
 
 ## The idea
 
@@ -168,3 +170,40 @@ In the order it's done:
    each in a commit of its own. It gets a task for that at the release.
 
 Each has its plan written when it starts.
+
+## The plan
+
+Written on 2026-12-29, when the work started, with 2026-0062 and 2026-0063 done.
+
+**Serves:** speed
+
+**What:** `Native()` on a grammar, which gives a `NativeGrammar`; `ParseScalar`
+and the eight others; and `To` and `ToAll` for either kind of match.
+
+**How the native form is made.** It holds the ordinary grammar, embedded, so that
+`Name`, `CheckPath`, `EBNF`, `ParseNative` and `ParseScalar` are the grammar's own,
+and the ordinary one is there as `Hours.Grammar`. The nine calls that give a match
+or pieces of text are written over it. Building goes on with the ordinary grammar:
+`Token`, `Extend` and the rest give a `*Grammar`, as now, so `Native()` is the last
+word of a declaration.
+
+**Steps:**
+
+1. `ParseScalar`, `SubparseScalar`, `FindScalar`, `FindAllScalar`,
+   `ParseErrScalar`, `SubparseErrScalar`, `FindErrScalar`, `FindAllErrScalar` and
+   `SplitScalar`.
+2. `NativeGrammar`, with its nine calls, and `Compile` taking one as it takes a
+   grammar.
+3. `To` and `ToAll` moved to `into.go`, and made to take either.
+4. A test, by reflection, that every call that gives scalar data has a `Scalar` and
+   a `Native` form, and that no call on a native grammar gives any but the
+   `Scalar` ones. A call added later then can't be forgotten.
+5. Benchmarks: a native grammar's `Parse` against `ParseNative`, and `To` before
+   and after.
+6. A recipe, with what to look for when a grammar's declared native; the
+   reference; the CHANGELOG, with Upgrading; and the design page, with the decision.
+7. The programs that use grammar built on it, their output the same.
+
+**Done when:** a native grammar gives native matches from every call, works
+wherever an ordinary one does, and the guide says what to look for when declaring
+one. `To` and `ToAll` take either kind of match.
