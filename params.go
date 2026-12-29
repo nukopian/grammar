@@ -57,7 +57,8 @@ func (v varVal) eval(st *state, _ *capList) arg { return st.vars.get(v.name) }
 
 func (v varVal) String() string { return "$" + v.name }
 
-// eval is what the capture last matched, as a backreference finds it.
+// eval is what the capture last matched. One made more than once can't be
+// passed, so there are no others beside it, as a backreference has.
 func (v capVal) eval(st *state, c *capList) arg {
 	for ; c != nil; c = c.next {
 		if c.key == v.key {

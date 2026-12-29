@@ -1237,22 +1237,30 @@ type backref struct{ key string }
 // the text the capture last matched, as Raku's does: a separator used
 // again, as in \d+ $<sep>=<[,.]> \d ** 3 - \d+ $<sep> \d ** 3, or a
 // closing quote. Of a capture that matched more than once, it's the last
-// match, where Raku's is all of them, joined; inside a repeated group, this
-// time round's. As in Raku, it matches exactly, even under :i, and fails if
-// the capture hasn't matched yet. It sees captures in the rule it's in, not
-// in a capture group around it.
+// match and those before it with nothing between them, as one text: all of
+// <x>+, but only the last of <x>+ % ','. As in Raku, it matches exactly, even
+// under :i, and fails if the capture hasn't matched yet. It sees captures in
+// the rule it's in, not in a capture group around it.
 func Backref(name string) Node { return backref{name} }
 
 func (n backref) match(st *state, pos int, c *capList, e env, k cont) bool {
+	var first, last *mnode
 	for cc := c; cc != nil; cc = cc.next {
-		if cc.key != n.key {
-			continue
+		if cc.key != n.key || cc.m == first {
+			continue // another name, or, as in $<x>=<x>, the same match again
 		}
-		want := st.in[cc.m.from:cc.m.to]
-		if pos+len(want) > len(st.in) || !slices.Equal(st.in[pos:pos+len(want)], want) {
+		if last == nil {
+			last = cc.m
+		} else if cc.m.to != first.from {
 			break
 		}
-		return k(pos+len(want), c)
+		first = cc.m
+	}
+	if last != nil {
+		want := st.in[first.from:last.to]
+		if pos+len(want) <= len(st.in) && slices.Equal(st.in[pos:pos+len(want)], want) {
+			return k(pos+len(want), c)
+		}
 	}
 	st.fail(pos, n, e)
 	return false

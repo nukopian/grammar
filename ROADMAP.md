@@ -34,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0056.
+commits is 2026-0007. Last id: 2026-0057.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -62,7 +62,17 @@ Nothing yet.
 
 ## Later
 
-Nothing yet.
+### 2026-0057. A lookbehind that stops at its place
+
+**Serves:** Raku
+
+**Size:** M (3)
+
+A word list, a `token` or an alternation in a lookbehind can run past the
+place it looks back from, and then it doesn't match there: `<!after @unit>`
+lets through what it should stop. Raku stops at the place. It changes the core
+of the matcher, so it's to be measured, and tested against Raku, in a change
+of its own.
 
 ## Ideas
 

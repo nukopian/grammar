@@ -69,19 +69,24 @@ release's entry when `main` is moved to it and tagged
   vertical tab, a form feed, or Unicode's own line endings, as well as at a new
   line. What came after one of those was taken as more of the comment, without
   a word.
-- **Four more faults of Rakudo's are listed as differences:** `a*? % ','`
-  doesn't match "a" there, and matches ",a"; a frugal count can take more than
-  its maximum; `<[b] + [\W]>` matches neither "b" nor "!"; and `:i <[ß]>`
-  doesn't match "ß".
-- **Three more differences from Raku are listed,** which were there all along:
+- **`$0` or `$<x>` after a repeated capture matches as Raku's does:** the last
+  match and those before it with nothing between them, not the last alone.
+  **A grammar can match different text:** `<x>+ '-' $<x>` now matches "ab-ab",
+  and no longer "ab-b". `<x>+ % ',' '-' $<x>` still matches "a,b-b", as the
+  commas come between, and a backreference to a capture made once is as it was.
+- **Four differences from Rakudo 2025.11 are listed,** where it does something
+  that grammar doesn't copy: `a*? % ','` doesn't match "a" there, and matches
+  ",a"; a frugal count can take more than its maximum; `<[b] + [\W]>` matches
+  neither "b" nor "!"; and `:i <[ß]>` doesn't match "ß". Most look unintended,
+  and [the reference](docs/REFERENCE.md#differences-from-raku) shows how to
+  see each.
+- **Two more differences from Raku are listed,** which were there all along:
   - **A lookbehind can miss what's just before it,** where the text goes on to
     match more. With "per" and "per annum" in a list, `<?after @unit>` isn't true
-    after the "per" of "per annum", so `<!after @unit>` is.
-  - A backreference to a capture made more than once, as in `(a)+ $0`, matches
-    the last, where Raku matches them all, joined.
+    after the "per" of "per annum", so `<!after @unit>` is (roadmap 2026-0057
+    would close it).
   - `[ a+ ]: ab` doesn't match "aab", as a `:` after a bracket keeps what the
-    bracket matched, as Raku's design says. Rakudo can still go back into it,
-    which is a fault of its own.
+    bracket matched, as Raku's design says. Rakudo can still go back into it.
 
 ## v0.10.2 (2026-12-28)
 

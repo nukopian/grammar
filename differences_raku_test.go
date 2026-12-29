@@ -383,17 +383,6 @@ my $m = G.parse('9 to 5'); say ~$m<from>, ' ', ~$m<to>`,
 		prints: "False False False False False False True False",
 	},
 	{
-		row: "A backreference to a capture made more than once matches the last,",
-		raku: `grammar G { token TOP { <x>+ '-' $<x> }; token x { \w } }; grammar H { token TOP { $<all>=[ <x>+ ] '-' $<all> }; token x { \w } }
-say <ab-b ab-ab>.map({ G.parse($_).so }).join(" "); say <ab-b ab-ab>.map({ H.parse($_).so }).join(" ")`,
-		rakuPrints: "False True\nFalse True",
-		grammar: func() string {
-			return matches(`grammar G { token TOP { <x>+ '-' $<x> }; token x { \w } }`, "ab-b", "ab-ab") + "\n" +
-				matches(`grammar H { token TOP { $<all>=[ <x>+ ] '-' $<all> }; token x { \w } }`, "ab-b", "ab-ab")
-		},
-		prints: "True False\nFalse True",
-	},
-	{
 		row: "A lookbehind's piece that keeps its match can run past the place,",
 		raku: `grammar G { token TOP { per <?after [ per | 'per annum' ]> ' annum' } }; grammar H { token TOP { \d <?after <n>> \d+ }; token n { \d+ } }
 say G.parse('per annum').so, ' ', H.parse('123').so`,
