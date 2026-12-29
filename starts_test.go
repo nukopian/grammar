@@ -31,27 +31,30 @@ func findBoth(g *Grammar, text string) (with, without [4]*scalar.SV) {
 }
 
 // Skipping positions never changes what Find and FindAll find: checked over
-// every Raku case, each input searched for inside some surrounding text.
+// every Raku case, each input searched for inside some surrounding text; see
+// someTexts.
 func TestStartsChangeNothing(t *testing.T) {
 	acronyms := NewWordList("acro", FoldCase(), WholeWords(), Plurals(), ExactAcronyms()).Add("IT").Add("NHS trust").Add("pay")
 	grammars := []*Grammar{pay, payErr, shapes, MustCompile(`grammar Acro { token TOP { @acro } }`, acronyms)}
+	own := make([][]string, len(grammars)) // each Raku case's texts
 	var texts []string
 	for _, c := range rakuCases {
 		g, err := Compile(c.Src, c.uses()...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		grammars = append(grammars, g)
-		texts = append(texts, c.Inputs...)
-	}
-	for _, in := range slicesClone(texts) {
-		texts = append(texts, "xx "+in+" ;"+in, strings.ToUpper(in)+"\n"+in)
+		grammars, own = append(grammars, g), append(own, surrounded(c.Inputs))
+		texts = append(texts, surrounded(c.Inputs)...)
 	}
 	texts = append(texts, "Salary: £45k – £55,000 per annum, plus £5k bonus", "", "££", "£", "£ 1",
 		"IT and it, an NHS Trust, nhs trust, PAY and pay, ITs")
 	texts = eachOnce(texts)
-	for _, g := range grammars {
-		for _, text := range texts {
+	for n, g := range grammars {
+		tried := texts
+		if own[n] != nil {
+			tried = someTexts(n, own[n], texts)
+		}
+		for _, text := range tried {
 			with, without := findBoth(g, text)
 			for i, name := range []string{"Find", "FindAll", "FindAll with Overlap", "FindAll with Outermost"} {
 				if d := with[i].Diff(without[i]); d != "" {
@@ -62,10 +65,34 @@ func TestStartsChangeNothing(t *testing.T) {
 	}
 }
 
-// eachOnce is texts with each only once. The Raku cases share many of theirs,
-// and the tests that try every case's grammar on every text take as long over
-// one they've had already: 2,019 texts were 528 different ones when those
-// tests ran out of time in CI (2026-12-29).
+// textShare is how many of the shared texts someTexts passes over for each it
+// takes.
+const textShare = 8
+
+// someTexts are the texts to try the n-th grammar on, with a speed-up on and
+// off: its own, and one in textShare of those all the grammars share, others
+// for each grammar, so that every text is tried on many. Trying every
+// grammar on every text took time that grew with the square of the Raku
+// cases, and ran past 20 minutes in CI at 475 of them (2026-12-29).
+func someTexts(n int, own, shared []string) []string {
+	out := slices.Clone(own)
+	for i := n % textShare; i < len(shared); i += textShare {
+		out = append(out, shared[i])
+	}
+	return eachOnce(out)
+}
+
+// surrounded are inputs, each also inside some other text.
+func surrounded(inputs []string) []string {
+	texts := slices.Clone(inputs)
+	for _, in := range inputs {
+		texts = append(texts, "xx "+in+" ;"+in, strings.ToUpper(in)+"\n"+in)
+	}
+	return texts
+}
+
+// eachOnce is texts, sorted, with each only once, as the Raku cases share
+// many of theirs.
 func eachOnce(texts []string) []string {
 	slices.Sort(texts)
 	return slices.Compact(texts)
@@ -139,8 +166,6 @@ func TestNextStarts(t *testing.T) {
 		t.Error("nothing was skipped")
 	}
 }
-
-func slicesClone(s []string) []string { return append([]string(nil), s...) }
 
 // The starts' table of ASCII characters says what asking the starts does,
 // for every character, for every Raku case's grammar and the package's test

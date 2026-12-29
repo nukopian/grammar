@@ -41,41 +41,45 @@ func withoutNeeds(f func()) {
 // what FindErr says: checked over every Raku case and the package's test
 // grammars, each input searched for inside some surrounding text, and
 // with its digits, its letters, its punctuation or its spaces taken out. The reports, slow to
-// make, are compared for the package's test grammars.
+// make, are compared for the package's test grammars. See someTexts.
 func TestNeedsChangeNothing(t *testing.T) {
 	acronyms := NewWordList("acro", FoldCase(), WholeWords(), Plurals(), ExactAcronyms()).Add("IT").Add("NHS trust").Add("pay")
 	grammars := []*Grammar{pay, payErr, shapes, MustCompile(`grammar Acro { token TOP { @acro } }`, acronyms)}
 	reported := len(grammars)
-	var texts []string
+	around := func(inputs []string) []string {
+		texts := surrounded(inputs)
+		for _, in := range inputs {
+			for _, out := range []func(rune) bool{unicode.IsDigit, unicode.IsLetter, unicode.IsPunct, unicode.IsSpace} {
+				texts = append(texts, strings.Map(func(r rune) rune {
+					if out(r) {
+						return -1
+					}
+					return r
+				}, in))
+			}
+		}
+		return texts
+	}
+	own := make([][]string, len(grammars)) // each Raku case's texts
+	texts := append(around([]string{"Salary: £45k – £55,000 per annum, plus £5k bonus"}), "", "££", "£", "£ 1",
+		"IT and it, an NHS Trust, nhs trust, PAY and pay, ITs")
 	for _, c := range rakuCases {
 		g, err := Compile(c.Src, c.uses()...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		grammars = append(grammars, g)
-		texts = append(texts, c.Inputs...)
-	}
-	inputs := slicesClone(texts)
-	for _, in := range inputs {
-		texts = append(texts, "xx "+in+" ;"+in, strings.ToUpper(in)+"\n"+in)
-	}
-	texts = append(texts, "Salary: £45k – £55,000 per annum, plus £5k bonus", "", "££", "£", "£ 1",
-		"IT and it, an NHS Trust, nhs trust, PAY and pay, ITs")
-	for _, in := range append(inputs, "Salary: £45k – £55,000 per annum, plus £5k bonus") {
-		for _, out := range []func(rune) bool{unicode.IsDigit, unicode.IsLetter, unicode.IsPunct, unicode.IsSpace} {
-			texts = append(texts, strings.Map(func(r rune) rune {
-				if out(r) {
-					return -1
-				}
-				return r
-			}, in))
-		}
+		grammars, own = append(grammars, g), append(own, around(c.Inputs))
+		texts = append(texts, around(c.Inputs)...)
 	}
 	texts = eachOnce(texts)
 	rejected := 0
 	for n, g := range grammars {
 		needs := g.needsOf("TOP")
-		for _, text := range texts {
+		tried := texts
+		if own[n] != nil {
+			tried = someTexts(n, own[n], texts)
+		}
+		for _, text := range tried {
 			with := searches(g, text, n < reported)
 			var without []*scalar.SV
 			withoutNeeds(func() { without = searches(g, text, n < reported) })

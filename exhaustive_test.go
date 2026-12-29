@@ -177,25 +177,27 @@ var exhaustiveTexts = []string{"Salary: £45k – £55,000 per annum", "", "££
 
 // Neither the matcher's fast paths, nor skipping starts, nor rejecting by
 // needs changes what Exhaustive finds, and its first match from each
-// position is Overlap's.
+// position is Overlap's. See someTexts.
 func TestExhaustiveChangeNothing(t *testing.T) {
 	grammars := []*Grammar{pay, payErr, shapes}
+	own := make([][]string, len(grammars)) // each Raku case's texts
 	var texts []string
 	for _, c := range slices.Concat(exhaustiveCases, rakuCases) {
 		g, err := Compile(c.Src, c.uses()...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		grammars = append(grammars, g)
+		grammars, own = append(grammars, g), append(own, c.Inputs)
 		texts = append(texts, c.Inputs...)
 	}
-	if testing.Short() {
-		texts = texts[:80]
-	}
-	texts = append(texts, exhaustiveTexts...)
+	texts = eachOnce(append(texts, exhaustiveTexts...))
 	several := 0
-	for _, g := range grammars {
-		for _, text := range texts {
+	for n, g := range grammars {
+		tried := texts
+		if own[n] != nil {
+			tried = someTexts(n, own[n], texts)
+		}
+		for _, text := range tried {
 			var want *scalar.SV
 			if limited(func() { want = everyWay(g, text) }) {
 				continue

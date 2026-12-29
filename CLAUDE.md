@@ -74,9 +74,10 @@ make it honest for everyone else.
   `fastPaths` for the matcher, with a test that runs with it on and off
   and compares the results, as `FuzzMatch`, `starts_test.go` and
   `fastpath_test.go` do, and a planted bug to show the comparison would
-  notice a difference. Those that try every Raku case's grammar on every
-  text get slower with each case, so CI runs the four slowest beside the
-  rest, each in a process of its own.
+  notice a difference. Those that try every Raku case's
+  grammar take its own texts and a share of the others (`someTexts`), as
+  every grammar on every text outgrew CI, which runs the four slowest
+  beside the rest, each in a process of its own.
 - grammar supports Go 1.25 and later, as `go.mod` says, as scalar does.
   Don't use newer standard-library features unless raising the minimum is
   a deliberate decision.

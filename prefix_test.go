@@ -217,28 +217,30 @@ func BenchmarkNested(b *testing.B) {
 // The tables of what each character leads to change no result, not even a
 // failure report: checked over every Raku case and the
 // package's test grammars, each input also searched for inside some
-// surrounding text.
+// surrounding text; see someTexts.
 func TestPrefixTablesChangeNothing(t *testing.T) {
 	defer func() { prefixTables = true }()
 	acronyms := NewWordList("acro", FoldCase(), WholeWords(), Plurals(), ExactAcronyms()).Add("IT").Add("NHS trust").Add("pay")
 	grammars := []*Grammar{pay, payErr, shapes, MustCompile(`grammar Acro { token TOP { @acro | IT \d | \w+ } }`, acronyms)}
+	own := make([][]string, len(grammars)) // each Raku case's texts
 	var texts []string
 	for _, c := range rakuCases {
 		g, err := Compile(c.Src, c.uses()...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		grammars = append(grammars, g)
-		texts = append(texts, c.Inputs...)
-	}
-	for _, in := range slicesClone(texts) {
-		texts = append(texts, "xx "+in+" ;"+in, strings.ToUpper(in)+"\n"+in)
+		grammars, own = append(grammars, g), append(own, surrounded(c.Inputs))
+		texts = append(texts, surrounded(c.Inputs)...)
 	}
 	texts = append(texts, "Salary: £45k – £55,000 per annum, plus £5k bonus", "", "££", "£", "£ 1",
 		"IT and it, an NHS Trust, nhs trust, PAY and pay, ITs, IT4", "£45,000 - £55,000 per annum")
 	texts = eachOnce(texts)
-	for _, g := range grammars {
-		for _, text := range texts {
+	for n, g := range grammars {
+		tried := texts
+		if own[n] != nil {
+			tried = someTexts(n, own[n], texts)
+		}
+		for _, text := range tried {
 			prefixTables = true
 			with := results(g, text)
 			prefixTables = false

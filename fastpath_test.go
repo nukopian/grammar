@@ -53,28 +53,30 @@ func withoutFastPaths(f func()) {
 // The fast paths change nothing: not a match, a failure report, or the
 // number of steps the matcher takes, which StepLimit counts. Checked over
 // every Raku case and the package's test grammars, each input also searched
-// for inside some surrounding text.
+// for inside some surrounding text; see someTexts.
 func TestFastPathsChangeNothing(t *testing.T) {
 	acronyms := NewWordList("acro", FoldCase(), WholeWords(), Plurals(), ExactAcronyms()).Add("IT").Add("NHS trust").Add("pay")
 	grammars := []*Grammar{pay, payErr, shapes, MustCompile(`grammar Acro { token TOP { @acro } }`, acronyms)}
+	own := make([][]string, len(grammars)) // each Raku case's texts
 	var texts []string
 	for _, c := range rakuCases {
 		g, err := Compile(c.Src, c.uses()...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		grammars = append(grammars, g)
-		texts = append(texts, c.Inputs...)
-	}
-	for _, in := range slicesClone(texts) {
-		texts = append(texts, "xx "+in+" ;"+in, strings.ToUpper(in)+"\n"+in)
+		grammars, own = append(grammars, g), append(own, surrounded(c.Inputs))
+		texts = append(texts, surrounded(c.Inputs)...)
 	}
 	texts = append(texts, "Salary: £45k – £55,000 per annum, plus £5k bonus", "", "££", "£", "£ 1",
 		"IT and it, an NHS Trust, nhs trust, PAY and pay, ITs", "£45,000 - £55,000 per annum")
 	texts = eachOnce(texts)
 	compared := 0
-	for _, g := range grammars {
-		for _, text := range texts {
+	for n, g := range grammars {
+		tried := texts
+		if own[n] != nil {
+			tried = someTexts(n, own[n], texts)
+		}
+		for _, text := range tried {
 			with := results(g, text)
 			var without []string
 			withoutFastPaths(func() { without = results(g, text) })

@@ -49,12 +49,11 @@ jobs:
 
       - run: go vet ./...
 
-      # Four tests run every Raku case's grammar on every case's text, with a
-      # speed-up on and off, so they take longer with each case added, and
-      # under the race detector one after another they outgrew go test's ten
-      # minutes. They can't share a process, as each turns a switch for the
-      # whole package, so each has its own beside the rest, which skips just
-      # those four.
+      # Four tests run every Raku case's grammar on its own texts and a share
+      # of the other cases', with a speed-up on and off (see someTexts), which
+      # is slow under the race detector. They can't share a process, as each
+      # turns a switch for the whole package, so each has its own beside the
+      # rest, which skips just those four.
       - name: go test -race
         run: |
           slow="FastPaths PrefixTables Needs Starts"
