@@ -52,7 +52,10 @@ Grammars to and from EBNF, every way of matching, and repeats that follow Raku
   it does nothing. `<a>*` and `<a>+` still stop at an empty match, where Raku
   loops for ever. Empty matches are counted, not each tried, so
   `[ a? ] ** 0..30 b` fails at once on a text without a "b", where Raku takes
-  for ever.
+  for ever. **One case is slower than in v0.10.2,** and can reach `StepLimit`:
+  where a backreference or a code assertion could read what such a repeat
+  captures, each is tried. [The reference](docs/REFERENCE.md#engineering) says
+  when, and what to write instead.
 - **Three things about repeats now follow Raku:**
   - `a* %% ','` matches a separator alone, as do `a? %% ','` and
     `a ** 0..3 %% ','`. **A grammar can match more text.**

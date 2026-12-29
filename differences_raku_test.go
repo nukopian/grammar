@@ -324,15 +324,17 @@ my $m = G.parse('9 to 5'); say ~$m<from>, ' ', ~$m<to>`,
 		prints: `grammar: line 1, column 46: in TOP: "from" is reserved for the match itself, so it can't name a capture`,
 	},
 	{
-		row:        "Positions count runes, not graphemes,",
-		raku:       `grammar G { token TOP { . } }; say G.subparse("q\x[303]").to, ' of ', "q\x[303]".chars`,
-		rakuPrints: "1 of 1",
+		row: "Positions count runes, not graphemes,",
+		raku: `grammar G { token TOP { . } }; say G.subparse("q\x[303]").to, ' of ', "q\x[303]".chars;
+grammar S { token TOP { <[\x[958]]> } }; say ("\x[915]", "\x[93c]", "\x[958]").map({ S.parse($_).so }).join(" ")`,
+		rakuPrints: "1 of 1\nFalse False True",
 		grammar: func() string {
 			any := grammar.MustCompile(`grammar G { token TOP { . } }`)
 			all := grammar.MustCompile(`grammar H { token TOP { .* } }`)
-			return fmt.Sprint(any.Subparse("q\u0303").At("to"), " of ", all.Parse("q\u0303").At("to"))
+			return fmt.Sprint(any.Subparse("q\u0303").At("to"), " of ", all.Parse("q\u0303").At("to")) + "\n" +
+				matches(`grammar S { token TOP { <[\x[958]]> } }`, "\u0915", "\u093c", "\u0958")
 		},
-		prints: "1 of 2",
+		prints: "1 of 2\nTrue True False",
 	},
 	{
 		row:        "A literal under `:i` folds case a character at a time,",

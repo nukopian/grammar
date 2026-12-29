@@ -41,10 +41,10 @@ type Grammar struct {
 	mro      []*Grammar // where to look for a rule, in order: g, then its parents, by C3
 	rules    map[string]*rule
 	role     bool
-	fromRole map[string]string // rule name → the role it was composed from
-	reads    atomic.Uint64     // whether it reads captures, and the generation that was so at; see readsCaptures
-	checked  atomic.Uint64     // the generation at which Check last passed
-	asks     atomic.Bool       // whether a native code assertion is in a rule, as of checked
+	fromRole map[string]string           // rule name → the role it was composed from
+	unread   atomic.Pointer[unreadEntry] // see unread
+	checked  atomic.Uint64               // the generation at which Check last passed
+	asks     atomic.Bool                 // whether a native code assertion is in a rule, as of checked
 	starts   atomic.Pointer[startsEntry]
 	protos   sync.Map  // proto name → *protoEntry
 	afters   sync.Map  // lookKey → *lookInfo, for lookbehinds; see lookbehind.go

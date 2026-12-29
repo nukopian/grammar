@@ -12,14 +12,15 @@ import (
 // A set of digits alone, at a rule's end, would be read as the number a
 // specification gives the next rule, and vanish.
 func TestEBNFSetIsNoLabel(t *testing.T) {
-	for _, set := range []string{"<[12]>", "<[1]>", "<[1 a]>", "<[0..9]>", "<[1..2]>", "<[1 3 5]>", "<[7 _]>"} {
+	for _, set := range []string{"<[12]>", "<[1]>", "<[1 a]>", "<[0..9]>", "<[1..2]>", "<[1 3 5]>", "<[7 _]>",
+		"<[1é]>", "<[1 ß x]>", "<[١٢]>", "<[١ a]>", "<[² 1]>", "<[1 \\x[301] ]>"} {
 		g := MustCompile("grammar G { regex TOP { <c> <d> }; regex c { y " + set + " }; regex d { z } }")
 		src, err := FromEBNF("G", g.EBNF())
 		if err != nil {
 			t.Fatal(err)
 		}
 		back := MustCompile(src)
-		for _, text := range []string{"yz", "y1z", "y3z", "yaz", "y_z"} {
+		for _, text := range []string{"yz", "y1z", "y3z", "yaz", "y_z", "yéz", "yßz", "yxz", "y١z", "y²z"} {
 			if got, want := back.Parse(text).Defined(), g.Parse(text).Defined(); got != want {
 				t.Errorf("%s on %q: %v, not %v, from\n%s", set, text, got, want, g.EBNF())
 			}

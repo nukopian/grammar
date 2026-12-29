@@ -3,7 +3,6 @@ package grammar
 import (
 	"cmp"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -712,14 +711,19 @@ func rangesOf(in func(rune) bool) (ranges [][2]rune, less bool) {
 	return yes, false
 }
 
-// ruleNumber is what a set would be read as if it had only digits, or began
-// with one: the number that specifications give a rule, [12] or [12a].
-var ruleNumber = regexp.MustCompile(`^\[\d+\w*\]$`)
+// ruleNumber reports whether a set would be read as the number that
+// specifications give a rule, [12] or [12a]: digits, then word characters.
+// FromEBNF's digits and word characters are any script's, as Raku's are.
+func ruleNumber(set string) bool {
+	in := strings.TrimSuffix(strings.TrimPrefix(set, "["), "]")
+	rest := strings.TrimLeftFunc(in, isDigit)
+	return rest != in && strings.TrimLeftFunc(rest, isWord) == ""
+}
 
 // setOf writes ranges in square brackets.
 func setOf(ranges [][2]rune, less bool) string {
 	s := writeRanges(ranges, less, false)
-	if ruleNumber.MatchString(s) {
+	if ruleNumber(s) {
 		s = writeRanges(ranges, less, true)
 	}
 	return s
@@ -729,7 +733,7 @@ func setOf(ranges [][2]rune, less bool) string {
 // if digits is true.
 func writeRanges(ranges [][2]rune, less, digits bool) string {
 	coded := func(r rune) bool {
-		return digits && isASCIIDigit(r) || r <= ' ' || unseen(r) || strings.ContainsRune("[]^-#\\", r) || unicode.Is(unicode.M, r)
+		return digits && isDigit(r) || r <= ' ' || unseen(r) || strings.ContainsRune("[]^-#\\", r) || unicode.Is(unicode.M, r)
 	}
 	char := func(r rune, code bool) string {
 		if code {

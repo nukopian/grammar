@@ -93,9 +93,8 @@ type state struct {
 	whole bool
 	found *mnode
 
-	// reads is whether the grammar reads captures, 2 if it does and 1 if it
-	// doesn't, or 0 before it's asked; see readsCaptures.
-	reads int8
+	// unread is the grammar's, or nil before it's asked for; see reads.
+	unread *unreadEntry
 
 	// ways, for Exhaustive, takes each way of matching from a position,
 	// instead of found the first; see keep.
@@ -539,10 +538,10 @@ func (q *Quant) take(st *state, pos int, c *capList, e env) (int, *capList, int)
 			var cc *capList
 			p, cc, ok = firstAt(item, st, pos, c, e)
 			if ok && p == pos && count >= q.min {
-				if q.endless(count) || cc == c && !st.apart(c, cc) {
+				if q.endless(count) || cc == c && !st.apart(q, c, cc) {
 					// It would repeat for ever, or to no effect.
 					ok = false
-				} else if !st.apart(c, cc) {
+				} else if !st.apart(q, c, cc) {
 					deep-- // the rest are the same, which iter doesn't recurse for
 				}
 			}
@@ -1439,7 +1438,7 @@ func (q *Quant) counting(st *state, pos int, c *capList, e env, count int, k con
 				switch {
 				case em == nil:
 					res = q.counting(st, p, cc, e, count+1, k, failed)
-				case p == pos && !q.vars && !st.apart(c, cc):
+				case p == pos && !q.vars && !st.apart(q, c, cc):
 					res = em.empty(cc)
 				default:
 					res = em.deepest() || q.counting(st, p, cc, e, count+1, k, em.failed)
@@ -1558,6 +1557,8 @@ type emptied struct {
 	seen  bool       // an empty item has been tried
 	tried bool       // and so have the ways after it, following more of them
 	after []*capList // the captures after one empty item, two, and so on
+
+	filled bool // after goes up to the maximum; see fill
 }
 
 // empty goes on after the first empty item, whose captures are then c.
@@ -1575,6 +1576,9 @@ func (em *emptied) empty(c *capList) bool {
 	if q.frugal {
 		return false // what follows was tried before the item was
 	}
+	if _, ok := em.failed[em.pos]; ok {
+		return false // as that did, with as many items as can be
+	}
 	defer em.level()()
 	return q.end(st, em.pos, em.fill(), em.e, em.k)
 }
@@ -1591,9 +1595,10 @@ func (em *emptied) level() func() {
 // keep, and gives the captures after the last.
 func (em *emptied) fill() *capList {
 	c := em.after[len(em.after)-1]
-	if !em.captures() {
+	if !em.captures() || em.filled {
 		return c
 	}
+	em.filled = true
 	if t := em.st.tr; t != nil {
 		// What fails here fails for the first of them too, in its turn.
 		t.quiet++
@@ -1629,17 +1634,21 @@ func (em *emptied) deepest() bool {
 		return false
 	}
 	defer em.level()()
-	if q.frugal {
-		em.fill()
-	}
-	if em.failed == nil && !st.readsCaptures() {
+	if em.failed == nil && !st.reads(q) {
 		em.failed = failures{}
 	}
-	for n := q.max - 1; n > em.count; n-- {
+	most := q.max - 1
+	if least, ok := em.failed[em.pos]; ok {
+		most = min(most, least-1) // the rest failed when those before did
+	}
+	if most > em.count {
+		em.fill()
+	}
+	for n := most; n > em.count; n-- {
 		c := em.after[min(n-em.count, len(em.after))-1]
 		past := false
 		if q.one(st, em.pos, c, em.e, func(p int, cc *capList) bool {
-			if p == em.pos && !st.apart(c, cc) {
+			if p == em.pos && !st.apart(q, c, cc) {
 				past = true
 				return false
 			}
@@ -1678,55 +1687,140 @@ func (em *emptied) fail(f failures, pos, count int) {
 	}
 }
 
-// apart reports whether something could tell a match after an empty item,
-// with the captures after, from one without it, with those before: Exhaustive,
-// which wants every way of matching, or, if the item captured anything,
-// whatever in the grammar reads captures.
-func (st *state) apart(before, after *capList) bool {
-	return !countEmpties || st.ways != nil || before != after && st.readsCaptures()
+// apart reports whether something could tell a match after an empty item of
+// q's, with the captures after, from one without it, with those before:
+// Exhaustive, which wants every way of matching, or, if the item captured
+// anything, whatever reads what q captures.
+func (st *state) apart(q *Quant, before, after *capList) bool {
+	return !countEmpties || st.ways != nil || before != after && st.reads(q)
 }
 
 // countEmpties turns on counting a limited repeat's empty items rather than
 // trying each; see emptied. Tests turn it off to check that it changes nothing.
 var countEmpties = true
 
-// readsCaptures reports whether anything in the state's grammar can depend
-// on what has been captured. It's worked out when it's first asked for.
-func (st *state) readsCaptures() bool {
-	if st.reads == 0 {
-		st.reads = 1
-		if st.g.readsCaptures() {
-			st.reads = 2
-		}
+// reads reports whether anything in the state's grammar can depend on what q
+// captures.
+func (st *state) reads(q *Quant) bool {
+	if st.unread == nil {
+		st.unread = st.g.unreadQuants()
 	}
-	return st.reads == 2
+	return !st.unread.quants[q]
 }
 
-// readsCaptures reports whether a rule of g's has a backreference, a code
-// assertion, a variable or an argument in it, cached until any grammar
+// unreadEntry is the repeats whose captures nothing in a grammar reads as it
+// matches, at a generation.
+type unreadEntry struct {
+	gen    uint64
+	quants map[*Quant]bool
+}
+
+// unreadQuants works out g's unreadEntry, and keeps it until any grammar
 // changes.
-func (g *Grammar) readsCaptures() bool {
+//
+// A backreference, an argument, or a variable's or a string's value reads the
+// text of a capture of its own rule, by name, so it reads a repeat only if
+// that's in the same rule and captures that name. A code assertion is given
+// its rule's match so far, and so whatever the rules it calls captured too.
+func (g *Grammar) unreadQuants() *unreadEntry {
 	gen := generation.Load()
-	if r := g.reads.Load(); r>>1 == gen && r != 0 {
-		return r&1 == 1
+	if u := g.unread.Load(); u != nil && u.gen == gen {
+		return u
 	}
-	found := uint64(0)
+	bodies := map[string][]Node{} // every rule of a name, whichever is called
+	calls := map[string][]string{}
+	var seen []string // the rules an assertion can see into
 	for _, gg := range g.mro {
-		for _, r := range gg.rules {
+		for name, r := range gg.rules {
+			bodies[name] = append(bodies[name], r.body)
+			if r.base != "" {
+				calls[r.base] = append(calls[r.base], name)
+			}
 			walk(r.body, func(n Node) {
 				switch n := n.(type) {
-				case backref, *code, *textOf, *myVar:
-					found = 1
 				case *call:
-					if len(n.args) > 0 {
-						found = 1
-					}
+					calls[name] = append(calls[name], n.name)
+				case *code:
+					seen = append(seen, name)
 				}
 			})
 		}
 	}
-	g.reads.Store(gen<<1 | found)
-	return found == 1
+	asserted := map[string]bool{}
+	for len(seen) > 0 {
+		name := seen[len(seen)-1]
+		seen = seen[:len(seen)-1]
+		if !asserted[name] {
+			asserted[name] = true
+			seen = append(seen, calls[name]...)
+		}
+	}
+	u := &unreadEntry{gen, map[*Quant]bool{}}
+	read := map[*Quant]bool{} // a role's can be in more than one rule
+	for name, all := range bodies {
+		for _, body := range all {
+			keys := keysRead(body)
+			walk(body, func(n Node) {
+				if q, ok := n.(*Quant); ok {
+					if asserted[name] || q.vars || captures(q, keys) {
+						read[q] = true
+					}
+					u.quants[q] = true
+				}
+			})
+		}
+	}
+	for q := range read {
+		delete(u.quants, q)
+	}
+	g.unread.Store(u)
+	return u
+}
+
+// keysRead is the names of the captures that a rule with this body reads the
+// text of as it matches.
+func keysRead(body Node) map[string]bool {
+	var vals []val
+	walk(body, func(n Node) {
+		switch n := n.(type) {
+		case backref:
+			vals = append(vals, capVal(n))
+		case *textOf:
+			vals = append(vals, n.v)
+		case *myVar:
+			vals = append(vals, n.v)
+		case *call:
+			vals = append(vals, n.args...)
+		}
+	})
+	keys := map[string]bool{}
+	for _, v := range vals {
+		for _, c := range capsIn(v, nil) {
+			keys[c.key] = true
+		}
+	}
+	return keys
+}
+
+// captures reports whether n can make a capture with one of these names.
+// What's in a ( ... ) in n counts, though it's not among n's own.
+func captures(n Node, keys map[string]bool) bool {
+	found := false
+	walk(n, func(n Node) {
+		switch n := n.(type) {
+		case *call:
+			found = found || n.capture && keys[n.name] || keys[n.alias]
+		case *named:
+			found = found || keys[n.name]
+		case *group:
+			for key := range keys {
+				found = found || n.name == key || key[0] >= '0' && key[0] <= '9'
+			}
+		case symText:
+			found = found || keys["sym"]
+		}
+	})
+	return found
 }
 
 // Calls and captures.

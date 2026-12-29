@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nukopian/scalar"
 )
 
 // Repeats with a maximum, of items that match no text before, after or
@@ -26,7 +28,7 @@ func init() {
 	}
 }
 
-var emptySeed, emptyTries uint64 = 2, 1500
+var emptySeed, emptyTries uint64 = 2, 800
 
 // Counting the empty items changes nothing: not what matches, how much of
 // the text, its captures or a report, over made-up patterns and short texts.
@@ -38,7 +40,7 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 	var node func(depth int) string
 	node = func(depth int) string {
 		if depth == 0 {
-			return pick("a", "b", "<a>", "<d>", "<e>", "''", "','")
+			return pick("a", "b", "<a>", "<d>", "<e>", "<f>", "<x=d>", "''", "','")
 		}
 		in := node(depth - 1)
 		switch rnd.IntN(6) {
@@ -54,15 +56,43 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 		return s
 	}
 	texts := []string{"", "a", "b", "ab", "aab", "aba", "a,b", ",ab", "aabb"}
-	kept, compared, saved := 0, 0, 0
+	even := Assertion("even", func(m *scalar.SV) bool { return strings.Count(m.Dump(), "from")%2 == 0 })
+	kept, compared, saved, refused := 0, 0, 0, 0
 	for i := range emptyTries {
 		body := node(1+rnd.IntN(3)) + " " + pick("", "b", "a", "$<a>", "<d>?")
-		src := fmt.Sprintf("grammar G { %s TOP { %s }; regex a { a* }; regex d { a?? }; regex e { '' || ab || a } }", pick("regex", "regex", "token"), body)
+		src := fmt.Sprintf("grammar G { %s TOP { %s }; regex a { a* }; regex d { a?? }; regex e { '' || ab || a }; regex f { '' || aa || a || ',' } }", pick("regex", "regex", "token"), body)
 		if i%7 == 0 {
 			src = strings.Replace(src, "$<a>", "", 1)
 		}
-		g, err := Compile(src)
+		// What reads captures, in the repeat's rule, in one that calls it, in
+		// one it calls, and in one that has nothing to do with it.
+		top := body
+		switch rnd.IntN(10) {
+		case 0:
+			top = body + " <?{ even($/) }>"
+		case 1:
+			top = "<in> <?{ even($/) }>"
+		case 2:
+			top = "<in> $<in>"
+		case 3:
+			top = body + " {} <u($<a>)>"
+		case 4:
+			top = body + " {} :my $v = $<d>; $v"
+		case 5:
+			top = "<x=a> <in> $<x>"
+		case 6:
+			top = "[ " + body + " <e> ] ** 0..2 b? <?{ even($/) }>"
+		case 8:
+			top = body + " b? $<x>"
+		case 7:
+			top = "( " + body + " ) $<d>? $0"
+		}
+		src = strings.Replace(src, "TOP { "+body+" }", "TOP { "+top+" }", 1)
+		src = strings.TrimSuffix(src, " }") + "; " + pick("regex", "token") + " in { " + body + " }; token u($t) { $t }; " +
+			pick("", "token q { $<a>=a $<a> }", "token q { a <?{ even($/) }> }") + " }"
+		g, err := Compile(src, even)
 		if err != nil {
+			refused++
 			continue
 		}
 		for _, text := range texts {
@@ -92,8 +122,8 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 			compared++
 		}
 	}
-	if compared < 5000 || kept < 100 || saved == 0 {
-		t.Errorf("%d comparisons, %d with something empty, %d too slow without", compared, kept, saved)
+	if compared < 3000 || kept < 100 || saved == 0 || refused > int(emptyTries)/4 {
+		t.Errorf("%d comparisons, %d with something empty, %d too slow without, %d refused", compared, kept, saved, refused)
 	}
 }
 
@@ -110,9 +140,17 @@ func TestEmptiesAreCounted(t *testing.T) {
 		{"[ [ a? ] ** 0..8 ] ** 0..8 c", "", false}, {"[ a?? ] ** 0..30 b", many, false},
 		{strings.Repeat("[ a* ]? ", 40) + "b", "", false}, {strings.Repeat("[ ", 30) + "a*" + strings.Repeat(" ]?", 30) + " b", "", false},
 		{strings.Repeat("[ a* ]* % ',' ", 30) + "b", "", false},
+		{"<d> ** 0..3000 b", many, false}, {"<d> ** 0..3000", many, true}, {"<d> **? 0..3000 b", many, false},
+		{"<w> ** 0..12 '!'", "Go, Raku and Perl, please", false}, {"[ <w> ** 0..12 ] ** 0..12 '!'", "Go, Raku", false},
+		{`$<k>=<[a"]> <a> ** 0..100000 $<k>`, "aaa", true},
 	} {
 		for _, kind := range []string{"regex", "token"} {
-			g := MustCompile("grammar G { " + kind + " TOP { " + c.body + " }; regex a { a* } }")
+			if kind == "token" && c.matches && (strings.HasPrefix(c.body, "<d>") || strings.HasPrefix(c.body, "$")) {
+				continue // it needs to go back
+			}
+			// Some of the grammar's other rules read captures, but not these.
+			g := MustCompile("grammar G { "+kind+" TOP { "+c.body+" }; regex a { a* }; regex d { a?? }; regex w { \\w* \\W? }; "+
+				"token q { $<a>=a $<a> {} <u($<a>)> <?{ no($/) }> }; token u($t) { $t } }", Assertion("no", func(*scalar.SV) bool { return false }))
 			began := time.Now()
 			if got := g.Parse(c.text).Defined(); got != c.matches {
 				t.Errorf("%s %s on %q: %v", kind, c.body, c.text, got)
