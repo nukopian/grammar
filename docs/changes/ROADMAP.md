@@ -32,10 +32,6 @@ Each item says what it serves:
 
 ## Now
 
-Nothing.
-
-## High priority
-
 ### 2026-0062. A native match read by path
 
 **Serves:** speed
@@ -44,17 +40,11 @@ Nothing.
 
 **Size:** M (3)
 
-**What:** `At` on a native match, which reads the paths that scalar's `At` does
-and gives scalar data, made only for what the path ends at; `TextOr`, for a
-default after `Get`; and a `Get` that panics for `~`, `from`, `to` and `made`,
-which no capture can be called.
+`At` on a native match, which reads the paths that scalar's `At` does, and
+`TextOr`, for a default after `Get`. The plan is in its
+[record](2026-0062-a-native-match-read-by-path.md).
 
-**Why:** reading a path in one go, and carrying on when part of it is missing, is
-what makes scalar data forgiving. A native match has only a `Get` for each step.
-
-**Done when:** a path gives the same on both kinds of match, for every capture
-and made value in `rakuCases`, and `CheckPath` holds for both. The decisions are
-in 2026-0061's [record](2026-0061-a-grammar-says-which-match-it-gives.md).
+## High priority
 
 ### 2026-0061. A grammar says which match it gives
 

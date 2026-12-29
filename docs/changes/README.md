@@ -56,6 +56,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [A native match read by path](2026-0062-a-native-match-read-by-path.md)
+  (roadmap 2026-0062), in progress
 - [Native calls that say why, and a native `Split`](2026-0063-native-calls-that-say-why.md)
   (roadmap 2026-0063), unreleased
 - [A grammar says which match it gives](2026-0061-a-grammar-says-which-match-it-gives.md),
