@@ -34,7 +34,7 @@ record, its line in the CHANGELOG ("(roadmap 2026-0007)") and any branch
 for it. A `TODO.md` task with a record takes an id from the same
 sequence, though it never appears here. Items numbered 1 to 27 before
 2026-11-09 kept their numbers as serials, so "roadmap 7" in older
-commits is 2026-0007. Last id: 2026-0054.
+commits is 2026-0007. Last id: 2026-0055.
 
 Each item has a size too, a guess at how much work it is, as a T-shirt
 size and its story points: XS 1, S 2, M 3 and L 5. Sizes compare items
@@ -54,7 +54,17 @@ deleted, and the commit that drops it names its id.
 
 ## Now
 
-Nothing yet.
+### 2026-0055. Start a grammar from EBNF
+
+**Serves:** learning
+
+**Size:** M (3)
+
+The other way from `EBNF`: rules in EBNF, as a format's specification gives
+them, written out as a grammar's source, for someone who knows EBNF and not
+grammar. It's a place to start, to read and edit, not a finished grammar.
+It reads the W3C's EBNF first, and leaves room for the others. Its plan is in
+its [record](docs/changes/2026-0055-start-a-grammar-from-ebnf.md).
 
 ## Next
 
