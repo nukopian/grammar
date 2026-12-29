@@ -10,12 +10,13 @@ the repeats that are slower than in v0.10.2 ship, documented.
 
 **Origin:** a `TODO.md` task from grammar's own session, 2026-12-29
 
-**Scope:** `v0.10.2..d6c640e`, and the tests and documents that came after it. Lookbehinds that run past their place were left out, as 2026-0057, and
-so was drawing `EBNF`'s output with RR, which isn't installed.
+**Scope:** `v0.10.2..d6c640e`, and the tests and documents that came after
+it. Lookbehinds that run past their place were left out, as 2026-0057, and so was
+drawing `EBNF`'s output with RR, which isn't installed.
 
 **Started:** 2026-12-29, from 636a681
 
-**Finished:** not yet: its last fixes are to be reviewed
+**Finished:** 2026-12-29
 
 ## Decisions
 
@@ -34,7 +35,8 @@ All were settled by Iain on 2026-12-29.
   documented. The other choice was to hold back b2f38ea, which keeps an empty
   match in a limited repeat, with the counting built on it. That would undo the
   slower nested ones and those whose captures are read, but most of what's now
-  quicker too, and not the worst, which come from 636a681's separator alone.
+  quicker too, and not those from 636a681's separator, which can reach
+  `StepLimit` too.
 
 ## The plan
 
@@ -267,8 +269,9 @@ file has to be gone for.
   d6c640e. Its output is the same as with v0.10.2.
 - **Reviewed by:** Copilot, whose questions about everything up to 636a681 found
   F1, F6, F7 and part of F11. A second session, 8fee57e to af3ecb5, found F2, F4
-  and the rest of F9 and F11; then be2b74b, where it found F3 and F10. d6c640e,
-  and what came with this record, haven't been reviewed by another session.
+  and the rest of F9 and F11; then be2b74b, where it found F3 and F10; then
+  be2b74b..130ead0, the wash-up's last fixes, where it found nothing to change in
+  the code. It corrected D5's reasons here, at 71833c0.
 
 ## Lessons
 
