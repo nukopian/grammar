@@ -2,16 +2,17 @@
 
 **Status:** open
 
-**Decisions:** D1 open: the option's name, and which calls take it. D2 open:
-whether to keep matches of the same text. D3 open: what bounds the number
-of matches. D4 open: what it means with `Overlap` and `Outermost`.
+**Decisions:** D1 settled: `Exhaustive()`, for `FindAll`, `FindAllNative` and
+`FindAllErr`. D2 open: whether to keep matches of the same text. D3 open:
+what bounds the number of matches. D4 open: what it means with `Overlap` and
+`Outermost`.
 
 **Origin:** roadmap 2026-0054
 
 ## Decisions
 
-- [ ] **D1.** What is it called, and which calls take it? Recommended:
-  `Exhaustive()`, from Raku's `:exhaustive`, short form `:ex`, as `Overlap` is
+- [x] **D1.** What is it called, and which calls take it? `Exhaustive()`, on
+  2026-12-29, from Raku's `:exhaustive`, short form `:ex`, as `Overlap` is
   from `:overlap`. `FindAll`, `FindAllNative` and `FindAllErr` take it, and
   the others ignore it, as they ignore `Overlap`. Raku's `.parse` ignores
   `:ex` too.
