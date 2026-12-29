@@ -173,6 +173,7 @@ finds prices with them.
 |---|---|---|
 | `'£'`, `"a\tb"`, `abc` | `Lit("£")` | that text. In double quotes, `\n`, `\t` and `\r` are a new line, a tab and a carriage return, `\x41` or `\x[41, 42]` is the characters with those numbers, `\0`, `\a`, `\b`, `\e` and `\f` are as in Raku, and `$name` is a [variable](#rule-parameters): write `\$` for a dollar sign |
 | `\-`, `\[` | `Lit("-")` | that punctuation character |
+| `\x41`, `\x[41, 42]` | `Lit("A")` | the characters with those numbers, in hexadecimal, for one that's hard to read or to type. A set takes them too, as in `<[\x[2010]..\x[2015]]>`, and `\X41` is any character but that one. `:i` makes no difference to one, unless it's an end of a range, as in Raku |
 | `.` | `AnyChar` | any character, a new line included |
 | `\d` `\w` `\s` | `Digit`, `Word`, `Space` | a digit, a word character (a letter, a digit or `_`) and whitespace, in any script |
 | `\h` `\v` `\t` | `Class(…)` | a space or tab within a line, a character that ends a line or a page, and a tab |

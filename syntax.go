@@ -893,11 +893,18 @@ func (p *parser) atom() Node {
 		return Capture(n)
 	case p.eat("."):
 		return AnyChar
+	case p.eat(`\x`):
+		caseMatters := false // to :i, as in Raku
+		return &mode{inner: lit{p.numbered()}, ci: &caseMatters}
 	case p.eat(`\`):
 		start := p.i - 1
 		p.newline = false
 		in := p.escape()
-		return class{in: in, desc: string(p.src[start:p.i]), raku: &rakuClass{crlf: p.crlf(in), lit: !isWord(p.src[start+1])}}
+		raku := &rakuClass{crlf: p.crlf(in), lit: !isWord(p.src[start+1])}
+		if p.src[start+1] == 'X' {
+			raku.inCI = in
+		}
+		return class{in: in, desc: string(p.src[start:p.i]), raku: raku}
 	case p.eat("^^"):
 		return LineStart
 	case p.eat("^"):
@@ -1024,6 +1031,11 @@ func (p *parser) stringEscape(e rune, b *strings.Builder) {
 	if e != 'x' {
 		p.fail(`\%c isn't an escape in double quotes: write \\%c for a backslash, or use single quotes`, e, e)
 	}
+	b.WriteString(string(p.numbered()))
+}
+
+// numbered reads the numbers of the characters after a \x: 41, or [41, 42].
+func (p *parser) numbered() (rs []rune) {
 	hex := func() {
 		start := p.i
 		for !p.eof() && isHexDigit(p.src[p.i]) {
@@ -1033,11 +1045,11 @@ func (p *parser) stringEscape(e rune, b *strings.Builder) {
 		if err != nil || !utf8.ValidRune(rune(n)) {
 			p.fail(`\x needs a character's number in hexadecimal, as \x41 or \x[41, 42]`)
 		}
-		b.WriteRune(rune(n))
+		rs = append(rs, rune(n))
 	}
 	if !p.eat("[") {
 		hex()
-		return
+		return rs
 	}
 	for {
 		p.ws()
@@ -1048,6 +1060,7 @@ func (p *parser) stringEscape(e rune, b *strings.Builder) {
 		}
 	}
 	p.expect("]")
+	return rs
 }
 
 func isHexDigit(r rune) bool {
@@ -1118,6 +1131,13 @@ func (p *parser) escape() func(rune) bool {
 			return not(f)
 		}
 		return f
+	}
+	if r == 'X' {
+		rs := p.numbered()
+		if len(rs) > 1 {
+			p.fail(`\X takes one character's number, as \X41`)
+		}
+		return func(c rune) bool { return c != rs[0] }
 	}
 	if isWord(r) {
 		p.fail(`\%c isn't supported`, r)
@@ -1336,8 +1356,7 @@ func (p *parser) classExpr() Node {
 		kind, first, property := oneTest, f == nil && n == nil, false
 		switch {
 		case p.eat("["):
-			g, kind = p.set()
-			gci = folded(g)
+			g, gci, kind = p.set()
 			part.fate = sign == '-' && kind == manyTests
 			if part.in, part.inCI = g, gci; sign == '-' {
 				part.in, part.inCI = not(g), not(gci)
@@ -1447,10 +1466,13 @@ func (p *parser) property() func(rune) bool {
 // escapes, with whitespace ignored. A # is a character here, as in Raku,
 // not the start of a comment: <[+#]> matches either.
 //
-// It also says what Raku makes of it.
-func (p *parser) set() (func(rune) bool, setKind) {
-	var parts []func(rune) bool
-	tests, chars, kind := 0, 0, oneTest
+// It gives the set under :i too, which folds the case of everything in it but
+// a character by its number, \x[41], outside a range. It also says what Raku
+// makes of it.
+func (p *parser) set() (in, inCI func(rune) bool, kind setKind) {
+	var parts, partsCI []func(rune) bool
+	add := func(f, ci func(rune) bool) { parts, partsCI = append(parts, f), append(partsCI, ci) }
+	tests, chars := 0, 0
 	for {
 		p.spaces()
 		if p.eof() {
@@ -1460,7 +1482,16 @@ func (p *parser) set() (func(rune) bool, setKind) {
 			break
 		}
 		var lo rune
-		if p.eat(`\`) {
+		numbered := false
+		if p.eat(`\x`) {
+			rs := p.numbered()
+			for _, r := range rs[:len(rs)-1] {
+				chars = 1
+				is := func(c rune) bool { return c == r }
+				add(is, is)
+			}
+			lo, numbered = rs[len(rs)-1], true
+		} else if p.eat(`\`) {
 			switch e := p.src[min(p.i, len(p.src)-1)]; {
 			case strings.ContainsRune("dsw", e):
 				tests++
@@ -1472,34 +1503,57 @@ func (p *parser) set() (func(rune) bool, setKind) {
 			default:
 				chars = 1
 			}
+			ci := folded
+			if p.peek("X") {
+				ci = func(f func(rune) bool) func(rune) bool { return f }
+			}
 			f := p.escape()
-			parts = append(parts, f)
+			add(f, ci(f))
 			continue
+		} else {
+			lo = p.src[p.i]
+			p.i++
 		}
-		lo = p.src[p.i]
-		p.i++
 		p.spaces()
 		if p.eat("..") {
 			p.spaces()
-			p.eat(`\`)
-			if p.eof() {
-				p.fail("unterminated character class")
+			var hi rune
+			if p.eat(`\x`) {
+				rs := p.numbered()
+				if len(rs) > 1 {
+					p.fail(`a range ends at one character, as \x[41]..\x[5A]`)
+				}
+				hi = rs[0]
+			} else {
+				p.eat(`\`)
+				if p.eof() {
+					p.fail("unterminated character class")
+				}
+				hi = p.src[p.i]
+				p.i++
 			}
-			hi := p.src[p.i]
-			p.i++
-			parts = append(parts, func(r rune) bool { return r >= lo && r <= hi })
+			f := func(r rune) bool { return r >= lo && r <= hi }
+			add(f, folded(f))
 			tests++
 			continue
 		}
 		chars = 1
-		parts = append(parts, func(r rune) bool { return r == lo })
+		is := func(r rune) bool { return r == lo }
+		if numbered {
+			add(is, is)
+		} else {
+			add(is, folded(is))
+		}
 	}
 	if tests+chars > 1 {
 		kind = manyTests
 	}
-	return func(r rune) bool {
-		return slices.ContainsFunc(parts, func(f func(rune) bool) bool { return f(r) })
-	}, kind
+	anyOf := func(parts []func(rune) bool) func(rune) bool {
+		return func(r rune) bool {
+			return slices.ContainsFunc(parts, func(f func(rune) bool) bool { return f(r) })
+		}
+	}
+	return anyOf(parts), anyOf(partsCI), kind
 }
 
 // setKind is what Raku makes of a set, [ ... ], in a character class: a test

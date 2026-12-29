@@ -18,6 +18,9 @@ release's entry when `main` is moved to it and tagged
   be a great many, and each is kept, so each counts towards `StepLimit` by its
   size (roadmap 2026-0054;
   [record](docs/changes/2026-0054-every-way-a-pattern-can-match.md)).
+- **A character can be written by its number,** `\x41` or `\x[41]`, in a rule
+  and in a set, such as `<[\x[2010]..\x[2015]]>`, as in Raku. It was an error
+  outside double quotes.
 - **`EBNF` prints a grammar's rules in EBNF,** the notation of the W3C's
   specifications, to show to someone who doesn't read Raku, or to give to a
   tool that draws railroad diagrams. What EBNF can't say, such as a lookbehind
