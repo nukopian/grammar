@@ -1,6 +1,6 @@
 # 2026-0058. Wash-up since v0.10.2
 
-**Status:** unreleased
+**Status:** shipped in v0.11.0
 
 **Decisions:** D1 settled: a backreference after a repeated capture follows
 Raku. D2 settled: a lookbehind that runs past its place waits, as 2026-0057.
