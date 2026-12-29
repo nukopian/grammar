@@ -32,10 +32,6 @@ Each item says what it serves:
 
 ## Now
 
-Nothing.
-
-## High priority
-
 ### 2026-0063. Native calls that say why, and a native `Split`
 
 **Serves:** speed
@@ -44,17 +40,12 @@ Nothing.
 
 **Size:** M (3)
 
-**What:** native forms of `ParseErr`, `SubparseErr`, `FindErr`, `FindAllErr` and
-`Split`.
+Native forms of `ParseErr`, `SubparseErr`, `FindErr`, `FindAllErr` and `Split`,
+as `ParseErrNative`, so that a program can have the quicker match and still be
+told why there isn't one. The plan is in its
+[record](2026-0063-native-calls-that-say-why.md).
 
-**Why:** a native match is much the quicker to get, but the calls that say why
-there isn't one give only scalar data, so a program that wants both has to go
-back to it.
-
-**Done when:** each gives the same matches and the same errors as the scalar
-call, on every case in `rakuCases`. Their names end in `Native`, as
-`ParseErrNative`. The decisions are in 2026-0061's
-[record](2026-0061-a-grammar-says-which-match-it-gives.md).
+## High priority
 
 ### 2026-0062. A native match read by path
 
