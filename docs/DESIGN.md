@@ -377,6 +377,7 @@ table is what grammar hasn't got, or does in its own way.
 - A `:` after a bracket always keeps what the bracket matched.
 - A check inside `( … )` sees the group as it is now.
 - A variable, a word list, a rule or a lookahead in a lookbehind is read forwards.
+- A lookbehind finds any way its pattern can end there.
 - A frugal count keeps to its maximum.
 - A negated escape can be added to a character class.
 - A set under `:i` has its own characters in it.

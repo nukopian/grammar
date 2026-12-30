@@ -1228,7 +1228,9 @@ what follows matches, without matching it, so a figure followed by
 "bonus" isn't taken as pay, and `<?before …>` is its opposite.
 `<?after …>` succeeds only if what comes just before matches, and
 `<!after …>` only if it doesn't, so you can pick out the figures that
-come after "up to".
+come after "up to". Both look for any way that what's just before could match,
+even in a `token`, so nothing slips past them; the reference has [the
+detail](REFERENCE.md#looking-behind).
 
 <!-- recipe: ExampleGrammar_FindAll_lookarounds -->
 ```go

@@ -398,17 +398,21 @@ grammar S { token TOP { <[\x[958]]> } }; say ("\x[915]", "\x[93c]", "\x[958]").m
 		prints: "False False False False False False True False",
 	},
 	{
-		row: "A lookbehind is matched forwards, so a piece that keeps its match gives nothing back to what follows it.",
-		raku: `grammar G { token TOP { aaab <?after a+ ab> c } }; grammar H { token TOP { aa <?after a a+> c } }
-grammar I { token TOP { aaab <?after [:!r a+ ab ]> c } }
-say so(G.parse('aaabc')), ' ', so(H.parse('aac')), ' ', so(I.parse('aaabc'))`,
-		rakuPrints: "True False True",
+		// The first four are the table under Looking behind, in order.
+		row: "A lookbehind finds any way its pattern can end there,",
+		raku: `grammar G { token TOP { aaab <?after a+ ab> c } }; grammar H { token TOP { ab <?after a? ab> c } }
+grammar I { token TOP { aa <?after a a+> c } }; grammar J { token TOP { xab <?after x [ b || ab ]> c } }
+grammar K { token TOP { aaab <?after <w> ab> c }; token w { a+ } }
+say (G, 'aaabc', H, 'abc', I, 'aac', J, 'xabc', K, 'aaabc').map(-> $g, $t { so $g.parse($t) }).join(' ')`,
+		rakuPrints: "True True False False True",
 		grammar: func() string {
 			return strings.Join([]string{matches(`grammar G { token TOP { aaab <?after a+ ab> c } }`, "aaabc"),
-				matches(`grammar H { token TOP { aa <?after a a+> c } }`, "aac"),
-				matches(`grammar I { token TOP { aaab <?after [:!r a+ ab ]> c } }`, "aaabc")}, " ")
+				matches(`grammar H { token TOP { ab <?after a? ab> c } }`, "abc"),
+				matches(`grammar I { token TOP { aa <?after a a+> c } }`, "aac"),
+				matches(`grammar J { token TOP { xab <?after x [ b || ab ]> c } }`, "xabc"),
+				matches(`grammar K { token TOP { aaab <?after <w> ab> c }; token w { a+ } }`, "aaabc")}, " ")
 		},
-		prints: "False True True",
+		prints: "True True True True False",
 	},
 	{
 		row: "A frugal count keeps to its maximum,",

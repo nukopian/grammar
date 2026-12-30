@@ -1,7 +1,9 @@
 package grammar
 
 import (
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/nukopian/scalar"
@@ -36,7 +38,7 @@ func TestLookbehindChangesNothing(t *testing.T) {
 		cases = append(cases, tc{g, c.Inputs})
 	}
 	texts := []string{"£45k and £55,000 a year. What next: Lead", "ab. ab:  What a  b", "xxyx", "", "Ab aB", "1 2 3",
-		"up to 40 hours, Max 48, upTo 3", "backup to 4", "up   to\tx"}
+		"up to 40 hours, Max 48, upTo 3", "backup to 4", "up   to\tx", "a\r\nb\nc"}
 	for _, src := range []string{
 		`grammar L1 { token TOP { <?after '£'> \d+ } }`,
 		`grammar L2 { regex TOP { <?after <[.!?:]> \s+> What } }`,
@@ -53,6 +55,14 @@ func TestLookbehindChangesNothing(t *testing.T) {
 		`grammar L13 { token TOP { <?after <r> > . }; token r { a <r>? } }`,
 		`grammar L14 { token TOP { <!after @h \s+> \d } }`,
 		`grammar L15 { token TOP { <?after @h \s ** 1..3> \w } }`,
+		`grammar L19 { token TOP { <!after \d [ [ \w+ ' '? ]+ ] ':' >> > . } }`,
+		`grammar L20 { token TOP { <?after [ :i A ]+ % ' ' <!before x> > . } }`,
+		`grammar L21 { token TOP { <?after x <e> ** 1..3 > . }; token e { :i <[Y T]> } }`,
+		`grammar L22 { token TOP { <?after :i 'WHAT' <n> $> }; token n { ' next' } }`,
+		`grammar L23 { token TOP { <?after \d+ %% ' '> . } }`,
+		`grammar L24 { token TOP { <?after (\d)+ $<k>=[ ' ' ]> . } }`,
+		`grammar L25 { token TOP { <?after :i <v> > . }; proto token v {*}; token v:sym<up> { up }; token v:sym<to> { <sym> } }`,
+		`grammar L26 { token TOP { <?after \w \n> . } }`,
 		`grammar L16 { token TOP { <?after @loose> \s } }`,
 	} {
 		cases = append(cases, tc{MustCompile(src, MustPatternList("p", `a`, `ab`, `\d+`), hedgeList(), looseList()), texts})
@@ -148,6 +158,12 @@ func TestLookbehindStopsAtItsPlace(t *testing.T) {
 		{"regex", after(Re(`\d+`)), "123", []int{1, 2, 3}},
 		{"regex, among branches", after(Alt(Re(`\d+`), Lit("x"))), "12x", []int{1, 2, 3}},
 		{"regex that looks", after(Re(`\d+\b`)), "123", []int{3}},
+		{"regex that looks, and goes on", after(Re(`\bper(?: annum)?\b`)), "per annum pers", []int{3, 9}},
+		{"regex that looks, under :i", after(IgnoreCase(Re(`\bPER(?: ANNUM)?\b`))), "per annum", []int{3, 9}},
+		{"regex that looks, before more", after(Seq(Re(`\bper(?: annum)?\b`), Lit(" "))), "per annum x", []int{4, 10}},
+		{"regex that looks, after more", after(Seq(Lit("£"), Re(`\d+(?:\.\d+)?(?!\d)`))), "£12.50", []int{3, 6}},
+		{"regex that looks, and could start later", after(Seq(Lit("-"), Re(`aXYZ\b|XY`))), "-aXYZ", []int{5}},
+		{"regex that looks, with a group", after(Re(`\b(?:(a)|b)c(?: d)?\b`)), "ac d", []int{2, 4}},
 		{"regex that looks ahead", after(Re(`\d(?=k)`)), "1k2", []int{1}},
 		{"regex after a line ending", after(Seq(Class(isAlpha), LineEnd, MustCompile(`grammar N { token TOP { \n } }`).lookup("TOP").body, Re(`x*`))), "a\r\nx", []int{3, 4}},
 		{"lookahead", raku(`<?after per <?before ' annum' > >`), "per annum per", []int{3}},
@@ -191,6 +207,81 @@ func TestLookbehindKeepsNoListMatch(t *testing.T) {
 	} {
 		if !MustCompile(`grammar G { token TOP { `+body+` } }`, u, er).Parse("per annum").Defined() {
 			t.Errorf("%s doesn't match", body)
+		}
+	}
+}
+
+// A lookbehind is true where some stretch of the text that ends there matches
+// its pattern as a regex would, and nowhere else, whatever kind of rule it's
+// in. The other side of the comparison has no lookbehind in it.
+func TestLookbehindFindsAnyWay(t *testing.T) {
+	texts := []string{"aaab", "abab", "a,a,b", "ab ab", "abc", "per annum", "b", "", "aabbcab", ",a,,b", "a b c ab"}
+	for _, pattern := range []string{
+		`a+ ab`, `a a+`, `a? ab`, `a* a b?`, `[ a || ab ] c`, `[ ab || a ] b`, `x* [ b || ab ]`, `[ a | ab ] [ bc | c ]`,
+		`[ a+ b? ]+ ab`, `[ \w+ ' '? ]+ ab`, `(a+) ab`, `( [ a | b ]+ ) b`, `$<x>=[ a+ ] ab`, `a+ % ',' b`, `a* %% ',' b`,
+		`\w ** 1..3 b`, `[ a? ] ** 0..3 b`, `\w+? b`, `[ \w+ & a+ b ] ab`, `[ a [ bcd ]? | ab ]`, `per [ ' annum' ]?`, `:i A+ AB`,
+		`<[ab]>* ',' <[ab]>*`, `[ [ a | b ]+ ','? ]+ b`, `[ a* ]+ b`, `[ ',' | a* ] ** 2..* b`, `'a' ~ 'b' a*`,
+	} {
+		alone := MustCompile(`grammar A { regex TOP { ` + pattern + ` } }`)
+		for _, kind := range []string{"token", "rule", "regex"} {
+			behind := MustCompile(`grammar B { ` + kind + ` TOP { <?after [` + pattern + `]> } }`)
+			if kind == "rule" {
+				behind = MustCompile(`grammar B { rule TOP { :!s <?after [` + pattern + `]> } }`)
+			}
+			for _, text := range texts {
+				for end := range len(text) + 1 {
+					want := false
+					for start := range end + 1 {
+						want = want || alone.Parse(text[start:end]).Defined()
+					}
+					for _, countEmpties = range []bool{false, true} {
+						if got := behind.Subparse(text, Pos(end)).Defined(); got != want {
+							t.Errorf("%s { <?after %s> } at %d in %q: %v, want %v", kind, pattern, end, text, got, want)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// Where something reads what a repeat captured, as $<x> does here, one way of
+// reaching a place isn't as good as another, so none is passed over.
+func TestLookbehindReadsCaptures(t *testing.T) {
+	g := MustCompile(`grammar G { token TOP { <?after ^ [ $<x>=\w | $<y>=\w ]+ '-' $<x> > } }`)
+	for text, want := range map[string]bool{"ab-ab": true, "ab-b": true, "abc-bc": true, "abc-ac": false, "abc-d": false} {
+		if got := g.Subparse(text, Pos(len(text))).Defined(); got != want {
+			t.Errorf("%q: %v, want %v", text, got, want)
+		}
+	}
+}
+
+// What a lookbehind passes over to fail sooner, nothing after it does:
+// Exhaustive still finds every way of matching.
+func TestLookbehindLeavesExhaustive(t *testing.T) {
+	const rest = `[ a | aa ]+ b?`
+	ways := func(body string) (n int) {
+		for range MustCompile(`grammar G { regex TOP { `+body+` } }`).FindAll("xaaaab", Exhaustive()).All() {
+			n++
+		}
+		return n
+	}
+	with, without := ways(`^ x <?after x> `+rest), ways(`^ x `+rest)
+	if with != without || with < 5 {
+		t.Errorf("%d ways after a lookbehind, %d without", with, without)
+	}
+}
+
+// Giving back doesn't have a lookbehind try every way of dividing a text
+// among repeats one inside another, of which there are 2ⁿ, before it fails.
+func TestLookbehindFailsSoon(t *testing.T) {
+	defer func(limit int) { StepLimit = limit }(StepLimit)
+	StepLimit = 1_000_000
+	text := strings.Repeat("a", 40) + "!"
+	for _, pattern := range []string{`[ \w+ ' '? ]+ x '!'`, `[ [ a | aa ]+ ]+ x '!'`, `[ \w+ ]+ % [ ' '? ] x '!'`, `[ a+ ] ** 2..* x '!'`, `[ [ \w* ]+ ]+ x '!'`} {
+		g := MustCompile(`grammar G { token TOP { <?after ` + pattern + ` > } }`)
+		if _, err := g.SubparseErr(text, Pos(41)); err == nil || errors.As(err, new(*StepLimitError)) {
+			t.Errorf("%s: %v", pattern, err)
 		}
 	}
 }

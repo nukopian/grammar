@@ -379,13 +379,51 @@ behind](HOWTO.md#looking-ahead-and-behind) use both.
 | `<?name>`, `<!name>` | `Before(Silent("name"))`, `NotBefore(Silent("name"))` | a place where the rule `name` would match, or wouldn't |
 | `<?>`, `<!>` | | any place, and no place: `$<none>=[ <?> ]` is an empty capture |
 
-A lookbehind's pattern ends at the place it looks back from, whatever comes
-next: with "per" and "per annum" in a list, `<?after @unit>` is true after the
-"per" of "per annum". So `<?after '£' \d+>` is true inside the number too. For
-only its end, say what mustn't follow: `<?after '£' \d+ <!before \d> >`. An
-anchor or a lookahead still sees past the place, as `<!before \d>` does here. A
-`Re` stops at it as well, unless it has an assertion of its own, such as `\b`
-or `(?=k)`: that one is matched over the whole text, and may run past.
+##### Looking behind
+
+`<?after x>` is true if any stretch of the text that ends where it is matches x,
+and `<!after x>` if none does. Two things follow from that:
+
+- **It stops where it is, whatever comes next.** With "per" and "per annum" in a
+  list, `<?after @unit>` is true after the "per" of "per annum". So is
+  `<?after '£' \d+>` in the middle of a figure. For only the end of one, say
+  what mustn't follow: `<?after '£' \d+ <!before \d> >`. An anchor or a lookahead
+  in it still sees past the place, as `<!before \d>` does here.
+- **It tries every way there is,** as a `regex` does, even in a `token` or a
+  `rule`. `token { a+ ab }` never matches "aaab", as the `a+` keeps every "a".
+  That's what you want when you say how to read a text, and seldom when you ask
+  what's just before, so `<?after a+ ab>` is true after "aaab".
+
+That matters most for `<!after …>`, which is there to stop something: missing one
+way to match would let it through without a word. In a `token`, at the end of
+each text:
+
+| Text | Lookbehind | In grammar | In Rakudo 2025.11 |
+|---|---|---|---|
+| "aaab" | `<?after a+ ab>` | yes | yes |
+| "ab" | `<?after a? ab>` | yes | yes |
+| "aa" | `<?after a a+>` | yes | no |
+| "xab" | `<?after x [ b \|\| ab ]>` | yes | no |
+
+Raku gets there another way: it turns the pattern round, and reads it back from
+the place. In a `token` each piece still keeps what it takes, only from the other
+end, so the last two fail, though their patterns match those texts. grammar
+differs there on purpose, and only by finding more: what it misses that Raku
+finds is in what a pattern calls, or is told to keep.
+
+What the pattern calls is as it is anywhere else. A `token` keeps its match, so
+with `token w { a+ }`, `<?after <w> ab>` isn't true after "aaab"; a word list
+takes its longest phrase that ends by the place. To have a piece written there
+keep its match too, end it with a `:`, as `a+:`, or start with `:r`.
+
+A `Re` is one piece, which stops at the place as the rest do, and its own
+assertions, such as `\b` and `(?=k)`, see past it: `\d+\b` isn't true in the
+middle of a number. One that has assertions, and would run past the place, is
+read back from it by the regex itself, which finds a single start. So beside
+other pieces, one that could start in more than one place can be missed, as can
+one with a group it refers back to.
+
+Its cost is in [Speed](#speed): give a lookbehind a limit if you can.
 
 #### Case, backtracking and spaces
 
@@ -2341,9 +2379,10 @@ matches](HOWTO.md#runaway-matches) deals with the worst of them.
 - **Give a lookbehind a limit.** `<?after x>` looks for places where x
   could have started. If x has a longest length, as `'£'` and
   `\s ** 0..3` do, it looks back no further than that, and with `\s*` or
-  `\s+` it may look much further. At every place in a 4 KB text,
-  `<?after '£'>` took 0.16 ms in all, and `<?after <[.!?:]> \s+>`
-  13 ms.
+  `\s+` it may look much further. End it with something rare, if you can: it
+  looks no further where the character just before can't be its last. At
+  every place in a 4 KB text, `<?after '£'>` took 0.16 ms in all, and
+  `<?after <[.!?:]> \s+>` 2.5 ms.
 - **Expect less where grammar can't see in.** A grammar that can match
   nothing at all, or starts with a `Re` that can, skips nothing. A `Re`
   that can't is skipped to by the regex itself, and is nearly as quick.
@@ -2361,7 +2400,7 @@ Apple M2 with Go 1.26, on 2026-12-28:
 | `BenchmarkFindRe` | the same, with a grammar that's one `Re` | 21 µs |
 | `BenchmarkFindProse` | searches a posting's 120 lines for pay, `£` optional | 274 µs |
 | `BenchmarkFindLines` | searches a posting's lines for pay, hours and patterns | 0.36 ms |
-| `BenchmarkLookbehind` | tries a lookbehind throughout a 4 KB text, with a limit and without | 0.16 ms, 13 ms |
+| `BenchmarkLookbehind` | tries a lookbehind throughout a 4 KB text, with a limit and without | 0.16 ms, 2.5 ms |
 | `BenchmarkActions` | parses pay with actions that return text, a scalar hash, and hashes inside one | 5.1 µs, 5.5 µs, 6.6 µs |
 | | the same, with an action that returns a table of 1,000 keys, and one that's read-only, so shared | 37 µs, 4.9 µs |
 
@@ -2883,7 +2922,7 @@ why it can't be run in Raku.
 | **A check inside `( … )` sees the group as it is now,** each time `Exhaustive` tries another way. Rakudo 2025.11's `:ex` loses the group's `$/` once it has given a match, and passes the check nothing, so `( \d+ <?{ even($/) }> )` finds "1" in "1234". | A code assertion in a group, with `Exhaustive`. Put it after the group, and have it read `$0`, and Raku finds the same. | — | by design | — |
 | **A variable set on a path the match gave up goes back to what it was.** Raku leaves it as the failed path set it, so a later rule can match with a value that no part of the match set. | A `:my` in an alternative, a repeat or a negative lookahead that fails, with the variable read afterwards and not set again. Raku then matches text that this doesn't, or the other way round. [Variables](#variables) has an example, and how to write it to run the same in both. | Change the variable in place, and never put it back. | by design | — |
 | **A variable, a word list, a rule or a lookahead in a lookbehind is read forwards.** Rakudo 2025.11 reads a lookbehind by turning round the text before the place and the pattern, but not these, which then match backwards: `<?after <ab>>`, where `token ab { ab }`, isn't true after "ab", and is after "ba". | A lookbehind that holds more than its own characters. Here each matches what it matches anywhere else. | — | by design | — |
-| **A lookbehind is matched forwards, so a piece that keeps its match gives nothing back to what follows it.** In a `token`, `<?after a+ ab>` isn't true after "aaab", as the `a+` takes every "a" first. Raku reads it from the end, so the `ab` comes first, and it's true; and `<?after a a+>` is true after "aa" here, and not in Raku. | A quantifier, a `\|\|` or an optional piece beside something it could take too, in a `token`'s lookbehind. Let it give back, with `<?after [:!r a+ ab ]>`. | See [the gaps](#engineering). | yes | 4 |
+| **A lookbehind finds any way its pattern can end there,** as if it were in a `regex`, whatever rule it's in. Rakudo 2025.11 reads it back from the place, and in a `token` each piece keeps what it takes, so `<?after a a+>` isn't true after "aa", which `a a+` matches: the `a+` takes both. What's called keeps to its own kind here: with `token w { a+ }`, `<?after <w> ab>` isn't true after "aaab", and is in Raku. | A quantifier, a `\|\|` or an optional piece in a `token`'s lookbehind, beside something it could take too. [Looking behind](#looking-behind) has why, and how to have a piece keep its match. | — | by design | — |
 | **`{ … }` in double quotes is text,** where Raku runs it as code and matches what it gives, as it does `$( … )`. A `$` that starts no variable is text too, where Raku won't compile it. | Only for a grammar with code in a string. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A frugal count keeps to its maximum,** so with `d` as `a??`, `<d> **? 0..3 b` doesn't match "aaaab". Rakudo 2025.11 loses count when it goes back into an item that matched no text: it takes four items, or six, and with `d` as `a?` it can loop for ever. To see it, `raku -e 'my regex d { a?? }; say so "aaaab" ~~ /^ <d> **? 0..3 b $/'` prints True. It looks unintended, as `** 0..3` keeps count, but we know of no ruling on it. | A frugal count, `**? 0..3`, of something that can match no text. Have the item match something, and the grammar runs the same in both. | — | by design | — |
 | **A negated escape can be added to a character class,** so `<[b] + [\W]>` matches "b" and "!". Rakudo 2025.11 matches neither: an added `[\W]`, `[\D]`, `[\S]` or `[\X41]` takes nothing, and what's before it is lost too, but for `\X41`. To see it, `raku -e 'say so "b" ~~ /^ <[b] + [\W]> $/'` prints False. It looks unintended, as `<[b \W]>` matches both, but we know of no ruling on it. | A class with `+ [\W]` or the like. Put it all in one set, as in `<[b \W]>`, which is the same in both. | — | by design | — |
@@ -3027,7 +3066,7 @@ These are gaps in the package itself, rather than in its Raku:
 | Gap | When you'd need it | What it would take | Fixable | Effort |
 |---|---|---|---|---|
 | **Word lists: no fuzzy matching, or stemming of the text.** (`JoinedSpacing` covers "frontend" against "front end", `Plurals` regular English plurals, and `Forms` any other form a function can make.) | Text with misspellings, or words close in meaning to a phrase but not in the list. Until then, add them as synonyms. | Fuzzy matching belongs elsewhere: compare embeddings for near misses, and send the rest to the LLM (effort 3+). Stemming the text would need it split into words, where lists match by the character, and it matches too much. Tried with a script on the 15,857 uses of headings jdc-lab couldn't place, of 94,073: taking off -s, -ed and -ing would place 433 more, and Porter's stemmer 843, but with "Quality Assurance" read as "qualities", and "Account Management" as "accountabilities". | yes | 3+ |
-| **A lookbehind isn't read backwards.** Its pattern is matched forwards from each place it could start, up to the place it looks back from. So what keeps its match can take text that a later piece needed, and one with no longest length can try many starts. | `<?after a+ ab>` in a `token`; and `<?after x \s+>` throughout a long text. | A second `match` for each node, from its end to its start, with rules, lists and variables read so too, which Raku doesn't do. A `Re` can't be, but by trying each start. | yes | 4 |
+| **A lookbehind starts from every place it could.** Its pattern is matched forwards, from each place it can start, latest first, unless the character just before can't be its last. | A lookbehind with no longest length, whose last character is common, throughout a long text: `<?after x \w+>`. | Match the pattern backwards from its end, which needs a second `match` for each node, and can't be done for a rule, a list or a `Re` but as now. | yes | 4 |
 | **A limited repeat of something that can match nothing is slow where its captures are read.** Its empty matches are kept, as in Raku, and counted rather than each tried, unless a backreference, an argument or a `:my` in the same rule reads what it captures, or a code assertion there, or in a rule that calls it, could. Then `<a> ** 0..12 '!'`, with `a` as `\w* \W?`, reaches `StepLimit` on "Go, Raku and Perl, please". v0.10.2, which kept no empty matches, took 243 thousand steps. | A count with a high maximum, of a rule that can match nothing, beside such an assertion. Have the item match something, and make the repeat optional: `[ <a> ** 1..12 ]?`. | Ask an assertion which captures it reads, as `Assertion`'s names say, and follow only those into the rules it can see. | partly | 2 |
 | **A repeat of something that can match nothing, inside another repeat, can take longer to fail than in v0.10.2.** It has more ways to match, as in Raku: an empty item is kept, and `%%` can match a separator alone. `[ <a> ** 0..12 ] ** 0..12 '!'`, with `a` as `a?`, takes 19 thousand steps on eight a's, where it took 2 thousand; and `[ [ a? %% a ]+ ]+ '!'`, which took nearly four times as long for each letter already, takes 800 thousand on six, where it took 35 thousand, and reaches `StepLimit` on eight. Most others take fewer: of 48,000 made-up cases, 6 reach 4 million steps that didn't, and 132 no longer do. | One such repeat inside another, on a text that fails. Have the inner item match something, `[ a+ %% ',' ]+`, or make it a `token`, which doesn't try the rest. | For the first, fill in a repeat's captures only once the rest has matched. For the second, remember where an unlimited repeat failed, as a limited one does. Both change the core of the matcher. | partly | 3 |
 | **Word lists can't change while in use.** | Refreshing synonyms in a long-running service. | Build a new list and grammar, and swap them in with an `atomic.Pointer`. Needs no change here. | yes | 1 |

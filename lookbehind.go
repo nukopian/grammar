@@ -1,5 +1,7 @@
 package grammar
 
+import "slices"
+
 // <?after …> matches its pattern ending at the current position, by trying
 // each start before it. Tried at every start back to the beginning of the
 // text, that costs time in proportion to how far into the text it is, and
@@ -8,7 +10,9 @@ package grammar
 // the starts it tries: only as far back as its pattern can reach, when its
 // width is bounded, as for <?after '£'> or <?after \d ** 1..3>, and only
 // where its pattern can start, from the characters it can start with, as
-// for <?after <[.!?:]> \s+>. What it matches doesn't change.
+// for <?after <[.!?:]> \s+>. And it tries none if the character just before
+// can't be its pattern's last, as where that one isn't after a space. What it
+// matches doesn't change.
 
 // boundLookbehind has a lookbehind try only the places its pattern could
 // start. Tests turn it off to check that it changes no results.
@@ -21,13 +25,14 @@ type lookKey struct {
 }
 
 // lookInfo is what narrows a lookbehind's starts: the least and most text
-// its pattern can match (hi < 0: no limit), and the characters it can
-// start with.
+// its pattern can match (hi < 0: no limit), the characters it can start
+// with, and what it ends with.
 type lookInfo struct {
 	gen    uint64
 	lo, hi int
 	s      *starts
 	empty  bool
+	last   lastAtom
 }
 
 // lastLook is the last lookbehind a search tried. A search asks for the same
@@ -59,6 +64,7 @@ func (g *Grammar) lookbehind(n *look, ci bool) *lookInfo {
 	info.lo, info.hi = g.width(n.inner, map[string]bool{})
 	info.empty = (&startFinder{g: g, rules: map[string]*ruleStarts{}}).add(n.inner, ci, info.s)
 	info.s.table()
+	info.last = g.lastAtom(n.inner, ci, map[string]bool{})
 	g.afters.Store(key, info)
 	return info
 }
@@ -152,6 +158,76 @@ func (g *Grammar) width(n Node, calling map[string]bool) (lo, hi int) {
 		return n.l.width()
 	}
 	return 0, -1 // a regex, a backreference: no telling
+}
+
+// lastAtom is the literal or class that whatever a pattern matches ends with,
+// under :i or not, or no node where it's not always the same one.
+type lastAtom struct {
+	n  Node
+	ci bool
+}
+
+// endsAt reports whether the text just before pos could be the end of the
+// pattern's match.
+func (l lastAtom) endsAt(st *state, pos int) bool {
+	var ok bool
+	switch n := l.n.(type) {
+	case lit:
+		if pos < len(n.rs) {
+			return false
+		}
+		_, ok = n.at(st, pos-len(n.rs), env{ci: l.ci})
+	case class:
+		if pos < 1 {
+			return false
+		}
+		_, ok = n.at(st, pos-1, env{ci: l.ci})
+	default:
+		return true
+	}
+	return ok
+}
+
+// lastAtom finds n's; see lastAtom. calling are the rules it's inside.
+func (g *Grammar) lastAtom(n Node, ci bool, calling map[string]bool) lastAtom {
+	switch n := n.(type) {
+	case lit:
+		if len(n.rs) > 0 {
+			return lastAtom{n, ci}
+		}
+	case class:
+		if !n.takesCRLF() { // which may end two characters after it starts
+			return lastAtom{n, ci}
+		}
+	case seq:
+		for _, c := range slices.Backward(n) {
+			switch c.(type) {
+			case anchor, *look, *code, *myVar:
+				continue // these match no text
+			}
+			return g.lastAtom(c, ci, calling)
+		}
+	case *goal:
+		return g.lastAtom(n.close, ci, calling)
+	case *Quant:
+		if n.min > 0 && !n.trailing {
+			return g.lastAtom(n.item, ci, calling)
+		}
+	case *mode:
+		if n.ci != nil {
+			ci = *n.ci
+		}
+		return g.lastAtom(n.inner, ci, calling)
+	case *group, *named, commit:
+		return g.lastAtom(children(n)[0], ci, calling)
+	case *call:
+		if r := g.lookup(n.name); r != nil && !calling[n.name] {
+			calling[n.name] = true
+			defer delete(calling, n.name)
+			return g.lastAtom(r.body, false, calling)
+		}
+	}
+	return lastAtom{}
 }
 
 func sumWidth(a, b int) int {

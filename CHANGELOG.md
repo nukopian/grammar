@@ -30,10 +30,15 @@ each form run on every release from v0.6.1. Older releases have none.
   the text went on to match more, and then didn't match. With "per" and "per
   annum" in a list, `<?after @unit>` is now true after the "per" of "per annum",
   where `<!after @unit>` let through what it should stop. A `Re` stops there
-  too, unless it has an assertion of its own, such as `\b`. What's left
-  different from Raku is in
-  [the reference](docs/REFERENCE.md#differences-from-raku) (roadmap 2026-0057;
+  too, while its own `\b` and `(?=…)` still see past it (roadmap 2026-0057;
   [record](docs/changes/2026-0057-a-lookbehind-that-stops-at-its-place.md)).
+- **A lookbehind finds any way its pattern can end there,** in a `token` as in a
+  `regex`. `<?after a+ ab>` is true after "aaab", as in Raku, where the `a+` kept
+  every "a" and it never matched. It finds some that Raku misses, such as
+  `<?after a a+>` after "aa", so that `<!after …>` lets nothing through: [Looking
+  behind](docs/REFERENCE.md#looking-behind) has why (roadmap 2026-0057).
+- **A lookbehind with no longest length can take a sixth of the time,** as it's
+  not tried where the character just before can't be its last.
 
 ### Upgrading
 
@@ -44,6 +49,12 @@ each form run on every release from v0.6.1. Older releases have none.
   `<?after '£' \d+>` in a `token` is true after the "£1" of "£123", where it was
   true only after the whole. To ask for the end of it, say what mustn't follow,
   as `<?after '£' \d+ <!before \d> >`, which does the same on either version.
+- **Behaves differently:** a lookbehind in a `token` or a `rule` whose pieces
+  could give something back, as in `<!after \w+ \d>`, which never stopped
+  anything and now does. To have a piece keep its match as before, end it with a
+  `:`, as `<!after \w+: \d>`.
+- **Slower:** a lookbehind in a `token` with a list and then optional spaces, such
+  as `<!after @hedge \s ** 0..3>`, by about a tenth.
 
 ## v0.12.0 (2026-12-30)
 

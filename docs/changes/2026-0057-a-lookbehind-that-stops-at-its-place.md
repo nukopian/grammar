@@ -5,7 +5,8 @@
 **Decisions:** D1 settled: the pattern is still matched forwards, with the
 text ended at the place. D2 settled: anchors, lookaheads and `WholeWords`
 still look past it. D3 settled: a regex terminal stops too, unless it has
-assertions of its own.
+assertions of its own. D4 settled: a lookbehind finds any way its pattern can
+end there, in a `token` too. D5 settled: a regex with assertions stops as well.
 
 **Origin:** roadmap 2026-0057
 
@@ -36,7 +37,22 @@ Claude's.
   2026-12-30, but for one with an assertion in it, such as `\b` or `(?=x)`.
   regexp2 can only be given a shorter text, and an assertion would take the
   place for the end of the text: `\d+\b` would be true inside a number. Such a
-  regex is matched over the whole text, as it was.
+  regex is matched over the whole text, as it was. Replaced by D5.
+- [x] **D4.** Is it right that `<?after a+ ab>` isn't true after "aaab" in a
+  `token`, where Raku's is? Iain asked, after D1 to D3 were built, for that to be
+  improved unless it was better as it was. It wasn't: Raku means it, as
+  [Synopsis 5](https://github.com/Raku/old-design-docs/blob/master/S05-regex.pod)
+  has a lookbehind reverse the pattern. Neither is Raku's the best answer, as
+  reading backwards only moves what's missed: `<?after a a+>` isn't true there
+  after "aa". So, on 2026-12-30, a lookbehind matches as in a `regex`, and finds
+  both. A `<!after …>` that misses a way to match lets through what it's there
+  to stop. The reading of rules, lists and lookaheads forwards stays (D1): the
+  Synopsis makes a pattern that can't be reversed illegal, and Rakudo gives no
+  error and reads the rule against reversed text.
+- [x] **D5.** Can a regex with an assertion stop at the place after all? Yes, on
+  2026-12-30: regexp2 has a lookbehind of its own, which reads back from the
+  place with the whole text in view. Iain agreed to it once
+  `\bper(?: annum)?\b` was shown to miss the "per" of "per annum".
 
 ## The plan
 
@@ -102,7 +118,40 @@ differently, and no benchmark is slower by more than the noise.
   the same results on v0.12.0 and on this. Two of them fail some, the same on
   both. Nearly all their lookbehinds hold a single character, which can't run
   past.
-- **What's left:** a piece that keeps its match gives nothing back to what
+- **What was left,** and was then taken up below: a piece that keeps its match gives nothing back to what
   follows it, as in `<?after a+ ab>`, and a `Re` with an assertion of its own can
   still run past. The first is in the reference's
+  [gaps](../REFERENCE.md#engineering).
+
+### Giving back, and regexes with assertions
+
+Built the same day, on the branch
+`experiment/2026-0057-lookbehind-gives-back`, for D4 and D5.
+
+- **Outcome:** `TestLookbehindFindsAnyWay` checks 27 patterns, in a `token`, a
+  `rule` and a `regex`, at every place of eleven texts, against the same pattern
+  matched as a `regex` with no lookbehind. They agree everywhere.
+- **Against Rakudo 2025.11:** it answered 25 of the 27. It never finished
+  `[ a* ]+ b` or `[ ',' | a* ] ** 2..* b`. grammar is true wherever Raku is but
+  once: Raku has `'a' ~ 'b' a*` true after "aba", which has no "b" at its end, as
+  it doesn't turn `~` round rightly. Raku misses `a a+` in three places.
+- **Repeats inside repeats:** `[ \w+ ' '? ]+ x` could divide a text in 2ⁿ ways
+  before failing. The record of failures that limited repeats already keep
+  stops that, and `TestLookbehindFailsSoon` holds it. The first version still
+  took such a lookbehind 15 times as long over an 82-character text, 0.90 ms to
+  13.2 ms.
+- **The character before:** so a lookbehind isn't tried where the character just
+  before can't be its last. That took it to 5 µs, and the unbounded half of
+  `BenchmarkLookbehind` from 14.2 ms to 2.5 ms.
+- **Measurements:** other benchmarks are as they were. A list and then optional
+  spaces, `<!after @h \s ** 0..3>`, is 11% slower, as its pieces can now give
+  back.
+- **A cost found by measuring:** every lookbehind was 11% slower at first,
+  because a variable changed after a closure had taken it goes on the heap.
+- **Planted bugs:** seven, all caught in the end. Three weren't until their
+  tests were made sharper: failures kept though something reads the captures, a
+  regex's start left unchecked, and the state not put back for `Exhaustive`.
+- **What's left:** a `Re` with assertions, beside other pieces, can be missed
+  where it could start in more than one place, or refers back to a group; and a
+  lookbehind still starts from every place it could, which is in the reference's
   [gaps](../REFERENCE.md#engineering).

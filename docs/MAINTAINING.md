@@ -397,6 +397,15 @@ alternation's branches. What only looks, an anchor, `midWord` or a lookahead,
 reads all of `st.in`. A node that takes text has to use `st.end`:
 `TestLookbehindStopsAtItsPlace` has a case for each one that does.
 
+Its pattern is matched without ratchet, so that it finds any way to end at the
+place, which `TestLookbehindFindsAnyWay` checks against the same patterns with no
+lookbehind. A repeat inside another could then divide a text in 2ⁿ ways before it
+fails, so in a lookbehind every repeat keeps where it has failed (`failures`), as
+one with a maximum does anywhere, unless something reads what it captured. And
+nothing is tried where the character just before can't be the pattern's last
+(`lastAtom`): that took the unbounded half of `BenchmarkLookbehind` from 14.2 ms
+to 2.5 ms.
+
 The matcher has fast paths, which skip machinery that can't change the
 result. Inside a token, committing to an atom that can match only one
 way, a literal, a class, an anchor, a regex or a backreference, needs no

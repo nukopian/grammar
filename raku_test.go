@@ -107,6 +107,13 @@ var rakuCases = []rakuCase{
 	{Src: `grammar BehindLongest { token TOP { \w <?after [ a | ab | abc ]> (\w+) } }`, Inputs: []string{"abcd", "bcd"}},
 	// The branch to take is the longest up to the place, not past it.
 	{Src: `grammar BehindOrder { token TOP { ab <?after [ a [ bcd ]? | ab ]> cd } }`, Inputs: []string{"abcd"}},
+	// It finds any way to end there, though a token gives nothing back.
+	{Src: `grammar BehindGives { token TOP { aaab <?after a+ ab> '|' } }`, Inputs: []string{"aaab|"}},
+	{Src: `grammar BehindGives2 { token TOP { ab <?after a? ab> '|' } }`, Inputs: []string{"ab|"}},
+	{Src: `grammar BehindGives3 { token TOP { \w+ <?after [ a || ab ] c> '|' } }`, Inputs: []string{"abc|", "ac|", "bc|"}},
+	{Src: `grammar BehindGives4 { token TOP { \w+ <?after [ a+ b? ]+ ab> '|' } }`, Inputs: []string{"aabab|", "ab|", "aab|"}},
+	{Src: `grammar BehindGives5 { token TOP { \w+ <?after (a+) ab> '|' } }`, Inputs: []string{"aaab|", "ab|"}},
+	{Src: `grammar BehindGives6 { rule TOP { \w+ <!after \w+ \d>'|' } }`, Inputs: []string{"ab12|", "ab|"}},
 	{Src: `grammar BehindMany { token TOP { \d <?after \d+> \d <?after \d ** 2..3> \d+ } }`, Inputs: []string{"123", "1x"}},
 	{Src: `grammar BehindOpt { token TOP { per <!after per s?> s } }`, Inputs: []string{"pers"}},
 	{Src: `grammar BehindRule { token TOP { x \d <?after x <n>> \d+ }; token n { \d+ } }`, Inputs: []string{"x123"}},

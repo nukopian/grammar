@@ -172,6 +172,8 @@ func TestUpgradingAdvice(t *testing.T) {
 		{`token TOP { a \n [ $$ | $ ] }`, "a\n", true},
 		{`token TOP { '£' \d <?after '£' \d+> \d+ }`, "£123", true},
 		{`token TOP { '£' \d <?after '£' \d+ <!before \d> > \d+ }`, "£123", false},
+		{`token TOP { \w+ <!after \w+ \d> }`, "ab12", false},
+		{`token TOP { \w+ <!after \w+: \d> }`, "ab12", true},
 		{`token TOP { '£' \d+ <?after '£' \d+ <!before \d> > }`, "£123", true},
 	} {
 		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).Defined(); got != c.matches {

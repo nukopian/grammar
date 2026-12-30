@@ -49,8 +49,10 @@ type state struct {
 
 	// end is where what takes text must stop: the end of in, or, in a
 	// lookbehind, the place it looks back from. What only looks, an anchor
-	// or a lookahead, sees all of in. See endAt.
-	end int
+	// or a lookahead, sees all of in. behind is whether a lookbehind's pattern
+	// is being matched. See lookFrom.
+	end    int
+	behind bool
 
 	// tr tracks failures, for ParseErr and SubparseErr. It's nil
 	// otherwise, so ordinary parsing pays nothing for it.
@@ -771,8 +773,8 @@ var (
 type re struct {
 	rx, rxI *regexp2.Regexp
 	pattern string
-	empty   bool // can match empty text somewhere; see reCanBeEmpty
-	looks   bool // has an assertion, such as \b, so it has to see the whole text
+	empty   bool    // can match empty text somewhere; see reCanBeEmpty
+	back    *reBack // for one with an assertion, such as \b, or nil; see before
 }
 
 // Re matches pattern, a Perl-style regex (as scalar's M takes), at the
@@ -782,7 +784,10 @@ type re struct {
 func Re(pattern string) Node {
 	pattern = nfc(pattern)
 	src := `\G(?:` + pattern + `)`
-	n := re{regexp2.MustCompile(src, regexp2.None), regexp2.MustCompile(src, regexp2.IgnoreCase), pattern, reCanBeEmpty(pattern), stripAssertions(pattern) != pattern}
+	n := re{regexp2.MustCompile(src, regexp2.None), regexp2.MustCompile(src, regexp2.IgnoreCase), pattern, reCanBeEmpty(pattern), nil}
+	if stripAssertions(pattern) != pattern {
+		n.back = &reBack{pattern: pattern}
+	}
 	n.rx.MatchTimeout, n.rxI.MatchTimeout = scalar.RegexTimeout, scalar.RegexTimeout
 	return n
 }
@@ -890,29 +895,73 @@ func (n re) match(st *state, pos int, c *capList, e env, k cont) bool {
 }
 
 // end is where the pattern's match at pos ends, or -1. In a lookbehind, it's
-// given the text only as far as the place, so that it stops there, unless
-// it has an assertion, which would take the place for the text's end:
-// \d+\b would match inside a number.
+// given the text only as far as the place, so that it stops there. But one
+// with an assertion would take the place for the text's end, and \d+\b would
+// match inside a number, so that sees the whole text, and if it runs past the
+// place, before finds where it could have stopped.
 func (n re) end(st *state, pos int, ci bool) int {
+	if pos > st.end {
+		return -1 // past the \n of a \r\n the place is in the middle of
+	}
+	in := st.in
+	if n.back == nil {
+		in = in[:st.end]
+	}
 	rx := n.rx
 	if ci {
 		rx = n.rxI
 	}
-	in := st.in
-	if !n.looks {
-		if pos > st.end {
-			return -1 // past the \n of a \r\n the place is in the middle of
-		}
-		in = in[:st.end]
+	m := findAt(rx, in, pos)
+	if m == nil || m.Index != pos {
+		return -1
 	}
+	if end := pos + m.Length; end <= st.end {
+		return end
+	}
+	for end := st.end; end >= pos; end-- {
+		st.tick()
+		if n.back.before(st.in, pos, end, ci) {
+			return end
+		}
+	}
+	return -1
+}
+
+func findAt(rx *regexp2.Regexp, in []rune, pos int) *regexp2.Match {
 	m, err := rx.FindRunesMatchStartingAt(in, pos)
 	if err != nil {
 		panic("grammar: " + err.Error())
 	}
-	if m == nil || m.Index != pos {
-		return -1
+	return m
+}
+
+// reBack is a pattern as regexp2's own lookbehind, which reads backwards from
+// where it is, and whose assertions see all of the text. They're made when
+// they're first needed, as few patterns are in a lookbehind.
+type reBack struct {
+	pattern string
+	once    sync.Once
+	rx, rxI *regexp2.Regexp
+}
+
+// reBackStart is the group that says where the pattern's match starts. It has
+// a name so that the pattern's own groups keep their numbers.
+const reBackStart = "grammar_start"
+
+// before reports whether the pattern matches from start to end, as far as
+// the one match regexp2 finds that ends there says.
+func (b *reBack) before(in []rune, start, end int, ci bool) bool {
+	b.once.Do(func() {
+		src := `\G(?<=(?<` + reBackStart + `>` + b.pattern + `))`
+		b.rx, b.rxI = regexp2.MustCompile(src, regexp2.None), regexp2.MustCompile(src, regexp2.IgnoreCase)
+		b.rx.MatchTimeout, b.rxI.MatchTimeout = scalar.RegexTimeout, scalar.RegexTimeout
+	})
+	rx := b.rx
+	if ci {
+		rx = b.rxI
 	}
-	return pos + m.Length
+	m := findAt(rx, in, end)
+	return m != nil && m.Index == end && m.GroupByName(reBackStart).Index == start
 }
 
 // Anchors.
@@ -1352,6 +1401,11 @@ func (q *Quant) Frugal() *Quant {
 func (q *Quant) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if fastPaths && !e.ratchet && st.tr == nil && q.atomItem() {
 		return q.backtrack(st, pos, c, e, k)
+	}
+	if st.behind && !e.ratchet && countEmpties && !st.reads(q) {
+		// Failures are kept for a repeat with no limit too, as [ \w+ ' '? ]+
+		// can divide a text in so many ways, and a lookbehind mostly fails.
+		return q.counting(st, pos, c, e, 0, k, failures{})
 	}
 	if q.endless(0) || solid(q.item) {
 		return q.iter(st, pos, c, e, 0, k)
@@ -2303,58 +2357,15 @@ func (n *look) match(st *state, pos int, c *capList, e env, k cont) bool {
 		st.tr.quiet++ // what's inside a lookaround failing is no news
 	}
 	if n.behind {
-		// Try the starts the pattern could end here from, latest first; see
-		// lookbehind.go.
-		lo, hi := 0, pos
-		var info *lookInfo
-		if boundLookbehind {
-			info = st.lookbehind(n, e.ci)
-			hi = pos - info.lo
-			if info.hi >= 0 {
-				lo = max(0, pos-info.hi)
-			}
-		}
-		end, listed := st.endAt(pos)
-		// The continuation is made when the first start is tried, and
-		// kept for the rest: most lookbehinds try none, and some many.
-		var endsHere cont
-		try := func(from int) bool {
-			st.tick()
-			if endsHere == nil {
-				endsHere = func(p int, _ *capList) bool { return p == pos }
-			}
-			return n.inner.match(st, from, c, e, endsHere)
-		}
-		if n.code {
-			// Chosen here, not tested at each start, which costs a
-			// lookbehind 2% though it's never true.
-			try = func(from int) bool {
-				st.tick()
-				return n.inner.match(st, from, mark(from, c), e, func(p int, _ *capList) bool { return p == pos })
-			}
-		}
-		if info != nil && !info.empty && !info.s.any && len(info.s.res) == 0 {
-			// Only where the pattern can start, latest first. A regex
-			// start says where a search can go next, not which characters
-			// start a match, so with one, every start is tried.
-			starts := st.lookbehindStarts(info)
-			for i := sort.SearchInts(starts, hi+1) - 1; i >= 0 && starts[i] >= lo && !ok; i-- {
-				ok = try(starts[i])
-			}
-		} else {
-			for from := hi; from >= lo && !ok; from-- {
-				ok = try(from)
-			}
-		}
-		st.backTo(end, listed)
+		ok = n.endsAt(st, pos, c, e)
 	} else {
 		cc := c
 		if n.code {
 			cc = mark(pos, c)
 		}
-		end, listed := st.endAt(len(st.in))
+		was := st.lookFrom(len(st.in), st.behind)
 		_, _, ok = once(n.inner, st, pos, cc, e)
-		st.backTo(end, listed)
+		st.lookDone(was)
 	}
 	if st.tr != nil {
 		st.tr.quiet--
@@ -2366,23 +2377,91 @@ func (n *look) match(st *state, pos int, c *capList, e env, k cont) bool {
 	return k(pos, c)
 }
 
-// endAt has what takes text stop at end, and returns what to give backTo after:
-// the end there was, and the list's match found for it, which may be longer
-// or shorter than the one up to this end. A lookaround calls it, and finishes
-// with its pattern before anything after it is matched, so nothing outside
-// sees its end.
-func (st *state) endAt(end int) (int, listed) {
-	was, found := st.end, st.listed
-	if end != was {
-		st.end, st.listed = end, listed{}
+// endsAt reports whether a lookbehind's pattern matches from some start to
+// pos. It tries the starts the pattern could end here from, latest first; see
+// lookbehind.go. Mostly there are none, so that's found out before anything's
+// got ready.
+func (n *look) endsAt(st *state, pos int, c *capList, e env) bool {
+	if !boundLookbehind {
+		return n.endsFrom(st, pos, c, e, nil, 0, pos)
 	}
-	return was, found
+	info := st.lookbehind(n, e.ci)
+	lo, hi := 0, pos-info.lo
+	if info.hi >= 0 {
+		lo = max(0, pos-info.hi)
+	}
+	var starts []int
+	if !info.empty && !info.s.any && len(info.s.res) == 0 {
+		// Only where the pattern can start. A regex start says where a
+		// search can go next, not which characters start a match, so with
+		// one, every start is tried.
+		starts = st.lookbehindStarts(info)
+		starts = starts[:sort.SearchInts(starts, hi+1)]
+		if len(starts) == 0 || starts[len(starts)-1] < lo {
+			return false
+		}
+	}
+	return lo <= hi && info.last.endsAt(st, pos) && n.endsFrom(st, pos, c, e, starts, lo, hi)
 }
 
-// backTo undoes endAt.
-func (st *state) backTo(end int, found listed) {
-	if end != st.end {
-		st.end, st.listed = end, found
+// endsFrom is endsAt for the starts from hi back to lo: those listed, or, if
+// starts is nil, all of them.
+func (n *look) endsFrom(st *state, pos int, c *capList, e env, starts []int, lo, hi int) bool {
+	was := st.lookFrom(pos, true)
+	// It's matched as in a regex, so that it finds any way to end here:
+	// forwards, a+ ab in a token would never match "aaab". What it calls is
+	// as it's declared.
+	e = env{ci: e.ci, sc: e.sc}
+	endsHere := func(p int, _ *capList) bool { return p == pos }
+	try := func(from int) bool {
+		st.tick()
+		cc := c
+		if n.code {
+			cc = mark(from, c)
+		}
+		return n.inner.match(st, from, cc, e, endsHere)
+	}
+	ok := false
+	if starts != nil {
+		for i := len(starts) - 1; i >= 0 && starts[i] >= lo && !ok; i-- {
+			ok = try(starts[i])
+		}
+	} else {
+		for from := hi; from >= lo && !ok; from-- {
+			ok = try(from)
+		}
+	}
+	st.lookDone(was)
+	return ok
+}
+
+// looking is what a lookaround changes on the state for its pattern, to put
+// back after.
+type looking struct {
+	end    int
+	behind bool
+	listed listed
+}
+
+// lookFrom has what takes text stop at end, for a lookaround's pattern, and
+// returns what to give lookDone. A list's match found for one end may be longer
+// or shorter than for another, so it isn't kept across them. A lookaround
+// finishes with its pattern before anything after it is matched, so nothing
+// outside sees its end.
+func (st *state) lookFrom(end int, behind bool) looking {
+	was := looking{st.end, st.behind, st.listed}
+	st.behind = behind
+	if end != was.end {
+		st.end, st.listed = end, listed{}
+	}
+	return was
+}
+
+// lookDone undoes lookFrom.
+func (st *state) lookDone(was looking) {
+	st.behind = was.behind
+	if st.end != was.end {
+		st.end, st.listed = was.end, was.listed
 	}
 }
 
