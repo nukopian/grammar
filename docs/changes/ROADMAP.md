@@ -32,14 +32,6 @@ Each item says what it serves:
 
 ## Now
 
-Nothing.
-
-## High priority
-
-Nothing.
-
-## Medium priority
-
 ### 2026-0057. A lookbehind that stops at its place
 
 **Serves:** Raku
@@ -51,8 +43,16 @@ Nothing.
 A word list, a `token` or an alternation in a lookbehind can run past the
 place it looks back from, and then it doesn't match there: `<!after @unit>`
 lets through what it should stop. Raku stops at the place. It changes the core
-of the matcher, so it's to be measured, and tested against Raku, in a change
-of its own.
+of the matcher, so it's measured, and tested against Raku, in a change of its
+own: see [the record](2026-0057-a-lookbehind-that-stops-at-its-place.md).
+
+## High priority
+
+Nothing.
+
+## Medium priority
+
+Nothing.
 
 ## Low priority
 
