@@ -416,12 +416,15 @@ with `token w { a+ }`, `<?after <w> ab>` isn't true after "aaab"; a word list
 takes its longest phrase that ends by the place. To have a piece written there
 keep its match too, end it with a `:`, as `a+:`, or start with `:r`.
 
-A `Re` is one piece, which stops at the place as the rest do, and its own
-assertions, such as `\b` and `(?=k)`, see past it: `\d+\b` isn't true in the
-middle of a number. One that has assertions, and would run past the place, is
-read back from it by the regex itself, which finds a single start. So beside
-other pieces, one that could start in more than one place can be missed, as can
-one with a group it refers back to.
+A `Re` written there finds any way too. Elsewhere it has one match at a place,
+its first, so ``Re(`per|per annum`)`` never gets past "per". After "per annum",
+a lookbehind with it is true all the same. Its own assertions, such as `\b` and
+`(?=k)`, see past the place: `\d+\b` isn't true in the middle of a number. In a
+`token` that the pattern calls, a `Re` keeps its first match that ends by the
+place. So does one under `Ratchet(x, true)`.
+
+Inside a `Re`, `(?>…)` still gives nothing back. It takes all it can as far as
+the place, or, if the regex has an assertion too, as far as the text lets it.
 
 Its cost is in [Speed](#speed): give a lookbehind a limit if you can.
 
@@ -2383,6 +2386,10 @@ matches](HOWTO.md#runaway-matches) deals with the worst of them.
   looks no further where the character just before can't be its last. At
   every place in a 4 KB text, `<?after '£'>` took 0.16 ms in all, and
   `<?after <[.!?:]> \s+>` 2.5 ms.
+- **Put what follows a `Re` in a lookbehind into the `Re`,** if it's a class or
+  a rule. A `Re` alone, or with nothing but other `Re`s and literals beside it,
+  is asked once at each place. Beside anything else, it's asked for each way it
+  can match, from each place it could start.
 - **Expect less where grammar can't see in.** A grammar that can match
   nothing at all, or starts with a `Re` that can, skips nothing. A `Re`
   that can't is skipped to by the regex itself, and is nearly as quick.

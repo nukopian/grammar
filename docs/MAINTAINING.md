@@ -406,6 +406,24 @@ nothing is tried where the character just before can't be the pattern's last
 (`lastAtom`): that took the unbounded half of `BenchmarkLookbehind` from 14.2 ms
 to 2.5 ms.
 
+A `Re` finds any way too, though regexp2 gives only its first match, so
+`reSpan` asks for the others. `TestLookbehindFindsAnyWayRe` checks it against
+regexp2, asked about each stretch of the text.
+
+- **Nothing but `Re`s and literals** is joined into one regex (`asRegex`), and
+  regexp2's own `(?<=…)` is asked once at the place. It reads backwards, so a
+  pattern that wouldn't match the same that way isn't joined: one with a
+  backreference, `(?>…)`, `(?(…)` or `\G` (`readsBack`).
+- **A `Re` that comes last** can only end at the place, so that's the one length
+  asked for (`lastRegex`).
+- **Any other** is asked for a match of one length after another, by a regex
+  with `(?<=\G[\s\S]{n})` after it, or a range in place of the `n`. They're made
+  when they're first needed, and each `Re` keeps up to 512 (`maxLengths`).
+
+An alternation with a `Re` in a branch tries every branch in a lookbehind
+(`matchEach`), as the order is worked out from the regex's first match, and
+would leave out a branch that goes on only from another.
+
 The matcher has fast paths, which skip machinery that can't change the
 result. Inside a token, committing to an atom that can match only one
 way, a literal, a class, an anchor, a regex or a backreference, needs no

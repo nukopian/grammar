@@ -37,6 +37,9 @@ each form run on every release from v0.6.1. Older releases have none.
   every "a" and it never matched. It finds some that Raku misses, such as
   `<?after a a+>` after "aa", so that `<!after …>` lets nothing through: [Looking
   behind](docs/REFERENCE.md#looking-behind) has why (roadmap 2026-0057).
+- **So does a `Re` written in a lookbehind,** which had only its first match
+  there. ``After(Re(`per|per annum`))`` is now true after "per annum", where the
+  regex stopped at "per" and it wasn't (roadmap 2026-0057).
 - **A lookbehind with no longest length can take a sixth of the time,** as it's
   not tried where the character just before can't be its last.
 
@@ -53,8 +56,15 @@ each form run on every release from v0.6.1. Older releases have none.
   could give something back, as in `<!after \w+ \d>`, which never stopped
   anything and now does. To have a piece keep its match as before, end it with a
   `:`, as `<!after \w+: \d>`.
+- **Behaves differently:** `After` or `NotAfter` with a `Re` that can match in
+  more than one way from the same place, as ``Re(`per|per annum`)`` can. To have
+  it keep its first match as before, write `Ratchet(Re(…), true)`.
 - **Slower:** a lookbehind in a `token` with a list and then optional spaces, such
   as `<!after @hedge \s ** 0..3>`, by about a tenth.
+- **Slower:** a lookbehind with a `Re` that can match at many lengths and then a
+  class or a rule, as ``After(Seq(Re(`[^.]*`), Digit, Space))``: over four times,
+  as it now finds what it missed. Put what follows into the regex, as
+  ``After(Re(`[^.]*\d\s`))``.
 
 ## v0.12.0 (2026-12-30)
 

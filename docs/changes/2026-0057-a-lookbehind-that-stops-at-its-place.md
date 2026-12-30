@@ -7,6 +7,7 @@ text ended at the place. D2 settled: anchors, lookaheads and `WholeWords`
 still look past it. D3 settled: a regex terminal stops too, unless it has
 assertions of its own. D4 settled: a lookbehind finds any way its pattern can
 end there, in a `token` too. D5 settled: a regex with assertions stops as well.
+D6 settled: a regex in a lookbehind finds any way it can match, not its first.
 
 **Origin:** roadmap 2026-0057
 
@@ -53,6 +54,12 @@ Claude's.
   2026-12-30: regexp2 has a lookbehind of its own, which reads back from the
   place with the whole text in view. Iain agreed to it once
   `\bper(?: annum)?\b` was shown to miss the "per" of "per annum".
+- [x] **D6.** Should a `Re` in a lookbehind keep its first match, as it does
+  elsewhere? No, on 2026-12-30. D5 left some it missed, which were written down
+  as limits. Iain said that seemed wrong, and it was: D4's rule had an exception
+  that nobody would guess, and ``NotAfter(Re(`per|per annum`))`` let through what
+  it was there to stop. He agreed to regexes being compiled for it as a grammar
+  runs.
 
 ## The plan
 
@@ -151,7 +158,48 @@ Built the same day, on the branch
 - **Planted bugs:** seven, all caught in the end. Three weren't until their
   tests were made sharper: failures kept though something reads the captures, a
   regex's start left unchecked, and the state not put back for `Exhaustive`.
-- **What's left:** a `Re` with assertions, beside other pieces, can be missed
+- **What was left,** the first of which was then taken up below: a `Re` with
+  assertions, beside other pieces, can be missed
   where it could start in more than one place, or refers back to a group; and a
   lookbehind still starts from every place it could, which is in the reference's
   [gaps](../REFERENCE.md#engineering).
+
+### Any way a regex can match
+
+Built the same day, on the branch `experiment/2026-0057-re-any-way`, for D6.
+
+- **Outcome:** `TestLookbehindFindsAnyWayRe` checks 28 patterns of regexes and
+  literals, with `:i` and without, in five kinds of grammar, at every place of
+  twelve texts, against regexp2 asked about each stretch. They agree everywhere.
+- **How:** regexes and literals alone are joined into one, and regexp2 reads it
+  back from the place. Otherwise a regex is asked for a match of each length it
+  can have. [MAINTAINING.md](../MAINTAINING.md) has the rest.
+- **Compared with `develop` before it:** the same results for all 65,630 pairs
+  of a grammar and a text from the Raku cases.
+- **Measurements:** a lookbehind at every place of a text of about 2,000
+  characters, on an Apple M2:
+
+  | Lookbehind | v0.12.0 | D5 | D6 |
+  |---|---|---|---|
+  | `\b\w+\b`, a space, `\w+\b` | 573 ms | 606 ms | 297 ms |
+  | `[^.]*x`, a space | 544 ms | 188 ms | 327 ms |
+  | `\d+`, a space, "per" | 252 ms | 7 ms | 8 ms |
+  | `[^.]*`, a digit, a space | 487 ms | 121 ms | 2,191 ms |
+
+  The last found nothing before, and now finds all 80. Written as one regex,
+  it takes 8 ms. The other benchmarks are within 1.5 percent of what they were,
+  over six interleaved runs.
+- **Programs that use grammar:** the same three give the same test results as on
+  v0.12.0.
+- **What didn't work:** asking about every length in turn was up to ten times as
+  slow, and ran past `StepLimit`, so only real matches are gone on from. And
+  `(?<=\G[\s\S]{5,})` reads back to the start of the text when it fails, lazy or
+  not, so "at least 5" is asked as not fewer.
+- **Found on the way:** an alternation left out a branch that could go on only
+  from a regex's second match, as the order to try them in comes from its first.
+- **Planted bugs:** of thirteen, the first tests missed five: the branches'
+  order, a regex and a literal under different `:i`, each way, a literal left
+  unescaped, and a length one out. `TestLookbehindReBeside` and a pattern more now catch them.
+  One more changes only the speed.
+- **What's left:** a lookbehind still starts from every place it could, as
+  above.

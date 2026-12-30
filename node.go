@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"fmt"
+	"math/bits"
 	"slices"
 	"sort"
 	"strconv"
@@ -75,6 +76,7 @@ type state struct {
 	// pattern can start at, listed once; see lookbehind.go.
 	afterStarts map[*lookInfo][]int
 	after       lastLook // the last lookbehind tried
+	readBack    readBack // and where a regex in one was last found to start
 
 	// slots are once's results, a stack as deep as once has nested yet,
 	// of which the first used are taken; see once.
@@ -774,7 +776,8 @@ type re struct {
 	rx, rxI *regexp2.Regexp
 	pattern string
 	empty   bool    // can match empty text somewhere; see reCanBeEmpty
-	back    *reBack // for one with an assertion, such as \b, or nil; see before
+	span    *reSpan // for a lookbehind
+	last    bool    // the last thing in a lookbehind; see lastRegex
 }
 
 // Re matches pattern, a Perl-style regex (as scalar's M takes), at the
@@ -784,10 +787,7 @@ type re struct {
 func Re(pattern string) Node {
 	pattern = nfc(pattern)
 	src := `\G(?:` + pattern + `)`
-	n := re{regexp2.MustCompile(src, regexp2.None), regexp2.MustCompile(src, regexp2.IgnoreCase), pattern, reCanBeEmpty(pattern), nil}
-	if stripAssertions(pattern) != pattern {
-		n.back = &reBack{pattern: pattern}
-	}
+	n := re{regexp2.MustCompile(src, regexp2.None), regexp2.MustCompile(src, regexp2.IgnoreCase), pattern, reCanBeEmpty(pattern), newReSpan(pattern), false}
 	n.rx.MatchTimeout, n.rxI.MatchTimeout = scalar.RegexTimeout, scalar.RegexTimeout
 	return n
 }
@@ -886,6 +886,9 @@ func groupEnd(rs []rune, start int) int {
 }
 
 func (n re) match(st *state, pos int, c *capList, e env, k cont) bool {
+	if st.behind && !e.ratchet {
+		return n.matchBehind(st, pos, c, e, k)
+	}
 	end := n.end(st, pos, e.ci)
 	if end < 0 {
 		st.fail(pos, n, e)
@@ -894,37 +897,83 @@ func (n re) match(st *state, pos int, c *capList, e env, k cont) bool {
 	return k(end, c)
 }
 
-// end is where the pattern's match at pos ends, or -1. In a lookbehind, it's
-// given the text only as far as the place, so that it stops there. But one
-// with an assertion would take the place for the text's end, and \d+\b would
-// match inside a number, so that sees the whole text, and if it runs past the
-// place, before finds where it could have stopped.
+// end is where the pattern's match at pos ends, or -1: the first it finds,
+// and in a lookbehind, for a token called there, the first that ends by the
+// place, if that's not the same.
 func (n re) end(st *state, pos int, ci bool) int {
 	if pos > st.end {
 		return -1 // past the \n of a \r\n the place is in the middle of
 	}
 	in := st.in
-	if n.back == nil {
-		in = in[:st.end]
+	if !n.span.looks {
+		in = in[:st.end] // so it stops there, in the order it prefers
 	}
-	rx := n.rx
-	if ci {
-		rx = n.rxI
-	}
-	m := findAt(rx, in, pos)
-	if m == nil || m.Index != pos {
-		return -1
-	}
-	if end := pos + m.Length; end <= st.end {
+	end := n.first(in, pos, ci)
+	if end <= st.end {
 		return end
 	}
-	for end := st.end; end >= pos; end-- {
+	for end = st.end; end >= pos; end-- {
 		st.tick()
-		if n.back.before(st.in, pos, end, ci) {
+		if n.span.matches(st, pos, end, ci) {
 			return end
 		}
 	}
 	return -1
+}
+
+// first is where the pattern's first match in in at pos ends, or -1.
+func (n re) first(in []rune, pos int, ci bool) int {
+	rx := n.rx
+	if ci {
+		rx = n.rxI
+	}
+	if m := findAt(rx, in, pos); m != nil && m.Index == pos {
+		return pos + m.Length
+	}
+	return -1
+}
+
+// matchBehind is match for a pattern written in a lookbehind, which finds any
+// way to end at its place: it goes on from each end the pattern can have, not
+// only the first regexp2 gives. If it's last, it can only end at the place.
+func (n re) matchBehind(st *state, pos int, c *capList, e env, k cont) bool {
+	if pos > st.end {
+		return false
+	}
+	if n.last {
+		st.tick()
+		return n.span.matches(st, pos, st.end, e.ci) && k(st.end, c)
+	}
+	in := st.in
+	if !n.span.looks {
+		in = in[:st.end]
+	}
+	if n.first(in, pos, e.ci) < 0 {
+		st.fail(pos, n, e)
+		return false // nothing starts here, wherever it might end
+	}
+	before := st.vars
+	var each func(least, most int) bool
+	each = func(least, most int) bool {
+		if least > most {
+			return false
+		}
+		st.tick()
+		length := n.span.within(st.in, pos, least, most, e.ci)
+		if length < 0 {
+			return false
+		}
+		if k(pos+length, c) {
+			return true
+		}
+		st.vars = before
+		return each(length+1, most) || each(least, length-1)
+	}
+	if each(0, st.end-pos) {
+		return true
+	}
+	st.fail(pos, n, e)
+	return false
 }
 
 func findAt(rx *regexp2.Regexp, in []rune, pos int) *regexp2.Match {
@@ -935,33 +984,186 @@ func findAt(rx *regexp2.Regexp, in []rune, pos int) *regexp2.Match {
 	return m
 }
 
-// reBack is a pattern as regexp2's own lookbehind, which reads backwards from
-// where it is, and whose assertions see all of the text. They're made when
-// they're first needed, as few patterns are in a lookbehind.
-type reBack struct {
+// reSpan asks whether a pattern can match from one place to another, for a
+// lookbehind: any way it can, where regexp2 gives only its first. Its regexes
+// are made when they're first needed, as few patterns are in a lookbehind.
+type reSpan struct {
 	pattern string
-	once    sync.Once
-	rx, rxI *regexp2.Regexp
+	looks   bool // it has an assertion, such as \b, so it has to see all the text
+	oneWay  bool // read backwards, it might not match the same; see readsBack
+
+	whole, back reLazy
+	sized       sync.Map // lengths → *regexp2.Regexp
+	kept        atomic.Int32
 }
 
-// reBackStart is the group that says where the pattern's match starts. It has
-// a name so that the pattern's own groups keep their numbers.
-const reBackStart = "grammar_start"
+func newReSpan(pattern string) *reSpan {
+	return &reSpan{pattern: pattern, looks: stripAssertions(pattern) != pattern, oneWay: !readsBack(pattern)}
+}
 
-// before reports whether the pattern matches from start to end, as far as
-// the one match regexp2 finds that ends there says.
-func (b *reBack) before(in []rune, start, end int, ci bool) bool {
-	b.once.Do(func() {
-		src := `\G(?<=(?<` + reBackStart + `>` + b.pattern + `))`
-		b.rx, b.rxI = regexp2.MustCompile(src, regexp2.None), regexp2.MustCompile(src, regexp2.IgnoreCase)
-		b.rx.MatchTimeout, b.rxI.MatchTimeout = scalar.RegexTimeout, scalar.RegexTimeout
-	})
-	rx := b.rx
-	if ci {
-		rx = b.rxI
+// lengths are the fewest and the most characters a match may have, with no most
+// if it's negative.
+type lengths struct {
+	least, most int
+	ci          bool
+}
+
+// maxLengths is how many regexes for lengths a pattern keeps. Those past it
+// are made each time.
+const maxLengths = 1 << 9
+
+// matches reports whether the pattern can match all of the text from start to
+// end.
+//
+// With no assertion, that's whether it can match to the end of a text cut
+// there. One with an assertion has to see what comes after, so it's asked for a
+// match of that length, by a regex made for it. Reading back from the end
+// mostly saves that: if nothing ends there, or what does starts at start,
+// that's the answer.
+func (s *reSpan) matches(st *state, start, end int, ci bool) bool {
+	if !s.looks {
+		m := findAt(s.whole.get(`\G(?:`+s.pattern+`)\z`, ci), st.in[:end], start)
+		return m != nil && m.Index == start
 	}
-	m := findAt(rx, in, end)
-	return m != nil && m.Index == end && m.GroupByName(reBackStart).Index == start
+	if !s.oneWay {
+		if !s.endsAt(st, end, ci) {
+			return false
+		}
+		if st.readBack.start == start {
+			return true
+		}
+	}
+	length := end - start
+	if length >= 16 {
+		// Few patterns match much, so whether this one can match as far as
+		// the power of 2 below saves a regex for most lengths.
+		if s.ofLength(st.in, start, lengths{1 << (bits.Len(uint(length)) - 1), -1, ci}) < 0 {
+			return false
+		}
+	}
+	return s.ofLength(st.in, start, lengths{length, length, ci}) >= 0
+}
+
+// endsAt reports whether any match of the pattern ends at end, which it has to
+// be able to read backwards from; see readsBack.
+func (s *reSpan) endsAt(st *state, end int, ci bool) bool {
+	b := &st.readBack
+	if b.span != s || b.end != end || b.ci != ci {
+		*b = readBack{s, end, ci, s.startOf(st.in, end, ci)}
+	}
+	return b.start >= 0
+}
+
+// readBack is where startOf last found a match to start, for a lookbehind that
+// asks of the same end from one start after another.
+type readBack struct {
+	span  *reSpan
+	end   int
+	ci    bool
+	start int
+}
+
+// within is the length of a match at start of from least to most characters, or
+// -1. There may be others.
+func (s *reSpan) within(in []rune, start, least, most int, ci bool) int {
+	if !s.looks {
+		in = in[:start+most]
+	}
+	length := s.ofLength(in, start, lengths{least, -1, ci})
+	if length > most {
+		length = s.ofLength(in, start, lengths{least, most, ci})
+	}
+	return length
+}
+
+// ofLength is the length of the pattern's first match at start that has one of
+// those lengths, or -1.
+func (s *reSpan) ofLength(in []rune, start int, l lengths) int {
+	var rx *regexp2.Regexp
+	if v, ok := s.sized.Load(l); ok {
+		rx = v.(*regexp2.Regexp)
+	} else {
+		// Fewest is asked as not fewer, which reads back no further than
+		// that many: (?<=\G[\s\S]{5,}) reads to the start of the text when
+		// it fails.
+		src := `\G(?:` + s.pattern + `)`
+		switch {
+		case l.least == l.most:
+			src += fmt.Sprintf(`(?<=\G[\s\S]{%d})`, l.least)
+		case l.most >= 0:
+			src += fmt.Sprintf(`(?<=\G[\s\S]{%d,%d})`, l.least, l.most)
+		case l.least > 0:
+			src += fmt.Sprintf(`(?<!\G[\s\S]{0,%d})`, l.least-1)
+		}
+		rx = compileRe(src, l.ci)
+		if s.kept.Add(1) <= maxLengths {
+			s.sized.Store(l, rx)
+		}
+	}
+	if m := findAt(rx, in, start); m != nil && m.Index == start {
+		return m.Length
+	}
+	return -1
+}
+
+// startOf is a place that a match ending at end starts, read back from there by
+// regexp2's own lookbehind, or -1. There may be others.
+func (s *reSpan) startOf(in []rune, end int, ci bool) int {
+	m := findAt(s.back.get(`\G(?<=(?<`+spanStart+`>`+s.pattern+`))`, ci), in, end)
+	if m == nil || m.Index != end {
+		return -1
+	}
+	return m.GroupByName(spanStart).Index
+}
+
+// spanStart is the group that says where the match startOf finds starts.
+const spanStart = "grammar_start"
+
+// readsBack reports whether pattern matches the same texts read backwards, as
+// regexp2 reads a lookbehind. A group it refers back to isn't matched yet, and
+// a group that never gives back takes from the other end. \G would be the
+// match's end, not its start. What only looks like one of these is taken for
+// one, which is always safe.
+func readsBack(pattern string) bool {
+	for _, s := range []string{`\k`, `\G`, `(?>`, `(?(`} {
+		if strings.Contains(pattern, s) {
+			return false
+		}
+	}
+	for d := '1'; d <= '9'; d++ {
+		if strings.Contains(pattern, `\`+string(d)) {
+			return false
+		}
+	}
+	return true
+}
+
+// reLazy is a regex made when it's first needed, as it is and under :i.
+type reLazy struct {
+	rx, rxI atomic.Pointer[regexp2.Regexp]
+}
+
+func (l *reLazy) get(src string, ci bool) *regexp2.Regexp {
+	p := &l.rx
+	if ci {
+		p = &l.rxI
+	}
+	rx := p.Load()
+	if rx == nil {
+		rx = compileRe(src, ci)
+		p.Store(rx) // another goroutine's, if it was sooner, is the same
+	}
+	return rx
+}
+
+func compileRe(src string, ci bool) *regexp2.Regexp {
+	opts := regexp2.RegexOptions(regexp2.None)
+	if ci {
+		opts = regexp2.IgnoreCase
+	}
+	rx := regexp2.MustCompile(src, opts)
+	rx.MatchTimeout = scalar.RegexTimeout
+	return rx
 }
 
 // Anchors.
@@ -1128,6 +1330,9 @@ func (n *alt) match(st *state, pos int, c *capList, e env, k cont) bool {
 	st.tick()
 	st.deeper()
 	defer st.shallower()
+	if st.behind && !e.ratchet && st.ranks(n, e.ci).regexes {
+		return n.matchEach(st, pos, c, e, k)
+	}
 	if st.tr != nil {
 		return n.matchAll(st, pos, c, e, k)
 	}
@@ -1148,6 +1353,21 @@ func (n *alt) match(st *state, pos int, c *capList, e env, k cont) bool {
 		if n.vars {
 			st.vars = before
 		}
+	}
+	return false
+}
+
+// matchEach is match in a lookbehind where a branch has a regex in it. The
+// order to try them in is worked out from the regex's first match, and leaves
+// out a branch that can't go on from there, though from another it could. Any
+// order will do, as any way of matching will.
+func (n *alt) matchEach(st *state, pos int, c *capList, e env, k cont) bool {
+	before := st.vars
+	for _, b := range n.branches {
+		if b.match(st, pos, c, e, k) {
+			return true
+		}
+		st.vars = before
 	}
 	return false
 }
@@ -2383,9 +2603,14 @@ func (n *look) match(st *state, pos int, c *capList, e env, k cont) bool {
 // got ready.
 func (n *look) endsAt(st *state, pos int, c *capList, e env) bool {
 	if !boundLookbehind {
-		return n.endsFrom(st, pos, c, e, nil, 0, pos)
+		return n.endsFrom(st, pos, c, e, n.inner, nil, 0, pos)
 	}
 	info := st.lookbehind(n, e.ci)
+	if info.regex != nil {
+		// regexp2 can be asked once, not at each start.
+		st.tick()
+		return info.regex.endsAt(st, pos, info.regexCI)
+	}
 	lo, hi := 0, pos-info.lo
 	if info.hi >= 0 {
 		lo = max(0, pos-info.hi)
@@ -2401,12 +2626,12 @@ func (n *look) endsAt(st *state, pos int, c *capList, e env) bool {
 			return false
 		}
 	}
-	return lo <= hi && info.last.endsAt(st, pos) && n.endsFrom(st, pos, c, e, starts, lo, hi)
+	return lo <= hi && info.last.endsAt(st, pos) && n.endsFrom(st, pos, c, e, info.inner, starts, lo, hi)
 }
 
 // endsFrom is endsAt for the starts from hi back to lo: those listed, or, if
-// starts is nil, all of them.
-func (n *look) endsFrom(st *state, pos int, c *capList, e env, starts []int, lo, hi int) bool {
+// starts is nil, all of them. inner is n's pattern, as lookInfo has it.
+func (n *look) endsFrom(st *state, pos int, c *capList, e env, inner Node, starts []int, lo, hi int) bool {
 	was := st.lookFrom(pos, true)
 	// It's matched as in a regex, so that it finds any way to end here:
 	// forwards, a+ ab in a token would never match "aaab". What it calls is
@@ -2419,7 +2644,7 @@ func (n *look) endsFrom(st *state, pos int, c *capList, e env, starts []int, lo,
 		if n.code {
 			cc = mark(from, c)
 		}
-		return n.inner.match(st, from, cc, e, endsHere)
+		return inner.match(st, from, cc, e, endsHere)
 	}
 	ok := false
 	if starts != nil {

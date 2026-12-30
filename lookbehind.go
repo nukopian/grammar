@@ -1,6 +1,12 @@
 package grammar
 
-import "slices"
+import (
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/dlclark/regexp2"
+)
 
 // <?after …> matches its pattern ending at the current position, by trying
 // each start before it. Tried at every start back to the beginning of the
@@ -33,6 +39,13 @@ type lookInfo struct {
 	s      *starts
 	empty  bool
 	last   lastAtom
+
+	// regex is the whole pattern, where it can be one, and regexCI whether
+	// it's under :i; see asRegex.
+	regex   *reSpan
+	regexCI bool
+
+	inner Node // the pattern, as lastRegex has it
 }
 
 // lastLook is the last lookbehind a search tried. A search asks for the same
@@ -65,6 +78,8 @@ func (g *Grammar) lookbehind(n *look, ci bool) *lookInfo {
 	info.empty = (&startFinder{g: g, rules: map[string]*ruleStarts{}}).add(n.inner, ci, info.s)
 	info.s.table()
 	info.last = g.lastAtom(n.inner, ci, map[string]bool{})
+	info.regex, info.regexCI = asRegex(n.inner, ci)
+	info.inner = lastRegex(n.inner)
 	g.afters.Store(key, info)
 	return info
 }
@@ -160,7 +175,100 @@ func (g *Grammar) width(n Node, calling map[string]bool) (lo, hi int) {
 	return 0, -1 // a regex, a backreference: no telling
 }
 
-// lastAtom is the literal or class that whatever a pattern matches ends with,
+// asRegex is n as one regex, if it's nothing but regex terminals and literals,
+// and whether it's under :i, or nil.
+func asRegex(n Node, ci bool) (*reSpan, bool) {
+	var pattern strings.Builder
+	parts, last := 0, (*reSpan)(nil)
+	var add func(n Node, under bool) bool
+	add = func(n Node, under bool) bool {
+		switch n := n.(type) {
+		case re:
+			if parts > 0 && under != ci {
+				return false
+			}
+			ci, last = under, n.span
+			pattern.WriteString(`(?:` + n.pattern + `)`)
+			parts++
+			return true
+		case lit:
+			if parts > 0 && under != ci || under && slices.ContainsFunc(n.rs, unicode.IsLetter) {
+				return false // regexp2 has its own idea of a letter's cases
+			}
+			ci = under
+			pattern.WriteString(regexp2.Escape(string(n.rs)))
+			parts++
+			return true
+		case *mode:
+			if n.ratchet != nil && *n.ratchet {
+				return false // it keeps its first match
+			}
+			if n.ci != nil {
+				under = *n.ci
+			}
+			return add(n.inner, under)
+		case seq:
+			for _, c := range n {
+				if !add(c, under) {
+					return false
+				}
+			}
+			return true
+		}
+		return false
+	}
+	switch {
+	case !add(n, ci) || last == nil:
+		return nil, false
+	case parts > 1:
+		last = newReSpan(pattern.String())
+	}
+	if last.oneWay {
+		return nil, false
+	}
+	return last, ci
+}
+
+// lastRegex is n with the regex terminal that comes last in it, if one does,
+// marked as last. It's a copy, as the same regex can be used elsewhere.
+func lastRegex(n Node) Node {
+	switch n := n.(type) {
+	case re:
+		n.last = true
+		return n
+	case *mode:
+		if n.ratchet == nil || !*n.ratchet {
+			m := *n
+			m.inner = lastRegex(n.inner)
+			return &m
+		}
+	case seq:
+		if len(n) > 0 {
+			s := slices.Clone(n)
+			s[len(s)-1] = lastRegex(s[len(s)-1])
+			return s
+		}
+	}
+	return n
+}
+
+// hasRegex reports whether n, or a rule it calls, has a regex terminal in it.
+func (g *Grammar) hasRegex(n Node, calling map[string]bool) (found bool) {
+	walk(n, func(n Node) {
+		switch n := n.(type) {
+		case re:
+			found = true
+		case *call:
+			if r := g.lookup(n.name); r != nil && !calling[n.name] {
+				calling[n.name] = true
+				found = g.hasRegex(r.body, calling) || found
+			}
+		}
+	})
+	return found
+}
+
+// lastAtom is the literal, class or regex that whatever a pattern matches ends with,
 // under :i or not, or no node where it's not always the same one.
 type lastAtom struct {
 	n  Node
@@ -182,6 +290,8 @@ func (l lastAtom) endsAt(st *state, pos int) bool {
 			return false
 		}
 		_, ok = n.at(st, pos-1, env{ci: l.ci})
+	case re:
+		return n.span.endsAt(st, pos, l.ci)
 	default:
 		return true
 	}
@@ -191,6 +301,10 @@ func (l lastAtom) endsAt(st *state, pos int) bool {
 // lastAtom finds n's; see lastAtom. calling are the rules it's inside.
 func (g *Grammar) lastAtom(n Node, ci bool, calling map[string]bool) lastAtom {
 	switch n := n.(type) {
+	case re:
+		if !n.span.oneWay {
+			return lastAtom{n, ci}
+		}
 	case lit:
 		if len(n.rs) > 0 {
 			return lastAtom{n, ci}

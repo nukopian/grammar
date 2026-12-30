@@ -199,6 +199,20 @@ func TestUpgradingAdvice(t *testing.T) {
 	}
 	kept := To[string, *scalar.SV]
 	keptAll := ToAll[string, *scalar.AV]
+	for i, c := range []struct {
+		after   Node
+		text    string
+		matches bool
+	}{
+		{Re(`per|per annum`), "per annum", true},
+		{Ratchet(Re(`per|per annum`), true), "per annum", false}, // as in v0.12.0
+		{Seq(Re(`[^.]*`), Digit, Space), "ab 1 ", true},
+		{Re(`[^.]*\d\s`), "ab 1 ", true},
+	} {
+		if got := New("G").Token("TOP", After(c.after)).Subparse(c.text, Pos(len(c.text))).Defined(); got != c.matches {
+			t.Errorf("lookbehind %d after %q: %t, want %t", i, c.text, got, c.matches)
+		}
+	}
 	// Given to a function, it needs nothing: this is here to compile.
 	given := func(f func(*scalar.SV) (string, error)) error { _, err := f(nil); return err }
 	if err := given(To[string]); err != ErrNoMatch {

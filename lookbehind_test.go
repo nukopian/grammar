@@ -2,10 +2,12 @@ package grammar
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/dlclark/regexp2"
 	"github.com/nukopian/scalar"
 )
 
@@ -282,6 +284,127 @@ func TestLookbehindFailsSoon(t *testing.T) {
 		g := MustCompile(`grammar G { token TOP { <?after ` + pattern + ` > } }`)
 		if _, err := g.SubparseErr(text, Pos(41)); err == nil || errors.As(err, new(*StepLimitError)) {
 			t.Errorf("%s: %v", pattern, err)
+		}
+	}
+}
+
+// A regex terminal finds any way too: a lookbehind of regexes and literals is
+// true where they'd match as one regex, asked for each stretch that ends
+// there, and nowhere else.
+func TestLookbehindFindsAnyWayRe(t *testing.T) {
+	type piece struct {
+		src string
+		lit bool
+	}
+	r, l := func(s string) piece { return piece{s, false} }, func(s string) piece { return piece{s, true} }
+	texts := []string{"per annum", "£125", "£12", "aa x aa", "xxab c", "aaab", "-ab-cd", "a\nb", "", "abcabc 12.50", "PER Annum",
+		"aa " + strings.Repeat("x", 40) + " bb"}
+	for _, pieces := range [][]piece{
+		{r(`per|per annum`)}, {r(`\bper\b|\bper annum\b`)}, {r(`\bper(?: annum)?\b`)}, {r(`\d+?`)}, {r(`\d+(?!\d)`)},
+		{r(`\b(\w)\1(?: x)?\b`)}, {r(`(?<c>a)\k<c>+`)}, {r(`(?>a+)b?`)}, {r(`(?>a+)ab`)}, {r(`a*`)}, {r(`(?=a)a+|b`)}, {r(`^a+`)}, {r(`(?m)^b$`)},
+		{l("£"), r(`\d+`), l("5")}, {l("x"), r(`x*ab(?: c)?\b`)}, {l("-"), r(`\w+\b`)}, {l("-"), r(`\w+\b`), l("-")},
+		{r(`a+`), r(`a+b`)}, {r(`a+\b|a`), r(`a?b\b`)}, {r(`\w+`), l(" "), r(`\w+`)}, {r(`\w+(?=b)`), l("b")}, {r(`[a-c]+\B`), r(`\w+`)},
+		{l("a"), r(`(?>a*)`), l("b")}, {r(`\d+(?:\.\d)?`), r(`\d\b`)}, {r(`x*`), r(`x*`), l("a")},
+		{r(`\b(\w)\1(?: x{17,33})?`)}, {r(`(\w)\1 x+\b`)}, {l("£"), r(`\d+?`), r(`x*`)},
+	} {
+		var nodes, inBranch []Node
+		var all string
+		for _, p := range pieces {
+			n, src := Node(nil), `(?:`+p.src+`)`
+			if p.lit {
+				n = Lit(p.src)
+			} else {
+				n = Re(p.src)
+			}
+			nodes, all = append(nodes, n), all+src
+			inBranch = append(inBranch, Alt(Lit("zz"), n, Seq(n, Lit("z"))))
+		}
+		no := Assertion("no", func(*scalar.SV) bool { return false })
+		for _, ci := range []bool{false, true} {
+			fold := func(n Node) Node { return n }
+			opts := regexp2.RegexOptions(regexp2.None)
+			if ci {
+				fold, opts = IgnoreCase, regexp2.IgnoreCase
+			}
+			grammars := map[string]*Grammar{
+				"token":    New("G").Token("TOP", After(fold(Seq(nodes...)))),
+				"regex":    New("G").Regex("TOP", After(fold(Seq(nodes...)))),
+				"branches": New("G").Token("TOP", After(fold(Seq(inBranch...)))),
+				"called":   New("G").Token("TOP", After(Call("r"))).Regex("r", fold(Seq(nodes...))),
+				"checked":  MustCompile(`grammar C { token other { <?{ no($/) }> } }`, no).Token("TOP", After(fold(Seq(nodes...)))),
+			}
+			for _, text := range texts {
+				rs := []rune(text)
+				for end := range len(rs) + 1 {
+					want := false
+					for start := 0; start <= end && !want; start++ {
+						rx, in := regexp2.MustCompile(fmt.Sprintf(`\G(?:%s)(?<=\G[\s\S]{%d})`, all, end-start), opts), rs
+						if strings.Contains(all, "(?>") {
+							in = rs[:end] // it takes all it can, up to the place
+						}
+						m, err := rx.FindRunesMatchStartingAt(in, start)
+						if err != nil {
+							t.Fatal(err)
+						}
+						want = m != nil && m.Index == start
+					}
+					for name, g := range grammars {
+						if got := g.Subparse(text, Pos(end)).Defined(); got != want {
+							t.Errorf("%s, ci %t: %s at %d in %q: %v, want %v", name, ci, all, end, text, got, want)
+						}
+						if _, err := g.SubparseErr(text, Pos(end)); (err == nil) != want {
+							t.Errorf("%s, ci %t: SubparseErr of %s at %d in %q: %v, want %v", name, ci, all, end, text, err, want)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// A branch goes on from any match of its regex, not only the first, which is
+// what the order to try branches in is worked out from; and a regex and a
+// literal beside it are each under their own :i.
+func TestLookbehindReBeside(t *testing.T) {
+	for i, tt := range []struct {
+		inner Node
+		text  string
+		want  bool
+	}{
+		{Ratchet(Seq(Re(`a|ab`), Lit("c")), true), "abc", false}, // it keeps its first match
+		{Ratchet(Seq(Re(`a|ab`), Lit("c")), true), "ac", true},
+		{Seq(Alt(Seq(Re(`p|per`), Lit(" annum")), Lit("q")), Lit(" x")), "per annum x", true},
+		{Seq(Alt(Lit("per a"), Seq(Re(`per|per annum`), Lit("s"))), Digit), "per annums1", true},
+		{Alt(Seq(Lit("p"), Re(`e|er`), Digit), Lit("pe")), "per1", true},
+		{Seq(Re(`a`), IgnoreCase(Lit("1"))), "a1", true},
+		{Seq(Re(`a`), IgnoreCase(Lit("1"))), "A1", false},
+		{Seq(IgnoreCase(Re(`a`)), Lit("b")), "Ab", true},
+		{Seq(IgnoreCase(Re(`a`)), Lit("b")), "AB", false},
+		{Seq(IgnoreCase(Lit("a")), Re(`b`)), "Ab", true},
+		{Seq(IgnoreCase(Lit("a")), Re(`b`)), "AB", false},
+		{Seq(Lit("a"), IgnoreCase(Re(`b`))), "aB", true},
+		{Seq(Lit("a"), IgnoreCase(Re(`b`))), "AB", false},
+		{Seq(Re(`\d`), Lit(".")), "1.", true},
+		{Seq(Re(`\d`), Lit(".")), "1x", false},
+	} {
+		g := New("G").Token("TOP", After(tt.inner))
+		if got := g.Subparse(tt.text, Pos(len([]rune(tt.text)))).Defined(); got != tt.want {
+			t.Errorf("%d: in %q: %v, want %v", i, tt.text, got, tt.want)
+		}
+	}
+}
+
+// A regex in a token that a lookbehind calls keeps its first match, as it does
+// anywhere: the first that ends by the place.
+func TestLookbehindCallsRe(t *testing.T) {
+	g := New("G").Token("TOP", After(Call("e"))).Token("e", Re(`per|per annum`))
+	h := New("H").Token("TOP", After(Call("e"))).Token("e", Re(`\bper(?: annum)?\b`))
+	for end := range 10 {
+		if got, want := g.Subparse("per annum", Pos(end)).Defined(), end == 3; got != want {
+			t.Errorf("per|per annum at %d: %v", end, got)
+		}
+		if got, want := h.Subparse("per annum", Pos(end)).Defined(), end == 3 || end == 9; got != want {
+			t.Errorf("with assertions at %d: %v", end, got)
 		}
 	}
 }

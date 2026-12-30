@@ -97,7 +97,7 @@ The same, file by file:
 | `params.go` | `assert.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `syntax.go`, `trace.go`, `vars.go` |
 | `patterns.go` | `grammar.go`, `nfc.go`, `node.go`, `syntax.go`, `words.go` |
 | `phrases.go` | `grammar.go`, `node.go`, `patterns.go`, `words.go` |
-| `prefix.go` | `assert.go`, `grammar.go`, `node.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
+| `prefix.go` | `assert.go`, `grammar.go`, `lookbehind.go`, `node.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
 | `starts.go` | `assert.go`, `grammar.go`, `needs.go`, `node.go`, `patterns.go`, `phrases.go`, `vars.go`, `words.go` |
 | `syntax.go` | `assert.go`, `grammar.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `prefix.go`, `trace.go`, `uniprops.go`, `vars.go`, `words.go` |
 | `trace.go` | `grammar.go`, `node.go` |

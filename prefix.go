@@ -466,6 +466,8 @@ type ranker struct {
 	starts []*starts // what each branch can start with, or nil: see mayStart
 	alone  []int32   // each branch: alone[f:f+1] is the order with only f to try
 
+	regexes bool // a branch, or a rule it calls, has a regex in it; see alt.matchEach
+
 	// mu guards the rest, which grows as texts reach new points.
 	mu sync.Mutex
 	automaton
@@ -671,6 +673,7 @@ func newRanker(g *Grammar, n *alt, ci bool, gen uint64) *ranker {
 	finder := &startFinder{g: g, rules: map[string]*ruleStarts{}}
 	for i, b := range n.branches {
 		rk.alone[i] = int32(i)
+		rk.regexes = rk.regexes || g.hasRegex(b, map[string]bool{})
 		s := &starts{runes: map[rune]bool{}}
 		if !finder.add(b, ci, s) && !s.any && len(s.res) == 0 {
 			s.table()
