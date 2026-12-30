@@ -167,6 +167,8 @@ The second review, of 76f5ca1, found F6's last part, and:
   up cases show it: MAINTAINING has one, and what it would take.
 - **A repeat of nothing that takes text can count for more than in Raku,** in every
   release tried: in the reference's [gaps](../REFERENCE.md#engineering).
+- **The Ideas,** 2026-0052, 2026-0056 and 2026-0065: Iain kept all three, on
+  2026-12-30.
 
 ## Checks
 
@@ -213,9 +215,8 @@ The second review, of 76f5ca1, found F6's last part, and:
   fix, so the second session reviewed that, at 640a9dc: 3,200 more grammars against
   Rakudo, and 920,000 with `|` against `||`. The code needed no change, and the
   CHANGELOG two lines.
-- **CI:** at 640a9dc, Linux on both Gos, Windows, fuzz, history and secrets are
-  green. GitHub had no macOS runner to give, and `scripts/macos-check.sh` passes
-  here. macOS itself last ran, and passed, at 76f5ca1.
+- **CI:** every job passed at d275fdf, GitHub's own macOS among them. Its code is
+  640a9dc's, where all passed but macOS, which had no runner.
 
 ## Lessons
 
