@@ -48,6 +48,10 @@ each form run on every release from v0.6.1. Older releases have none.
   counts. The first is in every release since v0.9.0, and the second since v0.8.0
   (wash-up 2026-0066;
   [record](docs/changes/2026-0066-wash-up-since-v0.12.0.md)).
+- **A branch that starts with a repeat that can be left out is tried without it,**
+  where the repeat has a maximum and a space, a lookahead or a `{}` in it, as in
+  `rule { [ x | [ about ] ** 0..2 \d+ ] }`. That didn't match "5" in any release
+  since v0.9.0. Rakudo 2025.11 stops with an error on it (wash-up 2026-0066).
 - **`FromEBNF` writes a grammar that compiles where a link is repeated,** as in
   `a ::= "b" [http://…]?`. It wrote `<!>?`, which can't be repeated (wash-up
   2026-0066).
@@ -74,9 +78,12 @@ each form run on every release from v0.6.1. Older releases have none.
   runs past `scalar.RegexTimeout`, which panics, where it kept its first match.
   Write `(?>(?:\w+ ?)+)`, which gives nothing back.
 - **Behaves differently:** an alternation with a branch that has a backreference, a
-  variable or a `$<name>=[<alpha>]` in it, or that starts with a repeat such as
-  `[ … ] ** 0..3` with a lookahead or a `{}` in it. The branch can now be tried where
-  it was left out, or before or after another that it wasn't. To choose the order, write `||`.
+  variable or a `$<name>=[<alpha>]` in it, or that starts with a repeat with a
+  maximum, such as `[ … ] ** 0..3`, and has a lookahead, a `{}` or, in a `rule`, a
+  space in the repeat. The branch can now be tried where it was left out, or before
+  or after another that it wasn't. So the alternation can match where it didn't,
+  or match more and leave what follows it with nothing. To choose the order, write
+  `||`.
 - **Slower:** a lookbehind that has any of those pieces and mostly fails, as it
   tries every way first. At every place in a posting, `<!after @h \s*>` took twice
   as long, `<?after '(' \w+ [ \s \w+ ]*>` four and a half times and the slowest

@@ -198,18 +198,24 @@ The second review, of 76f5ca1, found F6's last part, and:
   11 texts. Of the 17,506 places where Rakudo answered, 17,456 are the same now,
   17,217 were at 76f5ca1 and 17,188 in v0.12.0. No place that v0.12.0 had right is
   wrong now, and none that matched stopped matching where Rakudo gave no answer.
-- **Dogfooding:** at 76f5ca1, jdc-lab's pipeline over 29,597 ads gives what it does
+- **Dogfooding:** at 640a9dc, jdc-lab's pipeline over 29,597 ads gives what it does
   on v0.12.0, but for the names of its folders and its timings, and its tests pass.
   So do those of another program that uses grammar. Its longest took a fifth more
-  time at first, while the review had the machine busy. Run side by side, the two
-  versions took 359 seconds each.
+  time at first, while the review had the machine busy. Run side by side, v0.12.0
+  and 76f5ca1 took 359 seconds each.
 - **Design:** [DESIGN.md](../DESIGN.md) reread. Every decision still stands, F6
   among them: a difference from Raku that isn't in the table is a bug. `prefix.go`
   now depends on `params.go`, to know a variable. No exception to a rule went.
-- **Reviewed by:** a session of Claude's that wrote none of it, in a copy, up to
-  e6e2fda, then up to 76f5ca1, and then up to 436fdb5. F11 to F15 and what was wrong with F6's fixes are
-  its findings. What it made up at random, 480,000 lookbehinds at 7.4 million places,
-  found nothing else.
+- **Reviewed by:** two sessions of Claude's that wrote none of it, in copies. The
+  first looked three times: up to e6e2fda, 76f5ca1 and 436fdb5. F11 to F15 and what
+  was wrong with F6's fixes are its findings. What it made up at random, 480,000
+  lookbehinds at 7.4 million places, found nothing else. It suggested the last
+  fix, so the second session reviewed that, at 640a9dc: 3,200 more grammars against
+  Rakudo, and 920,000 with `|` against `||`. The code needed no change, and the
+  CHANGELOG two lines.
+- **CI:** at 640a9dc, Linux on both Gos, Windows, fuzz, history and secrets are
+  green. GitHub had no macOS runner to give, and `scripts/macos-check.sh` passes
+  here. macOS itself last ran, and passed, at 76f5ca1.
 
 ## Lessons
 
