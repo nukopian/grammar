@@ -83,6 +83,12 @@ var rakuCases = []rakuCase{
 	// | takes the longest branch; || the first.
 	{Src: `grammar Longest { token TOP { [ a | ab | abc ] } }`, Inputs: []string{"abc", "ab", "a", "abcd"}},
 	{Src: `grammar FirstOf { token TOP { [ a || ab ] c } }`, Inputs: []string{"abc", "ac"}},
+	// A branch that starts with a repeat with a maximum, of something Raku can't
+	// decide ahead, is tried with none of it (wash-up 2026-0066).
+	{Src: `grammar AltNone { token TOP { [ $<x>=a $<x> ] ** 0..3 b | c } }`, Inputs: []string{"b", "aab", "aaaab", "c"}},
+	{Src: `grammar AltNone2 { token TOP { [ $<x>=a $<x> ] ** 0..2 % ',' d | $<w>=\w } }`, Inputs: []string{"d", "aa,aad", "x"}},
+	{Src: `grammar AltNone3 { token TOP { a | $<r>=[ [ $<x>=a $<x> ] ** 0..3 %% a ] } }`, Inputs: []string{"", "a", "aa", "aaa"}},
+	{Src: `grammar AltNone4 { token TOP { $<r>=[ [ $<x>=a $<x> ] ** 0..2 b ] | $<w>=\w+ } }`, Inputs: []string{"b", "aab", "bb"}},
 	// A token doesn't backtrack; a regex does, even into a regex it calls.
 	{Src: `grammar Tok { token TOP { \d* 5 } }`, Inputs: []string{"12345", "5"}},
 	{Src: `grammar Rx { regex TOP { \d* 5 } }`, Inputs: []string{"12345", "5", "1234"}},

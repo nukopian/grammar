@@ -128,6 +128,11 @@ func (p *prefixer) fate(from int) int {
 	return p.add(from, 0, edge{kind: eFate})
 }
 
+// fateAt reports whether the prefix ends at state.
+func (p *prefixer) fateAt(state int) bool {
+	return slices.ContainsFunc(p.states[state], func(e edge) bool { return e.kind == eFate })
+}
+
 // last marks from as a place where Raku loses sight of what could match, and
 // never tries the branch if the rest of its prefix doesn't: for "ya", it
 // doesn't try the first of [ [ x || y ] a | b ], nor for "abac" the first of
@@ -368,7 +373,7 @@ func (p *prefixer) quant(q *Quant, ci bool, from, to int) int {
 	sep := func(from, to int) int { return p.node(q.sep, ci, from, to) }
 	switch {
 	case q.max > 1 || q.min > 1:
-		count, state := 0, -1
+		count, state, none := 0, -1, 0
 		for count < q.max || count < q.min {
 			if len(p.states) > maxPrefixStates {
 				return p.fate(from)
@@ -379,7 +384,11 @@ func (p *prefixer) quant(q *Quant, ci bool, from, to int) int {
 			if q.sep != nil && count > 0 {
 				from = sep(from, -1)
 			}
+			start := from
 			from = item(from, state)
+			if count == 0 && q.min == 0 && to < 0 && from <= 0 && !p.fateAt(start) {
+				none = state // the prefix ends inside the item, but not with no items
+			}
 			count++
 		}
 		state = p.epsilon(from, to)
@@ -394,6 +403,9 @@ func (p *prefixer) quant(q *Quant, ci bool, from, to int) int {
 				from = sep(from, -1)
 			}
 			item(from, looper)
+		}
+		if none > 0 && state > 0 {
+			p.epsilon(none, state)
 		}
 		if to < 0 && state > 0 {
 			return state

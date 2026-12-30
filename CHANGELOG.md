@@ -43,6 +43,11 @@ each form run on every release from v0.6.1. Older releases have none.
 - **So does a word list or a pattern list,** which had only its longest match
   there. With "per" and "per annum" in a list, `<?after @unit ' annum'>` is now
   true after "per annum" (roadmap 2026-0057).
+- **An alternation tries a branch that can start with none of a repeat.** With
+  `[ [ $<q>=<['"]> $<q> ] ** 0..3 b | c ]`, "b" didn't match, though it does in
+  Raku: a repeat with a maximum, of something that a backreference or a lookahead
+  comes partway through, had its branch left out unless the text had one. In
+  every release since v0.9.0 (wash-up 2026-0066).
 - **A lookbehind with no longest length can take a sixth of the time,** as it's
   not tried where the character just before can't be its last.
 
@@ -66,6 +71,11 @@ each form run on every release from v0.6.1. Older releases have none.
   then something else, where a shorter phrase and what follows it can end there
   too. To keep to the longest as before, write a `:` after the list, as
   `<?after @unit: ' annum'>`.
+- **Behaves differently:** an alternation with a branch that starts with a repeat
+  with a maximum that can match none, as `[ … ] ** 0..3`, and has a backreference
+  or a lookahead in it after something else. The branch can now match where
+  another did, or nothing did. To have the other tried first, put it first and
+  write `||`.
 - **Slower:** a lookbehind in a `token` with a list and then optional spaces, such
   as `<!after @hedge \s ** 0..3>`, by about a tenth.
 - **Slower:** a lookbehind with a `Re` that can match at many lengths and then a
