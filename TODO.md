@@ -13,7 +13,7 @@ and the two before it. `gh run list --branch develop` shows them.
 **What:** audit `v0.12.0..develop` for crashes, correctness, inconsistency,
 inefficiency and slop, as Wash-ups in the practice asks, and keep a record as the
 work goes. Read `../claude-practice/templates/wash-up.md` first. The record takes
-the next id, 2026-0065 unless the roadmap's `last-id` has moved on.
+the next id, 2026-0066 unless the roadmap's `last-id` has moved on.
 
 **What's known:**
 

@@ -1,5 +1,5 @@
 ---
-last-id: 2026-0064
+last-id: 2026-0065
 ---
 
 # Roadmap
@@ -72,5 +72,26 @@ to install: Go packages at most. It works from the tree that `FromEBNF` reads:
 as text first, for a terminal or a comment, then as SVG from the same layout.
 Wrapping a long rule is the hard part, and what EBNF can't say needs a note in
 the diagram.
+
+### 2026-0065. `GoRe`, a regex from Go's own library
+
+**Added:** 2026-12-30
+
+**Size:** M (3)
+
+A node beside `Re` for a pattern that Go's `regexp` matches: `Re` uses regexp2,
+which can do more, and can run away. In a first measurement, `(?:\w+\s?)+;` took
+regexp2 1.3 ms to fail on 22 characters, and Go's 1.1 µs. For ordinary patterns
+there was little in it, so it's for patterns you can't vouch for, and regexes a
+Go program already has. A grammar that doesn't use it wouldn't change.
+
+- **It has no lookarounds or backreferences,** and its `\w`, `\b`, `\d` and `\s`
+  are ASCII, so `\w+` stops at the "é" of "café", and `\s` misses a no-break
+  space. They'd stay as Go has them, and be documented.
+- **It would take the pattern as text,** not a `*regexp.Regexp`: grammar has to
+  compile forms of its own, and can't tell whether one was set to `Longest`.
+- **The hard part is the text on either side.** Go's `regexp` can't start partway
+  through a text and see what came before, as `\b` and `^` need, and a lookbehind
+  has the same trouble at its end.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions
