@@ -411,10 +411,10 @@ end, so the last two fail, though their patterns match those texts. grammar
 differs there on purpose, and only by finding more: what it misses that Raku
 finds is in what a pattern calls, or is told to keep.
 
-What the pattern calls is as it is anywhere else. A `token` keeps its match, so
-with `token w { a+ }`, `<?after <w> ab>` isn't true after "aaab". To have a piece
-written there keep its match too, end it with a `:`, as `a+:`, or start with
-`:r`.
+What the pattern calls is as it is anywhere else. A `token` keeps the match it
+would keep with no lookbehind, so with `token w { a+ }`, `<?after <w> ab>` isn't
+true after "aaab". To have a piece written there keep its match too, end it with
+a `:`, as `a+:`. To have all of them do so, start the lookbehind with `:r`.
 
 A word list written there, or a pattern list, finds any of its phrases or
 matches, not only the longest. With "per" and "per annum" in the list,
@@ -2395,6 +2395,10 @@ matches](HOWTO.md#runaway-matches) deals with the worst of them.
   looks no further where the character just before can't be its last. At
   every place in a 4 KB text, `<?after '£'>` took 0.16 ms in all, and
   `<?after <[.!?:]> \s+>` 2.5 ms.
+- **Start a slow lookbehind with `:r`,** if each piece of it can keep its first
+  match. Otherwise it tries every way before it fails, and most lookbehinds fail
+  at most places. In a posting, `<?after '(' \w+ [ \s \w+ ]* >` took four times as
+  long without it, and `<!after @hedge \s* >` half as long again.
 - **Put what follows a `Re` in a lookbehind into the `Re`,** if it's a class or
   a rule. A `Re` alone, or with nothing but other `Re`s and literals beside it,
   is asked once at each place. Beside anything else, it's asked for each way it
@@ -3021,13 +3025,14 @@ raku -e 'grammar G { token TOP { [ a .*? ] b } }; say G.parse("aaab")'
 ### Fuzz tests
 
 A fuzz test makes up inputs, looking for one that breaks a promise the
-package makes. There are six:
+package makes. There are seven:
 
 | Test | Checks |
 |---|---|
 | `FuzzCompile` | `Compile` never panics, however mangled the source |
 | `FuzzEBNF` | `EBNF` prints any grammar that compiles, in EBNF that can be read, with every name it uses defined |
 | `FuzzFromEBNF` | `FromEBNF` never panics, and the source it writes compiles, unless a rule isn't defined or is left-recursive |
+| `FuzzLookbehind` | a lookbehind made of any pieces, with a list, a `Re` or a rule among them, is true just where its pattern matches some stretch of the text that ends there, as a `regex` with no lookbehind says |
 | `FuzzMatch` | for grammars built around a fuzzed rule, with a proto, a pattern list, a regex terminal, rules that take arguments or use variables, and code assertions to call: no panics; `Parse` and `ParseErr` agree; a parse matches all of the text; `Find` finds what `FindAll` finds first; skipping start positions changes nothing; rejecting by needs changes nothing, nor `FindErr`'s report; the matcher's fast paths change nothing; naming the assertion's reads changes nothing; `CheckPath` takes every path a match has |
 | `FuzzPlainNumbers` | a number `ToNative` reads from text itself is the one scalar reads |
 | `FuzzWords` | synonym rules never panic, and every phrase in a list matches itself; with `JoinedSpacing`, run together too, with `Plurals`, its plural, and with `Forms`, each form |
@@ -3083,6 +3088,7 @@ These are gaps in the package itself, rather than in its Raku:
 |---|---|---|---|---|
 | **Word lists: no fuzzy matching, or stemming of the text.** (`JoinedSpacing` covers "frontend" against "front end", `Plurals` regular English plurals, and `Forms` any other form a function can make.) | Text with misspellings, or words close in meaning to a phrase but not in the list. Until then, add them as synonyms. | Fuzzy matching belongs elsewhere: compare embeddings for near misses, and send the rest to the LLM (effort 3+). Stemming the text would need it split into words, where lists match by the character, and it matches too much. Tried with a script on the 15,857 uses of headings jdc-lab couldn't place, of 94,073: taking off -s, -ed and -ing would place 433 more, and Porter's stemmer 843, but with "Quality Assurance" read as "qualities", and "Account Management" as "accountabilities". | yes | 3+ |
 | **A lookbehind starts from every place it could.** Its pattern is matched forwards, from each place it can start, latest first, unless the character just before can't be its last. | A lookbehind with no longest length, whose last character is common, throughout a long text: `<?after x \w+>`. | Match the pattern backwards from its end, which needs a second `match` for each node, and can't be done for a rule, a list or a `Re` but as now. | yes | 4 |
+| **A lookbehind tries every way, though most can't help.** In `<?after '(' \w+ [ \s \w+ ]* >`, a `\w+` that gives a character back is never followed by a space, but each is tried. | Long texts and a lookbehind with several repeats, where starting it with `:r` won't do. It takes from 1.4 to ten times as long as in v0.12.0, which found less. | Work out, for each piece, that what follows can't start with a character it would give back, and have it keep its match. Classes are Go functions, so they'd need to say what they hold. Keeping the failures in a slice, not a map, was tried and gained nothing ([record](changes/2026-0066-wash-up-since-v0.12.0.md)). | partly | 3 |
 | **A limited repeat of something that can match nothing is slow where its captures are read.** Its empty matches are kept, as in Raku, and counted rather than each tried, unless a backreference, an argument or a `:my` in the same rule reads what it captures, or a code assertion there, or in a rule that calls it, could. Then `<a> ** 0..12 '!'`, with `a` as `\w* \W?`, reaches `StepLimit` on "Go, Raku and Perl, please". v0.10.2, which kept no empty matches, took 243 thousand steps. | A count with a high maximum, of a rule that can match nothing, beside such an assertion. Have the item match something, and make the repeat optional: `[ <a> ** 1..12 ]?`. | Ask an assertion which captures it reads, as `Assertion`'s names say, and follow only those into the rules it can see. | partly | 2 |
 | **A repeat of something that can match nothing, inside another repeat, can take longer to fail than in v0.10.2.** It has more ways to match, as in Raku: an empty item is kept, and `%%` can match a separator alone. `[ <a> ** 0..12 ] ** 0..12 '!'`, with `a` as `a?`, takes 19 thousand steps on eight a's, where it took 2 thousand; and `[ [ a? %% a ]+ ]+ '!'`, which took nearly four times as long for each letter already, takes 800 thousand on six, where it took 35 thousand, and reaches `StepLimit` on eight. Most others take fewer: of 48,000 made-up cases, 6 reach 4 million steps that didn't, and 132 no longer do. | One such repeat inside another, on a text that fails. Have the inner item match something, `[ a+ %% ',' ]+`, or make it a `token`, which doesn't try the rest. | For the first, fill in a repeat's captures only once the rest has matched. For the second, remember where an unlimited repeat failed, as a limited one does. Both change the core of the matcher. | partly | 3 |
 | **Word lists can't change while in use.** | Refreshing synonyms in a long-running service. | Build a new list and grammar, and swap them in with an `atomic.Pointer`. Needs no change here. | yes | 1 |

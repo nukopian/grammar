@@ -71,8 +71,8 @@ make it honest for everyone else.
   row and a case in `rakuDifferences`. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
   PATH; say so when you're relying on one that skipped. Any change to how
   matching behaves starts with a case there, and Raku saying what's right.
-- Fuzz targets: `FuzzCompile`, `FuzzEBNF`, `FuzzFromEBNF`, `FuzzMatch`,
-  `FuzzWords` and `FuzzPlainNumbers`. Run the relevant one after changing the code it covers, for example
+- Fuzz targets: `FuzzCompile`, `FuzzEBNF`, `FuzzFromEBNF`, `FuzzLookbehind`,
+  `FuzzMatch`, `FuzzWords` and `FuzzPlainNumbers`. Run the relevant one after changing the code it covers, for example
   `go test -run '^$' -fuzz '^FuzzMatch$' -fuzztime 60s`. A failure it
   finds is written to `testdata/fuzz`: commit it, so it's checked from
   then on.

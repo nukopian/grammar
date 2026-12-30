@@ -56,6 +56,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Wash-up since v0.12.0](2026-0066-wash-up-since-v0.12.0.md)
+  (a `TODO.md` task), in progress
 - [A lookbehind that stops at its place](2026-0057-a-lookbehind-that-stops-at-its-place.md)
   (roadmap 2026-0057), unreleased
 - [Wash-up since v0.11.0](2026-0064-wash-up-since-v0.11.0.md),

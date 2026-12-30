@@ -3,6 +3,7 @@ package grammar
 import (
 	"fmt"
 	"math/bits"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -379,7 +380,12 @@ type mnode struct {
 // strictly: nothing keeps a continuation after the match it was passed to
 // returns, so the slot is free again when once returns. A limit's panic
 // leaves slots taken, but ends the state's use.
+//
+// In a lookbehind, what keeps one match has to keep the one it does anywhere
+// else, so what's in it isn't matched any way it can be, as the lookbehind is.
 func once(n Node, st *state, pos int, c *capList, e env) (int, *capList, bool) {
+	behind := st.behind
+	st.behind = false
 	if !fastPaths {
 		var end int
 		var caps *capList
@@ -387,6 +393,7 @@ func once(n Node, st *state, pos int, c *capList, e env) (int, *capList, bool) {
 			end, caps = p, cc
 			return true
 		})
+		st.behind = behind
 		return end, caps, ok
 	}
 	if st.used == len(st.slots) {
@@ -401,6 +408,7 @@ func once(n Node, st *state, pos int, c *capList, e env) (int, *capList, bool) {
 	st.used++
 	ok := n.match(st, pos, c, e, s.k)
 	st.used--
+	st.behind = behind
 	end, caps := s.end, s.caps
 	// Cleared, so a failed match gives what the closure's would, and the
 	// slot doesn't keep a finished match alive.
@@ -913,11 +921,9 @@ func (n re) end(st *state, pos int, ci bool) int {
 	if end <= st.end {
 		return end
 	}
-	for end = st.end; end >= pos; end-- {
-		st.tick()
-		if n.span.matches(st, pos, end, ci) {
-			return end
-		}
+	st.tick()
+	if length := n.span.ofLength(st.in, pos, lengths{0, st.end - pos, ci}); length >= 0 {
+		return pos + length
 	}
 	return -1
 }
@@ -960,7 +966,7 @@ func (n re) matchBehind(st *state, pos int, c *capList, e env, k cont) bool {
 			return false
 		}
 		st.tick()
-		length := n.span.within(st.in, pos, least, most, e.ci)
+		length := n.span.within(st, pos, least, most, e.ci)
 		if length < 0 {
 			return false
 		}
@@ -991,6 +997,7 @@ func findAt(rx *regexp2.Regexp, in []rune, pos int) *regexp2.Match {
 type reSpan struct {
 	pattern string
 	looks   bool // it has an assertion, such as \b, so it has to see all the text
+	atomic  bool // it has a (?>…), which takes all that the text it's given has
 	oneWay  bool // read backwards, it might not match the same; see readsBack
 
 	whole, back reLazy
@@ -999,7 +1006,12 @@ type reSpan struct {
 }
 
 func newReSpan(pattern string) *reSpan {
-	return &reSpan{pattern: pattern, looks: stripAssertions(pattern) != pattern, oneWay: !readsBack(pattern)}
+	return &reSpan{
+		pattern: pattern,
+		looks:   stripAssertions(pattern) != pattern || strings.Contains(pattern, `(?(`), // (?(x)…) looks for an x
+		atomic:  strings.Contains(pattern, `(?>`),
+		oneWay:  !readsBack(pattern),
+	}
 }
 
 // lengths are the fewest and the most characters a match may have, with no most
@@ -1065,9 +1077,15 @@ type readBack struct {
 }
 
 // within is the length of a match at start of from least to most characters, or
-// -1. There may be others.
-func (s *reSpan) within(in []rune, start, least, most int, ci bool) int {
-	if !s.looks {
+// -1. There may be others. Where it can, it's given no more text than that, which
+// is sooner than asking for no more, but a (?>…) would give back for it.
+func (s *reSpan) within(st *state, start, least, most int, ci bool) int {
+	in := st.in
+	switch {
+	case s.looks:
+	case s.atomic:
+		in = in[:st.end]
+	default:
 		in = in[:start+most]
 	}
 	length := s.ofLength(in, start, lengths{least, -1, ci})
@@ -1121,12 +1139,13 @@ func (s *reSpan) startOf(in []rune, end int, ci bool) int {
 const spanStart = "grammar_start"
 
 // readsBack reports whether pattern matches the same texts read backwards, as
-// regexp2 reads a lookbehind. A group it refers back to isn't matched yet, and
-// a group that never gives back takes from the other end. \G would be the
-// match's end, not its start. What only looks like one of these is taken for
+// regexp2 reads a lookbehind. A group it refers back to, as \1, \k<x>, \<x> or
+// \'x', isn't matched yet, nor is one that a balancing group, (?<x-y>…), takes
+// off, and a group that never gives back takes from the other end. \G would be
+// the match's end, not its start. What only looks like one of these is taken for
 // one, which is always safe.
 func readsBack(pattern string) bool {
-	for _, s := range []string{`\k`, `\G`, `(?>`, `(?(`} {
+	for _, s := range []string{`\k`, `\<`, `\'`, `\G`, `(?>`, `(?(`} {
 		if strings.Contains(pattern, s) {
 			return false
 		}
@@ -1136,8 +1155,11 @@ func readsBack(pattern string) bool {
 			return false
 		}
 	}
-	return true
+	return !balances.MatchString(pattern)
 }
+
+// balances finds a balancing group, (?<x-y>…), (?<-y>…) or either with quotes.
+var balances = regexp.MustCompile(`\(\?[<'][^<>'=!()]*-`)
 
 // reLazy is a regex made when it's first needed, as it is and under :i.
 type reLazy struct {
@@ -2029,6 +2051,8 @@ type unreadEntry struct {
 // text of a capture of its own rule, by name, so it reads a repeat only if
 // that's in the same rule and captures that name. A code assertion is given
 // its rule's match so far, and so whatever the rules it calls captured too.
+// What's captured in a lookaround is dropped when it's done, so only what's in
+// it can read that.
 func (g *Grammar) unreadQuants() *unreadEntry {
 	gen := generation.Load()
 	if u := g.unread.Load(); u != nil && u.gen == gen {
@@ -2043,14 +2067,23 @@ func (g *Grammar) unreadQuants() *unreadEntry {
 			if r.base != "" {
 				calls[r.base] = append(calls[r.base], name)
 			}
-			walk(r.body, func(n Node) {
-				switch n := n.(type) {
-				case *call:
-					calls[name] = append(calls[name], n.name)
-				case *code:
-					seen = append(seen, name)
+			for i, part := range lookParts(r.body) {
+				var called []string
+				walkOutsideLooks(part, func(n Node) {
+					if n, ok := n.(*call); ok {
+						called = append(called, n.name)
+					}
+				})
+				switch {
+				case i == 0:
+					calls[name] = append(calls[name], called...)
+					if anyCode(part) {
+						seen = append(seen, name)
+					}
+				case anyCode(part):
+					seen = append(seen, called...)
 				}
-			})
+			}
 		}
 	}
 	asserted := map[string]bool{}
@@ -2066,15 +2099,17 @@ func (g *Grammar) unreadQuants() *unreadEntry {
 	read := map[*Quant]bool{} // a role's can be in more than one rule
 	for name, all := range bodies {
 		for _, body := range all {
-			keys := keysRead(body)
-			walk(body, func(n Node) {
-				if q, ok := n.(*Quant); ok {
-					if asserted[name] || q.vars || captures(q, keys) {
-						read[q] = true
+			for i, part := range lookParts(body) {
+				keys, code := keysRead(part), i == 0 && asserted[name] || i > 0 && anyCode(part)
+				walkOutsideLooks(part, func(n Node) {
+					if q, ok := n.(*Quant); ok {
+						if code || q.vars || captures(q, keys) {
+							read[q] = true
+						}
+						u.quants[q] = true
 					}
-					u.quants[q] = true
-				}
-			})
+				})
+			}
 		}
 	}
 	for q := range read {
@@ -2082,6 +2117,39 @@ func (g *Grammar) unreadQuants() *unreadEntry {
 	}
 	g.unread.Store(u)
 	return u
+}
+
+// lookParts is a rule's body, and then the pattern of each lookaround in it,
+// however deep. What one captures, only what's in it can read.
+func lookParts(body Node) []Node {
+	parts := []Node{body}
+	walk(body, func(n Node) {
+		if l, ok := n.(*look); ok {
+			parts = append(parts, l.inner)
+		}
+	})
+	return parts
+}
+
+// walkOutsideLooks is walk that doesn't go into the lookarounds in n.
+func walkOutsideLooks(n Node, f func(Node)) {
+	f(n)
+	if _, ok := n.(*look); ok {
+		return
+	}
+	for _, c := range children(n) {
+		walkOutsideLooks(c, f)
+	}
+}
+
+// anyCode reports whether a code assertion is in n, in a lookaround or not, as
+// one in a lookaround can be given what's captured outside it.
+func anyCode(n Node) (found bool) {
+	walk(n, func(n Node) {
+		_, ok := n.(*code)
+		found = found || ok
+	})
+	return found
 }
 
 // keysRead is the names of the captures that a rule with this body reads the
@@ -2340,7 +2408,7 @@ func (n *call) rematch(st *state, pos int, c *capList, e env, k cont, v *rule) b
 	first := true
 	enter()
 	ok := v.body.match(st, pos, start(v.code, pos), env{sc: v.sc}, func(p int, inner *capList) bool {
-		if first {
+		if first && !st.behind { // where the first way may be another; see once
 			first = false
 			return false
 		}
@@ -2599,7 +2667,11 @@ func (n *look) match(st *state, pos int, c *capList, e env, k cont) bool {
 			cc = mark(pos, c)
 		}
 		was := st.lookFrom(len(st.in), st.behind)
-		_, _, ok = once(n.inner, st, pos, cc, e)
+		if st.behind { // once would have it keep the first match of what's in it
+			ok = n.inner.match(st, pos, cc, e, func(int, *capList) bool { return true })
+		} else {
+			_, _, ok = once(n.inner, st, pos, cc, e)
+		}
 		st.lookDone(was)
 	}
 	if st.tr != nil {
@@ -2621,11 +2693,6 @@ func (n *look) endsAt(st *state, pos int, c *capList, e env) bool {
 		return n.endsFrom(st, pos, c, e, n.inner, nil, 0, pos)
 	}
 	info := st.lookbehind(n, e.ci)
-	if info.regex != nil {
-		// regexp2 can be asked once, not at each start.
-		st.tick()
-		return info.regex.endsAt(st, pos, info.regexCI)
-	}
 	lo, hi := 0, pos-info.lo
 	if info.hi >= 0 {
 		lo = max(0, pos-info.hi)
@@ -2640,6 +2707,11 @@ func (n *look) endsAt(st *state, pos int, c *capList, e env) bool {
 		if len(starts) == 0 || starts[len(starts)-1] < lo {
 			return false
 		}
+	}
+	if lo <= hi && info.regex != nil {
+		// regexp2 can be asked once, not at each start.
+		st.tick()
+		return info.regex.endsAt(st, pos, info.regexCI)
 	}
 	return lo <= hi && info.last.endsAt(st, pos) && n.endsFrom(st, pos, c, e, info.inner, starts, lo, hi)
 }

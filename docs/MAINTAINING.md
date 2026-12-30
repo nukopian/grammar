@@ -401,7 +401,8 @@ Its pattern is matched without ratchet, so that it finds any way to end at the
 place, which `TestLookbehindFindsAnyWay` checks against the same patterns with no
 lookbehind. A repeat inside another could then divide a text in 2ⁿ ways before it
 fails, so in a lookbehind every repeat keeps where it has failed (`failures`), as
-one with a maximum does anywhere, unless something reads what it captured. And
+one with a maximum does anywhere, unless something reads what it captured. Only
+what's in the lookbehind can (`lookParts`), as its captures are dropped after. And
 nothing is tried where the character just before can't be the pattern's last
 (`lastAtom`): that took the unbounded half of `BenchmarkLookbehind` from 14.2 ms
 to 2.5 ms.
@@ -413,9 +414,9 @@ regexp2, asked about each stretch of the text.
 - **Nothing but `Re`s and literals** is joined into one regex (`asRegex`), and
   regexp2's own `(?<=…)` is asked once at the place. It reads backwards, so a
   pattern that wouldn't match the same that way isn't joined: one with a
-  backreference, `(?>…)`, `(?(…)` or `\G` (`readsBack`).
+  backreference, a balancing group, `(?>…)`, `(?(…)` or `\G` (`readsBack`).
 - **A `Re` that comes last** can only end at the place, so that's the one length
-  asked for (`lastRegex`).
+  asked for (`markLast`).
 - **Any other** is asked for a match of one length after another, by a regex
   with `(?<=\G[\s\S]{n})` after it, or a range in place of the `n`. They're made
   when they're first needed, and each `Re` keeps up to 512 (`maxLengths`).
@@ -427,8 +428,14 @@ pattern list from every match of every pattern, which
 An alternation with a `Re` or a word list in a branch tries every branch in a
 lookbehind (`matchEach`), as the order is worked out from the first match, and
 leaves out a branch that goes on only from another. Those left out come after
-the rest: a `token` that the pattern calls keeps the first way it finds, so that
-has to be the one it keeps anywhere else, as `TestLookbehindCallsInOrder` checks.
+the rest.
+
+What keeps one match, a `token`, a `:` or `:r`, has to keep the one it does
+anywhere else, though a regex, a list or a `Re` is in it. So `once`, which commits
+to a match, matches as if there were no lookbehind (`state.behind`), but for the
+place where text stops. `TestLookbehindKeepsAsElsewhere` checks that, and
+`TestLookbehindAtRandom` and `FuzzLookbehind` put all of this together, with
+patterns made up at random and a grammar with no lookbehind to say what's right.
 
 The matcher has fast paths, which skip machinery that can't change the
 result. Inside a token, committing to an atom that can match only one

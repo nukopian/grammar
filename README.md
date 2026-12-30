@@ -219,8 +219,8 @@ What's checked, and how often, so you can judge for yourself:
   known vulnerabilities.
 - **Code:** `go vet` and staticcheck; the tests with the race detector
   on Linux, and on macOS and Windows; and a run of each fuzz target,
-  `FuzzCompile`, `FuzzEBNF`, `FuzzFromEBNF`, `FuzzMatch`, `FuzzWords` and
-  `FuzzPlainNumbers`, on every push.
+  `FuzzCompile`, `FuzzEBNF`, `FuzzFromEBNF`, `FuzzLookbehind`, `FuzzMatch`,
+  `FuzzWords` and `FuzzPlainNumbers`, on every push.
 - **Secrets:** gitleaks scans the whole history on every push, and
   GitHub's secret scanning and push protection are on.
 - **Provenance:** every commit and release tag is signed, and `main`,

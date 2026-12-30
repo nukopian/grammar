@@ -555,3 +555,108 @@ func TestLookbehindCallsInOrder(t *testing.T) {
 		t.Error("a branch that's a regex: not after abc")
 	}
 }
+
+// What keeps its first match, a token, a : or :r, keeps the one it does
+// anywhere, though a regex, a list or a Re is in it: the first of these was
+// "abcd" in a lookbehind, by way of the list's shorter phrase, and "abc" out of
+// one.
+func TestLookbehindKeepsAsElsewhere(t *testing.T) {
+	uses := []Use{NewWordList("w").Add("a").Add("ab"), MustPatternList("p", `a`, `ab`)}
+	const rules = `; token t { <r> }; regex r { [ @w bcd || abc ] }; regex s { [ <@p> bcd || abc ] }; token u { <s> }; ` +
+		`proto regex v {*}; regex v:sym<a> { @w bcd }; regex v:sym<b> { abc } }`
+	for _, src := range []string{`<t> d`, `<u> d`, `[ @w bcd || abc ]: d`, `[ <r> ]: d`, `:r <r> d`, `:r [ <@p> bcd || abc ] d`, `<v> d`} {
+		if !MustCompile(`grammar G { token TOP { `+src+` }`+rules, uses...).Parse("abcd").Defined() {
+			t.Errorf("%s doesn't match abcd", src)
+		}
+		if !MustCompile(`grammar G { token TOP { <?after `+src+`> }`+rules, uses...).Subparse("abcd", Pos(4)).Defined() {
+			t.Errorf("<?after %s> isn't true after abcd", src)
+		}
+	}
+	// A proto keeps to its variant, and that can still match any way, the one it
+	// would try first in a lookbehind among them. A lookahead written there can
+	// too.
+	for _, src := range []string{`<w>`, `<?before @w bcd> \w+`} {
+		g := MustCompile(`grammar G { token TOP { <?after ^ `+src+`> }; proto regex w {*}; regex w:sym<a> { [ @w bcd || abc ] } }`, uses...)
+		if !g.Subparse("abcd", Pos(4)).Defined() {
+			t.Errorf("<?after ^ %s> isn't true after abcd", src)
+		}
+	}
+	// And no more than it does anywhere.
+	for _, src := range []string{`[ @w bc ]: d`, `[ <@p> bc ]: d`, `:r @w bcd`} {
+		if MustCompile(`grammar G { token TOP { <?after `+src+`> }`+rules, uses...).Subparse("abcd", Pos(4)).Defined() {
+			t.Errorf("<?after %s> is true after abcd", src)
+		}
+	}
+	// A regex terminal's first match that ends by the place is the first it
+	// prefers, not the longest.
+	g := New("G").Token("TOP", After(Seq(Lit("x"), Call("e"), Lit("b")))).Token("e", Re(`\b(?:abcd|a|ab)|(?=a)(?:abcd|a|ab)`))
+	if !g.Subparse("xabcd", Pos(3)).Defined() {
+		t.Error("a token's Re kept its longest match, not its first")
+	}
+}
+
+// Nothing outside a lookbehind can read what's captured in it, so a code
+// assertion or a backreference elsewhere in the rule doesn't have it try the
+// 2ⁿ ways that TestLookbehindFailsSoon has it pass over.
+func TestLookbehindFailsSoonBesideReaders(t *testing.T) {
+	defer func(limit int) { StepLimit = limit }(StepLimit)
+	StepLimit = 1_000_000
+	yes := Assertion("yes", func(*scalar.SV) bool { return true })
+	text := strings.Repeat("a", 40) + "!"
+	for _, body := range []string{
+		`<?{ yes($/) }> <!after [ \w+ ' '? ]+ x '!'>`,
+		`<?before <?{ yes($/) }> > <!after [ \w+ ' '? ]+ x '!'>`,
+		`$<x>=[] <!after [ $<x>=[\w+] ' '? ]+ x '!'> $<x>`,
+		`<?{ yes($/) }> <!after <words> x '!'>`,
+	} {
+		g := MustCompile(`grammar G { token TOP { `+body+` }; regex words { [ \w+ ' '? ]+ } }`, yes)
+		if _, err := g.SubparseErr(text, Pos(41)); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	// One in the lookbehind still can: the first way to reach the "-" has no y.
+	hasY := Assertion("hasY", func(m *scalar.SV) bool { return m.At("y").Defined() || m.At("r.y.0").Defined() })
+	for _, src := range []string{`[ $<x>=\w | $<y>=\w ]+`, `<r>`} {
+		g := MustCompile(`grammar G { token TOP { <?after ^ `+src+` '-' <?{ hasY($/) }> > }; regex r { [ $<x>=\w | $<y>=\w ]+ } }`, hasY)
+		if !g.Subparse("ab-", Pos(3)).Defined() {
+			t.Errorf("the assertion after %s wasn't given another way", src)
+		}
+	}
+}
+
+// Regexes that can't be read backwards, or be given less text, but were.
+func TestLookbehindReReadForwards(t *testing.T) {
+	isA := func(r rune) bool { return r == 'a' }
+	for i, tt := range []struct {
+		inner Node
+		text  string
+		want  bool
+	}{
+		{Re(`(?<c>a|b)x\<c>`), "axa", true},
+		{Re(`(?<c>a|b)x\<c>`), "axb", false},
+		{Re(`(?<c>a|b)x\'c'`), "axa", true},
+		{Re(`(?<o>\()+a(?<-o>\))+`), "((a))", true}, // balancing
+		{Re(`(?<o>\()a(?<-o>\))(?<-o>\))`), "(a))", false},
+		{Re(`(?'o'\()a(?'c-o'\))`), "(a)", true},
+		{Seq(Re(`(?>a+)`), Class(isA), Lit("b")), "aaab", false}, // it gives nothing back
+		{Seq(Re(`(?>a+)`), Lit("b")), "aaab", true},
+		{Seq(Re(`(?>a+)|b`), Class(isA)), "ba", true},
+	} {
+		g := New("G").Token("TOP", After(tt.inner))
+		if got := g.Subparse(tt.text, Pos(len(tt.text))).Defined(); got != tt.want {
+			t.Errorf("%d: after %q: %t, want %t", i, tt.text, got, tt.want)
+		}
+	}
+	if !New("G").Token("TOP", After(Re(`(?(ab)a|x)`))).Subparse("ab", Pos(1)).Defined() {
+		t.Error("what a (?(ab)…) looks for was cut short")
+	}
+}
+
+// A lookbehind whose regex can't start anywhere isn't read back for, as one
+// that repeats a repeat takes for ever to fail.
+func TestLookbehindReNeedsItsStart(t *testing.T) {
+	g := New("G").Token("TOP", NotAfter(Seq(Lit("£"), Re(`(?:\w+ ?)+`), Lit("!"))))
+	if !g.Subparse(strings.Repeat("a", 40)+"!", Pos(41)).Defined() {
+		t.Error("something starts with a £")
+	}
+}

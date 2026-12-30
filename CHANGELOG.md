@@ -34,20 +34,18 @@ each form run on every release from v0.6.1. Older releases have none.
   [record](docs/changes/2026-0057-a-lookbehind-that-stops-at-its-place.md)).
 - **A lookbehind finds any way its pattern can end there,** in a `token` as in a
   `regex`. `<?after a+ ab>` is true after "aaab", as in Raku, where the `a+` kept
-  every "a" and it never matched. It finds some that Raku misses, such as
-  `<?after a a+>` after "aa", so that `<!after …>` lets nothing through: [Looking
+  every "a" and it never matched. A word list, a pattern list or a `Re` written
+  in one finds any of its matches too, not only its longest or its first, so
+  `<?after @unit ' annum'>` and ``After(Re(`per|per annum`))`` are both true
+  after "per annum". It finds some that Raku misses, such as `<?after a a+>`
+  after "aa", so that `<!after …>` lets nothing through: [Looking
   behind](docs/REFERENCE.md#looking-behind) has why (roadmap 2026-0057).
-- **So does a `Re` written in a lookbehind,** which had only its first match
-  there. ``After(Re(`per|per annum`))`` is now true after "per annum", where the
-  regex stopped at "per" and it wasn't (roadmap 2026-0057).
-- **So does a word list or a pattern list,** which had only its longest match
-  there. With "per" and "per annum" in a list, `<?after @unit ' annum'>` is now
-  true after "per annum" (roadmap 2026-0057).
 - **An alternation tries a branch that can start with none of a repeat.** With
   `[ [ $<q>=<['"]> $<q> ] ** 0..3 b | c ]`, "b" didn't match, though it does in
   Raku: a repeat with a maximum, of something that a backreference or a lookahead
   comes partway through, had its branch left out unless the text had one. In
-  every release since v0.9.0 (wash-up 2026-0066).
+  every release since v0.9.0 (wash-up 2026-0066;
+  [record](docs/changes/2026-0066-wash-up-since-v0.12.0.md)).
 - **`FromEBNF` writes a grammar that compiles where a link is repeated,** as in
   `a ::= "b" [http://…]?`. It wrote `<!>?`, which can't be repeated (wash-up
   2026-0066).
@@ -63,30 +61,27 @@ each form run on every release from v0.6.1. Older releases have none.
   `<?after '£' \d+>` in a `token` is true after the "£1" of "£123", where it was
   true only after the whole. To ask for the end of it, say what mustn't follow,
   as `<?after '£' \d+ <!before \d> >`, which does the same on either version.
-- **Behaves differently:** a lookbehind in a `token` or a `rule` whose pieces
-  could give something back, as in `<!after \w+ \d>`, which never stopped
-  anything and now does. To have a piece keep its match as before, end it with a
-  `:`, as `<!after \w+: \d>`.
-- **Behaves differently:** `After` or `NotAfter` with a `Re` that can match in
-  more than one way from the same place, as ``Re(`per|per annum`)`` can. To have
-  it keep its first match as before, write `Ratchet(Re(…), true)`.
-- **Behaves differently:** a lookbehind with a word list or a pattern list and
-  then something else, where a shorter phrase and what follows it can end there
-  too. To keep to the longest as before, write a `:` after the list, as
-  `<?after @unit: ' annum'>`.
+- **Behaves differently:** a lookbehind with a repeat, an optional piece, a word
+  list, a pattern list or a `||` beside something else, as in `<!after \w+ \d>`,
+  which never stopped anything and now does, or with a `Re` that can match in
+  more than one way, even alone. To have each piece keep its match as before,
+  start it with `:r`, as `<!after :r \w+ \d>`, or write `After(Ratchet(…, true))`
+  in Go. For one piece, end it with a `:`, as `<!after \w+: \d>`.
+- **Behaves differently:** a lookbehind with a `Re` that repeats a repeat, as
+  `(?:\w+ ?)+` does, beside other pieces. It can take so many ways to fail that it
+  runs past `scalar.RegexTimeout`, which panics, where it kept its first match.
+  Write `(?>(?:\w+ ?)+)`, which gives nothing back.
 - **Behaves differently:** an alternation with a branch that starts with a repeat
   with a maximum that can match none, as `[ … ] ** 0..3`, and has a backreference
   or a lookahead in it after something else. The branch can now match where
   another did, or nothing did. To have the other tried first, put it first and
   write `||`.
-- **Slower:** a lookbehind in a `token` with a list and then optional spaces, such
-  as `<!after @hedge \s ** 0..3>`, by about a tenth.
-- **Slower:** a lookbehind with a `Re` that can match at many lengths and then a
-  class or a rule, as ``After(Seq(Re(`[^.]*`), Digit, Space))``: over four times,
-  as it now finds what it missed. Put what follows into the regex, as
-  ``After(Re(`[^.]*\d\s`))``.
-- **Slower:** a lookbehind with a pattern list in it and then something else, by
-  up to about four fifths, as it goes on from every match.
+- **Slower:** a lookbehind that has any of those pieces and mostly fails, as it
+  tries every way first. At every place in a posting, `<!after @h \s*>` took twice
+  as long, `<?after '(' \w+ [ \s \w+ ]*>` four and a half times and the slowest
+  measured ten, and one that was near `StepLimit` can reach it. Starting it with
+  `:r` brings back what it did, and most of the speed. For a `Re` and then a class
+  or a rule, put what follows into the regex, as ``After(Re(`[^.]*\d\s`))``.
 
 ## v0.12.0 (2026-12-30)
 

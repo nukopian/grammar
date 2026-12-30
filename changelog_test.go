@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/nukopian/scalar"
 )
@@ -175,6 +176,9 @@ func TestUpgradingAdvice(t *testing.T) {
 		{`token TOP { \w+ <!after \w+ \d> }`, "ab12", false},
 		{`token TOP { \w+ <!after \w+: \d> }`, "ab12", true},
 		{`token TOP { '£' \d+ <?after '£' \d+ <!before \d> > }`, "£123", true},
+		{`token TOP { \w+ <!after :r \w+ \d> }`, "ab12", true}, // as in v0.12.0
+		{`token TOP { [ $<q>=<['"]> $<q> ] ** 0..3 b | c }`, "b", true},
+		{`token TOP { \w || [ $<x>=a $<x> ] ** 0..3 b }`, "b", true},
 	} {
 		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).Defined(); got != c.matches {
 			t.Errorf("%s on %q: %v", c.rules, c.text, got)
@@ -207,14 +211,15 @@ func TestUpgradingAdvice(t *testing.T) {
 		{Re(`per|per annum`), "per annum", true},
 		{Ratchet(Re(`per|per annum`), true), "per annum", false}, // as in v0.12.0
 		{Seq(Re(`[^.]*`), Digit, Space), "ab 1 ", true},
+		{Seq(Lit("£"), Re(`(?>(?:\w+ ?)+)`), Lit("!")), "£5-" + strings.Repeat("a", 40) + "!", false}, // soon
 		{Re(`[^.]*\d\s`), "ab 1 ", true},
 	} {
-		if got := New("G").Token("TOP", After(c.after)).Subparse(c.text, Pos(len(c.text))).Defined(); got != c.matches {
+		if got := New("G").Token("TOP", After(c.after)).Subparse(c.text, Pos(utf8.RuneCountInString(c.text))).Defined(); got != c.matches {
 			t.Errorf("lookbehind %d after %q: %t, want %t", i, c.text, got, c.matches)
 		}
 	}
 	unit := NewWordList("unit").Add("per").Add("per annum")
-	for src, matches := range map[string]bool{`@unit ' annum'`: true, `@unit: ' annum'`: false} { // the second as in v0.12.0
+	for src, matches := range map[string]bool{`@unit ' annum'`: true, `@unit: ' annum'`: false, `:r @unit ' annum'`: false} { // the second as in v0.12.0
 		if got := MustCompile("grammar G { token TOP { <?after "+src+"> } }", unit).Subparse("per annum", Pos(9)).Defined(); got != matches {
 			t.Errorf("after %s: %t, want %t", src, got, matches)
 		}
