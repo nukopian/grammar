@@ -592,7 +592,7 @@ patch (v0.1.2 to v0.1.3). Claude asks before tagging.
    git pull --ff-only
    git merge --ff-only develop
    git push origin main
-   git tag -s "$v" -F "$TMPDIR/tag-$v.txt"
+   git tag -s "$v" --cleanup=whitespace -F "$TMPDIR/tag-$v.txt"
    git push origin "$v"
    gh release create "$v" --verify-tag --title "$(git tag -l --format='%(contents:subject)' "$v")" --notes-file "$TMPDIR/notes-$v.txt"
    git switch develop
@@ -601,6 +601,10 @@ patch (v0.1.2 to v0.1.3). Claude asks before tagging.
    `main` is pushed before the tag is made: pushed together, a tag goes
    up even when `main`'s protection refuses the branch, as v0.5.6's first
    try's did, and has to be deleted before anyone fetches it.
+
+   `--cleanup=whitespace` keeps the message's `### Upgrading`. Without it, git
+   takes a line that starts with `#` for a comment and drops it, as it did from
+   v0.12.0's tag.
 
    The release is the page GitHub shows for the tag, and the newest is
    marked Latest in the repository's sidebar. `go get` reads only the
