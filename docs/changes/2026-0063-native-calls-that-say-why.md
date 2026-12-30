@@ -1,6 +1,6 @@
 # 2026-0063. Native calls that say why, and a native `Split`
 
-**Status:** unreleased
+**Status:** shipped in v0.12.0
 
 **Decisions:** in 2026-0061's
 [record](2026-0061-a-grammar-says-which-match-it-gives.md): D5, the native form

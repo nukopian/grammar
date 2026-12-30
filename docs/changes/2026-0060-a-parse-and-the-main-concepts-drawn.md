@@ -1,6 +1,6 @@
 # 2026-0060. A parse and the main concepts, drawn
 
-**Status:** unreleased
+**Status:** shipped in v0.12.0
 
 **Decisions:** D1 settled: the first diagram is drawn from a parse that's been
 watched. D2 settled: the second is drawn from the types. D3 settled: the words

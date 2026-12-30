@@ -25,6 +25,41 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.12.0 (2026-12-30)
+
+Grammars declared native, native matches read by path, and native calls that say why
+
+- **A grammar can be declared native,** by ending its declaration with
+  `Native()`. Its `Parse`, `Find` and the rest then give native matches, without
+  saying so at every call. A call that wants a particular kind can say so on
+  either kind of grammar: `ParseScalar` and eight others join `ParseNative` and
+  the rest. `To` and `ToAll` take either kind of match, and a grammar that isn't
+  declared native gives scalar data, as before. The guide has [what to look
+  for](docs/HOWTO.md#declaring-a-grammar-native) when you declare one that's in
+  use (roadmap 2026-0061;
+  [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md)).
+- **A native match can be read by path.** `At` takes the paths that it takes on
+  what `Parse` gives, such as `m.At("max.amount.~")`, and gives the same scalar
+  data, made only for what the path ends at. `TextOr` is a native match's text,
+  or a default if there's none. Parsing pay and reading four pieces by path
+  takes less than half the time it does with `Parse` (roadmap 2026-0062;
+  [record](docs/changes/2026-0062-a-native-match-read-by-path.md)).
+- **Native calls that say why.** `ParseErrNative`, `SubparseErrNative`,
+  `FindErrNative` and `FindAllErrNative` give the same errors as `ParseErr` and
+  the rest, with a native match when there is one, which for a line of pay takes
+  about a quarter of the time. `SplitNative` gives `Split`'s pieces as strings.
+  Until now a program that wanted a reason had to go back to the scalar calls
+  (roadmap 2026-0063;
+  [record](docs/changes/2026-0063-native-calls-that-say-why.md)).
+- Docs: what a scalar action writes to the match it's given is in what `Parse`
+  gives, and has never been in a native match. `Actions` and the
+  [reference](docs/REFERENCE.md#native-matches) now say so.
+- Docs: grammar and Participle were measured again. Pay takes what it did, and a
+  query language up to 8 percent longer than in v0.10.2, since v0.11.0, so
+  Participle with its generated lexer is now ahead there by up to a fifth
+  ([guide](docs/HOWTO.md#what-the-query-shows)).
 - Docs: a [design page](docs/DESIGN.md) has grammar's parts, a diagram of what
   depends on what, and what's been decided and why, including where grammar
   doesn't follow Rakudo. A test writes the diagram from the code, and fails when
@@ -38,33 +73,6 @@ each form run on every release from v0.6.1. Older releases have none.
   [docs/changes/ROADMAP.md](docs/changes/ROADMAP.md), beside the change records,
   and its items go by priority, in High, Medium and Low lanes, rather than in
   Next and Later. A test, `TestRoadmap`, holds it to the rules.
-- **Native calls that say why.** `ParseErrNative`, `SubparseErrNative`,
-  `FindErrNative` and `FindAllErrNative` give the same errors as `ParseErr` and
-  the rest, with a native match when there is one, which for a line of pay takes
-  about a quarter of the time. `SplitNative` gives `Split`'s pieces as strings.
-  Until now a program that wanted a reason had to go back to the scalar calls
-  (roadmap 2026-0063;
-  [record](docs/changes/2026-0063-native-calls-that-say-why.md)).
-- **A native match can be read by path.** `At` takes the paths that it takes on
-  what `Parse` gives, such as `m.At("max.amount.~")`, and gives the same scalar
-  data, made only for what the path ends at. `TextOr` is a native match's text,
-  or a default if there's none. Parsing pay and reading four pieces by path
-  takes less than half the time it does with `Parse` (roadmap 2026-0062;
-  [record](docs/changes/2026-0062-a-native-match-read-by-path.md)).
-- **A grammar can be declared native,** by ending its declaration with
-  `Native()`. Its `Parse`, `Find` and the rest then give native matches, without
-  saying so at every call. A call that wants a particular kind can say so on
-  either kind of grammar: `ParseScalar` and eight others join `ParseNative` and
-  the rest. `To` and `ToAll` take either kind of match, and a grammar that isn't
-  declared native gives scalar data, as before (roadmap 2026-0061;
-  [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md)).
-- Docs: grammar and Participle were measured again. Pay takes what it did, and a
-  query language up to 8 percent longer than in v0.10.2, since v0.11.0, so
-  Participle with its generated lexer is now ahead there by up to a fifth
-  ([guide](docs/HOWTO.md#what-the-query-shows)).
-- Docs: what a scalar action writes to the match it's given is in what `Parse`
-  gives, and has never been in a native match. `Actions` and the
-  [reference](docs/REFERENCE.md#native-matches) now say so.
 
 ### Upgrading
 

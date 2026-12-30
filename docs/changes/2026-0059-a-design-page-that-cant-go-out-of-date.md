@@ -1,6 +1,6 @@
 # 2026-0059. A design page that can't go out of date
 
-**Status:** unreleased
+**Status:** shipped in v0.12.0
 
 **Decisions:** D1 settled: three kinds of statement, each with what keeps it
 true. D2 settled: a page of its own, `docs/DESIGN.md`. D3 settled: Mermaid,

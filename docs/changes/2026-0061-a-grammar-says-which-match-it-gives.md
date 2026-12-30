@@ -1,6 +1,6 @@
 # 2026-0061. A grammar says which match it gives
 
-**Status:** unreleased
+**Status:** shipped in v0.12.0
 
 **Decisions:** D1 settled: by the grammar's type, declared once. D2 settled:
 nothing that works now changes. D3 settled: `ParseScalar` and `ParseNative`

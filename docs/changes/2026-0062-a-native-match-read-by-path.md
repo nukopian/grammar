@@ -1,6 +1,6 @@
 # 2026-0062. A native match read by path
 
-**Status:** unreleased
+**Status:** shipped in v0.12.0
 
 **Decisions:** in 2026-0061's
 [record](2026-0061-a-grammar-says-which-match-it-gives.md): D6, a path reads the

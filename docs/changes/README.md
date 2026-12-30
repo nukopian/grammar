@@ -56,17 +56,18 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
-- [Wash-up since v0.11.0](2026-0064-wash-up-since-v0.11.0.md), in progress
+- [Wash-up since v0.11.0](2026-0064-wash-up-since-v0.11.0.md),
+  shipped in v0.12.0
 - [A native match read by path](2026-0062-a-native-match-read-by-path.md)
-  (roadmap 2026-0062), unreleased
+  (roadmap 2026-0062), shipped in v0.12.0
 - [Native calls that say why, and a native `Split`](2026-0063-native-calls-that-say-why.md)
-  (roadmap 2026-0063), unreleased
+  (roadmap 2026-0063), shipped in v0.12.0
 - [A grammar says which match it gives](2026-0061-a-grammar-says-which-match-it-gives.md),
-  with the decisions for 2026-0062 and 2026-0063 (roadmap 2026-0061), unreleased
+  with the decisions for 2026-0062 and 2026-0063 (roadmap 2026-0061), shipped in v0.12.0
 - [A parse and the main concepts, drawn](2026-0060-a-parse-and-the-main-concepts-drawn.md)
-  (roadmap 2026-0060), unreleased
+  (roadmap 2026-0060), shipped in v0.12.0
 - [A design page that can't go out of date](2026-0059-a-design-page-that-cant-go-out-of-date.md)
-  (roadmap 2026-0059), unreleased
+  (roadmap 2026-0059), shipped in v0.12.0
 - [Wash-up since v0.10.2](2026-0058-wash-up-since-v0.10.2.md)
   (a `TODO.md` task), shipped in v0.11.0
 - [Start a grammar from EBNF](2026-0055-start-a-grammar-from-ebnf.md)
