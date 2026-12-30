@@ -217,6 +217,34 @@ func TestDeclaredNativeDiffers(t *testing.T) {
 	if got := tryNative(func() string { return n.Get("made").String() }); m.Get("made").String() != "top" || !strings.Contains(got, "use Made()") {
 		t.Errorf("made: %s and %s", m.Get("made"), got)
 	}
+	if scalar.Value(m).Kind() != scalar.HashRef || scalar.Value(n).Kind() == scalar.HashRef || scalar.Value(n).Str() != "42" {
+		t.Errorf("in scalar data: %s and %s", scalar.Value(m).Dump(), scalar.Value(n).Dump())
+	}
+	none, nothing := g.FindAll("-"), g.Native().FindAll("-")
+	if none == nil || nothing != nil || js(none) != "[]" || js(nothing) != "null" || js(g.Parse("-")) != "null" || js(g.Native().Parse("-")) != `""` {
+		t.Errorf("nothing found: %s and %s, and no match %s and %s", js(none), js(nothing), js(g.Parse("-")), js(g.Native().Parse("-")))
+	}
+	many := MustCompile(`grammar M { token TOP { x <n>* % ',' }; token n { \d+ } }`)
+	for text, want := range map[string]struct {
+		count int
+		first string
+	}{"x1,2": {2, "1"}, "x": {0, ""}} {
+		m, n := many.Parse(text).Get("n"), many.Native().Parse(text)
+		if !m.Defined() || m.AV().Length() != want.count || n.Get("n").Defined() != (want.count > 0) || n.Get("n").Text() != want.first || len(n.All("n")) != want.count {
+			t.Errorf("a capture that repeats, in %q: %s and %v", text, m.Dump(), n.Get("n"))
+		}
+	}
+	// The methods that both kinds have are the ones to have looked at.
+	var shared []string
+	for i := range reflect.TypeFor[*scalar.SV]().NumMethod() {
+		name := reflect.TypeFor[*scalar.SV]().Method(i).Name
+		if _, ok := reflect.TypeFor[Match]().MethodByName(name); ok {
+			shared = append(shared, name)
+		}
+	}
+	if got := strings.Join(shared, " "); got != "At Defined Get String" {
+		t.Errorf("a scalar and a Match both have %s: say in the guide's table what differs", got)
+	}
 	if m.At("n.~").Str() != n.At("n.~").Str() || m.Defined() != n.Defined() || js(n.Scalar()) != js(m) {
 		t.Error("what goes on as it was doesn't")
 	}

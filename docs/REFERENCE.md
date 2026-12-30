@@ -2011,9 +2011,13 @@ either: `ParseNative` and the others above, and `ParseScalar`,
   for both. The guide's [A path, or a
   default](HOWTO.md#a-path-or-a-default) uses it.
 - **`At` makes only what the path ends at,** each time you ask, so writing to it
-  changes nothing in the match. A piece of text takes about 110 ns, where `Get`
+  changes nothing in the match, unless it's data that an action
+  [shares](#actions). A piece of text takes about 110 ns, where `Get`
   takes 40. Parsing pay and reading four pieces by path takes 2.4 µs, against
   5.5 µs with `Parse` (`BenchmarkMatchAt`, 2026-12-29).
+- **What a scalar action writes to the match it's given** is in what `Parse`
+  gives, and not in a native match, read by `At` or built by `Scalar`. Return a
+  value from the action instead, as `made` is the same in both.
 - **`Get` and `All` panic for `~`, `from`, `to` and `made`,** as no capture can
   be called any of them. The message names the method to use.
 - **`Made` is an `any`,** holding what the action returned, untouched. In
@@ -2238,10 +2242,10 @@ value doesn't fit its field, the error says where, and `ToAll`'s starts
 with the match's index, as in `[1]`.
 
 **For a [native match](#native-matches),** `To` and `ToAll` work as they are,
-and come to the same as `ToNative` and `ToAllNative`, which take nothing else.
-Go works out which kind of match it's given, so a bare `nil` won't do. To keep
-`To[Pay]` in a variable, say which: `To[Pay, *scalar.SV]`. The native ones do
-the same, sooner.
+and do what `ToNative` and `ToAllNative` do, which take nothing else. The struct
+is the one you'd get from scalar data, sooner. Go works out which kind of match
+it's given, so a bare `nil` won't do. To keep `To[Pay]` in a variable, say which:
+`To[Pay, *scalar.SV]`.
 
 ### Actions
 

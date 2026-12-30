@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unsafe"
 
 	"github.com/nukopian/scalar"
 )
@@ -348,7 +349,7 @@ func TestNativeErrorsAgree(t *testing.T) {
 			opts []Option
 		}{
 			{g, "ab!", nil}, {g, "ab", nil}, {g, "", nil}, {g, "ab", []Option{Pos(1)}}, {g, "ab", []Option{Pos(9)}}, {g, "-- ab", []Option{Rule("a")}},
-			{g, text, nil}, {g, "ab! " + text + " !", nil}, {g, "ab! cd!", []Option{Overlap()}}, {g, "ab!", []Option{Exhaustive()}}, {unset, "ab", nil}, {unset, "ab", []Option{With("GONE", "b")}},
+			{g, text, nil}, {g, "ab! " + text + " !", nil}, {g, "ab! cd!", []Option{Overlap()}}, {g, "ab!", []Option{Exhaustive()}}, {g, text, []Option{Exhaustive()}}, {g, "ab " + text, []Option{Exhaustive()}}, {unset, "ab", nil}, {unset, "ab", []Option{With("GONE", "b")}},
 		} {
 			for name, call := range map[string]func() (string, string, error, error, bool){
 				"ParseErr": func() (string, string, error, error, bool) {
@@ -549,6 +550,148 @@ func TestKnownPathsBounded(t *testing.T) {
 	knownPaths.Range(func(any, any) bool { kept++; return true })
 	if kept == 0 || kept > maxKnownPaths+4 {
 		t.Errorf("%d paths are kept", kept)
+	}
+}
+
+// A path that's kept is a copy, so that one cut from a long text doesn't keep
+// the rest of it in memory.
+func TestKnownPathsKeepNoText(t *testing.T) {
+	n := MustCompile(`grammar G { token TOP { <a>+ }; token a { a } }`).ParseNative("aa")
+	text := "a[1].~ " + strings.Repeat("x", 1000)
+	path, _, _ := strings.Cut(text, " ")
+	knownPaths.Clear()
+	if got := n.At(path).Str(); got != "a" {
+		t.Fatalf("%q", got)
+	}
+	inText := func(s string) bool {
+		at, start := uintptr(unsafe.Pointer(unsafe.StringData(s))), uintptr(unsafe.Pointer(unsafe.StringData(text)))
+		return s != "" && at >= start && at < start+uintptr(len(text))
+	}
+	kept := 0
+	knownPaths.Range(func(k, v any) bool {
+		kept++
+		if inText(k.(string)) {
+			t.Errorf("the path %q is part of the text", k)
+		}
+		for _, st := range v.([]scalar.AtStep) {
+			if inText(st.Key) {
+				t.Errorf("the step %q is part of the text", st.Key)
+			}
+		}
+		return true
+	})
+	if kept != 1 {
+		t.Errorf("%d paths kept", kept)
+	}
+}
+
+// Split takes no more allocations than adding its pieces in pairs does, as it
+// did in v0.11.0: added one at a time, it took one more for every piece.
+func TestSplitAllocations(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector changes what's allocated")
+	}
+	g := MustCompile(`grammar C { token TOP { ',' ' '? } }`)
+	text := strings.Repeat("Go, SQL,Perl, ", 50)
+	native := testing.AllocsPerRun(50, func() { g.SplitNative(text) })
+	both := testing.AllocsPerRun(50, func() { g.Split(text) })
+	pieces := float64(g.Split(text).Length())
+	t.Logf("%v pieces, %v allocations, %v native", pieces, both, native)
+	if both > native+1.6*pieces {
+		t.Errorf("Split took %v allocations for %v pieces, and SplitNative %v", both, pieces, native)
+	}
+}
+
+// A native call writes the trace that its scalar one does, once, whether it finds
+// a match, finds none, or reaches a limit.
+func TestNativeTraces(t *testing.T) {
+	t.Run("matching", func(t *testing.T) { sameTraces(t) })
+	t.Run("limited", func(t *testing.T) {
+		defer func(steps int) { StepLimit = steps }(StepLimit)
+		StepLimit = 20
+		sameTraces(t)
+	})
+}
+
+func sameTraces(t *testing.T) {
+	compared, wrote := 0, 0
+	for _, c := range rakuCases {
+		g, err := Compile(c.Src, c.uses()...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := g.Native()
+		for _, text := range append([]string{"", "zz"}, c.Inputs...) {
+			for name, calls := range map[string][2]func(...Option){
+				"Parse":       {func(o ...Option) { g.Parse(text, o...) }, func(o ...Option) { n.Parse(text, o...) }},
+				"Subparse":    {func(o ...Option) { g.Subparse(text, o...) }, func(o ...Option) { n.Subparse(text, o...) }},
+				"Find":        {func(o ...Option) { g.Find(text, o...) }, func(o ...Option) { n.Find(text, o...) }},
+				"FindAll":     {func(o ...Option) { g.FindAll(text, o...) }, func(o ...Option) { n.FindAll(text, o...) }},
+				"ParseErr":    {func(o ...Option) { g.ParseErr(text, o...) }, func(o ...Option) { n.ParseErr(text, o...) }},
+				"SubparseErr": {func(o ...Option) { g.SubparseErr(text, o...) }, func(o ...Option) { n.SubparseErr(text, o...) }},
+				"FindErr":     {func(o ...Option) { g.FindErr(text, o...) }, func(o ...Option) { n.FindErr(text, o...) }},
+				"FindAllErr":  {func(o ...Option) { g.FindAllErr(text, o...) }, func(o ...Option) { n.FindAllErr(text, o...) }},
+				"Split":       {func(o ...Option) { g.Split(text, o...) }, func(o ...Option) { n.Split(text, o...) }},
+			} {
+				trace := func(call func(...Option)) string { // whether or not it panics
+					var b strings.Builder
+					tryNative(func() string { call(Actions(c.Acts), Trace(&b)); return "" })
+					return b.String()
+				}
+				want, got := trace(calls[0]), trace(calls[1])
+				if got != want {
+					t.Fatalf("%s.%s(%q) wrote:\n%s\nand its scalar form:\n%s", g.Name(), name, text, got, want)
+				}
+				if plain, ok := strings.CutSuffix(name, "Err"); ok && strings.HasPrefix(name, "Find") {
+					if once := trace(func(o ...Option) { reflect.ValueOf(g).MethodByName(plain).Call(traceArgs(text, o)) }); got != once {
+						t.Fatalf("%s.%s(%q) wrote:\n%s\nand %s:\n%s", g.Name(), name, text, got, plain, once)
+					}
+				}
+				compared++
+				if got != "" {
+					wrote++
+				}
+			}
+		}
+	}
+	if compared < 10_000 || wrote < 5_000 {
+		t.Errorf("only %d compared, and %d wrote anything", compared, wrote)
+	}
+}
+
+func traceArgs(text string, opts []Option) []reflect.Value {
+	in := []reflect.Value{reflect.ValueOf(text)}
+	for _, o := range opts {
+		in = append(in, reflect.ValueOf(o))
+	}
+	return in
+}
+
+// The two places where what Parse gives and what a native match gives differ, or
+// writing to one goes further than the match, as Actions and At say.
+func TestWritingToAMatch(t *testing.T) {
+	g := MustCompile(`grammar G { token TOP { <a> }; token a { \w } }`)
+	writes := Actions(map[string]func(*scalar.SV) any{
+		"a":   func(m *scalar.SV) any { m.HV().Set("extra", "x"); return 1 },
+		"TOP": func(m *scalar.SV) any { return "saw " + m.At("a.extra").Str() },
+	})
+	m, n := g.Parse("q", writes), g.ParseNative("q", writes)
+	if m.At("made").Str() != "saw x" || n.At("made").Str() != "saw x" {
+		t.Errorf("an action above one that wrote: %s, and native %s", m.At("made"), n.At("made"))
+	}
+	if m.At("a.extra").Str() != "x" || n.At("a.extra").Defined() || n.Scalar().At("a.extra").Defined() {
+		t.Errorf("what an action wrote: %s, and native %s", m.At("a.extra").Dump(), n.At("a.extra").Dump())
+	}
+	for _, shared := range []bool{false, true} { // whether autovivification is off already
+		kept := scalar.Hash("k", "v")
+		if shared {
+			kept.Autovivify(false)
+		}
+		n := g.ParseNative("q", Actions(map[string]func(Match) any{"a": func(Match) any { return kept }}))
+		n.At("a.made").HV().Set("k", "written")
+		if got := kept.Get("k").Str() == "written"; got != shared {
+			t.Errorf("shared %v: writing to what At gave wrote to the action's own: %v", shared, got)
+		}
 	}
 }
 

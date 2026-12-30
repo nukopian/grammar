@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"iter"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -236,8 +237,10 @@ func (m Match) Made() any {
 // after any path, and a malformed path panics.
 //
 // Only what the path ends at is made into scalar data, afresh at each call, so
-// writing to it changes nothing in the match. A path that ends at a capture
-// builds all of it: to ask only whether one is there, use Get and Defined.
+// writing to it changes nothing in the match, but for data an action returned
+// with autovivification off, which is shared, as Actions says. A path that ends
+// at a capture builds all of it: to ask only whether one is there, use Get and
+// Defined.
 func (m Match) At(path string) *scalar.SV {
 	if m.m == nil {
 		return noMatch().At(path)
@@ -288,6 +291,7 @@ func pathSteps(path string) []scalar.AtStep {
 	if steps, ok := knownPaths.Load(path); ok {
 		return steps.([]scalar.AtStep)
 	}
+	path = strings.Clone(path) // it may be part of a long text, which keeping it would keep
 	steps, err := scalar.AtSteps(path)
 	if err != nil {
 		panic(err.Error())
@@ -461,7 +465,7 @@ func (st *state) source() *source {
 
 // ParseNative is Parse, giving a Match: the same match, much sooner, as it
 // isn't built as scalar data. It takes the same options, and runs the same
-// actions. When the text doesn't match, ParseErr says why.
+// actions. When the text doesn't match, ParseErrNative says why.
 func (g *Grammar) ParseNative(text string, opts ...Option) Match {
 	return g.parseNative(text, true, opts)
 }
@@ -554,6 +558,6 @@ func (g *Grammar) FindAllErrNative(text string, opts ...Option) (all []Match, er
 // SplitNative is Split, giving the pieces as strings.
 func (g *Grammar) SplitNative(text string, opts ...Option) []string {
 	var pieces []string
-	g.split(text, opts, func(piece string) { pieces = append(pieces, piece) })
-	return pieces
+	rest := g.split(text, opts, func(before, match string) { pieces = append(pieces, before, match) })
+	return append(pieces, rest)
 }

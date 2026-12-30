@@ -58,6 +58,9 @@ each form run on every release from v0.6.1. Older releases have none.
   the rest. `To` and `ToAll` take either kind of match, and a grammar that isn't
   declared native gives scalar data, as before (roadmap 2026-0061;
   [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md)).
+- Docs: what a scalar action writes to the match it's given is in what `Parse`
+  gives, and has never been in a native match. `Actions` and the
+  [reference](docs/REFERENCE.md#native-matches) now say so.
 
 ### Upgrading
 

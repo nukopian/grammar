@@ -3873,7 +3873,9 @@ compile too, and don't mean what they did, so look for them yourself:
 | Your code | With scalar data | With a native match |
 |---|---|---|
 | `fmt.Println(m)`, or `m.String()` | `HASH(0x…)` | the text it matched |
-| `m` written as JSON | everything in the match | the text it matched |
+| `m` written as JSON, or put in scalar data | everything in the match | the text it matched |
+| `m.Get("skill")`, for a capture that can match more than once | a list of them all, there even when it's empty | the first, or no match if there are none: `m.All("skill")` has them all |
+| What `FindAll` gives when it finds nothing | an array, never nil, and `[]` as JSON | nil, and `null` as JSON |
 | `m.Get("made")`, and `~`, `from` or `to` | the value | a panic, which names the method to use |
 | `To` into a type with an `UnmarshalText` method, from a capture that has captures | an error | the type, read from the capture's text |
 

@@ -684,6 +684,10 @@ func Rule(name string) Option { return func(o *options) { o.rule = name } }
 // big table: make it read-only once, before parsing, with
 // Autovivify(false).Lock(), as goroutines can't safely read one that isn't
 // locked. ParseNative and the other native calls copy nothing.
+//
+// A scalar action can write to the match it's given, too. What it writes is in
+// Parse's match, and seen by the scalar actions above it, but a native match
+// doesn't have it. Return a value instead, and it's made either way.
 func Actions(a any) Option {
 	return func(o *options) {
 		o.actions = newActions(a)
@@ -823,12 +827,14 @@ func (g *Grammar) findAllIn(st *state, o options, found func(*mnode)) {
 // if it's empty. For a match's captures, use FindAll.
 func (g *Grammar) Split(text string, opts ...Option) *scalar.AV {
 	pieces := scalar.Array()
-	g.split(text, opts, func(piece string) { pieces.Push(piece) })
-	return pieces
+	rest := g.split(text, opts, func(before, match string) { pieces.Push(before, match) })
+	return pieces.Push(rest)
 }
 
-// split gives each of Split's pieces to piece, in order.
-func (g *Grammar) split(text string, opts []Option, piece func(string)) {
+// split gives found each match's text, with the text between it and the one
+// before, and returns the text after the last. They come in pairs as adding
+// each to an array by itself takes another allocation.
+func (g *Grammar) split(text string, opts []Option, found func(before, match string)) string {
 	o, in := g.prepare(opts), []rune(nfc(text))
 	sc := g.scanner(o.rule, in)
 	st := g.newState(in)
@@ -840,12 +846,11 @@ func (g *Grammar) split(text string, opts []Option, piece func(string)) {
 			at++
 			continue
 		}
-		piece(string(in[from:m.from]))
-		piece(string(in[m.from:m.to]))
+		found(string(in[from:m.from]), string(in[m.from:m.to]))
 		from = m.to
 		at = max(m.to, at+1)
 	}
-	piece(string(in[from:]))
+	return string(in[from:])
 }
 
 // prepare applies opts, and panics if Check finds a problem, as a bad regex
