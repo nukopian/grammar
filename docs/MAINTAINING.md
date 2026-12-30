@@ -435,7 +435,8 @@ rest. So where a lookahead in a branch sees past the place, a `token` may keep
 another branch than it does in the whole text: with `token t { a <?before bc> | ab }`,
 `<?after ^ <t>>` is true after "ab" of "abc", though `t` keeps "a" there. To mend
 that, the order would have to read a lookahead to the end of the text, and the rest
-of each branch only to the place.
+of each branch only to the place. `TestLookbehindTokenOrderGap` holds what it does
+now, and fails when it's mended.
 
 What keeps one match, a `token`, a `:` or `:r`, has to keep the one it does
 anywhere else, though a regex, a list or a `Re` is in it. So `once`, which commits

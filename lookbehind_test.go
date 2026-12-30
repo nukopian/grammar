@@ -689,6 +689,36 @@ func TestLookbehindTriesEveryBranch(t *testing.T) {
 	}
 }
 
+// A token called from a lookbehind keeps another branch than elsewhere where a
+// lookahead in one sees past the place, as the order is worked out from the text
+// up to there. v0.12.0 had it right. This holds what's known to be wrong, so that
+// it's not forgotten, and what's right: `||`, which the reference's gaps suggest.
+func TestLookbehindTokenOrderGap(t *testing.T) {
+	for _, tt := range []struct {
+		body     string
+		ab, want bool // after "ab" of "abc": what it gives, and what it should
+	}{
+		{`a <?before bc> | ab`, true, false},
+		{`ab | a <?before bc>`, true, false},
+		{`a <?before bc> || ab`, false, false},
+	} {
+		rules := `; token t { ` + tt.body + ` } }`
+		if got := MustCompile(`grammar G { token TOP { <t> }` + rules).Subparse("abc").At("t.~").Str(); got != "a" {
+			t.Errorf("%s: t keeps %q, want a", tt.body, got)
+		}
+		g := MustCompile(`grammar G { token TOP { <?after ^ <t>> }` + rules)
+		if !g.Subparse("abc", Pos(1)).Defined() {
+			t.Errorf("%s: no match after a", tt.body)
+		}
+		switch got := g.Subparse("abc", Pos(2)).Defined(); {
+		case got != tt.ab && got == tt.want:
+			t.Errorf("%s: right after ab now: take it out of the reference's gaps, MAINTAINING and here", tt.body)
+		case got != tt.ab:
+			t.Errorf("%s after ab: %t, want %t", tt.body, got, tt.ab)
+		}
+	}
+}
+
 // A pattern that matches only with a word list at less than its longest is
 // found, though it has no match to find a longer one than.
 func TestLookbehindPatternOfShorterPhrase(t *testing.T) {

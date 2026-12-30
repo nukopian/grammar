@@ -2,7 +2,8 @@
 
 **Status:** in progress
 
-**Decisions:** None.
+**Decisions:** D1 open: release with a `token` in a lookbehind that can keep another
+branch, or mend it first.
 
 **Origin:** a `TODO.md` task from grammar's own session, 2026-12-30 (grammar
 1d9c8596f5036a09b5ee277eebbf278ec8963427)
@@ -11,6 +12,15 @@
 on it met elsewhere (F6).
 
 **Started:** 2026-12-30, from c81c4784097c27e633e0aa46752d317838c38b94
+
+## Decisions
+
+- [ ] **D1.** A `token` called from a lookbehind can keep another branch than it does
+  elsewhere, where a lookahead in one sees past the place (F16). v0.12.0 had it
+  right. Release v0.13.0 with it, or mend it first? Claude recommends releasing: only
+  made up cases show it, `||` avoids it, and it's now under Upgrading, in the gaps
+  and held by a test. Mending it changes how every `|` in a lookbehind is ordered,
+  which F6 got wrong twice, so it would need another round of reviews.
 
 ## Findings
 
@@ -123,6 +133,17 @@ The second review, of 76f5ca1, found F6's last part, and:
   same, so they were read into the same node. **Fixed** with `boxed`, in `node.go`
   (`AltBox` in `rakuCases`).
 
+Copilot, reading this record and the CHANGELOG, asked what was to be done about the
+`token` under Left. It ran nothing.
+
+- **F16. A regression left on purpose wasn't under Upgrading, and no test held it.**
+  With `token t { a <?before bc> | ab }`, `<?after ^ <t>>` is true after the "ab" of
+  "abc", and was false in v0.12.0. Only MAINTAINING and this record said so.
+  **Got through because:** it was filed as a limit of the matcher, and nobody asked
+  whether a program could meet it. **Fixed:** it's under Upgrading and in the
+  reference's gaps, with `||` for it, and `TestLookbehindTokenOrderGap` fails when
+  it changes. Whether to release with it is D1.
+
 ## Suspected and cleared
 
 - **That regexp2 reads some other regex wrongly backwards,** as lazy repeats,
@@ -164,7 +185,7 @@ The second review, of 76f5ca1, found F6's last part, and:
 
 - **A `token` called from a lookbehind can keep another branch than elsewhere,**
   where a lookahead in one sees past the place. v0.12.0 had it right, and only made
-  up cases show it: MAINTAINING has one, and what it would take.
+  up cases show it: MAINTAINING has one, and what it would take (F16, D1).
 - **A repeat of nothing that takes text can count for more than in Raku,** in every
   release tried: in the reference's [gaps](../REFERENCE.md#engineering).
 - **The Ideas,** 2026-0052, 2026-0056 and 2026-0065: Iain kept all three, on

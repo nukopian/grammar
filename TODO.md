@@ -6,14 +6,18 @@ One task, and it waits on Iain. Now is empty in the
 ## Finish the wash-up since v0.12.0
 
 **From:** grammar's session, 2026-12-30 (grammar 640a9dc4994dc7e7ab38c491d09f140775128c05)
-**Waiting on:** Iain, for Copilot's review.
+**Waiting on:** Iain, for Copilot's review and D1.
 
 The audit, its fixes and Claude's reviews are done, and the last review changed no
 code. Iain has kept all three Ideas. The
 [record](docs/changes/2026-0066-wash-up-since-v0.12.0.md) has it all.
 
-**What's left is Copilot's review,** which Iain runs himself. Two questions to put to it, with
-the repository open on `develop`:
+**D1 in the record is open:** release with a `token` in a lookbehind that can keep
+another branch, or mend it first. Claude recommends releasing.
+
+**Copilot's review,** which Iain runs himself, has read the record and the CHANGELOG,
+and found F16. It couldn't see this file, so it hasn't answered the two questions put
+to it, which need the code, on `develop`:
 
 - "In `node.go`, `once` clears `state.behind`, and `lookFrom` sets `state.end`
   and `state.behind` for a lookbehind's pattern. Compare every node's `match` in
@@ -29,7 +33,7 @@ the repository open on `develop`:
 A finding is checked by running it. One that's right is fixed, with a test, and
 that change reviewed by a session that didn't write it.
 
-**Done when:** that's settled, and the record says so: its Reviewed by, its status,
+**Done when:** both are settled, and the record says so: its Reviewed by, its status,
 now "in progress", as "unreleased", and its Finished date. Delete this file in the
 commit that does that.
 
