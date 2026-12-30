@@ -93,6 +93,7 @@ None.
   a limit that it wants every match. It only matters once a search has matched,
   and `FindErr` has returned by then, so it's thought to change nothing.
 - **scalar's cache of paths** (F2), in scalar's `TODO.md`.
+- **The Ideas,** 2026-0052 and 2026-0056: Iain kept both, on 2026-12-30.
 
 ## Checks
 

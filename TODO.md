@@ -24,9 +24,8 @@ and the Participle figures.
 1. A review of `0c79bb2..develop` by a session that wrote none of it, nor the
    native calls. It reports, and doesn't fix. If it changes the code, that change
    is reviewed too.
-2. Prune the Ideas with Iain: 2026-0052 and 2026-0056.
-3. CI green on the last commit, macOS included.
-4. Finish the record: its status, its Finished date, Reviewed by, and CI.
+2. CI green on the last commit, macOS included.
+3. Finish the record: its status, its Finished date, Reviewed by, and CI.
 
 **Done when:** the record is finished, with its checks green, and the review of
 the fixes changes nothing. Then delete this task in the commit that finishes it.
