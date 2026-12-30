@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -24,6 +25,23 @@ type lookGen struct {
 	next          func(int) int
 	behind, alone *Grammar
 	rules         []string // as src has them
+	ordered       int      // how many alternations that keep their first match we're in
+
+	text []rune // what alone is matching from, to its end
+}
+
+// sees is a lookahead for a character, in the grammar that says what a lookbehind
+// should find. Its text stops where the lookbehind looks back from, and a
+// lookahead sees past that, so this one looks in g's.
+type sees struct {
+	g   *lookGen
+	r   rune
+	neg bool
+}
+
+func (n sees) match(_ *state, pos int, c *capList, e env, k cont) bool {
+	ok := pos < len(n.g.text) && (n.g.text[pos] == n.r || e.ci && unicode.ToLower(n.g.text[pos]) == n.r)
+	return ok != n.neg && k(pos, c)
 }
 
 // lookRegexes are regex terminals for gen, each with the same as nodes.
@@ -53,7 +71,18 @@ var lookRegexes = func() []func() (string, Node) {
 func (g *lookGen) gen(depth int, kept bool) lookPattern {
 	same := func(n Node, s string) lookPattern { return lookPattern{n, n, s} }
 	if depth <= 0 || g.next(4) == 0 {
-		switch g.next(9) {
+		switch g.next(10) {
+		case 9:
+			// What a lookahead has in it counts for the order of an alternation's
+			// branches, and a sees has nothing, so not where the order matters.
+			if g.ordered > 0 {
+				return same(Lit("a"), "'a'")
+			}
+			r := rune('a' + g.next(3))
+			if g.next(3) == 0 {
+				return lookPattern{NotBefore(Lit(string(r))), sees{g, r, true}, "<!before " + string(r) + ">"}
+			}
+			return lookPattern{Before(Lit(string(r))), sees{g, r, false}, "<?before " + string(r) + ">"}
 		case 0, 1:
 			s := []string{"a", "b", "c", "ab", "bc", ""}[g.next(6)]
 			return same(Lit(s), "'"+s+"'")
@@ -101,6 +130,10 @@ func (g *lookGen) gen(depth int, kept bool) lookPattern {
 	case 4, 5:
 		var in, al []Node
 		var srcs []string
+		if kept {
+			g.ordered++
+			defer func() { g.ordered-- }()
+		}
 		for range 2 + g.next(2) {
 			p := g.gen(d, kept)
 			in, al, srcs = append(in, p.in), append(al, p.alone), append(srcs, p.src)
@@ -141,9 +174,9 @@ func (g *lookGen) gen(depth int, kept bool) lookPattern {
 	case 9:
 		p := g.gen(d, true)
 		if g.next(2) == 0 {
-			return same(Ratchet(p.in, true), "[:r "+p.src+"]")
+			return lookPattern{Ratchet(p.in, true), Ratchet(p.alone, true), "[:r " + p.src + "]"}
 		}
-		return same(commit{p.in}, "["+p.src+"]:")
+		return lookPattern{commit{p.in}, commit{p.alone}, "[" + p.src + "]:"}
 	case 10:
 		p := g.gen(d, true)
 		name := "t" + strconv.Itoa(len(g.rules))
@@ -197,6 +230,7 @@ func checkLookPattern(t *testing.T, next func(int) int, texts ...string) (found 
 		for end := range len(rs) + 1 {
 			want := false
 			for start := 0; start <= end && !want; start++ {
+				g.text = rs[start:]
 				want = g.alone.Parse(string(rs[start:end])).Defined()
 			}
 			if want {

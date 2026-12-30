@@ -128,11 +128,6 @@ func (p *prefixer) fate(from int) int {
 	return p.add(from, 0, edge{kind: eFate})
 }
 
-// fateAt reports whether the prefix ends at state.
-func (p *prefixer) fateAt(state int) bool {
-	return slices.ContainsFunc(p.states[state], func(e edge) bool { return e.kind == eFate })
-}
-
 // last marks from as a place where Raku loses sight of what could match, and
 // never tries the branch if the rest of its prefix doesn't: for "ya", it
 // doesn't try the first of [ [ x || y ] a | b ], nor for "abac" the first of
@@ -218,6 +213,10 @@ func (p *prefixer) node(n Node, ci bool, from, to int) int {
 		return p.fate(end)
 	case *call:
 		return p.call(n, from, to)
+	case backref, *textOf:
+		// $0, $<x> or $v is, in Raku, a call to a method with no prefix, which
+		// ends it.
+		return p.add(from, to, edge{kind: eCall, name: variableMethod})
 	case *Quant:
 		return p.quant(n, ci, from, to)
 	}
@@ -357,6 +356,9 @@ func (p *prefixer) call(n *call, from, to int) int {
 	return p.add(from, to, edge{kind: eCall, name: n.name})
 }
 
+// variableMethod is Raku's own, which no grammar has a rule for.
+const variableMethod = "!INTERPOLATE"
+
 // quant adds a repeat. Without a limit it's a loop; with one, a copy for
 // each count.
 func (p *prefixer) quant(q *Quant, ci bool, from, to int) int {
@@ -373,7 +375,7 @@ func (p *prefixer) quant(q *Quant, ci bool, from, to int) int {
 	sep := func(from, to int) int { return p.node(q.sep, ci, from, to) }
 	switch {
 	case q.max > 1 || q.min > 1:
-		count, state, none := 0, -1, 0
+		count, state := 0, -1
 		for count < q.max || count < q.min {
 			if len(p.states) > maxPrefixStates {
 				return p.fate(from)
@@ -384,10 +386,11 @@ func (p *prefixer) quant(q *Quant, ci bool, from, to int) int {
 			if q.sep != nil && count > 0 {
 				from = sep(from, -1)
 			}
-			start := from
-			from = item(from, state)
-			if count == 0 && q.min == 0 && to < 0 && from <= 0 && !p.fateAt(start) {
-				none = state // the prefix ends inside the item, but not with no items
+			// An item that can be left out goes on to state, unless the prefix
+			// ends with the last thing in it. Rakudo stops with an error there,
+			// so it goes on as when something comes after that in the item.
+			if from = item(from, state); state > 0 {
+				from = state
 			}
 			count++
 		}
@@ -403,9 +406,6 @@ func (p *prefixer) quant(q *Quant, ci bool, from, to int) int {
 				from = sep(from, -1)
 			}
 			item(from, looper)
-		}
-		if none > 0 && state > 0 {
-			p.epsilon(none, state)
 		}
 		if to < 0 && state > 0 {
 			return state
@@ -478,7 +478,7 @@ type ranker struct {
 	starts []*starts // what each branch can start with, or nil: see mayStart
 	alone  []int32   // each branch: alone[f:f+1] is the order with only f to try
 
-	ways bool // a branch, or a rule it calls, has a regex or a word list in it; see alt.matchEach
+	ways bool // a branch, or a rule it calls, has a regex or a word list in it; see order
 
 	// mu guards the rest, which grows as texts reach new points.
 	mu sync.Mutex
@@ -998,7 +998,28 @@ func (rk *ranker) mayStart(st *state, i int32, pos int) bool {
 
 // order is the branches to try at pos, best first. Those it leaves out
 // can't match there.
+//
+// In a lookbehind, byText can leave out one that could. It works out the order
+// from the text up to the place, which a lookahead sees past, and from the first
+// match of a regex terminal or a list, which could go on from another. So those
+// are added, after the rest, as what keeps one match, a token, say, keeps the
+// first that matches.
 func (rk *ranker) order(st *state, pos int) []int32 {
+	order := rk.byText(st, pos)
+	if len(order) == len(rk.starts) || st.end == len(st.in) && !(st.behind && rk.ways) {
+		return order
+	}
+	all := append(make([]int32, 0, len(rk.starts)), order...) // order may be kept for other places
+	for i := range int32(len(rk.starts)) {
+		if !slices.Contains(order, i) {
+			all = append(all, i)
+		}
+	}
+	return all
+}
+
+// byText is order, as the text up to the place says.
+func (rk *ranker) byText(st *state, pos int) []int32 {
 	if !prefixTables {
 		return rk.follow(st, pos)
 	}

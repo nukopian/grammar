@@ -423,12 +423,15 @@ regexp2, asked about each stretch of the text.
 
 A word list goes on from its longest phrase, then from each shorter one, and a
 pattern list from every match of every pattern, which
-`TestLookbehindFindsAnyWayList` and `TestLookbehindFindsAnyWayPatterns` check.
+`TestLookbehindFindsAnyWayList` and `TestLookbehindFindsAnyWayPatterns` check. A
+pattern can have none until a list in it gives a shorter phrase, so it's asked for
+every match even where it has no first one.
 
-An alternation with a `Re` or a word list in a branch tries every branch in a
-lookbehind (`matchEach`), as the order is worked out from the first match, and
-leaves out a branch that goes on only from another. Those left out come after
-the rest.
+An alternation tries every branch in a lookbehind (`ranker.order`). The order is
+worked out from the text up to the place, so it leaves out a branch with a
+lookahead that sees past it, and from the first match of a `Re` or a list, so it
+leaves out one that goes on only from another. Those left out come after the
+rest.
 
 What keeps one match, a `token`, a `:` or `:r`, has to keep the one it does
 anywhere else, though a regex, a list or a `Re` is in it. So `once`, which commits

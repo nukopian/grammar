@@ -40,11 +40,12 @@ each form run on every release from v0.6.1. Older releases have none.
   after "per annum". It finds some that Raku misses, such as `<?after a a+>`
   after "aa", so that `<!after …>` lets nothing through: [Looking
   behind](docs/REFERENCE.md#looking-behind) has why (roadmap 2026-0057).
-- **An alternation tries a branch that can start with none of a repeat.** With
-  `[ [ $<q>=<['"]> $<q> ] ** 0..3 b | c ]`, "b" didn't match, though it does in
-  Raku: a repeat with a maximum, of something that a backreference or a lookahead
-  comes partway through, had its branch left out unless the text had one. In
-  every release since v0.9.0 (wash-up 2026-0066;
+- **An alternation reads a backreference or a variable in a branch as Raku does.**
+  With `[ [ $<q>=<['"]> $<q> ] ** 0..3 b | c ]`, "b" didn't match, though it does in
+  Raku: the branch was left out unless the text had one of the repeat. And
+  `[ [ a $v ]? {} . . | \w \w ]` took the first branch, where Raku takes the
+  second. The first is in every release since v0.9.0, and the second since v0.8.0
+  (wash-up 2026-0066;
   [record](docs/changes/2026-0066-wash-up-since-v0.12.0.md)).
 - **`FromEBNF` writes a grammar that compiles where a link is repeated,** as in
   `a ::= "b" [http://…]?`. It wrote `<!>?`, which can't be repeated (wash-up
@@ -71,17 +72,18 @@ each form run on every release from v0.6.1. Older releases have none.
   `(?:\w+ ?)+` does, beside other pieces. It can take so many ways to fail that it
   runs past `scalar.RegexTimeout`, which panics, where it kept its first match.
   Write `(?>(?:\w+ ?)+)`, which gives nothing back.
-- **Behaves differently:** an alternation with a branch that starts with a repeat
-  with a maximum that can match none, as `[ … ] ** 0..3`, and has a backreference
-  or a lookahead in it after something else. The branch can now match where
-  another did, or nothing did. To have the other tried first, put it first and
-  write `||`.
+- **Behaves differently:** an alternation with a branch that starts with a repeat,
+  such as `[ … ]?` or `[ … ] ** 0..3`, with a backreference, a variable, a lookahead
+  or a `{}` in it. The branch can now be tried where it was
+  left out, or after another that it came before. To choose the order, write `||`.
 - **Slower:** a lookbehind that has any of those pieces and mostly fails, as it
   tries every way first. At every place in a posting, `<!after @h \s*>` took twice
   as long, `<?after '(' \w+ [ \s \w+ ]*>` four and a half times and the slowest
-  measured ten, and one that was near `StepLimit` can reach it. Starting it with
-  `:r` brings back what it did, and most of the speed. For a `Re` and then a class
-  or a rule, put what follows into the regex, as ``After(Re(`[^.]*\d\s`))``.
+  measured ten, and one that was near `StepLimit` or `DepthLimit` can reach it:
+  `<?after x [ \w+ ' '? ]*>` now reaches it 90,000 characters after the "x", where it
+  matched. Starting it with `:r` brings back what it did, and most of the speed.
+  For a `Re` and then a class or a rule, put what follows into the regex, as
+  ``After(Re(`[^.]*\d\s`))``.
 
 ## v0.12.0 (2026-12-30)
 

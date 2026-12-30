@@ -1353,9 +1353,6 @@ func (n *alt) match(st *state, pos int, c *capList, e env, k cont) bool {
 	st.tick()
 	st.deeper()
 	defer st.shallower()
-	if st.behind && !e.ratchet && st.ranks(n, e.ci).ways {
-		return n.matchEach(st, pos, c, e, k)
-	}
 	if st.tr != nil {
 		return n.matchAll(st, pos, c, e, k)
 	}
@@ -1375,35 +1372,6 @@ func (n *alt) match(st *state, pos int, c *capList, e env, k cont) bool {
 		}
 		if n.vars {
 			st.vars = before
-		}
-	}
-	return false
-}
-
-// matchEach is match in a lookbehind where a branch has a regex or a word list
-// in it. The order to try them in is worked out from the first match of those, and
-// leaves out a branch that can't go on from there, though from another it
-// could. So those left out are tried after the rest, which come first as a
-// token that calls this keeps the first way it finds.
-func (n *alt) matchEach(st *state, pos int, c *capList, e env, k cont) bool {
-	before := st.vars
-	rk := st.ranks(n, e.ci)
-	order := rk.order(st, pos)
-	try := func(i int32) bool {
-		if rk.mayStart(st, i, pos) && n.branches[i].match(st, pos, c, e, k) {
-			return true
-		}
-		st.vars = before
-		return false
-	}
-	for _, i := range order {
-		if try(i) {
-			return true
-		}
-	}
-	for i := range int32(len(n.branches)) {
-		if !slices.Contains(order, i) && try(i) {
-			return true
 		}
 	}
 	return false

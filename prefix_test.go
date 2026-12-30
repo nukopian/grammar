@@ -291,6 +291,17 @@ func listAmongBranches() (*Grammar, []string) {
 	return g, texts
 }
 
+// A repeat that can match none leads on to what follows, though the prefix ends
+// with the last thing in its item. Rakudo 2025.11 can't say: it stops with
+// "Invalid to edge 0 in NFA statelist".
+func TestPrefixPastRepeat(t *testing.T) {
+	for _, src := range []string{`[ a {} ] ** 0..3 b | c`, `[ a <?before x> ] ** 0..3 b | c`, `[ a {} ] ** 0..2 % ',' b | c`} {
+		if g := MustCompile(`grammar G { token TOP { ` + src + ` } }`); !g.Parse("b").Defined() {
+			t.Errorf("%s doesn't match b", src)
+		}
+	}
+}
+
 // Goroutines that share a grammar put its branches in the same order as one
 // alone does.
 func TestPrefixesTogether(t *testing.T) {

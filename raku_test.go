@@ -89,6 +89,12 @@ var rakuCases = []rakuCase{
 	{Src: `grammar AltNone2 { token TOP { [ $<x>=a $<x> ] ** 0..2 % ',' d | $<w>=\w } }`, Inputs: []string{"d", "aa,aad", "x"}},
 	{Src: `grammar AltNone3 { token TOP { a | $<r>=[ [ $<x>=a $<x> ] ** 0..3 %% a ] } }`, Inputs: []string{"", "a", "aa", "aaa"}},
 	{Src: `grammar AltNone4 { token TOP { $<r>=[ [ $<x>=a $<x> ] ** 0..2 b ] | $<w>=\w+ } }`, Inputs: []string{"b", "aab", "bb"}},
+	// And a backreference or a variable ends a branch's prefix, as a call to a
+	// method does, so that what comes after it doesn't count.
+	{Src: `grammar AltRef { token TOP { [ [ $<x>=x $<x> ] ** 0..2 {} . . | $<w>=a ] } }`, Sub: true, Inputs: []string{"abc", "a", "bc"}},
+	{Src: `grammar AltRef2 { token TOP { [ [ $<x>=a $<x> ]? {} . . | $<w>=[ \w \w ] ] } }`, Sub: true, Inputs: []string{"aabc", "abc", "a", "bc"}},
+	{Src: `grammar AltVar { token TOP { :my $v = 'x'; [ [ a $v ]? {} . . | $<w>=[ \w \w ] ] } }`, Sub: true, Inputs: []string{"axab", "bc"}},
+	{Src: `grammar AltVar2 { token TOP { :my $v = 'x'; [ [ $v ] ** 0..3 % ',' {} . . | $<w>=a ] } }`, Sub: true, Inputs: []string{"axab", "a", "bc"}},
 	// A token doesn't backtrack; a regex does, even into a regex it calls.
 	{Src: `grammar Tok { token TOP { \d* 5 } }`, Inputs: []string{"12345", "5"}},
 	{Src: `grammar Rx { regex TOP { \d* 5 } }`, Inputs: []string{"12345", "5", "1234"}},

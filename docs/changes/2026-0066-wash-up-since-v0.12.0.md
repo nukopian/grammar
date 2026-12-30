@@ -52,14 +52,19 @@ v0.11.0.
   342360c. **Got through because:** the tests' regexes had one such match, or
   preferred the longest. **Fixed** in `re.end`, which also asks once now, and not
   once for each length (`TestLookbehindKeepsAsElsewhere`).
-- **F6. An alternation left out a branch that could match,** if it started with a
-  repeat with a maximum whose item reaches a backreference or a lookahead after
-  taking some text, and the text had none of it: `[ [ $<x>=a $<x> ] ** 0..3 b | c ]`
-  didn't match "b". Since v0.9.0. **Got through because:** the Raku cases for
-  prefixes had such a repeat only without a maximum. It was found by
-  `FuzzLookbehind`, in the grammar it compares with. **Fixed** in `quant`, in
-  `prefix.go`, with four cases in `rakuCases`. Rakudo itself stops with "Invalid
-  to edge 0 in NFA statelist" on some with a lookahead, which grammar matches.
+- **F6. An alternation read a backreference or a variable in a branch as Raku
+  doesn't.** In Raku each is a call to a method, which ends a branch's prefix in a
+  way of its own. So `[ [ $<x>=a $<x> ] ** 0..3 b | c ]` left out the branch that
+  matches "b", since v0.9.0, and `[ [ a $v ]? {} . . | \w \w ]` tried the wrong
+  one first, since v0.8.0. **Got through because:** the Raku cases for prefixes had
+  such a repeat only without a maximum, and none with a variable. The first was
+  found by `FuzzLookbehind`, in the grammar it compares with. **Fixed twice.**
+  7a0a83b mended what was seen, by linking the repeat to what follows it, and put
+  some branches too high. The review found that, and Raku's own source gave the
+  cause. It's in `node` and `quant`, in `prefix.go`, with eight cases in
+  `rakuCases`. Where a repeat's item ends with a `{}` or a lookahead, Rakudo stops
+  with "Invalid to edge 0 in NFA statelist", and grammar matches
+  (`TestPrefixPastRepeat`).
 - **F7. The CHANGELOG said that a lookbehind takes "about a tenth" longer,** for a
   list and then spaces, and gave a large figure only for a `Re`. Lookbehinds with
   neither take up to ten times what they did (Checks has them). **Got through
@@ -82,6 +87,30 @@ v0.11.0.
   has, and `FuzzFromEBNF` hadn't come upon. It did in this wash-up's run.
   **Fixed** in `fromebnf.go` (`TestFromEBNFRepeatsALink`).
 
+The independent review of e6e2fda found the rest. F11 is in no release, F12 is in
+v0.12.0.
+
+- **F11. An alternation in a lookbehind left out a branch that starts with a
+  lookahead,** where the place comes just after: `<?after a [ <?before b> | c ]>`
+  in "ab" was never true, and nor was one that calls such a `token` or proto. The
+  order is worked out from the text up to the place, and a lookahead sees past it.
+  v0.12.0 had it right. **Got through because:** the patterns made up at random had
+  no lookaheads. **Fixed** in `ranker.order`, for all three, which also took the
+  place of `alt.matchEach` (`TestLookbehindTriesEveryBranch`, and
+  `TestLookbehindAtRandom` has lookaheads now).
+- **F12. A pattern list missed a pattern that matches only with a word list at
+  less than its longest,** though the reference says it finds every way. With "per"
+  and "per annum" in the list, and `@unit ' annum'` in a pattern, it wasn't found
+  after "per annum". **Got through because:** the tests' patterns had no word
+  lists. **Fixed** in `patterns.match` (`TestLookbehindPatternOfShorterPhrase`).
+- **F13. The CHANGELOG didn't say that a lookbehind can now reach `DepthLimit`,**
+  as `<?after x [ \w+ ' '? ]*>` does 90,000 characters after the "x". **Fixed:**
+  it's under Upgrading, with `:r` for it.
+- **F14. Seven planted bugs that no test caught:** `:i` lost on the way into a
+  lookbehind, or mixed between two regexes, a letter's cases left to regexp2, a
+  variable or a backreference that runs past the place, and a pattern list's
+  captures. **Fixed** with `TestLookbehindReachesEveryPiece`.
+
 ## Suspected and cleared
 
 - **That regexp2 reads some other regex wrongly backwards,** as lazy repeats,
@@ -96,8 +125,8 @@ v0.11.0.
   alone, with no grammar: none in 3.4 million matches, and 12 when the process was
   stopped 12 times for a quarter of a second. Any `Re`, in any release, can do it.
 - **That something with no lookbehind changed.** **Checked by:** 12,000 pairs of a
-  random grammar and a text, against v0.12.0: the same matches, in the same number
-  of steps, with every fix here in. None of them has what F6 is about.
+  random grammar and a text, against v0.12.0: the same matches, and the same number
+  of steps but for seven, which have a `$<x>` in a branch (F6).
 - **That a state used again for another text keeps where a regex was last read
   back to.** **By reading only:** `done` resets all of the state but what's named.
 
@@ -116,15 +145,21 @@ v0.11.0.
   `scalar.RegexTimeout`,** which it didn't when it kept its first match. That's
   what finding every way costs, so it's under Upgrading, with `(?>…)` for it. It's
   no longer asked where the lookbehind has nowhere to start.
+- **A `Re` with a `(?>…)` and an assertion, beside a class,** is given the whole
+  text, as F4 needs, so it reads far more: ``After(Re(`(?>[^.]+)\b`))`` and then a
+  character, over 4,000 characters with no ".", went from 2.5 seconds to past
+  `StepLimit`. It was too slow to use before, and `[^.]` has no need of the `(?>…)`.
 
 ## Checks
 
 - **Tests:** the whole suite, with every comparison with Rakudo 2025.11 run and
   none skipped; staticcheck, govulncheck and vet.
 - **Fuzzing:** `FuzzLookbehind` and `FuzzMatch` for 60 seconds, and the other five
-  for 25. F6 and F10 came from it, and nothing else.
-- **Planted bugs:** 15 in F1 to F5's fixes. The first tests missed six, of which
-  one changes no result, and the other five have a test now.
+  for 25. F6 and F10 came from it, and nothing else. After the review's fixes,
+  `FuzzLookbehind`, `FuzzMatch` and `FuzzCompile` for 50 seconds, with nothing.
+- **Planted bugs:** 30, 15 in F1 to F5's fixes and 15 in the rest. The first tests
+  missed eight of them, besides the review's seven (F14). All have a test now but
+  one, which changes no result.
 - **Against the last release:** lookbehinds at every place of an 850-character
   posting, on an Apple M2, by the medians of three runs or more. With `:r`, they
   give what v0.12.0 did.
@@ -140,6 +175,13 @@ v0.11.0.
 
   The package's own benchmarks take what they did, but for the unbounded
   `BenchmarkLookbehind`, from 13.9 ms to 2.4.
-- **Against Rakudo 2025.11, for F6:** which branch is chosen, in 96 alternations
-  about it and 1,400 made up at random: the same in all that Rakudo answers, but
-  for 76 of the 1,400 that it doesn't.
+- **Against Rakudo 2025.11, for F6:** which branch is chosen, in 2,300 alternations
+  with a backreference, a variable, a `{}` or a call in a repeat, most made up at
+  random. It's the same wherever Rakudo answers, but for two shapes: a branch it
+  loses sight of, past a `||`, and a `token`'s repeat that gives back, both in
+  [Differences from Raku](../REFERENCE.md#differences-from-raku). Before the review,
+  this said that all agreed, of cases with too little in them to show F6's first
+  fix wrong.
+- **Reviewed by:** a session of Claude's that wrote none of it, in a copy, up to
+  e6e2fda. F11 to F14 and F6's second half are its findings. What it made up at
+  random, 240,000 patterns at 3.7 million places, found nothing else.

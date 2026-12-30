@@ -94,23 +94,24 @@ func (n patterns) match(st *state, pos int, c *capList, e env, k cont) bool {
 			end = p
 		}
 	}
+	if st.behind && !e.ratchet {
+		return n.matchEach(st, pos, end, c, e, k)
+	}
 	if end < 0 {
 		st.fail(pos, n, e)
 		return false
 	}
-	if !st.behind || e.ratchet {
-		return k(end, c) // keeping none of the pattern's captures
-	}
-	return n.matchEach(st, pos, end, c, e, k)
+	return k(end, c) // keeping none of the pattern's captures
 }
 
 // matchEach is match in a lookbehind, where any match of any pattern will do.
 // The longest, which ends at end, is still first, as that's the one a token
-// that calls this keeps. It's apart from match for its closure, which would
+// that calls this keeps. There may be none, with end below 0, where one matches
+// only with a word list at less than its longest. It's apart from match for its closure, which would
 // have every other match of a list allocate.
 func (n patterns) matchEach(st *state, pos, end int, c *capList, e env, k cont) bool {
 	before := st.vars
-	if k(end, c) {
+	if end >= 0 && k(end, c) {
 		return true
 	}
 	for i, pat := range n.l.nodes {
@@ -122,5 +123,8 @@ func (n patterns) matchEach(st *state, pos, end int, c *capList, e env, k cont) 
 		}
 	}
 	st.vars = before
+	if end < 0 {
+		st.fail(pos, n, e)
+	}
 	return false
 }

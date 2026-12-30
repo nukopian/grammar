@@ -660,3 +660,80 @@ func TestLookbehindReNeedsItsStart(t *testing.T) {
 		t.Error("something starts with a £")
 	}
 }
+
+// A branch that starts with a lookahead is tried where the lookbehind's place
+// comes before what the lookahead sees, so that the order, worked out from the
+// text up to there, has nothing for it.
+func TestLookbehindTriesEveryBranch(t *testing.T) {
+	for _, tt := range []struct {
+		look, rules, text string
+		at                int
+	}{
+		{`a [ <?before b> | c ]`, ``, "ab", 1},
+		{`a [ c | <?before b> ]`, ``, "ab", 1},
+		{`[ a | y? <?before b> ]`, ``, "xb", 1},
+		{`\d <u>`, `token u { '%' | <?before <[a..z]>> }`, "5k", 1},
+		{`\d <u>`, `regex u { '%' | <?before <[a..z]>> }`, "5k", 1},
+		{`\d <e>`, `proto token e {*}; token e:sym<k> { <?before 'k'> }; token e:sym<m> { m }`, "5k", 1},
+		{`\d <e>`, `proto regex e {*}; regex e:sym<k> { <?before 'k'> }; regex e:sym<m> { m }`, "5k", 1},
+		{`:r a [ <?before b> | c ]`, ``, "ab", 1},
+	} {
+		src := `grammar G { token TOP { <?after ` + tt.look + `> }; ` + tt.rules + ` }`
+		g := MustCompile(src)
+		if !g.Subparse(tt.text, Pos(tt.at)).Defined() {
+			t.Errorf("%s at %d in %q: no match", src, tt.at, tt.text)
+		}
+		if _, err := g.SubparseErr(tt.text, Pos(tt.at)); err != nil {
+			t.Errorf("%s at %d in %q: %v", src, tt.at, tt.text, err)
+		}
+	}
+}
+
+// A pattern that matches only with a word list at less than its longest is
+// found, though it has no match to find a longer one than.
+func TestLookbehindPatternOfShorterPhrase(t *testing.T) {
+	uses := []Use{NewWordList("unit").Add("per").Add("per annum"), MustPatternList("p", `<r>`)}
+	const rules = `; regex r { @unit ' annum' } }`
+	for look, want := range map[string]bool{`<@p>`: true, `<r>`: true, `:r <@p>`: false, `<@p>:`: false} {
+		g := MustCompile(`grammar G { token TOP { <?after `+look+`> }`+rules, uses...)
+		if got := g.Subparse("per annum", Pos(9)).Defined(); got != want {
+			t.Errorf("%s after per annum: %v, want %v", look, got, want)
+		}
+		if _, err := g.SubparseErr("per annum", Pos(9)); (err == nil) != want {
+			t.Errorf("%s after per annum: %v, want a match: %v", look, err, want)
+		}
+	}
+}
+
+// What stops at the place, and :i, reach every piece of a lookbehind.
+func TestLookbehindReachesEveryPiece(t *testing.T) {
+	list := Use(MustPatternList("p", `zz`, `(a) $0 b?`))
+	src := func(look, rules string) *Grammar {
+		return MustCompile(`grammar G { token TOP { <?after `+look+`> }; `+rules+` }`, list)
+	}
+	top := func(n Node) *Grammar { return New("G").Token("TOP", n) }
+	same := Re(`a\b`)
+	for name, tt := range map[string]struct {
+		g    *Grammar
+		text string
+		at   int
+		want bool
+	}{
+		"a variable that runs past":       {src(`<t>`, `token t { :my $v = 'ab'; [ $v || a ] }`), "ab", 1, true},
+		"a backreference that runs past":  {src(`<t>`, `token t { $<x>=[ab] [ $<x> || a ] }`), "abab", 3, true},
+		"a pattern's own captures":        {src(`<@p> b`, ``), "aab", 3, true},
+		":i outside":                      {top(IgnoreCase(After(Seq(Plus(Lit("a")), Lit("b"))))), "AAB", 3, true},
+		"a regex with :i and without":     {top(First(After(same), IgnoreCase(After(same)))), "A", 1, true},
+		"a regex without :i and with":     {top(First(IgnoreCase(After(Seq(same, Lit("x")))), After(same))), "A", 1, false},
+		"a letter's cases beside a regex": {top(IgnoreCase(After(Seq(Lit("s"), Re(`\d`))))), "ſ1", 2, true},
+		"a letter as it is, with :i":      {top(IgnoreCase(After(Seq(Lit("s"), Re(`\d`))))), "S1", 2, true},
+		"two regexes, the second with :i": {top(After(Seq(Re(`a`), IgnoreCase(Re(`b`))))), "aB", 2, true},
+		"two regexes, the first without":  {top(After(Seq(Re(`a`), IgnoreCase(Re(`b`))))), "AB", 2, false},
+		"two regexes, the first with :i":  {top(After(Seq(IgnoreCase(Re(`a`)), Re(`b`)))), "Ab", 2, true},
+		"two regexes, the second without": {top(After(Seq(IgnoreCase(Re(`a`)), Re(`b`)))), "AB", 2, false},
+	} {
+		if got := tt.g.Subparse(tt.text, Pos(tt.at)).Defined(); got != tt.want {
+			t.Errorf("%s: %v at %d in %q, want %v", name, got, tt.at, tt.text, tt.want)
+		}
+	}
+}
