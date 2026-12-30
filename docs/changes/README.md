@@ -56,6 +56,7 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Wash-up since v0.11.0](2026-0064-wash-up-since-v0.11.0.md), in progress
 - [A native match read by path](2026-0062-a-native-match-read-by-path.md)
   (roadmap 2026-0062), unreleased
 - [Native calls that say why, and a native `Split`](2026-0063-native-calls-that-say-why.md)

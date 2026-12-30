@@ -58,6 +58,10 @@ each form run on every release from v0.6.1. Older releases have none.
   the rest. `To` and `ToAll` take either kind of match, and a grammar that isn't
   declared native gives scalar data, as before (roadmap 2026-0061;
   [record](docs/changes/2026-0061-a-grammar-says-which-match-it-gives.md)).
+- Docs: grammar and Participle were measured again. Pay takes what it did, and a
+  query language up to 8 percent longer than in v0.10.2, since v0.11.0, so
+  Participle with its generated lexer is now ahead there by up to a fifth
+  ([guide](docs/HOWTO.md#what-the-query-shows)).
 - Docs: what a scalar action writes to the match it's given is in what `Parse`
   gives, and has never been in a native match. `Actions` and the
   [reference](docs/REFERENCE.md#native-matches) now say so.

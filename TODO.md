@@ -13,68 +13,20 @@ a wash-up, and then a release. No feature is half done, and Now is empty in the
 inefficiency and slop, as Wash-ups in the practice asks, and keep a record. Read
 `../claude-practice/templates/wash-up.md` first.
 
-**The record** is `docs/changes/2026-0064-wash-up-since-v0.11.0.md`: it takes the
-next id, so change `last-id` in ROADMAP.md to 2026-0064 in the same commit, and
-add its line to `docs/changes/README.md`. The last one,
-[2026-0058](docs/changes/2026-0058-wash-up-since-v0.10.2.md), is worth reading for
-what its checks didn't cover, but after the code.
+**Done so far,** on 2026-12-30, in the
+[record](docs/changes/2026-0064-wash-up-since-v0.11.0.md): the audit, the fixes
+(34eb13816c989a1326ed474d8f6d55deb1453b20 and
+2cdd586bd4b1dba5e4dbad1cc0697fd7a3993681), fuzzing, the comparison with v0.11.0,
+and the Participle figures.
 
-**What changed.** How a pattern matches wasn't meant to: none should match
-differently from v0.11.0. In the matcher's files only comments changed, and the
-switch `startsTable` went, as no test turned it off. What did change:
+**What's left:**
 
-- **2026-0063:** `ParseErrNative`, `SubparseErrNative`, `FindErrNative`,
-  `FindAllErrNative` and `SplitNative`. `parseErr`, `findErr` and `split` in
-  `grammar.go` were reworked to be shared, so the scalar calls changed inside too.
-- **2026-0062:** `At` and `TextOr` on a `Match`, in `match.go`, and a panic from
-  `Get` and `All` for `~`, `from`, `to` and `made`.
-- **2026-0061:** `NativeGrammar`, `Native` and the nine calls ending in `Scalar`, in
-  `native.go`; `To` and `ToAll` made generic, and moved to `into.go`; and
-  `Compile` taking a native grammar.
-- **2026-0059 and 2026-0060:** the design page and its tests, `design_test.go`,
-  `design_drawn_test.go` and `testdata/design`. The roadmap's new layout, and
-  `internal/docref/roadmap.go`.
-
-**Where to look first.** Nobody but the session that wrote it has reviewed any of
-this. These are what it knows it didn't check:
-
-- The native calls with a `Trace`: no test compares what they write, or that
-  they write it once.
-- `FuzzMatch` compares `ParseErrNative`, `At` and the rest, but never a
-  `NativeGrammar`. `TestNativeGrammarCalls` does, on one small grammar.
-- `TestNativeAtMatchesScalar` uses native actions, or the case's own. A scalar
-  action that writes to the match it's given hasn't been tried: does `At` on a
-  native match see the change, as `At` on what `Parse` gives does?
-- `knownPaths` in `match.go` keeps the paths that `At` has read, up to 4,096, for
-  every grammar together. A program that builds more paths than that from data
-  empties it again and again. Its cost hasn't been measured.
-- `Compile` now takes any type that embeds a `*Grammar`. Before, such a type
-  compiled as a `Use` and was ignored.
-- `Split` makes two more allocations than in v0.11.0, as it adds its pieces one at a
-  time. It measured no slower, on one short text.
-- The guide's [Declaring a grammar native](docs/HOWTO.md#declaring-a-grammar-native)
-  has a table of what compiles for both kinds of match and differs. It came from
-  a search of the methods both have. Is it all of them, now that `At`, `To` and
-  `ToAll` take both?
-- The API now has 20 more names for 2026-0061 alone. Do the reference's tables
-  still read well to someone new?
-
-**How:**
-
-1. Save v0.11.0's outputs first, and compare: the results and errors of every
-   call, the benchmarks (`BenchmarkParse`, `BenchmarkFindAll`, `BenchmarkToNative`,
-   `BenchmarkParseErr`; `BenchmarkMatchAt` is new, and `FindErr` and `Split` have
-   none), and Raku's tests, which show nothing else moved.
-2. Reproduce each finding before reporting it, rank them, and write a failing test
-   before each fix. Plant bugs too: for 2026-0062 and 2026-0063 they found a gap
-   in the tests each time.
-3. Run every fuzz target for a minute.
-4. Reread [DESIGN.md](docs/DESIGN.md): does each decision still stand? "A grammar
-   says which match it gives" was written on the day it was built.
-5. Prune the Ideas with Iain: list them by id, and he keeps, promotes or drops
-   each. Check the README's account of where grammar stands.
-6. Have the wash-up's own fixes reviewed by a session that didn't write them,
-   before the release.
+1. A review of `0c79bb2..develop` by a session that wrote none of it, nor the
+   native calls. It reports, and doesn't fix. If it changes the code, that change
+   is reviewed too.
+2. Prune the Ideas with Iain: 2026-0052 and 2026-0056.
+3. CI green on the last commit, macOS included.
+4. Finish the record: its status, its Finished date, Reviewed by, and CI.
 
 **Done when:** the record is finished, with its checks green, and the review of
 the fixes changes nothing. Then delete this task in the commit that finishes it.

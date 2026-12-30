@@ -2353,21 +2353,21 @@ Apple M2 with Go 1.26, on 2026-12-28:
 | | the same, with an action that returns a table of 1,000 keys, and one that's read-only, so shared | 37 µs, 4.9 µs |
 
 **Against a parser generator:** which is quicker depends on the job, and on
-how each is used. On 2026-12-28, with Participle v2.1.4, parsing pay into a
+how each is used. On 2026-12-30, with Participle v2.1.4, parsing pay into a
 struct, and finding it at the end of a 4 KB posting, took:
 
 | | Parsing | Allocations | Finding | Allocations |
 |---|---|---|---|---|
 | Participle, its lexer made of regexes | 5.6 µs | 91 | 11.5 µs | 141 |
 | Participle, its lexer generated | 3.4 µs | 82 | 5.4 µs | 117 |
-| grammar, `Parse` and `To` | 8.5 µs | 142 | 22.1 µs | 281 |
-| grammar, `ParseNative` and `ToNative` | 2.3 µs | 30 | 12.2 µs | 44 |
+| grammar, `Parse` and `To` | 8.5 µs | 142 | 21.9 µs | 281 |
+| grammar, `ParseNative` and `ToNative` | 2.3 µs | 30 | 12.1 µs | 44 |
 
 Most of grammar's time in the first parse goes on building the match as
 scalar data, and then reading that into the struct, which a [native
 match](#native-matches) doesn't do. In the finding, most of what's left is
 reading the posting. On a query language, the kind of text Participle is
-for, a native match takes 17.9 µs, against Participle's 30.1 µs, or 16.7 µs
+for, a native match takes 18.7 µs, against Participle's 29.8 µs, or 16.6 µs
 with its generated lexer. That lexer comes from an experimental command,
 and the guide says what it asks of you.
 The guide's [A grammar or a parser

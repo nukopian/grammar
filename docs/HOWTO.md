@@ -7663,13 +7663,13 @@ end of a 4 KB posting:
 |---|---|---|---|---|
 | Participle, as above | 5.6 µs | 91 | 11.5 µs | 141 |
 | Participle, generated lexer | 3.4 µs | 82 | 5.4 µs | 117 |
-| grammar, as above | 8.5 µs | 142 | 22.1 µs | 281 |
-| grammar, native match | 2.3 µs | 30 | 12.2 µs | 44 |
+| grammar, as above | 8.5 µs | 142 | 21.9 µs | 281 |
+| grammar, native match | 2.3 µs | 30 | 12.1 µs | 44 |
 
 Taking each at its quickest, grammar is about 1.4 times as fast at parsing
 pay, and Participle a little over twice as fast at finding it. These are
 medians of eight runs on an Apple M2, with Go 1.26, Participle v2.1.4 and
-grammar v0.10.2, on 2026-12-28, and the benchmarks are beside the program.
+grammar v0.12.0, on 2026-12-30, and the benchmarks are beside the program.
 
 ### A query language, parsed both ways
 
@@ -7939,16 +7939,17 @@ pay, with grammar's match native:
 
 | Query | Participle, as above | Participle, generated lexer | grammar |
 |---|---|---|---|
-| `FIND jobs` | 2.08 µs | 1.40 µs | 1.43 µs |
-| three tests, no brackets | 26.8 µs | 14.1 µs | 15.0 µs |
-| the one above | 30.1 µs | 16.7 µs | 17.9 µs |
-| 50 tests in brackets | 373 µs | 193 µs | 218 µs |
-| **Allocations,** the one above | 362 | 323 | 174 |
+| `FIND jobs` | 2.05 µs | 1.39 µs | 1.38 µs |
+| three tests, no brackets | 26.5 µs | 14.0 µs | 15.1 µs |
+| the one above | 29.8 µs | 16.6 µs | 18.7 µs |
+| 50 tests in brackets | 368 µs | 190 µs | 231 µs |
+| **Allocations,** the one above | 362 | 323 | 179 |
 
 As written above, Participle takes 1.5 to 1.8 times as long as grammar, and
 over half of its time goes on trying a regex for each kind of token. With the
-generated lexer it's the quicker of the two on every query, by a little.
-grammar allocates about half as often as either.
+generated lexer the two are level on the shortest query, and Participle is ahead
+on the rest: grammar takes 7 percent longer on the second, and 21 percent on the
+longest. grammar allocates about half as often as either.
 
 The generated lexer isn't free. Its command isn't in Participle's tagged
 releases, so it was built here from v2.1.4's commit,
@@ -7966,7 +7967,7 @@ Reach for Participle when the input is a language with settled rules,
 such as a configuration format or a query, parsed whole, at volume,
 where typed results checked at compile time matter more than anything
 else. If its speed matters, measure it with the generated lexer. grammar
-will parse such a language too, at about the same speed, and is worth
+will parse such a language too, at close to that speed, and is worth
 considering when you already use it, or when the rules are still moving.
 Use grammar to find out whether rules can do a job at all, on
 prose that wasn't written to be parsed: searching it, with synonyms
