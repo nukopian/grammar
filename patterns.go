@@ -11,7 +11,8 @@ import "fmt"
 // <@name> matches each pattern at the current position and keeps the
 // longest match, the first in the list on a tie, and, as in Raku, commits
 // to it: if what follows fails, no other pattern is tried, even in a
-// regex. A pattern can call the grammar's rules, as <amount> or <alpha>,
+// regex. Only in a lookbehind, <?after …>, does it try every match of every
+// pattern. A pattern can call the grammar's rules, as <amount> or <alpha>,
 // and :i reaches into it, but it's read as a regex, not a rule, so its
 // spaces don't match spaces in the text, even in a rule: quote them, as in
 // 'per annum'. What a pattern captures isn't kept, and <@name> captures

@@ -619,6 +619,7 @@ type words struct {
 
 // Words matches the longest phrase in l, as @name does. Like Raku's, it's
 // one atom: it never gives back part of what it matched, even in a regex.
+// Only in a lookbehind, as After makes, does it try its shorter phrases too.
 func Words(l *WordList) Node { return words{l: l} }
 
 // width is the least and most text the list can match, in characters, for

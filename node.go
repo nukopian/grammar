@@ -782,7 +782,8 @@ type re struct {
 
 // Re matches pattern, a Perl-style regex (as scalar's M takes), at the
 // current position. It's one atom: whatever it matches first is final, as
-// if it were a token. As with scalar's regexes, an invalid pattern panics,
+// if it were a token, but in a lookbehind, as After makes, which finds any way
+// it can match. As with scalar's regexes, an invalid pattern panics,
 // and so does a match that runs longer than scalar.RegexTimeout.
 func Re(pattern string) Node {
 	pattern = nfc(pattern)

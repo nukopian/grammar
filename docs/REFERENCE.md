@@ -459,9 +459,9 @@ lists](HOWTO.md#word-lists), [pattern lists](HOWTO.md#pattern-lists),
 | In Raku's syntax | In Go | Matches |
 |---|---|---|
 | `'(' ~ ')' x` | `Goal(Lit("("), Lit(")"), x)` | `'(' x ')'`, with the brackets written together. When the `)` is missing, `ParseErr` says which `(` it was for |
-| `@name` | `Words(list)` | the longest phrase in a [word list](#word-lists) |
-| `<@name>` | | the longest match of any pattern in a [pattern list](#pattern-lists) |
-| | `Re(pattern)` | a regex in Perl's syntax, as one piece |
+| `@name` | `Words(list)` | the longest phrase in a [word list](#word-lists), or, in a [lookbehind](#looking-behind), any of them |
+| `<@name>` | | the longest match of any pattern in a [pattern list](#pattern-lists), or, in a [lookbehind](#looking-behind), any match |
+| | `Re(pattern)` | a regex in Perl's syntax, as one piece, which keeps its first match but in a [lookbehind](#looking-behind) |
 | `<?{ name($/) }>`, `<!{ name($/) }>` | `Assert(name, fn, reads...)`, `AssertNot(name, fn, reads...)` | no text, going on only if a Go function says yes, or no; see [Code assertions](#code-assertions) |
 | `<?{ name($/, $max) }>`, `<!{ name($/, $max) }>` | `AssertWith(name, fn, Var("max"))`, `AssertNotWith(name, fn, Var("max"))` | the same, with values for the function as well as the match |
 
@@ -999,7 +999,9 @@ it to `Compile`, and `@titles` in the grammar matches it; in a grammar
 built in Go, that's `Words(list)`. `WordList.Name()` gives the name back.
 
 A list matches the longest of its phrases that the text has at that
-point, and keeps it: it never gives part of it back, even in a `regex`.
+point, and keeps it: it never gives part of it back, even in a `regex`. The
+one exception is a list written in a [lookbehind](#looking-behind), where any
+of its phrases will do.
 It doesn't look at where words end, so "Java" matches the start of
 "JavaScript", unless you give the list [`WholeWords`](#options). Raku's
 arrays, which it writes `@titles` too, match in the same way, and
@@ -1496,7 +1498,8 @@ as you would a word list. `PatternList.Name()` gives its name back.
 
 `<@name>` tries every pattern and takes the longest match, or the first
 in the list of any that match as much. Then it keeps it, as in Raku: if
-what follows fails, no other pattern is tried, even in a `regex`.
+what follows fails, no other pattern is tried, even in a `regex`. Written in
+a [lookbehind](#looking-behind), it finds any match of any pattern instead.
 
 **What a pattern can use.** A pattern can call the grammar's rules, such
 as `<amount>`, and Raku's, such as `<alpha>`. If the grammar doesn't have
@@ -2935,7 +2938,7 @@ why it can't be run in Raku.
 | **A check inside `( … )` sees the group as it is now,** each time `Exhaustive` tries another way. Rakudo 2025.11's `:ex` loses the group's `$/` once it has given a match, and passes the check nothing, so `( \d+ <?{ even($/) }> )` finds "1" in "1234". | A code assertion in a group, with `Exhaustive`. Put it after the group, and have it read `$0`, and Raku finds the same. | — | by design | — |
 | **A variable set on a path the match gave up goes back to what it was.** Raku leaves it as the failed path set it, so a later rule can match with a value that no part of the match set. | A `:my` in an alternative, a repeat or a negative lookahead that fails, with the variable read afterwards and not set again. Raku then matches text that this doesn't, or the other way round. [Variables](#variables) has an example, and how to write it to run the same in both. | Change the variable in place, and never put it back. | by design | — |
 | **A variable, a word list, a rule or a lookahead in a lookbehind is read forwards.** Rakudo 2025.11 reads a lookbehind by turning round the text before the place and the pattern, but not these, which then match backwards: `<?after <ab>>`, where `token ab { ab }`, isn't true after "ab", and is after "ba". | A lookbehind that holds more than its own characters. Here each matches what it matches anywhere else. | — | by design | — |
-| **A lookbehind finds any way its pattern can end there,** as if it were in a `regex`, whatever rule it's in. Rakudo 2025.11 reads it back from the place, and in a `token` each piece keeps what it takes, so `<?after a a+>` isn't true after "aa", which `a a+` matches: the `a+` takes both. What's called keeps to its own kind here: with `token w { a+ }`, `<?after <w> ab>` isn't true after "aaab", and is in Raku. | A quantifier, a `\|\|` or an optional piece in a `token`'s lookbehind, beside something it could take too. [Looking behind](#looking-behind) has why, and how to have a piece keep its match. | — | by design | — |
+| **A lookbehind finds any way its pattern can end there,** as if it were in a `regex`, whatever rule it's in. Rakudo 2025.11 reads it back from the place, and in a `token` each piece keeps what it takes, so `<?after a a+>` isn't true after "aa", which `a a+` matches: the `a+` takes both. A word list or a pattern list written there finds any of its matches too, not only its longest, and a `Re` any of its own. What's called keeps to its own kind here: with `token w { a+ }`, `<?after <w> ab>` isn't true after "aaab", and is in Raku. | A quantifier, a `\|\|` or an optional piece in a `token`'s lookbehind, beside something it could take too. [Looking behind](#looking-behind) has why, and how to have a piece keep its match. | — | by design | — |
 | **`{ … }` in double quotes is text,** where Raku runs it as code and matches what it gives, as it does `$( … )`. A `$` that starts no variable is text too, where Raku won't compile it. | Only for a grammar with code in a string. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A frugal count keeps to its maximum,** so with `d` as `a??`, `<d> **? 0..3 b` doesn't match "aaaab". Rakudo 2025.11 loses count when it goes back into an item that matched no text: it takes four items, or six, and with `d` as `a?` it can loop for ever. To see it, `raku -e 'my regex d { a?? }; say so "aaaab" ~~ /^ <d> **? 0..3 b $/'` prints True. It looks unintended, as `** 0..3` keeps count, but we know of no ruling on it. | A frugal count, `**? 0..3`, of something that can match no text. Have the item match something, and the grammar runs the same in both. | — | by design | — |
 | **A negated escape can be added to a character class,** so `<[b] + [\W]>` matches "b" and "!". Rakudo 2025.11 matches neither: an added `[\W]`, `[\D]`, `[\S]` or `[\X41]` takes nothing, and what's before it is lost too, but for `\X41`. To see it, `raku -e 'say so "b" ~~ /^ <[b] + [\W]> $/'` prints False. It looks unintended, as `<[b \W]>` matches both, but we know of no ruling on it. | A class with `+ [\W]` or the like. Put it all in one set, as in `<[b \W]>`, which is the same in both. | — | by design | — |

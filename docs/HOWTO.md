@@ -888,7 +888,7 @@ grammar Quoted {
 
 Quoted, a phrase is one piece, and is compared whole. Writing the longer
 one first would do as well, and so would a [word list](#word-lists),
-which always takes its longest phrase. A `token` whose alternatives are
+which takes its longest phrase. A `token` whose alternatives are
 plain text never has the problem. The reference has [everything that
 stops `|` looking](REFERENCE.md#one-thing-or-another-or-both).
 
