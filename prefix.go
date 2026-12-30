@@ -334,7 +334,7 @@ func (p *prefixer) classPart(part classPart, crlf, ci bool, from, to int) int {
 // call adds a call to a rule. As in Raku, <ws> ends the prefix, and
 // <alpha> and <ident> are Raku's own, whatever the grammar's are.
 func (p *prefixer) call(n *call, from, to int) int {
-	plain := n.alias == ""
+	plain := n.alias == "" || n.boxed
 	switch {
 	case plain && n.name == "ws":
 		return p.fate(from)
@@ -380,17 +380,18 @@ func (p *prefixer) quant(q *Quant, ci bool, from, to int) int {
 			if len(p.states) > maxPrefixStates {
 				return p.fate(from)
 			}
+			before := from
 			if count >= q.min {
 				state = p.epsilon(from, to)
 			}
 			if q.sep != nil && count > 0 {
 				from = sep(from, -1)
 			}
-			// An item that can be left out goes on to state, unless the prefix
-			// ends with the last thing in it. Rakudo stops with an error there,
-			// so it goes on as when something comes after that in the item.
-			if from = item(from, state); state > 0 {
-				from = state
+			if from = item(from, state); from <= 0 && before > 0 && state > 0 {
+				// The prefix ends in the item, and with it what comes after
+				// the repeat, though the item can be left out. Rakudo can stop
+				// with an error there.
+				p.last(before)
 			}
 			count++
 		}
@@ -1009,13 +1010,13 @@ func (rk *ranker) order(st *state, pos int) []int32 {
 	if len(order) == len(rk.starts) || st.end == len(st.in) && !(st.behind && rk.ways) {
 		return order
 	}
-	all := append(make([]int32, 0, len(rk.starts)), order...) // order may be kept for other places
+	order = slices.Clip(order) // so that adding to it copies it, as it may be kept for other places
 	for i := range int32(len(rk.starts)) {
-		if !slices.Contains(order, i) {
-			all = append(all, i)
+		if !slices.Contains(order, i) && rk.mayStart(st, i, pos) {
+			order = append(order, i)
 		}
 	}
-	return all
+	return order
 }
 
 // byText is order, as the text up to the place says.

@@ -93,6 +93,12 @@ var rakuCases = []rakuCase{
 	// method does, so that what comes after it doesn't count.
 	{Src: `grammar AltRef { token TOP { [ [ $<x>=x $<x> ] ** 0..2 {} . . | $<w>=a ] } }`, Sub: true, Inputs: []string{"abc", "a", "bc"}},
 	{Src: `grammar AltRef2 { token TOP { [ [ $<x>=a $<x> ]? {} . . | $<w>=[ \w \w ] ] } }`, Sub: true, Inputs: []string{"aabc", "abc", "a", "bc"}},
+	{Src: `grammar AltRef3 { token TOP { [ '' | [ $<a>=[<alpha>] $<a> | {} . ] ] } }`, Sub: true, Inputs: []string{"a1b"}},
+	{Src: `grammar AltBox { token TOP { [ $<a>=[<alpha>] 1 {} | $<x>=\w ] } }`, Sub: true, Inputs: []string{"a1b", "ab"}},
+	{Src: `grammar AltBox2 { token TOP { [ $<a>=<alpha> 1 {} | $<x>=\w ] } }`, Sub: true, Inputs: []string{"a1b", "ab"}},
+	// With a separator, what follows the repeat goes on from it.
+	{Src: `grammar AltSep { token TOP { [ b \w | [ \w \w <!before x> ] ** 1..2 % ',' a ] } }`, Inputs: []string{"baa", "ba"}},
+	{Src: `grammar AltSep2 { token TOP { [ '' | [ {} ] ** 1..2 % 'b' a ] } }`, Sub: true, Inputs: []string{"aa1"}},
 	{Src: `grammar AltVar { token TOP { :my $v = 'x'; [ [ a $v ]? {} . . | $<w>=[ \w \w ] ] } }`, Sub: true, Inputs: []string{"axab", "bc"}},
 	{Src: `grammar AltVar2 { token TOP { :my $v = 'x'; [ [ $v ] ** 0..3 % ',' {} . . | $<w>=a ] } }`, Sub: true, Inputs: []string{"axab", "a", "bc"}},
 	// A token doesn't backtrack; a regex does, even into a regex it calls.

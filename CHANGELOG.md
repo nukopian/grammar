@@ -44,7 +44,8 @@ each form run on every release from v0.6.1. Older releases have none.
   With `[ [ $<q>=<['"]> $<q> ] ** 0..3 b | c ]`, "b" didn't match, though it does in
   Raku: the branch was left out unless the text had one of the repeat. And
   `[ [ a $v ]? {} . . | \w \w ]` took the first branch, where Raku takes the
-  second. The first is in every release since v0.9.0, and the second since v0.8.0
+  second. `$<a>=[<alpha>]` is read as Raku reads it too, so that what follows it
+  counts. The first is in every release since v0.9.0, and the second since v0.8.0
   (wash-up 2026-0066;
   [record](docs/changes/2026-0066-wash-up-since-v0.12.0.md)).
 - **`FromEBNF` writes a grammar that compiles where a link is repeated,** as in
@@ -72,10 +73,10 @@ each form run on every release from v0.6.1. Older releases have none.
   `(?:\w+ ?)+` does, beside other pieces. It can take so many ways to fail that it
   runs past `scalar.RegexTimeout`, which panics, where it kept its first match.
   Write `(?>(?:\w+ ?)+)`, which gives nothing back.
-- **Behaves differently:** an alternation with a branch that starts with a repeat,
-  such as `[ … ]?` or `[ … ] ** 0..3`, with a backreference, a variable, a lookahead
-  or a `{}` in it. The branch can now be tried where it was
-  left out, or after another that it came before. To choose the order, write `||`.
+- **Behaves differently:** an alternation with a branch that has a backreference, a
+  variable or a `$<name>=[<alpha>]` in it, or that starts with a repeat such as
+  `[ … ] ** 0..3` with a lookahead or a `{}` in it. The branch can now be tried where
+  it was left out, or before or after another that it wasn't. To choose the order, write `||`.
 - **Slower:** a lookbehind that has any of those pieces and mostly fails, as it
   tries every way first. At every place in a posting, `<!after @h \s*>` took twice
   as long, `<?after '(' \w+ [ \s \w+ ]*>` four and a half times and the slowest

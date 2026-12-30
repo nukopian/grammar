@@ -431,7 +431,11 @@ An alternation tries every branch in a lookbehind (`ranker.order`). The order is
 worked out from the text up to the place, so it leaves out a branch with a
 lookahead that sees past it, and from the first match of a `Re` or a list, so it
 leaves out one that goes on only from another. Those left out come after the
-rest.
+rest. So where a lookahead in a branch sees past the place, a `token` may keep
+another branch than it does in the whole text: with `token t { a <?before bc> | ab }`,
+`<?after ^ <t>>` is true after "ab" of "abc", though `t` keeps "a" there. To mend
+that, the order would have to read a lookahead to the end of the text, and the rest
+of each branch only to the place.
 
 What keeps one match, a `token`, a `:` or `:r`, has to keep the one it does
 anywhere else, though a regex, a list or a `Re` is in it. So `once`, which commits

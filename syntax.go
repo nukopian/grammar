@@ -718,6 +718,9 @@ func (p *parser) quantified() (Node, bool) {
 	n, spaced := p.quantifier(atom)
 	if capName != "" {
 		n = Named(capName, n)
+		if c, ok := n.(*call); ok {
+			c.boxed = bracket
+		}
 	}
 	return n, spaced
 }

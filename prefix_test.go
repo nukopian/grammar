@@ -300,6 +300,10 @@ func TestPrefixPastRepeat(t *testing.T) {
 			t.Errorf("%s doesn't match b", src)
 		}
 	}
+	g := MustCompile(`grammar G { token TOP { [ \d\d ' ' | [ \d\d <!before \d> ] ** 1..3 % ',' ' per' ] } }`)
+	if !g.Parse("12 per").Defined() {
+		t.Error("a repeat of at least one doesn't match 12 per")
+	}
 }
 
 // Goroutines that share a grammar put its branches in the same order as one

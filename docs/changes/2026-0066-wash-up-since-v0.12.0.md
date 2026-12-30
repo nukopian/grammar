@@ -58,13 +58,15 @@ v0.11.0.
   matches "b", since v0.9.0, and `[ [ a $v ]? {} . . | \w \w ]` tried the wrong
   one first, since v0.8.0. **Got through because:** the Raku cases for prefixes had
   such a repeat only without a maximum, and none with a variable. The first was
-  found by `FuzzLookbehind`, in the grammar it compares with. **Fixed twice.**
-  7a0a83b mended what was seen, by linking the repeat to what follows it, and put
-  some branches too high. The review found that, and Raku's own source gave the
-  cause. It's in `node` and `quant`, in `prefix.go`, with eight cases in
-  `rakuCases`. Where a repeat's item ends with a `{}` or a lookahead, Rakudo stops
-  with "Invalid to edge 0 in NFA statelist", and grammar matches
-  (`TestPrefixPastRepeat`).
+  found by `FuzzLookbehind`, in the grammar it compares with. **Fixed three
+  times.** 7a0a83b mended what was seen, by linking the repeat to what follows it,
+  and put some branches too high, as the first review found. 76f5ca1 had the cause,
+  the call, and kept a link that was no longer needed: with a separator, as in
+  `[ b \w | [ \w \w <!before x> ] ** 1..2 % ',' a ]`, "baa" stopped matching, as the
+  second found. Now `quant`, in `prefix.go`, is Raku's own, read from NQP's
+  `NFA.nqp`, with cases in `rakuCases`. Where a repeat's item ends with a `{}` or a
+  lookahead, Rakudo can stop with "Invalid to edge 0 in NFA statelist", and there
+  the branch is tried last (`TestPrefixPastRepeat`).
 - **F7. The CHANGELOG said that a lookbehind takes "about a tenth" longer,** for a
   list and then spaces, and gave a large figure only for a `Re`. Lookbehinds with
   neither take up to ten times what they did (Checks has them). **Got through
@@ -111,6 +113,14 @@ v0.12.0.
   variable or a backreference that runs past the place, and a pattern list's
   captures. **Fixed** with `TestLookbehindReachesEveryPiece`.
 
+The second review, of 76f5ca1, found F6's last part, and:
+
+- **F15. `$<a>=[<alpha>]` ended a branch's prefix,** as `$<a>=<alpha>` does in Raku
+  and it doesn't, so that `[ $<a>=[<alpha>] 1 {} | \w ]` took the second branch of
+  "a1". Since v0.8.0 at the latest. **Got through because:** the two capture the
+  same, so they were read into the same node. **Fixed** with `boxed`, in `node.go`
+  (`AltBox` in `rakuCases`).
+
 ## Suspected and cleared
 
 - **That regexp2 reads some other regex wrongly backwards,** as lazy repeats,
@@ -147,8 +157,14 @@ v0.12.0.
   no longer asked where the lookbehind has nowhere to start.
 - **A `Re` with a `(?>…)` and an assertion, beside a class,** is given the whole
   text, as F4 needs, so it reads far more: ``After(Re(`(?>[^.]+)\b`))`` and then a
-  character, over 4,000 characters with no ".", went from 2.5 seconds to past
+  character, over 4,000 characters of prose, went from 2.5 seconds to past
   `StepLimit`. It was too slow to use before, and `[^.]` has no need of the `(?>…)`.
+
+- **A `token` called from a lookbehind can keep another branch than elsewhere,**
+  where a lookahead in one sees past the place. v0.12.0 had it right, and only made
+  up cases show it: MAINTAINING has one, and what it would take.
+- **A repeat of nothing that takes text can count for more than in Raku,** in every
+  release tried: in the reference's [gaps](../REFERENCE.md#engineering).
 
 ## Checks
 
@@ -156,10 +172,10 @@ v0.12.0.
   none skipped; staticcheck, govulncheck and vet.
 - **Fuzzing:** `FuzzLookbehind` and `FuzzMatch` for 60 seconds, and the other five
   for 25. F6 and F10 came from it, and nothing else. After the review's fixes,
-  `FuzzLookbehind`, `FuzzMatch` and `FuzzCompile` for 50 seconds, with nothing.
-- **Planted bugs:** 30, 15 in F1 to F5's fixes and 15 in the rest. The first tests
+  `FuzzLookbehind`, `FuzzMatch` and `FuzzCompile` for 50 seconds, twice, with nothing.
+- **Planted bugs:** 33, 15 in F1 to F5's fixes and 18 in the rest. The first tests
   missed eight of them, besides the review's seven (F14). All have a test now but
-  one, which changes no result.
+  two, which change no result.
 - **Against the last release:** lookbehinds at every place of an 850-character
   posting, on an Apple M2, by the medians of three runs or more. With `:r`, they
   give what v0.12.0 did.
@@ -175,13 +191,32 @@ v0.12.0.
 
   The package's own benchmarks take what they did, but for the unbounded
   `BenchmarkLookbehind`, from 13.9 ms to 2.4.
-- **Against Rakudo 2025.11, for F6:** which branch is chosen, in 2,300 alternations
-  with a backreference, a variable, a `{}` or a call in a repeat, most made up at
-  random. It's the same wherever Rakudo answers, but for two shapes: a branch it
-  loses sight of, past a `||`, and a `token`'s repeat that gives back, both in
-  [Differences from Raku](../REFERENCE.md#differences-from-raku). Before the review,
-  this said that all agreed, of cases with too little in them to show F6's first
-  fix wrong.
+- **Against Rakudo 2025.11, for F6 and F15:** 2,100 grammars made up at random,
+  of repeats, lookaheads, variables, captures and calls in an alternation, each on
+  11 texts. Of the 17,506 places where Rakudo answered, 17,456 are the same now,
+  17,217 were at 76f5ca1 and 17,188 in v0.12.0. No place that v0.12.0 had right is
+  wrong now, and none that matched stopped matching where Rakudo gave no answer.
+- **Dogfooding:** at 76f5ca1, jdc-lab's pipeline over 29,597 ads gives what it does
+  on v0.12.0, but for the names of its folders and its timings, and its tests pass.
+  So do those of another program that uses grammar. Its longest took a fifth more
+  time at first, while the review had the machine busy. Run side by side, the two
+  versions took 359 seconds each.
+- **Design:** [DESIGN.md](../DESIGN.md) reread. Every decision still stands, F6
+  among them: a difference from Raku that isn't in the table is a bug. `prefix.go`
+  now depends on `params.go`, to know a variable. No exception to a rule went.
 - **Reviewed by:** a session of Claude's that wrote none of it, in a copy, up to
-  e6e2fda. F11 to F14 and F6's second half are its findings. What it made up at
-  random, 240,000 patterns at 3.7 million places, found nothing else.
+  e6e2fda, and then up to 76f5ca1. F11 to F15 and what was wrong with F6's fixes are
+  its findings. What it made up at random, 480,000 lookbehinds at 7.4 million places,
+  found nothing else.
+
+## Lessons
+
+- **A fix for what was seen isn't a fix for the cause.** F6's first fix made the
+  failing case pass, and agreed with Rakudo on 1,496 more, all made up by the
+  session that wrote it. The second did too. Raku's own source had the answer from
+  the start, and reading it took a minute.
+- **Patterns made up at random find only what they're made of.** F2, F3 and F6 were
+  within reach of the first ones, and F11 wasn't, for want of a lookahead. When a
+  node is added, it belongs in `lookGen` too.
+- **One rule in one place.** F2 and F11 each came from putting the same rule in
+  several nodes and missing one. `once` and `ranker.order` now hold them.
