@@ -148,6 +148,18 @@ Copilot, reading this record and the CHANGELOG, asked what was to be done about 
   the rest to the place (`TestLookbehindTokenKeepsItsBranch`,
   `TestLookbehindTokenOrderStops` and `TestLookbehindTokenOrderAtRandom`).
 
+The review of that fix, at 8b31c0c, found:
+
+- **F17. F16's fix missed what a prefix goes on to from inside a lookahead,** by way
+  of a `{}` or a space, or in a rule that the `token` calls. With
+  `token t { \d | [ <?before \d > | '$' ] <.ws> \d \d }`, `<?after ^ <t>>` was still
+  false after the "45" of "456". It could read past the place too, where a prefix
+  went on from somewhere else. v0.12.0 had the first right. **Got through because:**
+  the fix marked the pieces of a pattern, and one piece can be reached both by way
+  of a lookahead and without. **Fixed** by going by how it was reached
+  (`ranker.follow`), which took out the special cases of the first fix
+  (`TestLookbehindTokenOrderPastItsEnd`).
+
 ## Suspected and cleared
 
 - **That regexp2 reads some other regex wrongly backwards,** as lazy repeats,
@@ -221,15 +233,22 @@ Copilot, reading this record and the CHANGELOG, asked what was to be done about 
   11 texts. Of the 17,506 places where Rakudo answered, 17,456 are the same now,
   17,217 were at 76f5ca1 and 17,188 in v0.12.0. No place that v0.12.0 had right is
   wrong now, and none that matched stopped matching where Rakudo gave no answer.
-- **The branch a `token` keeps in a lookbehind, for F16:** 60,000 grammars made up
-  at random, of lookaheads, repeats, lists and calls in an alternation, on five texts
-  each. Where the `token` matched, 187,826 times, a lookbehind that calls it ought to
-  be true just after. It wasn't 130 times in v0.12.0, 1,468 at 640a9dc and 19 now. In
-  some of the 19 a repeat has less text to take before the place, as the reference
-  says. In others the prefix goes on from where it first ended, with no lookahead in
-  it, which is an accident of NQP's that Raku has too. Outside a lookbehind, 1,500
-  more grammars against Rakudo give the same as at 640a9dc at every place. The
-  benchmarks take the same time and steps, and ten bugs planted in the fix are caught.
+- **The branch a `token` keeps in a lookbehind, for F16 and F17:** 60,000 grammars
+  made up at random, of lookaheads, repeats, lists and calls in an alternation, on
+  five texts each. Where the `token` matched, 187,826 times, a lookbehind that calls
+  it ought to be true just after. It wasn't 130 times in v0.12.0, 1,468 at 640a9dc
+  and 22 now. In 10 of the 22 the order is right, and a repeat has less text to take
+  before the place, as the reference says. In 12 it isn't the order of the whole
+  text: those looked at have a prefix that goes back over itself, an accident of
+  NQP's, which MAINTAINING describes. The reviewer's own account of the rule, over
+  40,000 grammars and 1.6 million questions, finds 90 wrong, where there were 1,034
+  at 640a9dc.
+- **Outside a lookbehind, for the same:** 12,000 more grammars, on four texts each,
+  with the tables on and off, give what they did at 640a9dc, byte for byte: results,
+  captures, errors and steps. So did 1,500 against Rakudo, for F16. The benchmarks
+  take the same time, and 14 bugs planted in the fix are caught. A list in a
+  lookahead, in a lookbehind, takes about twice as long as in v0.12.0: 430 to 490 ms
+  for `\d+ ' ' <?before @u> | \d+` at every place of 4,000 characters, from 228.
 - **Dogfooding:** at 640a9dc, jdc-lab's pipeline over 29,597 ads gives what it does
   on v0.12.0, but for the names of its folders and its timings, and its tests pass.
   So do those of another program that uses grammar. Its longest took a fifth more
@@ -250,6 +269,9 @@ Copilot, reading this record and the CHANGELOG, asked what was to be done about 
 
 ## Lessons
 
+- **A limit that's left on purpose needs what it costs beside it.** F16 was written
+  down as one that only made up cases met, and nobody had tried an ordinary one. It
+  took a minute, once somebody asked.
 - **A fix for what was seen isn't a fix for the cause.** F6's first fix made the
   failing case pass, and agreed with Rakudo on 1,496 more, all made up by the
   session that wrote it. The second did too. Raku's own source had the answer from

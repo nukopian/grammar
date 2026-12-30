@@ -428,12 +428,21 @@ pattern can have none until a list in it gives a shorter phrase, so it's asked f
 every match even where it has no first one.
 
 An alternation tries every branch in a lookbehind (`ranker.order`). The order is
-worked out from the text up to the place, but for what's in a lookahead, which
-sees past it: an edge that comes from one says so (`edge.sees`), and
-`ranker.follow` lets only those read on. So with `token t { a <?before bc> | ab }`,
-`t` keeps "a" at the start of "abc", in a lookbehind as elsewhere. The tables read
-each character for every branch at once, so they're used only as far as the place.
-`TestLookbehindTokenOrderAtRandom` holds that, against a plain account of the rule.
+worked out from the text up to the place, but for what a lookahead sees, which can
+be past it. So with `token t { a <?before bc> | ab }`, `t` keeps "a" at the start of
+"abc", in a lookbehind as elsewhere. A prefix can go on from inside a lookahead, by
+NQP's accident that `prefixer.fate` describes, and one state can be reached both
+with a lookahead and without. So `ranker.follow` goes by how a state was reached, and
+keeps apart those reached by way of a lookahead. The tables don't know that, so
+they're used only as far as the place, where a branch has a lookahead.
+`TestLookbehindTokenOrderAtRandom` and `TestLookbehindTokenOrderPastItsEnd` hold it.
+
+The same accident can have a prefix go back over itself, and count text that the
+branch never takes: `[ <.ws> ] ** 1..2 <[ab]> {}` counts two letters of "bbc", and
+takes one. In a lookbehind it counts no further than the place, so such a branch can
+come later than it does elsewhere, or than it did in v0.12.0. Only patterns made up
+at random have shown it.
+
 The order also comes from the first match of a `Re` or a list, so it leaves out a
 branch that goes on only from another. Those left out come after the rest.
 

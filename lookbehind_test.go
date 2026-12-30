@@ -716,6 +716,10 @@ func TestLookbehindTokenKeepsItsBranch(t *testing.T) {
 		// What follows a prefix that ends twice goes on from inside the lookahead.
 		{`<?before <?before \w > > \w \w | c`, ``, "cbb", "cb"},
 		{`[ <?before <?before \w > > | b ] \w \w | c`, ``, "cbb", "cb"},
+		{`\d | [ <?before \d > | '$' ] <.ws> \d \d`, ``, "456", "45"},
+		{`\d | [ '$' | <?before \d > ] {} \d \d`, ``, "456", "45"},
+		{`[ <?before \w > | b ] {} \w \w | c`, ``, "cbb", "cb"},
+		{`\d | <r> \d`, `token r { <?before <?before \d > > \d }`, "456", "45"},
 		{`ab | a <?before <@tail> >`, ``, "abc", "ab"}, // a pattern list has no prefix
 	} {
 		rules := `; token t { ` + tt.body + ` }; ` + tt.rules + ` }`
@@ -755,7 +759,9 @@ func TestLookbehindTokenOrderStops(t *testing.T) {
 		{`ab | [ x <?before y> | a [ b c ]? ]`, "abc", 2},
 		{`ab | [ [ x <?before y> ]? a [ b c ]? ]`, "abc", 2},
 		{`ab | [ <?before <?before x > > y | a [ b c ]? ]`, "abc", 2},
+		{`[ x {} | a ] <?before b> b [ c d ]? | xbc`, "xbcd", 3},
 		{`<?before @unit> x | @unit`, "hours a week", 5},
+		{`[ h {} | <?before h> ] @unit | h <?before 'hours '>`, "hhours a week", 6}, // a list reached both ways
 		{`@unit | <?before @unit> x`, "hours a week", 5},
 		{`@unit <?before ' a'> | <?before @unit> x`, "hours a week", 5},
 	} {
@@ -877,6 +883,45 @@ func TestLookbehindTokenOrderAtRandom(t *testing.T) {
 	prefixTables = true
 	if differ < 1000 {
 		t.Errorf("only %d matched", differ)
+	}
+}
+
+// A prefix that has ended can go on from where it first did, and that can be inside
+// a lookahead, or past one, or in a rule: what's read from there is what the
+// lookahead saw. So a lookbehind that calls the token is true where the token ends.
+func TestLookbehindTokenOrderPastItsEnd(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(66, 17))
+	pick := func(s ...string) string { return s[rnd.IntN(len(s))] }
+	matched := 0
+	for range 3000 {
+		look := "<?before " + pick(`a`, `b`, `\w`, `<[ab]>`, `<?before a>`, `<?before \w >`, `a {}`, `<l>`) + " >"
+		group := pick(look, "<r>", "[ "+look+" | "+pick("a", "b", "c", "'$'")+" ]", "[ "+pick("a", "b", "c", "'$'")+" | "+look+" ]")
+		long := group + pick("", " {}", " <.ws>") + strings.Repeat(pick(` \w`, ` <[ab]>`, ` .`), 1+rnd.IntN(2))
+		short := pick(`a`, `b`, `\w`, `ab`, `\w \w`)
+		body := short + " | " + long
+		if rnd.IntN(2) == 0 {
+			body = long + " | " + short
+		}
+		rules := `; token t { ` + body + ` }; token r { ` + look + ` }; token l { a | \w {} } }`
+		whole := MustCompile(`grammar G { token TOP { <t> }` + rules)
+		behind := MustCompile(`grammar G { token TOP { <?after ^ <t>> }` + rules)
+		for range 4 {
+			text := ""
+			for range 2 + rnd.IntN(4) {
+				text += pick("a", "b", "c")
+			}
+			m := whole.SubparseNative(text)
+			if !m.Defined() {
+				continue
+			}
+			matched++
+			if !behind.SubparseNative(text, Pos(m.To())).Defined() {
+				t.Fatalf("%s in %q: t ends at %d, and nothing's after it there", rules, text, m.To())
+			}
+		}
+	}
+	if matched < 5000 {
+		t.Errorf("only %d matched", matched)
 	}
 }
 
