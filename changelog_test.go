@@ -170,6 +170,9 @@ func TestUpgradingAdvice(t *testing.T) {
 		{`token TOP { "\\d" }`, `\d`, true},
 		{`token TOP { '\d' }`, `\d`, true},
 		{`token TOP { a \n [ $$ | $ ] }`, "a\n", true},
+		{`token TOP { '£' \d <?after '£' \d+> \d+ }`, "£123", true},
+		{`token TOP { '£' \d <?after '£' \d+ <!before \d> > \d+ }`, "£123", false},
+		{`token TOP { '£' \d+ <?after '£' \d+ <!before \d> > }`, "£123", true},
 	} {
 		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).Defined(); got != c.matches {
 			t.Errorf("%s on %q: %v", c.rules, c.text, got)

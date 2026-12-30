@@ -188,7 +188,7 @@ func Var(name string) Node { return &textOf{varVal{strings.TrimPrefix(name, "$")
 
 func (n *textOf) match(st *state, pos int, c *capList, e env, k cont) bool {
 	a := st.there(n.v.eval(st, c))
-	ok := a.ok && pos+len(a.rs) <= len(st.in)
+	ok := a.ok && pos+len(a.rs) <= st.end
 	for i := 0; ok && i < len(a.rs); i++ {
 		ok = runeEq(st.in[pos+i], a.rs[i], e.ci)
 	}

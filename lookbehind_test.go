@@ -1,6 +1,7 @@
 package grammar
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/nukopian/scalar"
@@ -109,6 +110,87 @@ func TestWidth(t *testing.T) {
 		lo, hi := g.width(body, map[string]bool{})
 		if [2]int{lo, hi} != want {
 			t.Errorf("%s: width %d..%d, want %d..%d", src, lo, hi, want[0], want[1])
+		}
+	}
+}
+
+// A lookbehind stops at its place: what takes text goes no further, and what
+// only looks sees past it. These are what the Raku cases can't ask: Raku
+// matches a list, and a rule, backwards there, and has no regex terminals.
+func TestLookbehindStopsAtItsPlace(t *testing.T) {
+	list := func(opts ...ListOption) *WordList {
+		return NewWordList("u", opts...).Add("per").Add("per annum").Add("on site")
+	}
+	raku := func(body string, uses ...Use) *Grammar {
+		return MustCompile(`grammar G { token TOP { `+body+` }; token fig { \d+ }; token unit { per | 'per annum' } }`, uses...)
+	}
+	after := func(n Node) *Grammar { return New("G").Token("TOP", After(n)) }
+	for _, c := range []struct {
+		name string
+		g    *Grammar
+		text string
+		want []int // the places it's true
+	}{
+		{"list", raku(`<?after @u>`, list()), "per annum", []int{3, 9}},
+		{"list, WholeWords", raku(`<?after @u>`, list(WholeWords())), "per annum pers", []int{3, 9}},
+		{"list, LooseSpacing", raku(`<?after @u>`, list(LooseSpacing())), "per  annum", []int{3, 10}},
+		{"list, JoinedSpacing", raku(`<?after @u>`, list(JoinedSpacing())), "perannum onsite", []int{3, 8, 15}},
+		{"list, ExactAcronyms", raku(`<?after @a>`, NewWordList("a", FoldCase(), ExactAcronyms()).Add("IT").Add("IT support")), "IT support", []int{2, 10}},
+		{"list among branches", raku(`<?after [ @u | x ] >`, list()), "per annum", []int{3, 9}},
+		{"list a branch goes on to", raku(`<?after [ p @e? | per ]>`, NewWordList("e").Add("er annum")), "per annum", []int{1, 3, 9}},
+		{"a branch longer past the place, beside a list", raku(`<?after [ a [ bcd ]? | @ab x? ]>`, NewWordList("ab").Add("ab")), "abcd", []int{1, 2, 4}},
+		{"list under :i", raku(`<?after :i @u>`, list()), "PER ANNUM", []int{3, 9}},
+		{"rule", raku(`<?after x <fig> >`), "x123", []int{2, 3, 4}},
+		{"rule's alternation", raku(`<?after <unit> >`), "per annum", []int{3, 9}},
+		{"pattern list", raku(`<?after <@p> >`, MustPatternList("p", `per`, `per ' ' annum`)), "per annum", []int{3, 9}},
+		{"variable", raku(`:my $x = 'abc'; <?after $x>`), "abcd", []int{3}},
+		{"backreference", raku(`<?after (\w) $0 >`), "aab", []int{2}},
+		{"regex", after(Re(`\d+`)), "123", []int{1, 2, 3}},
+		{"regex, among branches", after(Alt(Re(`\d+`), Lit("x"))), "12x", []int{1, 2, 3}},
+		{"regex that looks", after(Re(`\d+\b`)), "123", []int{3}},
+		{"regex that looks ahead", after(Re(`\d(?=k)`)), "1k2", []int{1}},
+		{"regex after a line ending", after(Seq(Class(isAlpha), LineEnd, MustCompile(`grammar N { token TOP { \n } }`).lookup("TOP").body, Re(`x*`))), "a\r\nx", []int{3, 4}},
+		{"lookahead", raku(`<?after per <?before ' annum' > >`), "per annum per", []int{3}},
+		{"list in a lookahead", raku(`<?after per <!before @s> >`, NewWordList("s").Add(" annum")), "per annum per", []int{13}},
+		{"a lookbehind in a lookbehind", raku(`<?after <?after @u> ' annum'>`, list()), "per annum", []int{9}},
+		{"after a lookahead", raku(`<?after per <?before ' annum'> [ \s \w+ ]?>`), "per annum", []int{3, 5, 6, 7, 8, 9}},
+	} {
+		var got []int
+		for i := range len(c.text) + 1 {
+			if c.g.Subparse(c.text, Pos(i)).Defined() {
+				got = append(got, i)
+			}
+			if _, err := c.g.SubparseErr(c.text, Pos(i)); (err == nil) != slices.Contains(c.want, i) {
+				t.Errorf("%s: SubparseErr at %d gave %v", c.name, i, err)
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s in %q: true at %v, want %v", c.name, c.text, got, c.want)
+		}
+	}
+}
+
+// A list's match, found while putting branches in order, is only for the end
+// it was found with: not for the lookbehind it's outside, nor after the one
+// it's in.
+func TestLookbehindKeepsNoListMatch(t *testing.T) {
+	u := NewWordList("u").Add("per").Add("per annum")
+	er := NewWordList("er").Add("er").Add("er ann")
+	g := MustCompile(`grammar G { regex TOP { <a> | <b> }; regex a { per <!after [ @u | x ]> }; regex b { [ @u | y ] $ } }`, u)
+	if !g.Parse("per annum").Defined() {
+		t.Error("the lookbehind's shorter phrase was taken for the text's")
+	}
+	for _, body := range []string{
+		`per <?after [ @u | x ]> ' annum'`,
+		`[ x || per <!after [ @u | x ]> || @u ]`,
+		// The list's branch is found, and the other tried, so that nothing
+		// takes what was kept: here inside, for @u after it to find, and in
+		// the next outside, for the innermost @u to.
+		`[ per <?after [ per | @u z? ]> x || @u ]`,
+		`[ p @er x? | 'per annum' <?after <?after p @er> ' annum'> ]`,
+	} {
+		if !MustCompile(`grammar G { token TOP { `+body+` } }`, u, er).Parse("per annum").Defined() {
+			t.Errorf("%s doesn't match", body)
 		}
 	}
 }

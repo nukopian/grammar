@@ -1,6 +1,6 @@
 # 2026-0057. A lookbehind that stops at its place
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: the pattern is still matched forwards, with the
 text ended at the place. D2 settled: anchors, lookaheads and `WholeWords`
@@ -12,6 +12,8 @@ assertions of its own.
 **Started:** 2026-12-30, on the branch
 `experiment/2026-0057-lookbehind-stops-at-its-place`, from
 603e1dce687a1c4c89dec65f9207d3988b82eb17
+
+**Finished:** 2026-12-30
 
 ## Decisions
 
@@ -67,3 +69,40 @@ carried from one end to another.
 **Done when** a word list, a `token` and an alternation in a lookbehind match
 what ends at the place, as in Raku, nothing without a lookbehind matches
 differently, and no benchmark is slower by more than the noise.
+
+## What happened
+
+- **Outcome:** a word list, a `token`, an alternation and a repeat in a
+  lookbehind match what ends at the place, as do regexes, variables and
+  backreferences. Fifteen cases joined `rakuCases` and agree with Rakudo, and
+  `TestLookbehindStopsAtItsPlace` has what Raku can't be asked.
+- **How:** `state.end` is where what takes text stops. `endAt` sets it for a
+  lookaround's pattern and `backTo` puts it back, which is safe as a lookaround
+  finishes with its pattern before anything after it is matched.
+- **Compared with v0.12.0:** matches, failure reports and step counts over the
+  Raku cases' grammars, 65,660 pairs of a grammar and a text that both runs had.
+  Two grammars differ, both `<!after a* %% ','> b`. `a*` matches nothing at any
+  place, so it should never be true, and was where the text went on with an "a".
+- **Measurements:** no benchmark is slower, in time, memory or steps, over
+  eight interleaved runs of each on an Apple M2 (`BenchmarkParse` 5.09 µs before
+  and 5.00 µs after, `BenchmarkLookbehind` 14.1 ms and 14.0 ms). `NewCharacters`
+  and `FindAnchored` looked 3% and 6% slower, and weren't in twelve runs more.
+- **Planted bugs:** of nine, the first tests missed six. Four of those now have
+  a test: a list's match kept across ends, each way, and branches put in order
+  by text past the place, each way. The other two change no result: a branch
+  tried that can't match, and a regex asked to start past the end.
+- **A wrong first account of the old behaviour:** `<?after \d+>`, alone, was
+  already true inside a number, as a repeat that's the whole of a lookbehind can
+  give back. It ran past only with something before it, as in `'£' \d+`. Running
+  the CHANGELOG's advice on v0.12.0 showed it.
+- **Rakudo reads more backwards than the reference said:** a rule, a list and a
+  lookahead in a lookbehind, not only a variable. The difference's row now says
+  so.
+- **Programs that use grammar:** the tests of three, jdc-lab's among them, give
+  the same results on v0.12.0 and on this. Two of them fail some, the same on
+  both. Nearly all their lookbehinds hold a single character, which can't run
+  past.
+- **What's left:** a piece that keeps its match gives nothing back to what
+  follows it, as in `<?after a+ ab>`, and a `Re` with an assertion of its own can
+  still run past. The first is in the reference's
+  [gaps](../REFERENCE.md#engineering).

@@ -914,11 +914,11 @@ var optionSets = sync.Pool{New: func() any { return new(options) }}
 func (g *Grammar) newState(in []rune) *state {
 	if fastPaths {
 		if st, _ := g.states.Get().(*state); st != nil {
-			st.in, st.limit, st.maxDepth = in, StepLimit, DepthLimit
+			st.in, st.end, st.limit, st.maxDepth = in, len(in), StepLimit, DepthLimit
 			return st
 		}
 	}
-	return &state{in: in, g: g, limit: StepLimit, maxDepth: DepthLimit}
+	return &state{in: in, end: len(in), g: g, limit: StepLimit, maxDepth: DepthLimit}
 }
 
 // done is finished with st, a state from newState, and keeps it for the

@@ -100,6 +100,25 @@ var rakuCases = []rakuCase{
 	{Src: `grammar Cls { token TOP { <[a..z]>+ <-[aeiou\d]> <[a..z] - [aeiou]>* \d } }`, Inputs: []string{"abcxyz9", "abc9", "ab-9"}},
 	{Src: `grammar Look { token TOP { (\w+) <?before \d> \d <!before x> } }`, Inputs: []string{"ab1", "ab1x", "ab"}},
 	{Src: `grammar Behind { token TOP { .*? <?after 'b'> (c) } }`, Sub: true, Inputs: []string{"abc", "acc"}},
+	// A lookbehind stops at its place, though the text goes on to match more
+	// (roadmap 2026-0057).
+	{Src: `grammar BehindAlt { token TOP { per <?after [ per | 'per annum' ]> ' annum' } }`, Inputs: []string{"per annum"}},
+	{Src: `grammar BehindNot { token TOP { per <!after [ per | 'per annum' ]> ' annum' } }`, Inputs: []string{"per annum"}},
+	{Src: `grammar BehindLongest { token TOP { \w <?after [ a | ab | abc ]> (\w+) } }`, Inputs: []string{"abcd", "bcd"}},
+	// The branch to take is the longest up to the place, not past it.
+	{Src: `grammar BehindOrder { token TOP { ab <?after [ a [ bcd ]? | ab ]> cd } }`, Inputs: []string{"abcd"}},
+	{Src: `grammar BehindMany { token TOP { \d <?after \d+> \d <?after \d ** 2..3> \d+ } }`, Inputs: []string{"123", "1x"}},
+	{Src: `grammar BehindOpt { token TOP { per <!after per s?> s } }`, Inputs: []string{"pers"}},
+	{Src: `grammar BehindRule { token TOP { x \d <?after x <n>> \d+ }; token n { \d+ } }`, Inputs: []string{"x123"}},
+	{Src: `grammar BehindSep { token TOP { \d <?after \d+ % ','> ',' \d } }`, Inputs: []string{"1,2"}},
+	{Src: `grammar BehindWs { token TOP { ab ' ' <?after ab <ws>> \s+ c } }`, Inputs: []string{"ab   c"}},
+	{Src: `grammar BehindCi { token TOP { per <?after :i [ PER | 'PER ANNUM' ]> ' annum' } }`, Inputs: []string{"per annum"}},
+	{Src: `grammar BehindGroup { token TOP { \d <?after (\d+) > (\d+) } }`, Inputs: []string{"123"}},
+	{Src: `grammar BehindRegex { regex TOP { \d+ <?after x \d+> \d | x \d <?after x \d+> \d+ } }`, Inputs: []string{"x123", "123"}},
+	// What takes no text sees past the place.
+	{Src: `grammar BehindEnd { token TOP { \w\w <?after \w\w $> c? } }`, Sub: true, Inputs: []string{"abc", "ab"}},
+	{Src: `grammar BehindEdge { token TOP { \w\w <?after \w+ >> > .* } }`, Inputs: []string{"abc", "ab", "ab c"}},
+	{Src: `grammar BehindLine { token TOP { \w\w <?after \w\w $$> .* } }`, Inputs: []string{"abc", "ab\nc"}},
 	{Src: `grammar Words { token TOP { .* << (\w+) >> .* } }`, Inputs: []string{"  hello  "}},
 	{Src: `grammar Lines { token TOP { [ ^^ (\w+) $$ \n? ]+ } }`, Inputs: []string{"ab\ncd\n", "ab cd"}},
 	// Nested positional captures.

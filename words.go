@@ -548,7 +548,7 @@ func (l *WordList) Canonical(phrase string) []string {
 		if fold {
 			in = []rune(written)
 		}
-		if end, t := l.longest(in, 0, fold, nil); end == len(in) {
+		if end, t := l.longest(in, 0, len(in), fold, nil); end == len(in) {
 			return slices.Clone(l.valuesIn(fold)[t.key])
 		}
 	}
@@ -668,7 +668,7 @@ func (n words) end(st *state, pos int, ci bool) int {
 		// to an acronym's capitals as well as to lower case.
 		end := -1
 		if !(l.whole && midWord(in, pos)) {
-			end, _ = l.longest(in, pos, fold, st)
+			end, _ = l.longest(in, pos, st.end, fold, st)
 		}
 		return end
 	}
@@ -683,12 +683,12 @@ func (n words) end(st *state, pos int, ci bool) int {
 		if t.end && !(l.whole && midWord(in, i)) {
 			end = i
 		}
-		if i >= len(in) {
+		if i >= st.end {
 			break
 		}
 		r, width := in[i], 1
 		if l.loose && isListSpace(r) {
-			for i+width < len(in) && isListSpace(in[i+width]) {
+			for i+width < st.end && isListSpace(in[i+width]) {
 				width++
 			}
 			r = ' '
@@ -703,9 +703,9 @@ func (n words) end(st *state, pos int, ci bool) int {
 	return end
 }
 
-// longest returns where the longest phrase starting at in[pos] ends, and
-// the trie node it ends at, or -1 and nil. It's the loop in words.match,
-// searching every way through the trie, as JoinedSpacing lets a phrase's
+// longest returns where the longest phrase starting at in[pos], and going no
+// further than stop, ends, and the trie node it ends at, or -1 and nil. It's
+// the loop in words.match, searching every way through the trie, as JoinedSpacing lets a phrase's
 // spacing be skipped. (Canonical looks a phrase up as written before
 // calling it, which is how an exact phrase beats a joined reading of
 // another.)
@@ -720,7 +720,7 @@ func (n words) end(st *state, pos int, ci bool) int {
 // matched or skipped a character at a time, so in a match each place the
 // search visits is a step, counted against StepLimit. Canonical passes no
 // state: it reads text that has already matched, which searched as far.
-func (l *WordList) longest(in []rune, pos int, fold bool, st *state) (int, *trie) {
+func (l *WordList) longest(in []rune, pos, stop int, fold bool, st *state) (int, *trie) {
 	root := l.root
 	if fold {
 		root = l.rootFold
@@ -745,10 +745,10 @@ func (l *WordList) longest(in []rune, pos int, fold bool, st *state) (int, *trie
 		if t.end && i > end && !(l.whole && midWord(in, i)) {
 			end, at = i, t
 		}
-		if i < len(in) {
+		if i < stop {
 			r, width := in[i], 1
 			if l.loose && isListSpace(r) {
-				for i+width < len(in) && isListSpace(in[i+width]) {
+				for i+width < stop && isListSpace(in[i+width]) {
 					width++
 				}
 				r = ' '

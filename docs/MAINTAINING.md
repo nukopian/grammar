@@ -390,6 +390,13 @@ job-meta's hours package past `StepLimit` on a 37 KB text; with
 `\s ** 0..3` it takes 66 ms. `TestLookbehindChangesNothing` and `FuzzMatch` check that
 the narrowing changes no results.
 
+A lookbehind has to end at its place, so the state has an end, `st.end`, beside
+its text, and whatever takes text stops there: a literal, a class, a word list,
+a regex, a backreference, a variable, and the look ahead that orders an
+alternation's branches. What only looks, an anchor, `midWord` or a lookahead,
+reads all of `st.in`. A node that takes text has to use `st.end`:
+`TestLookbehindStopsAtItsPlace` has a case for each one that does.
+
 The matcher has fast paths, which skip machinery that can't change the
 result. Inside a token, committing to an atom that can match only one
 way, a literal, a class, an anchor, a regex or a backreference, needs no

@@ -978,7 +978,7 @@ func (rk *ranker) step(p *point, r rune) *point {
 // every order. Trace shows it tried, as Raku would.
 func (rk *ranker) mayStart(st *state, i int32, pos int) bool {
 	s := rk.starts[i]
-	return s == nil || !prefixTables || st.trace != nil || pos < len(st.in) && s.has(st.in[pos])
+	return s == nil || !prefixTables || st.trace != nil || pos < st.end && s.has(st.in[pos])
 }
 
 // order is the branches to try at pos, best first. Those it leaves out
@@ -989,7 +989,7 @@ func (rk *ranker) order(st *state, pos int) []int32 {
 	}
 	p, i := rk.start, pos
 	for !p.done {
-		if i >= len(st.in) {
+		if i >= st.end {
 			if p.regex {
 				return rk.follow(st, pos)
 			}
@@ -1097,7 +1097,7 @@ func (rk *ranker) ends(s int32) bool {
 // more than one character.
 func (rk *ranker) follow(st *state, pos int) []int32 {
 	a := rk.walk() // not put back after a panic, but another's soon made
-	in := st.in
+	in := st.in[:st.end]
 	var order []int32
 	lits := make([]int32, len(rk.first))
 	coming := a.coming[:0]

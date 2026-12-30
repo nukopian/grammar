@@ -252,17 +252,30 @@ say so(G.parse('£45k a year')), ' ', so(G.parse('£300 a year')), ' ', so(H.par
 		prints: "true false false true true",
 	},
 	{
-		row: "A variable in a lookbehind is read forwards.",
+		row: "A variable, a word list, a rule or a lookahead in a lookbehind is read forwards.",
 		raku: `grammar G { token TOP { <a('ab')> }; token a($c) { ab <?after $c> c } }
 grammar H { token TOP { <a('ba')> }; token a($c) { ab <?after $c> c } }
-say so(G.parse('abc')), ' ', so(H.parse('abc'))`,
-		rakuPrints: "False True",
+my @ab = 'ab', 'xy'; my @ba = 'ba', 'yx';
+grammar L { token TOP { ab <?after @ab> c } }; grammar M { token TOP { ab <?after @ba> c } }
+grammar R { token TOP { ab <?after <x> > c }; token x { ab } }; grammar S { token TOP { ab <?after <x> > c }; token x { ba } }
+grammar A { token TOP { ab <?after ab <?before c> > c } }; grammar B { token TOP { ab <?after ab <?before b> > c } }
+say (G, H, L, M, R, S, A, B).map({ so .parse('abc') }).join(' ')`,
+		rakuPrints: "False True False True False True False True",
 		grammar: func() string {
 			const a = ` }; token a($c) { ab <?after $c> c } }`
-			g, h := grammar.MustCompile(`grammar G { token TOP { <a('ab')>`+a), grammar.MustCompile(`grammar H { token TOP { <a('ba')>`+a)
-			return fmt.Sprint(g.Parse("abc").Defined(), " ", h.Parse("abc").Defined())
+			ab, ba := grammar.NewWordList("ab").Add("ab").Add("xy"), grammar.NewWordList("ba").Add("ba").Add("yx")
+			var out []string
+			for _, src := range []string{
+				`token TOP { <a('ab')>` + a, `token TOP { <a('ba')>` + a,
+				`token TOP { ab <?after @ab> c } }`, `token TOP { ab <?after @ba> c } }`,
+				`token TOP { ab <?after <x> > c }; token x { ab } }`, `token TOP { ab <?after <x> > c }; token x { ba } }`,
+				`token TOP { ab <?after ab <?before c> > c } }`, `token TOP { ab <?after ab <?before b> > c } }`,
+			} {
+				out = append(out, fmt.Sprint(grammar.MustCompile("grammar G { "+src, ab, ba).Parse("abc").Defined()))
+			}
+			return strings.Join(out, " ")
 		},
-		prints: "true false",
+		prints: "true false true false true false true false",
 	},
 	{
 		row:        "`{ … }` in double quotes is text,",
@@ -385,18 +398,17 @@ grammar S { token TOP { <[\x[958]]> } }; say ("\x[915]", "\x[93c]", "\x[958]").m
 		prints: "False False False False False False True False",
 	},
 	{
-		row: "A lookbehind's piece that keeps its match can run past the place,",
-		raku: `grammar G { token TOP { per <?after [ per | 'per annum' ]> ' annum' } }; grammar H { token TOP { \d <?after <n>> \d+ }; token n { \d+ } }
-say G.parse('per annum').so, ' ', H.parse('123').so`,
-		rakuPrints: "True True",
+		row: "A lookbehind is matched forwards, so a piece that keeps its match gives nothing back to what follows it.",
+		raku: `grammar G { token TOP { aaab <?after a+ ab> c } }; grammar H { token TOP { aa <?after a a+> c } }
+grammar I { token TOP { aaab <?after [:!r a+ ab ]> c } }
+say so(G.parse('aaabc')), ' ', so(H.parse('aac')), ' ', so(I.parse('aaabc'))`,
+		rakuPrints: "True False True",
 		grammar: func() string {
-			unit := grammar.NewWordList("unit").Add("per").Add("per annum")
-			g := grammar.MustCompile(`grammar G { token TOP { per <?after [ per | 'per annum' ]> ' annum' } }`)
-			l := grammar.MustCompile(`grammar L { token TOP { per <?after @unit> ' annum' } }`, unit)
-			h := grammar.MustCompile(`grammar H { token TOP { \d <?after <n>> \d+ }; token n { \d+ } }`)
-			return fmt.Sprint(g.Parse("per annum").Defined(), " ", h.Parse("123").Defined(), " ", l.Parse("per annum").Defined())
+			return strings.Join([]string{matches(`grammar G { token TOP { aaab <?after a+ ab> c } }`, "aaabc"),
+				matches(`grammar H { token TOP { aa <?after a a+> c } }`, "aac"),
+				matches(`grammar I { token TOP { aaab <?after [:!r a+ ab ]> c } }`, "aaabc")}, " ")
 		},
-		prints: "false false false", // the last a list, which Raku reads backwards
+		prints: "False True True",
 	},
 	{
 		row: "A frugal count keeps to its maximum,",
