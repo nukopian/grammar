@@ -420,9 +420,15 @@ regexp2, asked about each stretch of the text.
   with `(?<=\G[\s\S]{n})` after it, or a range in place of the `n`. They're made
   when they're first needed, and each `Re` keeps up to 512 (`maxLengths`).
 
-An alternation with a `Re` in a branch tries every branch in a lookbehind
-(`matchEach`), as the order is worked out from the regex's first match, and
-would leave out a branch that goes on only from another.
+A word list goes on from its longest phrase, then from each shorter one, and a
+pattern list from every match of every pattern, which
+`TestLookbehindFindsAnyWayList` and `TestLookbehindFindsAnyWayPatterns` check.
+
+An alternation with a `Re` or a word list in a branch tries every branch in a
+lookbehind (`matchEach`), as the order is worked out from the first match, and
+leaves out a branch that goes on only from another. Those left out come after
+the rest: a `token` that the pattern calls keeps the first way it finds, so that
+has to be the one it keeps anywhere else, as `TestLookbehindCallsInOrder` checks.
 
 The matcher has fast paths, which skip machinery that can't change the
 result. Inside a token, committing to an atom that can match only one

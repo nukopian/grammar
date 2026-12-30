@@ -45,7 +45,7 @@ type lookInfo struct {
 	regex   *reSpan
 	regexCI bool
 
-	inner Node // the pattern, as lastRegex has it
+	inner Node // the pattern, as markLast has it
 }
 
 // lastLook is the last lookbehind a search tried. A search asks for the same
@@ -79,7 +79,7 @@ func (g *Grammar) lookbehind(n *look, ci bool) *lookInfo {
 	info.s.table()
 	info.last = g.lastAtom(n.inner, ci, map[string]bool{})
 	info.regex, info.regexCI = asRegex(n.inner, ci)
-	info.inner = lastRegex(n.inner)
+	info.inner = markLast(n.inner)
 	g.afters.Store(key, info)
 	return info
 }
@@ -229,39 +229,43 @@ func asRegex(n Node, ci bool) (*reSpan, bool) {
 	return last, ci
 }
 
-// lastRegex is n with the regex terminal that comes last in it, if one does,
-// marked as last. It's a copy, as the same regex can be used elsewhere.
-func lastRegex(n Node) Node {
+// markLast is n with the regex terminal or word list that comes last in it, if one
+// does, marked as last. It's a copy, as the same one can be used elsewhere.
+func markLast(n Node) Node {
 	switch n := n.(type) {
 	case re:
+		n.last = true
+		return n
+	case words:
 		n.last = true
 		return n
 	case *mode:
 		if n.ratchet == nil || !*n.ratchet {
 			m := *n
-			m.inner = lastRegex(n.inner)
+			m.inner = markLast(n.inner)
 			return &m
 		}
 	case seq:
 		if len(n) > 0 {
 			s := slices.Clone(n)
-			s[len(s)-1] = lastRegex(s[len(s)-1])
+			s[len(s)-1] = markLast(s[len(s)-1])
 			return s
 		}
 	}
 	return n
 }
 
-// hasRegex reports whether n, or a rule it calls, has a regex terminal in it.
-func (g *Grammar) hasRegex(n Node, calling map[string]bool) (found bool) {
+// hasWays reports whether n, or a rule it calls, has a regex terminal or a word list in
+// it, which a lookbehind can match in more ways than its first.
+func (g *Grammar) hasWays(n Node, calling map[string]bool) (found bool) {
 	walk(n, func(n Node) {
 		switch n := n.(type) {
-		case re:
+		case re, words:
 			found = true
 		case *call:
 			if r := g.lookup(n.name); r != nil && !calling[n.name] {
 				calling[n.name] = true
-				found = g.hasRegex(r.body, calling) || found
+				found = g.hasWays(r.body, calling) || found
 			}
 		}
 	})

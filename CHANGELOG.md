@@ -40,6 +40,9 @@ each form run on every release from v0.6.1. Older releases have none.
 - **So does a `Re` written in a lookbehind,** which had only its first match
   there. ``After(Re(`per|per annum`))`` is now true after "per annum", where the
   regex stopped at "per" and it wasn't (roadmap 2026-0057).
+- **So does a word list or a pattern list,** which had only its longest match
+  there. With "per" and "per annum" in a list, `<?after @unit ' annum'>` is now
+  true after "per annum" (roadmap 2026-0057).
 - **A lookbehind with no longest length can take a sixth of the time,** as it's
   not tried where the character just before can't be its last.
 
@@ -59,12 +62,18 @@ each form run on every release from v0.6.1. Older releases have none.
 - **Behaves differently:** `After` or `NotAfter` with a `Re` that can match in
   more than one way from the same place, as ``Re(`per|per annum`)`` can. To have
   it keep its first match as before, write `Ratchet(Re(…), true)`.
+- **Behaves differently:** a lookbehind with a word list or a pattern list and
+  then something else, where a shorter phrase and what follows it can end there
+  too. To keep to the longest as before, write a `:` after the list, as
+  `<?after @unit: ' annum'>`.
 - **Slower:** a lookbehind in a `token` with a list and then optional spaces, such
   as `<!after @hedge \s ** 0..3>`, by about a tenth.
 - **Slower:** a lookbehind with a `Re` that can match at many lengths and then a
   class or a rule, as ``After(Seq(Re(`[^.]*`), Digit, Space))``: over four times,
   as it now finds what it missed. Put what follows into the regex, as
   ``After(Re(`[^.]*\d\s`))``.
+- **Slower:** a lookbehind with a pattern list in it and then something else, by
+  up to about four fifths, as it goes on from every match.
 
 ## v0.12.0 (2026-12-30)
 

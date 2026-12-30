@@ -614,6 +614,7 @@ func (l *WordList) normalise(phrase string) string {
 type words struct {
 	l    *WordList
 	span bool // it keeps where it matched, under listSpan; see wordsIn
+	last bool // the last thing in a lookbehind; see markLast
 }
 
 // Words matches the longest phrase in l, as @name does. Like Raku's, it's
@@ -650,17 +651,35 @@ func (n words) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if f := &st.listed; f.list == n.l && f.pos == pos && f.ci == e.ci {
 		end, f.list = f.end, nil // found while putting the branches in order
 	} else {
-		end = n.end(st, pos, e.ci)
+		end = n.end(st, pos, st.end, e.ci)
 	}
 	if end < 0 {
 		st.fail(pos, n, e)
 		return false
 	}
-	return k(end, c)
+	if !st.behind || e.ratchet || n.last {
+		return k(end, c) // last, a shorter phrase wouldn't reach the place either
+	}
+	// In a lookbehind, a shorter phrase will do: any way to end there does.
+	before := st.vars
+	for {
+		if k(end, c) {
+			return true
+		}
+		st.vars = before
+		if end == pos {
+			return false
+		}
+		st.tick()
+		if end = n.end(st, pos, end-1, e.ci); end < 0 {
+			return false
+		}
+	}
 }
 
-// end is where the longest phrase starting at pos ends, or -1.
-func (n words) end(st *state, pos int, ci bool) int {
+// end is where the longest phrase starting at pos, and going no further than
+// stop, ends, or -1.
+func (n words) end(st *state, pos, stop int, ci bool) int {
 	in, l := st.in, n.l
 	fold := l.fold || ci
 	if l.joined || l.acro && fold {
@@ -668,7 +687,7 @@ func (n words) end(st *state, pos int, ci bool) int {
 		// to an acronym's capitals as well as to lower case.
 		end := -1
 		if !(l.whole && midWord(in, pos)) {
-			end, _ = l.longest(in, pos, st.end, fold, st)
+			end, _ = l.longest(in, pos, stop, fold, st)
 		}
 		return end
 	}
@@ -683,12 +702,12 @@ func (n words) end(st *state, pos int, ci bool) int {
 		if t.end && !(l.whole && midWord(in, i)) {
 			end = i
 		}
-		if i >= st.end {
+		if i >= stop {
 			break
 		}
 		r, width := in[i], 1
 		if l.loose && isListSpace(r) {
-			for i+width < st.end && isListSpace(in[i+width]) {
+			for i+width < stop && isListSpace(in[i+width]) {
 				width++
 			}
 			r = ' '

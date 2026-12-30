@@ -408,3 +408,150 @@ func TestLookbehindCallsRe(t *testing.T) {
 		}
 	}
 }
+
+// A list in a lookbehind finds any of its phrases that end there, not only the
+// longest, checked against a list of each phrase alone, with no lookbehind.
+func TestLookbehindFindsAnyWayList(t *testing.T) {
+	phrases := []string{"per", "per annum", "per annum pro rata", "IT", "it s", "a", "a a", "week"}
+	texts := []string{"per annum annum", "per annum pro rata annum", "PER  ANNUM  annum", "perannum annum", "a a a a", "it s annum IT annum",
+		"weeks annum", "xper annum", "per annum prorata x", "£a a annum", ""}
+	found := 0
+	for name, opts := range map[string][]ListOption{
+		"plain": nil, "fold": {FoldCase()}, "loose": {FoldCase(), LooseSpacing()}, "joined": {FoldCase(), JoinedSpacing()},
+		"loose, joined": {LooseSpacing(), JoinedSpacing()}, "whole": {WholeWords()}, "acronyms": {FoldCase(), ExactAcronyms()}, "plurals": {Plurals()},
+	} {
+		all := NewWordList("all", opts...)
+		var alone []*WordList
+		for _, p := range phrases {
+			all.Add(p)
+		}
+		if name == "plurals" {
+			opts = nil // each is among the phrases below, as one of its own
+		}
+		for p := range all.valuesIn(false) {
+			alone = append(alone, NewWordList("one", opts...).Add(p))
+		}
+		for i, beside := range []func(Node) Node{
+			func(l Node) Node { return l },
+			func(l Node) Node { return Seq(l, Lit(" annum")) },
+			func(l Node) Node { return Seq(l, Lit(" "), l) },
+			func(l Node) Node { return Seq(Lit("£"), l, Lit(" a")) },
+			func(l Node) Node { return Seq(l, Re(` a`)) },
+			func(l Node) Node { return IgnoreCase(Seq(l, Lit(" annum"))) },
+		} {
+			var oracles []*Grammar
+			for _, one := range alone {
+				if i != 2 {
+					oracles = append(oracles, New("G").Regex("TOP", beside(Words(one))))
+					continue
+				}
+				for _, two := range alone {
+					oracles = append(oracles, New("G").Regex("TOP", Seq(Words(one), Lit(" "), Words(two))))
+				}
+			}
+			l := Words(all)
+			grammars := map[string]*Grammar{
+				"token":    New("G").Token("TOP", After(beside(l))),
+				"regex":    New("G").Regex("TOP", After(beside(l))),
+				"branches": New("G").Token("TOP", After(beside(Alt(Lit("zz"), Seq(l, Lit("z")), l)))),
+				"called":   New("G").Token("TOP", After(beside(Call("r")))).Regex("r", l),
+			}
+			for _, text := range texts {
+				rs := []rune(text)
+				ends := map[int]bool{}
+				for _, o := range oracles {
+					for _, m := range o.FindAllNative(text, Exhaustive()) {
+						ends[m.To()] = true
+					}
+				}
+				for end := range len(rs) + 1 {
+					want := ends[end]
+					if want {
+						found++
+					}
+					for kind, g := range grammars {
+						if got := g.Subparse(text, Pos(end)).Defined(); got != want {
+							t.Errorf("%s, %s, %d at %d in %q: %v, want %v", name, kind, i, end, text, got, want)
+						}
+					}
+				}
+			}
+		}
+	}
+	if found < 100 {
+		t.Errorf("only %d places are after a phrase", found)
+	}
+}
+
+// Nor does a pattern list there keep to its longest match.
+func TestLookbehindFindsAnyWayPatterns(t *testing.T) {
+	l := Use(MustPatternList("p", `per`, `per ' annum'`, `p \w+`, `a+`, `a+ b*`, `b | bc`))
+	const same = `(?:per|per annum|p\w+|a+b*|bc?)`
+	for _, tt := range []struct{ src, rx string }{
+		{`<@p>`, same}, {`<@p> ' annum'`, same + ` annum`}, {`<@p> a`, same + `a`}, {`<@p> <@p>`, same + same},
+		{`'£' <@p> r`, `£` + same + `r`}, {`<@p>+ c`, same + `+c`}, {`[ zz | <@p> z | <@p> ] b`, same + `b`},
+	} {
+		for _, kind := range []string{"token", "regex"} {
+			for _, src := range []string{`grammar G { ` + kind + ` TOP { <?after ` + tt.src + `> } }`,
+				`grammar G { token TOP { <?after <r>> }; regex r { ` + tt.src + ` } }`} {
+				g := MustCompile(src, l)
+				for _, text := range []string{"per annum annum", "aaab", "abcbc", "£perr", "pera", "xaabbcaab", ""} {
+					rs := []rune(text)
+					for end := range len(rs) + 1 {
+						m, err := regexp2.MustCompile(`(?:`+tt.rx+`)\z`, regexp2.None).FindRunesMatch(rs[:end])
+						if err != nil {
+							t.Fatal(err)
+						}
+						if got, want := g.Subparse(text, Pos(end)).Defined(), m != nil; got != want {
+							t.Errorf("%s at %d in %q: %v, want %v", src, end, text, got, want)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// A shorter phrase is found beside one that's only a character longer, and in a
+// branch that the longer one would leave out.
+func TestLookbehindFindsShorterPhrase(t *testing.T) {
+	uses := []Use{NewWordList("w").Add("a").Add("ab"), MustPatternList("p", `ab`, `a`)}
+	for src, want := range map[string]bool{
+		`@w bcd`: true, `[ @w bc | q ] d`: true, `[ q | <@p> bc ] d`: true, `[ q | <w> bc ] d`: true, `[ <@p> bc | ab ] d`: true,
+		`[ @w bc | a ] d`: true, `[ a | <w> bc ] d`: true, `[ <@p> bc | a ] d`: true, `[ @w c | q ] d`: true, `[ @w cc | q ] d`: false, `@w: bcd`: false, `:r @w bcd`: false,
+	} {
+		g := MustCompile(`grammar G { token TOP { <?after `+src+`> }; regex w { @w } }`, uses...)
+		if got := g.Subparse("abcd", Pos(4)).Defined(); got != want {
+			t.Errorf("%s after abcd: %v, want %v", src, got, want)
+		}
+	}
+}
+
+// A phrase that's only spacing can match no text, and there's none shorter.
+func TestLookbehindEmptyPhrase(t *testing.T) {
+	g := MustCompile(`grammar G { token TOP { <?after x @w b> } }`, NewWordList("w", JoinedSpacing()).Add("-").Add("a"))
+	for text, want := range map[string]bool{"xb": true, "x-b": true, "xab": true, "xcb": false, "x-": false} {
+		if got := g.Subparse(text, Pos(len(text))).Defined(); got != want {
+			t.Errorf("after %q: %v, want %v", text, got, want)
+		}
+	}
+}
+
+// A token that a lookbehind calls keeps the first match of what it calls, which
+// has to be the one it keeps anywhere else.
+func TestLookbehindCallsInOrder(t *testing.T) {
+	uses := []Use{NewWordList("w").Add("a").Add("ab"), MustPatternList("p", `a`, `ab`)}
+	for _, r := range []string{`a | @w`, `a | <@p>`, `@w`, `<@p>`, `<@p> | a`} {
+		for _, rest := range []string{"c", "bc"} {
+			rules := `; token t { <r> }; regex r { ` + r + ` } }`
+			want := MustCompile(`grammar G { token TOP { <t> `+rest+` }`+rules, uses...).Parse("abc").Defined()
+			if got := MustCompile(`grammar G { token TOP { <?after <t> `+rest+`> }`+rules, uses...).Subparse("abc", Pos(3)).Defined(); got != want {
+				t.Errorf("%s, then %s: %v, want %v", r, rest, got, want)
+			}
+		}
+	}
+	g := New("G").Token("TOP", After(Seq(Call("t"), Lit("c")))).Token("t", Call("r")).Regex("r", Alt(Lit("a"), Re(`ab`)))
+	if !g.Subparse("abc", Pos(3)).Defined() {
+		t.Error("a branch that's a regex: not after abc")
+	}
+}

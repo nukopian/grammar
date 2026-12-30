@@ -213,6 +213,12 @@ func TestUpgradingAdvice(t *testing.T) {
 			t.Errorf("lookbehind %d after %q: %t, want %t", i, c.text, got, c.matches)
 		}
 	}
+	unit := NewWordList("unit").Add("per").Add("per annum")
+	for src, matches := range map[string]bool{`@unit ' annum'`: true, `@unit: ' annum'`: false} { // the second as in v0.12.0
+		if got := MustCompile("grammar G { token TOP { <?after "+src+"> } }", unit).Subparse("per annum", Pos(9)).Defined(); got != matches {
+			t.Errorf("after %s: %t, want %t", src, got, matches)
+		}
+	}
 	// Given to a function, it needs nothing: this is here to compile.
 	given := func(f func(*scalar.SV) (string, error)) error { _, err := f(nil); return err }
 	if err := given(To[string]); err != ErrNoMatch {

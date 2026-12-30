@@ -412,9 +412,15 @@ differs there on purpose, and only by finding more: what it misses that Raku
 finds is in what a pattern calls, or is told to keep.
 
 What the pattern calls is as it is anywhere else. A `token` keeps its match, so
-with `token w { a+ }`, `<?after <w> ab>` isn't true after "aaab"; a word list
-takes its longest phrase that ends by the place. To have a piece written there
-keep its match too, end it with a `:`, as `a+:`, or start with `:r`.
+with `token w { a+ }`, `<?after <w> ab>` isn't true after "aaab". To have a piece
+written there keep its match too, end it with a `:`, as `a+:`, or start with
+`:r`.
+
+A word list written there, or a pattern list, finds any of its phrases or
+matches, not only the longest. With "per" and "per annum" in the list,
+`<?after @unit ' annum'>` is true after "per annum". Write `@unit:` for only the
+longest that ends by the place, which is what a list in a `token` that the
+pattern calls takes.
 
 A `Re` written there finds any way too. Elsewhere it has one match at a place,
 its first, so ``Re(`per|per annum`)`` never gets past "per". After "per annum",

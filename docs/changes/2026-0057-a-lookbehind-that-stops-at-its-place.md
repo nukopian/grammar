@@ -8,6 +8,7 @@ still look past it. D3 settled: a regex terminal stops too, unless it has
 assertions of its own. D4 settled: a lookbehind finds any way its pattern can
 end there, in a `token` too. D5 settled: a regex with assertions stops as well.
 D6 settled: a regex in a lookbehind finds any way it can match, not its first.
+D7 settled: so do a word list and a pattern list, not only their longest.
 
 **Origin:** roadmap 2026-0057
 
@@ -60,6 +61,11 @@ Claude's.
   that nobody would guess, and ``NotAfter(Re(`per|per annum`))`` let through what
   it was there to stop. He agreed to regexes being compiled for it as a grammar
   runs.
+- [x] **D7.** Should a word list or a pattern list keep to its longest match
+  there? No, on 2026-12-30, for D6's reason: with "per" and "per annum" in a
+  list, `<?after @unit ' annum'>` wasn't true after "per annum", though
+  `[ per | 'per annum' ] ' annum'` was. In a `token` that's called, a list still
+  keeps its longest.
 
 ## The plan
 
@@ -201,5 +207,36 @@ Built the same day, on the branch `experiment/2026-0057-re-any-way`, for D6.
   order, a regex and a literal under different `:i`, each way, a literal left
   unescaped, and a length one out. `TestLookbehindReBeside` and a pattern more now catch them.
   One more changes only the speed.
+- **What was left,** and was then taken up below: a word list and a pattern list
+  keep to their longest match.
+
+### Shorter phrases
+
+Built the same day, on the branch `experiment/2026-0057-lists-any-way`, for D7.
+
+- **Outcome:** `TestLookbehindFindsAnyWayList` checks lists with eight sets of
+  options, in six patterns and four kinds of grammar, against a list of each
+  phrase alone, with no lookbehind. `TestLookbehindFindsAnyWayPatterns` checks
+  pattern lists against regexp2. They agree everywhere.
+- **A fault in D6's change, found here before it was released:** an alternation
+  with a regex in it tried its branches as they were written. A `token` keeps the
+  first way it finds, so with `token t { <r> }` and `regex r { a | <re> }`, where
+  the regex is `ab`, `<?after <t> c>` stopped being true after "abc". D6's tests
+  had no token that called a regex. The branches now go in their usual order,
+  and those it leaves out come last.
+- **Measurements:** a lookbehind at every place of a text of about 4,300
+  characters, on an Apple M2. A word list, alone or with something after it,
+  takes what it did. Pattern lists take more: `<@p> \s` went from 107 ms to
+  136 ms, and `<@p> ** 1..3 % ' '` from 629 ms to 1,098 ms.
+- **A cost found by measuring:** every match of a pattern list, in a lookbehind
+  or not, made two more allocations at first, for a closure that only a
+  lookbehind uses. It has a method of its own now, and `BenchmarkFindPhrases` is
+  as it was.
+- **Compared with `develop` before it:** the same results for all 65,660 pairs of
+  a grammar and a text from the Raku cases, and for the tests of the three
+  programs that use grammar.
+- **Planted bugs:** of seven that change a result, the first tests missed three: a
+  phrase one character shorter, a branch left out for its list's longest phrase,
+  and a phrase that matches no text, which ran to `StepLimit`. Each has a test now.
 - **What's left:** a lookbehind still starts from every place it could, as
   above.
