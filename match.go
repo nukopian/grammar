@@ -242,10 +242,10 @@ func (m Match) Made() any {
 // at a capture builds all of it: to ask only whether one is there, use Get and
 // Defined.
 func (m Match) At(path string) *scalar.SV {
-	if m.m == nil {
-		return noMatch().At(path)
-	}
 	steps := pathSteps(path)
+	if m.m == nil {
+		return readOn(noMatch(), steps)
+	}
 	for i := 0; i < len(steps); i++ {
 		st := steps[i]
 		if st.Kind == scalar.StepIndex {

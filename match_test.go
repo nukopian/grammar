@@ -559,7 +559,14 @@ func TestKnownPathsKeepNoText(t *testing.T) {
 	n := MustCompile(`grammar G { token TOP { <a>+ }; token a { a } }`).ParseNative("aa")
 	text := "a[1].~ " + strings.Repeat("x", 1000)
 	path, _, _ := strings.Cut(text, " ")
+	kept := 0
 	knownPaths.Clear()
+	if (Match{}).At(path).Defined() { // no match reads through the same cache
+		t.Fatal("no match has a capture")
+	}
+	if knownPaths.Range(func(any, any) bool { kept++; return true }); kept != 1 {
+		t.Errorf("no match kept %d paths here, so scalar's cache has it", kept)
+	}
 	if got := n.At(path).Str(); got != "a" {
 		t.Fatalf("%q", got)
 	}
@@ -567,7 +574,7 @@ func TestKnownPathsKeepNoText(t *testing.T) {
 		at, start := uintptr(unsafe.Pointer(unsafe.StringData(s))), uintptr(unsafe.Pointer(unsafe.StringData(text)))
 		return s != "" && at >= start && at < start+uintptr(len(text))
 	}
-	kept := 0
+	kept = 0
 	knownPaths.Range(func(k, v any) bool {
 		kept++
 		if inText(k.(string)) {

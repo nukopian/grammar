@@ -217,6 +217,15 @@ func TestDeclaredNativeDiffers(t *testing.T) {
 	if got := tryNative(func() string { return n.Get("made").String() }); m.Get("made").String() != "top" || !strings.Contains(got, "use Made()") {
 		t.Errorf("made: %s and %s", m.Get("made"), got)
 	}
+	for _, path := range []string{"made", "n.~"} {
+		m, n := g.Parse("42", acts), g.Native().Parse("42", acts)
+		was := n.At(path).Str()
+		m.At(path).Set("mine")
+		n.At(path).Set("mine")
+		if m.At(path).Str() != "mine" || n.At(path).Str() != was {
+			t.Errorf("written to through At, %s is %s and %s", path, m.At(path), n.At(path))
+		}
+	}
 	if scalar.Value(m).Kind() != scalar.HashRef || scalar.Value(n).Kind() == scalar.HashRef || scalar.Value(n).Str() != "42" {
 		t.Errorf("in scalar data: %s and %s", scalar.Value(m).Dump(), scalar.Value(n).Dump())
 	}

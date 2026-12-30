@@ -3867,13 +3867,14 @@ the word when you know.
 
 When you add it to a grammar that's in use, let the compiler find what has to
 change: nearly everything that reads scalar data won't compile until you've
-changed it. `At`, `Defined`, `To` and `ToAll` go on as they are. These few
-compile too, and don't mean what they did, so look for them yourself:
+changed it. Reading with `At`, `Defined`, `To` and `ToAll` goes on as it is. These
+few compile too, and don't mean what they did, so look for them yourself:
 
 | Your code | With scalar data | With a native match |
 |---|---|---|
 | `fmt.Println(m)`, or `m.String()` | `HASH(0x…)` | the text it matched |
-| `m` written as JSON, or put in scalar data | everything in the match | the text it matched |
+| `m` written as JSON, or put in scalar data | everything in the match, and `null` as JSON for no match | the text it matched, and `""` for no match |
+| `m.At("made").Set("mine")`, or any other write through `At` | the match is changed | nothing happens to the match, as `At` gives a copy |
 | `m.Get("skill")`, for a capture that can match more than once | a list of them all, there even when it's empty | the first, or no match if there are none: `m.All("skill")` has them all |
 | What `FindAll` gives when it finds nothing | an array, never nil, and `[]` as JSON | nil, and `null` as JSON |
 | `m.Get("made")`, and `~`, `from` or `to` | the value | a panic, which names the method to use |
@@ -3881,7 +3882,8 @@ compile too, and don't mean what they did, so look for them yourself:
 
 `Caps(m)` and `Chunks(m)` become `m.Caps()` and `m.Chunks()`, and a function of
 your own that takes a match takes a `grammar.Match`. For code that's better left
-alone, `m.Scalar()` gives what `Parse` gave.
+alone, `m.Scalar()` gives what `Parse` gave, less anything that a [scalar
+action](REFERENCE.md#native-matches) wrote to the match it was given.
 
 You can still ask for the other kind, whichever way the grammar was declared.
 Each call has a form that says what it gives, ending in `Native` or in
