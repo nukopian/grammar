@@ -1985,6 +1985,9 @@ either: `ParseNative` and the others above, and `ParseScalar`,
   `EBNF`. `Compile` takes either, for another grammar to extend.
 - **`Native` goes last.** `Token`, `Regex`, `Proto`, `Does` and `Extend` give an
   ordinary grammar, whichever kind they're called on.
+- **It decides what the calls give,** and not what your functions are given. An
+  [action](#actions) or a [code assertion](#code-assertions) takes scalar data
+  or a `Match` by how it's written, and either kind works with either grammar.
 
 | Method | Gives | In scalar data |
 |---|---|---|
@@ -1992,7 +1995,7 @@ either: `ParseNative` and the others above, and `ParseScalar`,
 | `Match.Text`, `Match.String` | the text that matched | `m.At("~")` |
 | `Match.From`, `Match.To` | where it starts and ends, in characters | `m.At("from")`, `m.At("to")` |
 | `Match.At` | what a path ends at, as scalar data | `m.At("min.num.~")` |
-| `Match.TextOr` | the text, or a default if there's no match | `m.At("num.~").Or("none")` |
+| `Match.TextOr` | the text, or a default if there's no match; a match of no text gives `""`, not the default | `m.At("num.~").Or("none")` |
 | `Match.Get` | a capture, or the first, if it matched more than once | `m.At("num")` |
 | `Match.All` | every match of a capture | `m.At("num")`, as an array |
 | `Match.Caps` | the captures in the text's order | `grammar.Caps(m)` |

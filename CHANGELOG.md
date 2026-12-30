@@ -72,7 +72,8 @@ each form run on every release from v0.6.1. Older releases have none.
   they're for. Look for a bare `nil`, as in `To[Pay](nil)`, and for one that's
   kept without being called, as in `read := grammar.To[Pay]`. Write
   `To[Pay]((*scalar.SV)(nil))`, and `grammar.To[Pay, *scalar.SV]`, or
-  `ToAll[Pay, *scalar.AV]`. A call with a match needs nothing. One kept
+  `ToAll[Pay, *scalar.AV]`. A call with a match needs nothing, nor
+  does one given to a function, as in `apply(grammar.To[Pay])`. One kept
   in a variable whose type is written out compiles as it is, but staticcheck
   0.8.2 crashes on it, so write the whole of it there too.
 - **Behaves differently:** `Get` and `All` on a native match, given `"~"`,

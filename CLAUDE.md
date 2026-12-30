@@ -18,7 +18,9 @@ working hours, with Raku-style grammars and synonym word lists, in Go.
 It was built for job postings, where a language model extracts metadata
 well but at a cost for every posting, and much of what it extracts
 follows rules. Matches come back as scalar values, so `At`, `Or` and `To`
-work on them, and `To` hands them on to typed Go.
+work on them, and `To` hands them on to typed Go. A grammar declared with
+`Native()`, or a call such as `ParseNative`, gives native matches instead:
+plain Go values, sooner, which `At` and `To` read too.
 
 Prefer clear, forgiving APIs and good error messages over speed, unless a
 measurement shows a real cost.

@@ -194,6 +194,11 @@ func TestUpgradingAdvice(t *testing.T) {
 	}
 	kept := To[string, *scalar.SV]
 	keptAll := ToAll[string, *scalar.AV]
+	// Given to a function, it needs nothing: this is here to compile.
+	given := func(f func(*scalar.SV) (string, error)) error { _, err := f(nil); return err }
+	if err := given(To[string]); err != ErrNoMatch {
+		t.Errorf("To given to a function: %v", err)
+	}
 	if _, err := To[string]((*scalar.SV)(nil)); err != ErrNoMatch || kept == nil || keptAll == nil {
 		t.Errorf("To of no match: %v", err)
 	}

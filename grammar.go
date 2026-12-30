@@ -1,13 +1,15 @@
 // Package grammar brings Raku-style grammars to Go: named rules that call
 // each other, parse text into a tree of matches, and hand each match to an
 // action that turns it into a value. Matches come back as scalar values, so
-// At, Or and To work on them as on any other.
+// At, Or and To work on them as on any other, unless you ask for native ones,
+// which are plain Go values, and sooner: with ParseNative and the calls like
+// it, or from every call, by declaring the grammar with Native.
 //
 // Write a grammar in Raku syntax and Compile it, or build one in Go with
 // New, Token, Regex and this package's node functions. Both give the same
 // Grammar.
 //
-// A match is a hash of its captures, by name, with its own text under the
+// A scalar match is a hash of its captures, by name, with its own text under the
 // key "~", as Raku's ~$/ is the text of a match. So m.At("unit") is the
 // <unit> match, and m.At("unit.~") the text it matched.
 //

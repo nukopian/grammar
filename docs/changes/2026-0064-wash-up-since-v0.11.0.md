@@ -14,7 +14,7 @@ rehearsal, jdc-lab's whole output included, is left to the release.
 
 ## Findings
 
-None of these is in a release, but for F4 and F8.
+None of these is in a release, but for F4, F8 and F9.
 
 - **F1. The guide's list of what to look for was short.** It's what a reader
   goes by when declaring a grammar native, as the compiler says nothing. It had
@@ -52,7 +52,13 @@ None of these is in a release, but for F4 and F8.
 - **F7. staticcheck 0.8.2 crashed on a test,** which failed CI on d92c15f. **Got
   through because:** it wasn't run here before the commit. **Fixed in** 0c79bb2,
   by the session that wrote the test.
-- **F8. A query language takes up to 8 percent longer than in v0.10.2.** The
+- **F8. The package's introduction said that matches are scalar values,** and
+  nothing of native ones, as did CLAUDE.md. It's what pkg.go.dev shows first. In
+  v0.11.0 too. **Got through because:** the tests of the documents check names,
+  examples and links, and not what the prose says. Copilot found CLAUDE.md's.
+  **Fixed in** the commit after 6fd876d, where the reference also says that
+  `Native` doesn't decide what an action or an assertion is given.
+- **F9. A query language takes up to 8 percent longer than in v0.10.2.** The
   longest went from 216 to 232 µs, and from 2,221 to 2,298 allocations. It came
   with v0.11.0, and nothing since has added to it. **Got through because:** the
   last wash-up compared benchmarks for pay, and these are in a module of their
@@ -80,7 +86,8 @@ None of these is in a release, but for F4 and F8.
   and their native forms: the same.
 - **That `To` no longer compiles in more places than Upgrading says.**
   **Checked by:** passing `To[T]` to a function, to a generic one, returning it,
-  and keeping it in a variable with a type: all compile. **Not covered:** a named
+  and keeping it in a variable with a type: all compile. staticcheck crashes on
+  the last alone, as Upgrading says. `TestUpgradingAdvice` keeps the first. **Not covered:** a named
   type whose underlying type is `*scalar.SV`.
 
 ## Tried and reverted
@@ -112,8 +119,12 @@ None.
 - **Design:** reread. Every decision stands. "A match is the same whichever way
   it's read" is about captures, text and made values, so F4 doesn't break it.
 - **Reviewed by:** the session that wrote the native calls, 34eb138, where it
-  found the rest of F1, F2 and F4, and nothing wrong in the code. As it wrote
-  what's being fixed, a review by another is still to come.
+  found the rest of F1, F2 and F4, and nothing wrong in the code. Copilot read
+  the documents twice, from a copy, but not the source, and ran nothing: it
+  found half of F8, and asked for tests of traces at a limit, which
+  `TestNativeTraces` has, 194 of them on searches that match first. As the first
+  wrote what's being fixed, and the second didn't read it, a review by another is
+  still to come.
 
 ## Lessons
 
@@ -121,4 +132,4 @@ None.
   names, and what a name does is the part that differs.
 - **"Changes nothing" and "gives the same" are claims to test by writing,** and
   not only by reading: F1, F4 and F5 are all writes.
-- **Benchmarks in a module of their own are the ones that get left out** (F8).
+- **Benchmarks in a module of their own are the ones that get left out** (F9).
