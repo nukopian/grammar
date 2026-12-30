@@ -3,6 +3,7 @@ package grammar
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -689,33 +690,193 @@ func TestLookbehindTriesEveryBranch(t *testing.T) {
 	}
 }
 
-// A token called from a lookbehind keeps another branch than elsewhere where a
-// lookahead in one sees past the place, as the order is worked out from the text
-// up to there. v0.12.0 had it right. This holds what's known to be wrong, so that
-// it's not forgotten, and what's right: `||`, which the reference's gaps suggest.
-func TestLookbehindTokenOrderGap(t *testing.T) {
+// A token called from a lookbehind keeps the branch it does elsewhere, where a
+// lookahead in one sees past the place: what the lookahead sees counts for the
+// order, and what else is past the place doesn't.
+func TestLookbehindTokenKeepsItsBranch(t *testing.T) {
+	unit := NewWordList("unit").Add("hours").Add("hours a week")
 	for _, tt := range []struct {
-		body     string
-		ab, want bool // after "ab" of "abc": what it gives, and what it should
+		body, rules, text, want string
 	}{
-		{`a <?before bc> | ab`, true, false},
-		{`ab | a <?before bc>`, true, false},
-		{`a <?before bc> || ab`, false, false},
+		{`a <?before bc> | ab`, ``, "abc", "a"},
+		{`ab | a <?before bc>`, ``, "abc", "a"},
+		{`ab <?before c> | a`, ``, "abc", "ab"},
+		{`\d+ <?before '%'> | \d`, ``, "25%", "25"},
+		{`\d+ <?before ' hours'> | \d`, ``, "40 hours", "40"},
+		{`\d+ ' ' <?before @unit> | \d+`, ``, "40 hours a week", "40 "},
+		{`4 <?before 0 ' ' @unit> | 40`, ``, "40 hours a week", "4"},
+		{`40 | 4 <?before <rest>>`, `token rest { 0 ' ' <word> }; token word { h | ho }`, "40 hours", "4"},
+		{`40 | 4 <?rest>`, `token rest { 0 ' ' h }`, "40 hours", "4"},
+		{`40 | 4 <?before <e>>`, `proto token e {*}; token e:sym<h> { 0 ' h' }; token e:sym<m> { 0 ' m' }`, "40 hours", "4"},
+		{`40 | 4 <?before 0 <?before ' hours'> >`, ``, "40 hours", "4"},
+		{`40 | <four>`, `token four { 4 <?before '0 h' > }`, "40 hours", "4"},
+		{`40 | 4 <?before \N+ \n>`, ``, "40\r\nx", "4"},
+		{`40 | 4 <?before 0 \n x>`, ``, "40\r\nx", "4"},
+		{`:i ab | a <?before BC>`, ``, "abc", "a"},
+		// What follows a prefix that ends twice goes on from inside the lookahead.
+		{`<?before <?before \w > > \w \w | c`, ``, "cbb", "cb"},
+		{`[ <?before <?before \w > > | b ] \w \w | c`, ``, "cbb", "cb"},
+		{`ab | a <?before <@tail> >`, ``, "abc", "ab"}, // a pattern list has no prefix
 	} {
-		rules := `; token t { ` + tt.body + ` } }`
-		if got := MustCompile(`grammar G { token TOP { <t> }` + rules).Subparse("abc").At("t.~").Str(); got != "a" {
-			t.Errorf("%s: t keeps %q, want a", tt.body, got)
+		rules := `; token t { ` + tt.body + ` }; ` + tt.rules + ` }`
+		uses := []Use{unit, MustPatternList("tail", `bc`)}
+		whole := MustCompile(`grammar G { token TOP { <t> }`+rules, uses...)
+		behind := MustCompile(`grammar G { token TOP { <?after ^ <t>> }`+rules, uses...)
+		if got := whole.Subparse(tt.text).At("t.~").Str(); got != tt.want {
+			t.Errorf("%s in %q: t keeps %q, want %q", tt.body, tt.text, got, tt.want)
 		}
-		g := MustCompile(`grammar G { token TOP { <?after ^ <t>> }` + rules)
-		if !g.Subparse("abc", Pos(1)).Defined() {
-			t.Errorf("%s: no match after a", tt.body)
+		for _, tables := range []bool{true, false} {
+			prefixTables = tables
+			at := len([]rune(tt.want))
+			for range 2 { // again, from the tables
+				if !behind.Subparse(tt.text, Pos(at)).Defined() {
+					t.Errorf("%s in %q, tables %t: not after %q", tt.body, tt.text, tables, tt.want)
+				}
+				if tt.want == "a" || tt.want == "4" {
+					if behind.Subparse(tt.text, Pos(at+1)).Defined() {
+						t.Errorf("%s in %q, tables %t: after one more than %q", tt.body, tt.text, tables, tt.want)
+					}
+				}
+			}
 		}
-		switch got := g.Subparse("abc", Pos(2)).Defined(); {
-		case got != tt.ab && got == tt.want:
-			t.Errorf("%s: right after ab now: take it out of the reference's gaps, MAINTAINING and here", tt.body)
-		case got != tt.ab:
-			t.Errorf("%s after ab: %t, want %t", tt.body, got, tt.ab)
+		prefixTables = true
+	}
+}
+
+// What isn't in a lookahead counts only to the place, though one is beside it.
+func TestLookbehindTokenOrderStops(t *testing.T) {
+	unit := NewWordList("unit").Add("hours").Add("hours a week")
+	for _, tt := range []struct {
+		body, text string
+		at         int
+	}{
+		{`ab | a [ b c ]?`, "abc", 2},
+		{`ab | a [ b c ]? | x <?before y>`, "abc", 2},
+		{`ab | [ x <?before y> | a [ b c ]? ]`, "abc", 2},
+		{`ab | [ [ x <?before y> ]? a [ b c ]? ]`, "abc", 2},
+		{`ab | [ <?before <?before x > > y | a [ b c ]? ]`, "abc", 2},
+		{`<?before @unit> x | @unit`, "hours a week", 5},
+		{`@unit | <?before @unit> x`, "hours a week", 5},
+		{`@unit <?before ' a'> | <?before @unit> x`, "hours a week", 5},
+	} {
+		g := MustCompile(`grammar G { token TOP { <?after ^ <t>> }; token t { `+tt.body+` } }`, unit)
+		for _, tables := range []bool{true, false} {
+			prefixTables = tables
+			if !g.Subparse(tt.text, Pos(tt.at)).Defined() {
+				t.Errorf("%s at %d in %q, tables %t: no match", tt.body, tt.at, tt.text, tables)
+			}
 		}
+		prefixTables = true
+	}
+}
+
+// The branch a token keeps in a lookbehind, against a plain account of the rule:
+// the longest prefix, where a lookahead reads to the end of the text and all else
+// to the place, then the longest literal, then the first written.
+func TestLookbehindTokenOrderAtRandom(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(66, 16))
+	type branch struct {
+		lit    string // text it takes
+		class  int    // then so many of any letter
+		more   int    // then so many more, if there are
+		look   string // then a lookahead for this, unless it's empty
+		wild   int    // and for so many of any letter
+		listed bool   // the lookahead's text is a word list's
+	}
+	word := func(n int) string {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = "ab"[rnd.IntN(2)]
+		}
+		return string(b)
+	}
+	list := NewWordList("w").Add("a").Add("ab").Add("bba")
+	differ := 0
+	for n := range 4000 {
+		branches := make([]branch, 2+rnd.IntN(3))
+		var src []string
+		for i := range branches {
+			b := branch{lit: word(1 + rnd.IntN(2)), class: rnd.IntN(2)}
+			s := "'" + b.lit + "'" + strings.Repeat(` \w`, b.class)
+			if b.more = rnd.IntN(3); b.more > 0 {
+				s += " [" + strings.Repeat(` \w`, b.more) + " ]?"
+			}
+			if rnd.IntN(3) > 0 {
+				b.look, b.wild = word(rnd.IntN(3)), rnd.IntN(2)
+				b.listed = rnd.IntN(4) == 0
+				if b.look == "" && b.wild == 0 && !b.listed {
+					b.wild = 1
+				}
+				s += " <?before"
+				if b.listed {
+					b.look = ""
+					s += " @w"
+				} else if b.look != "" {
+					s += " '" + b.look + "'"
+				}
+				s += strings.Repeat(` \w`, b.wild) + " >"
+			}
+			branches[i], src = b, append(src, s)
+		}
+		text := word(3 + rnd.IntN(4))
+		body := strings.Join(src, " | ")
+		g := MustCompile(`grammar G { token TOP { <?after ^ <t>> }; token t { `+body+` } }`, list)
+		// looks is how far b's lookahead sees from at, or -1 if it's false.
+		looks := func(b branch, at int) int {
+			look, rest := b.look, text[at:]
+			if b.listed {
+				for _, p := range []string{"a", "ab", "bba"} {
+					if strings.HasPrefix(rest, p) {
+						look = p
+					}
+				}
+				if look == "" {
+					return -1
+				}
+			}
+			if len(rest) < len(look)+b.wild || !strings.HasPrefix(rest, look) {
+				return -1
+			}
+			return at + len(look) + b.wild
+		}
+		// keeps is where t ends with the text it takes stopping at stop, or -1.
+		keeps := func(stop int) int {
+			best, end, lits := -1, -1, -1
+			for _, b := range branches {
+				short := len(b.lit) + b.class
+				if short > stop || !strings.HasPrefix(text, b.lit) {
+					continue
+				}
+				// The prefix is the longest either way, and the match, in a
+				// token, is with more if there's room.
+				long, reach := short, looks(b, short)
+				if short+b.more <= stop {
+					long = short + b.more
+					reach = max(reach, looks(b, long))
+				}
+				if looks(b, long) < 0 {
+					continue
+				}
+				if reach > best || reach == best && len(b.lit) > lits {
+					best, end, lits = reach, long, len(b.lit)
+				}
+			}
+			return end
+		}
+		for at := range len(text) + 1 {
+			want := keeps(at) == at
+			prefixTables = n%2 == 0
+			if got := g.Subparse(text, Pos(at)).Defined(); got != want {
+				t.Fatalf("%s at %d in %q: %t, want %t", body, at, text, got, want)
+			}
+			if want {
+				differ++
+			}
+		}
+	}
+	prefixTables = true
+	if differ < 1000 {
+		t.Errorf("only %d matched", differ)
 	}
 }
 

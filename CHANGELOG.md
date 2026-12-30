@@ -84,12 +84,6 @@ each form run on every release from v0.6.1. Older releases have none.
   or after another that it wasn't. So the alternation can match where it didn't,
   or match more and leave what follows it with nothing. To choose the order, write
   `||`.
-- **Behaves differently:** a lookbehind that calls a `token` or a `rule` with a `|`
-  in it, where a branch has a lookahead that sees past the place. It can keep
-  another branch than the `token` does elsewhere, and be true where it was rightly
-  false: with `token t { a <?before bc> | ab }`, `<?after ^ <t>>` is now true after
-  the "ab" of "abc". Write `||`, with the branch you want first, which does the same
-  on either version.
 - **Slower:** a lookbehind that has any of those pieces and mostly fails, as it
   tries every way first. At every place in a posting, `<!after @h \s*>` took twice
   as long, `<?after '(' \w+ [ \s \w+ ]*>` four and a half times and the slowest

@@ -2,8 +2,8 @@
 
 **Status:** in progress
 
-**Decisions:** D1 open: release with a `token` in a lookbehind that can keep another
-branch, or mend it first.
+**Decisions:** D1 settled: mend the `token` in a lookbehind that kept another branch,
+before the release.
 
 **Origin:** a `TODO.md` task from grammar's own session, 2026-12-30 (grammar
 1d9c8596f5036a09b5ee277eebbf278ec8963427)
@@ -15,12 +15,12 @@ on it met elsewhere (F6).
 
 ## Decisions
 
-- [ ] **D1.** A `token` called from a lookbehind can keep another branch than it does
-  elsewhere, where a lookahead in one sees past the place (F16). v0.12.0 had it
-  right. Release v0.13.0 with it, or mend it first? Claude recommends releasing: only
-  made up cases show it, `||` avoids it, and it's now under Upgrading, in the gaps
-  and held by a test. Mending it changes how every `|` in a lookbehind is ordered,
-  which F6 got wrong twice, so it would need another round of reviews.
+- [x] **D1.** A `token` called from a lookbehind could keep another branch than it
+  does elsewhere, where a lookahead in one sees past the place (F16). Release
+  v0.13.0 with it, or mend it first? Mend it, with a fresh review, on 2026-12-30.
+  Claude had recommended releasing, as only made up cases seemed to show it. Asked
+  what that would cost, it tried ordinary ones, and `\d+ <?before '%'> | \d` went
+  wrong too.
 
 ## Findings
 
@@ -136,13 +136,17 @@ The second review, of 76f5ca1, found F6's last part, and:
 Copilot, reading this record and the CHANGELOG, asked what was to be done about the
 `token` under Left. It ran nothing.
 
-- **F16. A regression left on purpose wasn't under Upgrading, and no test held it.**
-  With `token t { a <?before bc> | ab }`, `<?after ^ <t>>` is true after the "ab" of
-  "abc", and was false in v0.12.0. Only MAINTAINING and this record said so.
-  **Got through because:** it was filed as a limit of the matcher, and nobody asked
-  whether a program could meet it. **Fixed:** it's under Upgrading and in the
-  reference's gaps, with `||` for it, and `TestLookbehindTokenOrderGap` fails when
-  it changes. Whether to release with it is D1.
+- **F16. A `token` called from a lookbehind could keep another branch than
+  elsewhere,** where a lookahead in one sees past the place. With
+  `token t { \d+ <?before '%'> | \d }`, `<?after ^ <t>>` was false after the "25" of
+  "25%", and with `token t { a <?before bc> | ab }` it was true after the "ab" of
+  "abc". v0.12.0 had both right. The order of the branches was worked out from the
+  text up to the place, lookaheads and all. **Got through because:** it was known,
+  and left on purpose as a limit that only made up cases met, which nobody had
+  checked. The patterns made up at random kept lookaheads out of such a `token`.
+  **Fixed** in `prefix.go`: what's in a lookahead reads to the end of the text, and
+  the rest to the place (`TestLookbehindTokenKeepsItsBranch`,
+  `TestLookbehindTokenOrderStops` and `TestLookbehindTokenOrderAtRandom`).
 
 ## Suspected and cleared
 
@@ -182,10 +186,6 @@ Copilot, reading this record and the CHANGELOG, asked what was to be done about 
   text, as F4 needs, so it reads far more: ``After(Re(`(?>[^.]+)\b`))`` and then a
   character, over 4,000 characters of prose, went from 2.5 seconds to past
   `StepLimit`. It was too slow to use before, and `[^.]` has no need of the `(?>…)`.
-
-- **A `token` called from a lookbehind can keep another branch than elsewhere,**
-  where a lookahead in one sees past the place. v0.12.0 had it right, and only made
-  up cases show it: MAINTAINING has one, and what it would take (F16, D1).
 - **A repeat of nothing that takes text can count for more than in Raku,** in every
   release tried: in the reference's [gaps](../REFERENCE.md#engineering).
 - **The Ideas,** 2026-0052, 2026-0056 and 2026-0065: Iain kept all three, on
@@ -221,6 +221,15 @@ Copilot, reading this record and the CHANGELOG, asked what was to be done about 
   11 texts. Of the 17,506 places where Rakudo answered, 17,456 are the same now,
   17,217 were at 76f5ca1 and 17,188 in v0.12.0. No place that v0.12.0 had right is
   wrong now, and none that matched stopped matching where Rakudo gave no answer.
+- **The branch a `token` keeps in a lookbehind, for F16:** 60,000 grammars made up
+  at random, of lookaheads, repeats, lists and calls in an alternation, on five texts
+  each. Where the `token` matched, 187,826 times, a lookbehind that calls it ought to
+  be true just after. It wasn't 130 times in v0.12.0, 1,468 at 640a9dc and 19 now. In
+  some of the 19 a repeat has less text to take before the place, as the reference
+  says. In others the prefix goes on from where it first ended, with no lookahead in
+  it, which is an accident of NQP's that Raku has too. Outside a lookbehind, 1,500
+  more grammars against Rakudo give the same as at 640a9dc at every place. The
+  benchmarks take the same time and steps, and ten bugs planted in the fix are caught.
 - **Dogfooding:** at 640a9dc, jdc-lab's pipeline over 29,597 ads gives what it does
   on v0.12.0, but for the names of its folders and its timings, and its tests pass.
   So do those of another program that uses grammar. Its longest took a fifth more
