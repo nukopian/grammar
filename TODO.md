@@ -75,8 +75,12 @@ hours. So don't wait:
 2. **Copilot's,** which Iain runs himself. Give him a precise question or two to
    put to it.
 
-**After it:** the release is a task of its own, on Iain's word. The CHANGELOG's
-Upgrading has lines that behave differently, so it's v0.13.0 and not v0.12.1.
+**After it, the release is v0.13.0,** a minor one and not v0.12.1, decided on
+2026-12-30. A lookbehind that let something through can now stop it, and the
+other way about, with nothing to tell a program's author: the CHANGELOG's
+Upgrading has several lines that open with **Behaves differently**. Before v1, a
+change like that bumps the minor version. The release is a task of its own, on
+Iain's word.
 
 **Done when:** the record is finished, its checks are green, and a review changes
 nothing. Delete this file in the commit that finishes it.
