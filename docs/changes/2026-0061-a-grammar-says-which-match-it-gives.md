@@ -227,6 +227,10 @@ one. `To` and `ToAll` take either kind of match.
   without being called, as `read := grammar.To[Pay]`, no longer compiles either, as
   Go can't tell which kind it's for. It's under Upgrading with the bare `nil`, and
   what to write instead is compiled by `TestUpgradingAdvice`.
+- **Found by CI:** staticcheck 0.8.2 crashes where `To[string]` is kept in a
+  variable whose type is written out, though Go compiles it. The test did that, so
+  it doesn't now, and Upgrading says to write the whole of it. staticcheck hadn't
+  been run here before the commit.
 - **What compiles for both and differs** is a table in the guide, and
   `TestDeclaredNativeDiffers` keeps the rows about printing, JSON and `Get` true. The
   row about `UnmarshalText` was known already, and `TestToNativeReadsText` has it.

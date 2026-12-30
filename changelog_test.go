@@ -194,8 +194,7 @@ func TestUpgradingAdvice(t *testing.T) {
 	}
 	kept := To[string, *scalar.SV]
 	keptAll := ToAll[string, *scalar.AV]
-	var typed func(*scalar.SV) (string, error) = To[string]
-	if _, err := To[string]((*scalar.SV)(nil)); err != ErrNoMatch || kept == nil || keptAll == nil || typed == nil {
+	if _, err := To[string]((*scalar.SV)(nil)); err != ErrNoMatch || kept == nil || keptAll == nil {
 		t.Errorf("To of no match: %v", err)
 	}
 	m := MustCompile("grammar G { token TOP { a+ } }").ParseNative("aa", Actions(map[string]func(Match) any{"TOP": func(m Match) any { return "made " + m.Text() }}))
