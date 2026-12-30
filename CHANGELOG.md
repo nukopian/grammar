@@ -48,6 +48,9 @@ each form run on every release from v0.6.1. Older releases have none.
   Raku: a repeat with a maximum, of something that a backreference or a lookahead
   comes partway through, had its branch left out unless the text had one. In
   every release since v0.9.0 (wash-up 2026-0066).
+- **`FromEBNF` writes a grammar that compiles where a link is repeated,** as in
+  `a ::= "b" [http://…]?`. It wrote `<!>?`, which can't be repeated (wash-up
+  2026-0066).
 - **A lookbehind with no longest length can take a sixth of the time,** as it's
   not tried where the character just before can't be its last.
 

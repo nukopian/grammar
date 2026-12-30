@@ -242,3 +242,19 @@ func TestFromEBNFCommentsEndWithTheLine(t *testing.T) {
 		}
 	}
 }
+
+// Something defined at a link is <!>, which can't be repeated but in brackets.
+func TestFromEBNFRepeatsALink(t *testing.T) {
+	for _, ebnf := range []string{`a ::= "b" [http://x]?`, `a ::= "b" [http://x]*`, `a ::= a [http://x] | "b"`} {
+		src, err := FromEBNF("G", ebnf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := Compile(src)
+		if err != nil {
+			t.Errorf("%s: %v", ebnf, err)
+		} else if !g.Parse("b").Defined() {
+			t.Errorf("%s: no b", ebnf)
+		}
+	}
+}

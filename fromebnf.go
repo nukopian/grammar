@@ -545,7 +545,7 @@ func (w *ebnfSource) write(n ebnfNode) (string, int) {
 		return s, level
 	case ebnfLink:
 		w.note("Yours to write, as it matches nothing: it's defined at %s.", string(n))
-		return "<!>", single
+		return "<!>", joined // in brackets, it can be repeated
 	}
 	panic(fmt.Sprintf("grammar: no such EBNF: %T", n))
 }
