@@ -66,7 +66,9 @@ v0.11.0.
   second found. Now `quant`, in `prefix.go`, is Raku's own, read from NQP's
   `NFA.nqp`, with cases in `rakuCases`. Where a repeat's item ends with a `{}` or a
   lookahead, Rakudo can stop with "Invalid to edge 0 in NFA statelist", and there
-  the branch is tried last (`TestPrefixPastRepeat`).
+  the branch is tried last (`TestPrefixPastRepeat`). The third review found that it
+  wasn't in a `rule`, as in `[ x | [ about ] ** 0..2 \d+ ]` on "5", which no release
+  since v0.9.0 matches, and gave the condition that mends it.
 - **F7. The CHANGELOG said that a lookbehind takes "about a tenth" longer,** for a
   list and then spaces, and gave a large figure only for a `Re`. Lookbehinds with
   neither take up to ten times what they did (Checks has them). **Got through
@@ -117,7 +119,7 @@ The second review, of 76f5ca1, found F6's last part, and:
 
 - **F15. `$<a>=[<alpha>]` ended a branch's prefix,** as `$<a>=<alpha>` does in Raku
   and it doesn't, so that `[ $<a>=[<alpha>] 1 {} | \w ]` took the second branch of
-  "a1". Since v0.8.0 at the latest. **Got through because:** the two capture the
+  "a1". Since v0.9.0. **Got through because:** the two capture the
   same, so they were read into the same node. **Fixed** with `boxed`, in `node.go`
   (`AltBox` in `rakuCases`).
 
@@ -205,7 +207,7 @@ The second review, of 76f5ca1, found F6's last part, and:
   among them: a difference from Raku that isn't in the table is a bug. `prefix.go`
   now depends on `params.go`, to know a variable. No exception to a rule went.
 - **Reviewed by:** a session of Claude's that wrote none of it, in a copy, up to
-  e6e2fda, and then up to 76f5ca1. F11 to F15 and what was wrong with F6's fixes are
+  e6e2fda, then up to 76f5ca1, and then up to 436fdb5. F11 to F15 and what was wrong with F6's fixes are
   its findings. What it made up at random, 480,000 lookbehinds at 7.4 million places,
   found nothing else.
 

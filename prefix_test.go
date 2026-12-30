@@ -304,6 +304,10 @@ func TestPrefixPastRepeat(t *testing.T) {
 	if !g.Parse("12 per").Defined() {
 		t.Error("a repeat of at least one doesn't match 12 per")
 	}
+	// In a rule, each space ends the prefix, so it's ended before the last.
+	if g := MustCompile(`grammar G { rule TOP { [ x | [ about ] ** 0..2 \d+ ] } }`); !g.Parse("5").Defined() {
+		t.Error("a rule with a repeat first doesn't match 5")
+	}
 }
 
 // Goroutines that share a grammar put its branches in the same order as one

@@ -387,7 +387,7 @@ func (p *prefixer) quant(q *Quant, ci bool, from, to int) int {
 			if q.sep != nil && count > 0 {
 				from = sep(from, -1)
 			}
-			if from = item(from, state); from <= 0 && before > 0 && state > 0 {
+			if from = item(from, state); from != state && before > 0 && state > 0 {
 				// The prefix ends in the item, and with it what comes after
 				// the repeat, though the item can be left out. Rakudo can stop
 				// with an error there.
