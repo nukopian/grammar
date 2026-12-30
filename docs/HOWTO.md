@@ -3876,6 +3876,8 @@ few compile too, and don't mean what they did, so look for them yourself:
 | `m` written as JSON, or put in scalar data | everything in the match, and `null` as JSON for no match | the text it matched, and `""` for no match |
 | `m.At("made").Set("mine")`, or any other write through `At` | the match is changed | nothing happens to the match, as `At` gives a copy |
 | `m.Get("skill")`, for a capture that can match more than once | a list of them all, there even when it's empty | the first, or no match if there are none: `m.All("skill")` has them all |
+| `At`, `To` or `ToAll`, where a scalar action writes to the match it's given, as in `m.HV().Set("k", v)` | what it wrote is there | it isn't: return the value from the action instead |
+| `fmt.Println` of what `FindAll` or `Split` gives | everything in each match, and the pieces in quotes | the text of each match, and the pieces as they are |
 | What `FindAll` gives when it finds nothing | an array, never nil, and `[]` as JSON | nil, and `null` as JSON |
 | `m.Get("made")`, and `~`, `from` or `to` | the value | a panic, which names the method to use |
 | `To` into a type with an `UnmarshalText` method, from a capture that has captures | an error | the type, read from the capture's text |
@@ -7948,8 +7950,8 @@ pay, with grammar's match native:
 As written above, Participle takes 1.5 to 1.8 times as long as grammar, and
 over half of its time goes on trying a regex for each kind of token. With the
 generated lexer the two are level on the shortest query, and Participle is ahead
-on the rest: grammar takes 7 percent longer on the second, and 21 percent on the
-longest. grammar allocates about half as often as either.
+on the rest: grammar takes about 8 percent longer on the second, and a little
+over a fifth longer on the longest. It allocates about half as often as either.
 
 The generated lexer isn't free. Its command isn't in Participle's tagged
 releases, so it was built here from v2.1.4's commit,

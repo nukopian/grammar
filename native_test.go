@@ -233,6 +233,15 @@ func TestDeclaredNativeDiffers(t *testing.T) {
 	if none == nil || nothing != nil || js(none) != "[]" || js(nothing) != "null" || js(g.Parse("-")) != "null" || js(g.Native().Parse("-")) != `""` {
 		t.Errorf("nothing found: %s and %s, and no match %s and %s", js(none), js(nothing), js(g.Parse("-")), js(g.Native().Parse("-")))
 	}
+	if searched := MustCompile(`grammar S { token TOP { \d+ x } }`).FindAllNative("42 xx"); searched != nil {
+		t.Errorf("nothing found by a search that ran: %#v, and not nil", searched) // "-" is turned down before one
+	}
+	if all, native := fmt.Sprint(g.FindAll("4 2")), fmt.Sprint(g.Native().FindAll("4 2")); !strings.Contains(all, "from =>") || native != "[4 2]" {
+		t.Errorf("FindAll printed: %s and %s", all, native)
+	}
+	if pieces, native := fmt.Sprint(g.Split("a4b")), fmt.Sprint(g.Native().Split("a4b")); !strings.Contains(pieces, `"a"`) || native != "[a 4 b]" {
+		t.Errorf("Split printed: %s and %s", pieces, native)
+	}
 	many := MustCompile(`grammar M { token TOP { x <n>* % ',' }; token n { \d+ } }`)
 	for text, want := range map[string]struct {
 		count int

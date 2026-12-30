@@ -551,6 +551,9 @@ func TestKnownPathsBounded(t *testing.T) {
 	if kept == 0 || kept > maxKnownPaths+4 {
 		t.Errorf("%d paths are kept", kept)
 	}
+	if n := knownCount.Load(); n > maxKnownPaths+4 { // or each new path would empty it again
+		t.Errorf("the count is %d, with %d paths kept", n, kept)
+	}
 }
 
 // A path that's kept is a copy, so that one cut from a long text doesn't keep
@@ -688,6 +691,18 @@ func TestWritingToAMatch(t *testing.T) {
 	}
 	if m.At("a.extra").Str() != "x" || n.At("a.extra").Defined() || n.Scalar().At("a.extra").Defined() {
 		t.Errorf("what an action wrote: %s, and native %s", m.At("a.extra").Dump(), n.At("a.extra").Dump())
+	}
+	type wrote struct {
+		A struct {
+			Extra string `json:"extra"`
+		} `json:"a"`
+	}
+	only := Actions(map[string]func(*scalar.SV) any{"a": func(m *scalar.SV) any { m.HV().Set("extra", "x"); return nil }})
+	inner := MustCompile(`grammar I { token TOP { <a> }; token a { <b> }; token b { \w } }`)
+	fromScalar, err := To[wrote](inner.Parse("q", only))
+	fromNative, err2 := To[wrote](inner.ParseNative("q", only))
+	if err != nil || err2 != nil || fromScalar.A.Extra != "x" || fromNative.A.Extra != "" {
+		t.Errorf("To of what an action wrote: %v, %v, and native %v, %v", fromScalar, err, fromNative, err2)
 	}
 	for _, shared := range []bool{false, true} { // whether autovivification is off already
 		kept := scalar.Hash("k", "v")

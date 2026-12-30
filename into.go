@@ -23,7 +23,8 @@ import (
 //
 // It reduces a match that's scalar data with Values, and converts it with
 // scalar.To. It fills a T from a native match, a Match, as ToNative does, which
-// comes to the same, sooner.
+// comes to the same, sooner, but for what a scalar action wrote to the match it
+// was given, as Actions says.
 //
 // It returns ErrNoMatch if there's no match, so a failed parse isn't mistaken
 // for an empty T; otherwise its errors are scalar.To's.
@@ -63,7 +64,8 @@ func ToAll[T any, M *scalar.AV | []Match](matches M) ([]T, error) {
 //
 // Each match, at every level, gives its made value, or else its captures,
 // or else its text, as Values says, and they convert as scalar.To converts
-// them, so ToNative gives what To gives. It does one thing more: a type
+// them, so ToNative gives what To gives, less anything a scalar action wrote to
+// the match it was given, as Actions says. It does one thing more: a type
 // with an UnmarshalText method is given the match's text even where the
 // match has captures, so an Amount that reads "£45k" needs no action. And a
 // Match field keeps the capture itself, for the parts to be read later.

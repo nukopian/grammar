@@ -2019,8 +2019,9 @@ either: `ParseNative` and the others above, and `ParseScalar`,
   takes 40. Parsing pay and reading four pieces by path takes 2.4 µs, against
   5.5 µs with `Parse` (`BenchmarkMatchAt`, 2026-12-29).
 - **What a scalar action writes to the match it's given** is in what `Parse`
-  gives, and not in a native match, read by `At` or built by `Scalar`. Return a
-  value from the action instead, as `made` is the same in both.
+  gives, and not in a native match, whether `At`, `To` or `ToNative` reads it or
+  `Scalar` builds it. Return a value from the action instead, as `made` is the
+  same in both.
 - **`Get` and `All` panic for `~`, `from`, `to` and `made`,** as no capture can
   be called any of them. The message names the method to use.
 - **`Made` is an `any`,** holding what the action returned, untouched. In
@@ -2038,8 +2039,9 @@ native matches what [`To` and
 `ToAll`](#into-go-structs-to-toall-and-values) do for scalar ones, with the
 same results and the same errors, in about an eighth of the time
 (`BenchmarkToNative`, 2026-12-28). The guide's [Structs,
-sooner](HOWTO.md#structs-sooner) has both. They differ in one way, for a type with
-an `UnmarshalText` method, where the match has captures and no made value:
+sooner](HOWTO.md#structs-sooner) has both. They differ in two ways. One is what a
+scalar action wrote to its match, as above. The other is a type with an
+`UnmarshalText` method, where the match has captures and no made value:
 `To` gives an error, and `ToNative` gives the type the match's text. A type
 that has `UnmarshalJSON` too, as `time.Time` has, is tried with the captures
 as JSON first, as `To` does, and with the text if it refuses those. A
