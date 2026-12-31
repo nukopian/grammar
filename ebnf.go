@@ -33,7 +33,33 @@ import (
 //
 // Raku has nothing like it.
 func (g *Grammar) EBNF() string {
-	p := &ebnf{g: g, names: map[string]string{}, taken: map[string]bool{}}
+	p := g.ebnf(false)
+	width := 0
+	for _, l := range p.lines {
+		if n := utf8.RuneCountInString(l[0]); n <= 20 {
+			width = max(width, n)
+		}
+	}
+	var b strings.Builder
+	what := "grammar "
+	if g.role {
+		what = "role "
+	}
+	fmt.Fprintf(&b, "/* %s: which texts may match, but not which way is tried first */\n", comment(what+g.name))
+	for _, l := range p.lines {
+		line := strings.TrimRight(fmt.Sprintf("%-*s ::= %s", width, l[0], l[1]), " ")
+		if utf8.RuneCountInString(line) > ebnfWidth {
+			line = fold(line, strings.Repeat(" ", max(width, utf8.RuneCountInString(l[0]))+3))
+		}
+		b.WriteString(line + "\n")
+	}
+	return b.String()
+}
+
+// ebnf writes the grammar's rules, in order, as EBNF and a diagram have them.
+// For a diagram, the comments that are parts of the grammar are marked.
+func (g *Grammar) ebnf(diagram bool) *ebnf {
+	p := &ebnf{g: g, names: map[string]string{}, taken: map[string]bool{}, diagram: diagram}
 	var rules []*rule
 	for _, name := range g.ruleNames() {
 		rules = append(rules, g.lookup(name))
@@ -55,27 +81,7 @@ func (g *Grammar) EBNF() string {
 		}
 	}
 	p.lines = append(p.lines, p.classes...)
-
-	width := 0
-	for _, l := range p.lines {
-		if n := utf8.RuneCountInString(l[0]); n <= 20 {
-			width = max(width, n)
-		}
-	}
-	var b strings.Builder
-	what := "grammar "
-	if g.role {
-		what = "role "
-	}
-	fmt.Fprintf(&b, "/* %s: which texts may match, but not which way is tried first */\n", comment(what+g.name))
-	for _, l := range p.lines {
-		line := strings.TrimRight(fmt.Sprintf("%-*s ::= %s", width, l[0], l[1]), " ")
-		if utf8.RuneCountInString(line) > ebnfWidth {
-			line = fold(line, strings.Repeat(" ", max(width, utf8.RuneCountInString(l[0]))+3))
-		}
-		b.WriteString(line + "\n")
-	}
-	return b.String()
+	return p
 }
 
 // fold breaks a line before any | outside brackets that would take it past
@@ -147,6 +153,7 @@ type ebnf struct {
 	classes [][2]string // the same for character classes, which come last
 	spaces  bool        // the rule being written calls <.ws>
 	ci      bool        // under :i
+	diagram bool        // written to be drawn: see part
 }
 
 type production struct {
@@ -284,6 +291,18 @@ func comment(s string) string {
 
 func note(s string) string { return "/* " + comment(s) + " */" }
 
+// partMark starts a comment that part wrote for a diagram, in place of a space.
+const partMark = '\x01'
+
+// part is a comment that's a part of the grammar which EBNF can't say, as
+// <!before \d>, and not one that explains. A diagram has it on its track.
+func (p *ebnf) part(s string) string {
+	if p.diagram {
+		return "/*" + string(partMark) + comment(s) + " */"
+	}
+	return note(s)
+}
+
 // write is n in EBNF, and how tightly it holds together.
 func (p *ebnf) write(n Node) (string, int) {
 	switch n := n.(type) {
@@ -319,7 +338,7 @@ func (p *ebnf) write(n Node) (string, int) {
 			s = brackets(s)
 		}
 		for _, c := range n[1:] {
-			s = join(s, note("& "+rakuAtom(c)))
+			s = join(s, p.part("& "+rakuAtom(c)))
 		}
 		return s, joined
 	case *Quant:
@@ -341,11 +360,11 @@ func (p *ebnf) write(n Node) (string, int) {
 		if !*n.ci {
 			adverb = ":!i"
 		}
-		return join(note(adverb), s), joined
+		return join(p.part(adverb), s), joined
 	}
 	// An anchor, a lookaround, a backreference, a variable, a code assertion
 	// or a regex.
-	return note(rakuText(n)), joined
+	return p.part(rakuText(n)), joined
 }
 
 // sequence writes nodes one after another.
@@ -388,7 +407,7 @@ func (p *ebnf) called(n *call) (string, int) {
 	}
 	name := p.use(n.name)
 	if len(n.args) > 0 {
-		return name + " " + note(argText(n.args)), joined
+		return name + " " + p.part(argText(n.args)), joined
 	}
 	return name, single
 }
@@ -408,14 +427,14 @@ func (p *ebnf) repeat(n *Quant) (string, int) {
 		if level != single {
 			sep = brackets(sep)
 		}
-		return sep + "* " + note(rakuCount(n)), joined
+		return sep + "* " + p.part(rakuCount(n)), joined
 	}
 	if level != single {
 		item = brackets(item)
 	}
-	count := note(rakuCount(n))
+	count := p.part(rakuCount(n))
 	if n.max == 0 {
-		return note(rakuText(n)), joined
+		return p.part(rakuText(n)), joined
 	}
 	if n.sep != nil && (n.max != 1 || n.trailing) {
 		sep, level := p.write(n.sep)
