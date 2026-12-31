@@ -1,16 +1,18 @@
 # 2026-0068. Wash-up since v0.13.0
 
-**Status:** in progress
+**Status:** shipped in v0.13.1
 
 **Scope:** `v0.13.0..b517b5b`, whose only code is 2026-0067's phrase table.
 
 **Started:** 2026-12-31, from b517b5b6e7f93d177ea970d6328f4de22c1906fb
 
+**Finished:** 2026-12-31
+
 ## Findings
 
 None is in a release. No search was found to give another result: they're what was
 written about the table, and what the tests didn't hold. F1 to F5 are from the review of
-the documents, and F6 to F8 from that of the code, which met F1, F3 and F5 as well.
+the documents, and F6 to F9 from that of the code, which met F1, F3 and F5 as well.
 
 - **F1. The CHANGELOG said that a first search is 5 to 12 percent slower, and it can be
   half as long again.** With 40 job titles it went from 26 to 38 µs. **Got through
@@ -34,8 +36,9 @@ the documents, and F6 to F8 from that of the code, which met F1, F3 and F5 as we
   because:** the size was measured for jdc-lab's, and kept to the record. **Fixed** in
   the CHANGELOG.
 - **F6. The CHANGELOG said that it takes the same time however many phrases there are.**
-  Past about 330 different words the table would be too large, so there's none, and a
-  search takes about ten times as long as with 300. That's what it took in v0.13.0.
+  Past about 300 different words, or more if they're short, the table would be too
+  large, so there's none, and a search takes about ten times as long as with 300.
+  That's what it took in v0.13.0.
   **Got through because:** the 400 phrases that were measured were alike. **Fixed** in
   the CHANGELOG and MAINTAINING.
 - **F7. No test would have noticed if "Z" were left out of the letters that have a
@@ -45,6 +48,9 @@ the documents, and F6 to F8 from that of the code, which met F1, F3 and F5 as we
 - **F8. No test would have noticed if lists of a few hundred words had lost their
   table,** and the speed with it. **Fixed** with `TestPhraseTableForManyWords`, which
   fails with the limit cut to 4,096 entries.
+- **F9. Nothing said that a search can take twice as long where the case of some phrases
+  matters and of others doesn't,** as the text may be gone through twice: 280 to 611 µs
+  at worst, in 160 KB. From the review of the code. **Fixed** in the CHANGELOG.
 
 ## Suspected and cleared
 
@@ -94,7 +100,8 @@ the documents, and F6 to F8 from that of the code, which met F1, F3 and F5 as we
 - **Design:** [DESIGN.md](../DESIGN.md) reread. Every decision still stands, and it has
   the new switch.
 - **Reviewed by:** two sessions of Claude's that wrote none of it, in copies, both at
-  b517b5b: one the code and one the documents.
+  b517b5b: one the code and one the documents. The second then reviewed the fixes, at
+  5fe1d5f, and found four things in their wording, which are put right.
 
 ## Lessons
 

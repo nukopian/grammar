@@ -1,6 +1,6 @@
 # 2026-0067. Turn away a line without its phrases sooner
 
-**Status:** unreleased
+**Status:** shipped in v0.13.1
 
 **Decisions:** D1 settled: look for every phrase at once, with a table. D2 settled: the
 limit of 512 phrases stays. D3 settled: it's done now.
@@ -163,10 +163,10 @@ computer isn't the same every day.
   5. v0.12.0 accounts for most of it, so most of it is the day too.
 - **v0.13.0 is a little slower than v0.12.0,** by 1 to 3 percent on about half of these,
   the most on `BenchmarkFindProse`. The wash-up before it said that they took what they
-  did. It's small, but it goes one way. 2026-0068 has why.
+  did. It's small, but it goes one way. 2026-0068 has most of why.
 - **v0.13.0's own gain stands:** a lookbehind without a limit takes a sixth of the time.
 - **Against Participle nothing changes hands.** Both moved by 3 percent or less.
 
 **What's left:** the limit of 512 phrases, which D2 leaves to be measured, with the
-table's own, which about 330 different words reach (2026-0068); and where the
+table's own, which about 300 different words can reach (2026-0068); and where the
 30 to 50 ns a line outside the check go.

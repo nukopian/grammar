@@ -25,13 +25,19 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.13.1 (2026-12-31)
+
+A text that holds none of the phrases a match needs is turned away sooner
+
 - **A text that can't hold a match is turned away sooner,** where a match needs one
   of several phrases, as a word list's does. All of them are looked for at once, so it
   takes about the same time for 4 phrases as for 300. jdc-lab's sieve, which has 46 such
   sets of phrases for the lines of job postings, takes 8 percent less time. Each rule
   that's searched for keeps a table for it, of about 1 KB for 4 phrases and 11 for 40,
-  and never more than 128. Phrases that would need a larger one, as more than about 330
-  different words do, are looked for one at a time, as before (roadmap 2026-0067;
+  and never more than 128. Phrases that would need a larger one, as those of more than about
+  300 different words can, are looked for one at a time, as before (roadmap 2026-0067;
   [record](docs/changes/2026-0067-turn-away-a-line-sooner.md)).
 
 ### Upgrading
@@ -42,9 +48,9 @@ each form run on every release from v0.6.1. Older releases have none.
   back. Compiling any grammar, or changing any list, has it made again. So compile
   your grammars before you search, and add all you have to a list at once.
 - **Slower:** a search of a long text that needs one of a few phrases, five or fewer,
-  and hasn't got it, by up to about 70 percent: 7.7 µs for 5.2 in 4,000 characters, for
-  `:i 'visa'`. In a line it's up to about 30 ns. It can be twice as long if the case of
-  some of them matters and of others doesn't.
+  and hasn't got it, by up to about 70 percent. For `:i 'visa'` in 4,000 characters it's
+  half as long again, 7.7 µs for 5.2, and in a line it's up to about 30 ns. It can be
+  twice as long if the case of some of them matters and of others doesn't.
 
 ## v0.13.0 (2026-12-31)
 

@@ -325,10 +325,10 @@ once, in one pass over the text, with a table (`phraseTable`): each of its
 rows stands for how much of a phrase has been read so far, and gives the row
 to go to for each kind of character, so a character costs two look-ups,
 however many phrases there are. A table is about 1 KB for 4 phrases and 11 for 40,
-and making it is up to half of what a rule's first search takes. This is Aho and Corasick's method. Where some phrases are
+and making it can have a rule's first search take half as long again. This is Aho and Corasick's method. Where some phrases are
 to be found in one case only and others in any, the table finds each in any
 case, and each is then looked for by itself (`rejectsEach`), as all were
-before, and as they are if the table would have over 65,535 entries, as one for more than about 330 different words would. It took
+before, and as they are if the table would have over 65,535 entries, as one for more than about 300 different words can. It took
 8 percent off jdc-lab's sieve (roadmap 2026-0067; the
 [record](changes/2026-0067-turn-away-a-line-sooner.md) has where it's
 slower). `TestPhraseTableAtRandom` checks the table against the loop,
