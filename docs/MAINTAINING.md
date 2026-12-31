@@ -524,7 +524,8 @@ than through the grammar and its parents at every call; so searching
 many short texts, as jdc-lab does line by line, sets them up once. These
 are behind `fastPaths` too, and take the same steps;
 `TestStatesShared` searches one grammar from several goroutines at once,
-some stopped by `StepLimit`, and CI runs it with the race detector.
+some stopped by `StepLimit`, and CI runs it with the race detector on
+every push.
 [Roadmap 2026-0025's record](changes/2026-0025-a-faster-matcher.md) has
 each change's numbers, and what was tried and reverted. scalar v0.6.4 then
 made a match's hash values in one allocation, which took a pay parse
@@ -605,8 +606,13 @@ patch (v0.1.2 to v0.1.3). Claude asks before tagging.
    if [ -e TODO.md ]; then cat TODO.md; else echo "no TODO.md"; fi
    grep nukopian/scalar go.mod
    GOWORK=off go test ./...
+   GOWORK=off scripts/race.sh all
    gitleaks git --redact --no-banner .
    ```
+
+   `scripts/race.sh all` runs every test with the race detector, which CI
+   doesn't do on a push: see [The race detector](#the-race-detector). It
+   takes about 11 minutes on an Apple M2, so start it early.
 
    If `TODO.md` is there, its tasks come first: do them, or move a
    feature word for word into ROADMAP.md, or a decision awaiting Iain
@@ -789,6 +795,30 @@ patch (v0.1.2 to v0.1.3). Claude asks before tagging.
   `raku --version` says 2025.11. In CI, the Rakudo step downloads that
   release and checks its SHA-256; if rakudo.org moves it, the step fails
   rather than testing against something else.
+
+## The race detector
+
+Go's race detector finds goroutines that use the same memory at once without
+taking turns. It makes the tests take several times as long, and it can only find
+something in a test that starts a goroutine. So it runs in two ways:
+
+- **On every push,** for the tests that start goroutines. `scripts/race.sh` names
+  them, and takes a few seconds. `TestRaceScript` reads the tests' source, and fails if
+  one that starts a goroutine isn't named there.
+- **Every Monday on `main`,** for every test, in `race.yml`, and before each release, on
+  `develop`. This is what would find a race in code that nobody expected to be used from
+  several goroutines. A failed run means that there is one: fix it on `develop`, as for
+  any bug, and add a test that starts goroutines and fails without the fix.
+
+To run every test with it in CI, instead of on your own computer:
+
+```
+gh workflow run race.yml --ref develop -R nukopian/grammar
+```
+
+GitHub only starts a workflow by hand once it's on `main`, so this works from the first
+release after v0.13.2. GitHub also turns off scheduled workflows after 60 days without
+activity, as the next section says.
 
 ## Security checks
 

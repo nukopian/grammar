@@ -95,9 +95,14 @@ make it honest for everyone else.
   names the Go that made it.
 - Run `gofmt -l .`, `go vet ./...` and `go test ./...` before every
   commit. CI (`.github/workflows/test.yml`) runs the same on every push:
-  on Linux with the race detector, Rakudo, govulncheck and staticcheck,
-  failing unless the Raku tests ran; on macOS and Windows with `-short`;
-  and 30 seconds of each fuzz target.
+  on Linux with Rakudo, govulncheck and staticcheck, failing unless the
+  Raku tests ran; on macOS and Windows with `-short`; and 30 seconds of
+  each fuzz target.
+- The race detector runs on a push only for the tests that start
+  goroutines, which `scripts/race.sh` names, and `TestRaceScript` fails if
+  one is missing. `scripts/race.sh all` runs every test with it, as
+  `.github/workflows/race.yml` does every Monday, and it's a step of each
+  release. Run it too after changing what searches share, such as a cache.
 - govulncheck also runs every Monday on `main`
   (`.github/workflows/vuln.yml`), so a vulnerability published after a
   release is found, and GitHub's Dependabot alerts, secret scanning and

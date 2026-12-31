@@ -1,0 +1,20 @@
+name: Rakudo
+description: Puts Rakudo, which runs Raku, on the PATH of a Linux job.
+
+# Ubuntu's own package is years old, so this is Rakudo's prebuilt release of the
+# version the tests are written against, checked against its published SHA-256
+# before it's used.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RAKUDO: rakudo-moar-2025.11-01-linux-x86_64-gcc
+        SHA256: 86e71268ead9032f98b736ad51834f55ab290db70cea531baae1daafbc5869e9
+      run: |
+        curl -sSfL -o "$RUNNER_TEMP/$RAKUDO.tar.gz" "https://rakudo.org/dl/rakudo/$RAKUDO.tar.gz"
+        echo "$SHA256  $RUNNER_TEMP/$RAKUDO.tar.gz" | sha256sum -c -
+        tar -xzf "$RUNNER_TEMP/$RAKUDO.tar.gz" -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/$RAKUDO/bin" >> "$GITHUB_PATH"
+    - shell: bash
+      run: raku --version

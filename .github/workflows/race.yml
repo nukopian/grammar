@@ -1,0 +1,36 @@
+name: race
+
+# Every test with the race detector, which finds goroutines that use the same
+# memory at once without taking turns. It takes 12 to 18 minutes, so a push runs
+# only the tests that start goroutines with it (test.yml), and this looks for a
+# race where nobody expected one: every Monday on main, the latest release, and
+# before each release on develop. Run it by hand with
+# `gh workflow run race.yml --ref develop`.
+on:
+  schedule:
+    - cron: '37 6 * * 1' # Mondays, 06:37 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local # test the Go asked for, not a newer one it fetches
+
+jobs:
+  race:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false # one's failure says nothing of the other
+      matrix:
+        # The oldest Go that go.mod allows, and the newest.
+        go: ['1.25', 'stable']
+    name: race (Go ${{ matrix.go }})
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+      - run: go version
+      - uses: ./.github/actions/rakudo
+      - run: scripts/race.sh all

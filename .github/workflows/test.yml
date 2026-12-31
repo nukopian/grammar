@@ -28,20 +28,8 @@ jobs:
           go-version: ${{ matrix.go }}
       - run: go version
 
-      # The differential tests run the same cases through Rakudo and
-      # compare. Ubuntu's own package is years old, so this is Rakudo's
-      # prebuilt release of the version the tests are written against,
-      # checked against its published SHA-256 before it's used.
-      - name: Rakudo
-        env:
-          RAKUDO: rakudo-moar-2025.11-01-linux-x86_64-gcc
-          SHA256: 86e71268ead9032f98b736ad51834f55ab290db70cea531baae1daafbc5869e9
-        run: |
-          curl -sSfL -o "$RUNNER_TEMP/$RAKUDO.tar.gz" "https://rakudo.org/dl/rakudo/$RAKUDO.tar.gz"
-          echo "$SHA256  $RUNNER_TEMP/$RAKUDO.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/$RAKUDO.tar.gz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$RAKUDO/bin" >> "$GITHUB_PATH"
-      - run: raku --version
+      # The differential tests run the same cases through Rakudo and compare.
+      - uses: ./.github/actions/rakudo
 
       - name: gofmt
         run: |
@@ -50,28 +38,35 @@ jobs:
 
       - run: go vet ./...
 
-      # Four tests run every Raku case's grammar on its own texts and a share
-      # of the other cases', with a speed-up on and off (see someTexts), which
-      # is slow under the race detector. They can't share a process, as each
+      # Every test, without the race detector. Four of them run every Raku
+      # case's grammar on its own texts and a share of the other cases', with a
+      # speed-up on and off (see someTexts). They can't share a process, as each
       # turns a switch for the whole package, so each has its own beside the
-      # rest, which skips just those four.
-      - name: go test -race
+      # rest, and so do those that run Raku, whose output is checked below.
+      - name: go test
         run: |
           slow="FastPaths PrefixTables Needs Starts"
-          go test -race -c -o /dev/null . # built once, not by all five
+          go test -c -o /dev/null . # built once, not by all six
           pids=()
           for t in $slow; do
-            go test -race -timeout 20m -run "^Test${t}ChangeNothing\$" -v . > "$RUNNER_TEMP/$t.txt" 2>&1 & pids+=($!)
+            go test -run "^Test${t}ChangeNothing\$" -v . > "$RUNNER_TEMP/$t.txt" 2>&1 & pids+=($!)
           done
-          go test -race -timeout 20m -skip "^Test(${slow// /|})ChangeNothing\$" ./... > "$RUNNER_TEMP/rest.txt" 2>&1 & pids+=($!)
+          go test -run Raku -v . > "$RUNNER_TEMP/raku.txt" 2>&1 & pids+=($!)
+          go test -skip "Raku|^Test(${slow// /|})ChangeNothing\$" ./... > "$RUNNER_TEMP/rest.txt" 2>&1 & pids+=($!)
           failed=0
           for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
-          cat "$RUNNER_TEMP/rest.txt"
+          cat "$RUNNER_TEMP/rest.txt" "$RUNNER_TEMP/raku.txt"
           for t in $slow; do
             cat "$RUNNER_TEMP/$t.txt"
             grep -q -- "--- PASS: Test${t}Change" "$RUNNER_TEMP/$t.txt" || failed=1
           done
           exit $failed
+
+      # The race detector is slow, and finds nothing in a test with one
+      # goroutine, so only those that start one run with it here. The whole
+      # suite does every Monday, and before a release: see race.yml.
+      - name: go test -race
+        run: scripts/race.sh
 
       # The how-to's Participle programs are modules of their own, so
       # grammar's users never fetch Participle; TestHowtoPrograms runs them,
@@ -96,7 +91,6 @@ jobs:
       # quietly turn the comparison off.
       - name: Raku tests ran
         run: |
-          go test -v -run 'Raku' . | tee "$RUNNER_TEMP/raku.txt"
           if grep -E -- '--- SKIP' "$RUNNER_TEMP/raku.txt"; then exit 1; fi
           grep -q -- '--- PASS: TestMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestCapsMatchRaku' "$RUNNER_TEMP/raku.txt"
