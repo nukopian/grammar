@@ -4,7 +4,8 @@
 
 **Decisions:** D1 settled: Claude proposes three to five changes, and Iain chooses. D2 settled: an
 interface's old name isn't deprecated automatically, but where it's worth it. D3 settled: all five
-proposed changes are made. D4 settled: the seven names that change 5 replaces are removed.
+proposed changes are made. D4 settled: the seven names that change 5 replaces are removed,
+unless D5's trial goes badly. D5 settled: a branch in each program that uses grammar tries it first.
 
 **Origin:** roadmap 2026-0072
 
@@ -38,6 +39,21 @@ the best time to change an interface.
   and not only the CHANGELOG, says in detail what changed and what a program has to do about it. One
   of the two programs isn't being changed this week, so it may take this up long after it was made,
   and across several releases. "Taking it up", below, is for whoever does that.
+- [x] **D5.** How do the programs that use grammar take this up safely, when one of them may not be
+  touched for some time? Each gets a branch that tries it, and a task in its `TODO.md`, on 2026-12-31,
+  as recommended. A program stays on the version in its `go.mod` until someone changes it, so nothing
+  breaks while it waits. The steps are:
+  1. **Once v0.15.0 is released,** each program gets a branch that changes only the version of grammar.
+     Its tests are run, and its whole output compared where it can be. That separates what v0.15.0
+     changes from what this does.
+  2. **Before this is released,** each branch is moved to the new code by following "Taking it up" and
+     nothing else. If a program needs more than its calls renamed, work stops, and the names are
+     deprecated instead of removed.
+  3. **Each program's `TODO.md` has a task** that names its branch, what changed, what was checked and
+     what's left. Iain decides when a branch is merged.
+
+  jdc-lab calls `AssertionNative` twice. The other program calls only `Assertion`, which stays, so this
+  should need no change there.
 
 ### 1. Split the two largest files by what they do
 
