@@ -61,6 +61,11 @@ characters, looking for them in the string first would save most of it. But
 lookbehinds, anchors, word boundaries, regexes and positions all read the
 runes, so the risk is much greater, and it helps fewer grammars.
 
+Measured in a program that reads postings, over 6,000 of them on 2026-12-31, it
+would save next to nothing. Making runes was 1.5 percent of the program's time,
+where grammar was 44. It searches a line at a time, about 100 characters, and three
+searches in four are given up before any runes are made.
+
 ### 2026-0056. Railroad diagrams
 
 **Added:** 2026-12-29
@@ -90,8 +95,11 @@ Go program already has. A grammar that doesn't use it wouldn't change.
   space. They'd stay as Go has them, and be documented.
 - **It would take the pattern as text,** not a `*regexp.Regexp`: grammar has to
   compile forms of its own, and can't tell whether one was set to `Longest`.
-- **The hard part is the text on either side.** Go's `regexp` can't start partway
-  through a text and see what came before, as `\b` and `^` need, and a lookbehind
-  has the same trouble at its end.
+- **The text on either side looked like the hard part, and isn't.** Go's `regexp`
+  can't start partway through a text and see what came before, but its `\b` and `^`
+  look only one character back, so it can be started there.
+
+Its questions, D1 to D6, are in its
+[record](2026-0065-a-regex-from-gos-own-library.md), each with a recommendation.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions

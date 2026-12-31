@@ -56,6 +56,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [`GoRe`, a regex from Go's own library](2026-0065-a-regex-from-gos-own-library.md)
+  (roadmap 2026-0065), open
 - [Wash-up since v0.12.0](2026-0066-wash-up-since-v0.12.0.md)
   (a `TODO.md` task), shipped in v0.13.0
 - [A lookbehind that stops at its place](2026-0057-a-lookbehind-that-stops-at-its-place.md)
