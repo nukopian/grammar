@@ -3,7 +3,8 @@
 **Status:** open
 
 **Decisions:** D1 settled: Claude proposes three to five changes, and Iain chooses. D2 settled: an
-interface's old name is kept for one minor release. D3 open: which of the five proposed changes.
+interface's old name is kept for one minor release. D3 settled: all five
+proposed changes are made.
 
 **Origin:** roadmap 2026-0072
 
@@ -25,8 +26,8 @@ the best time to change an interface.
 - [x] **D2.** How is an interface changed? The old name is kept for one minor release and marked
   `Deprecated:`, saying what to use instead, on 2026-12-31, as recommended. A program can then take up
   the version first and change its code after.
-- [ ] **D3.** Which of these five are made? Claude proposed them on 2026-12-31, after reading the
-  code against DESIGN.md, and recommends all five, in this order. The first three only move or
+- [x] **D3.** Which of these five are made? All of them, in this order, on 2026-12-31, as
+  recommended. Claude proposed them that day, after reading the code against DESIGN.md. The first three only move or
   join code that users never see. The sizes are the roadmap's.
 
 ### 1. Split the two largest files by what they do

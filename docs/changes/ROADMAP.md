@@ -55,9 +55,8 @@ changed to match.
 It's kept to a few changes on purpose. More clean-ups follow, each an item of its own, until one
 finds nothing worth doing.
 
-Its [record](2026-0072-a-first-clean-up.md) has the questions, of which one is open: which of the
-five changes that Claude has proposed are made. Iain chooses among them, and an old name is kept
-for one minor release when an interface changes.
+Its [record](2026-0072-a-first-clean-up.md) has the questions, which are all settled, and the five
+changes that are to be made. An old name is kept for one minor release when an interface changes.
 
 **Done when:** the chosen changes are made, with every search giving the same results and no
 benchmark slower; the tests, DESIGN.md and the other documents describe the new arrangement; and
