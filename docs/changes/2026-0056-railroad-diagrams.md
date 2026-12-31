@@ -3,7 +3,8 @@
 **Status:** open
 
 **Decisions:** D1 settled: two methods, `DiagramText` and `DiagramSVG`. D2 settled: the
-rules that `EBNF` prints. D3 open: the parts that EBNF can't say. D4 open: how wide a diagram can be. D5 open:
+rules that `EBNF` prints. D3 settled: a box of its own kind for the
+parts that EBNF can't say. D4 open: how wide a diagram can be. D5 open:
 whether text and SVG are done together.
 
 **Origin:** roadmap 2026-0056
@@ -26,9 +27,9 @@ grammar would draw them itself, with no other software to install.
   for the first, and Iain chose `DiagramText`.
 - [x] **D2.** What is drawn? The same rules that `EBNF` prints, in the same order, with one
   diagram for each, on 2026-12-31, as recommended, so that the two never disagree.
-- [ ] **D3.** What about the parts that EBNF can't say, such as a lookbehind or a code
-  assertion? Recommended: a box of its own kind, holding the part as it's written in the
-  grammar, so that nothing is left out quietly.
+- [x] **D3.** What about the parts that EBNF can't say, such as a lookbehind or a code
+  assertion? A box of its own kind, holding the part as it's written in the grammar, on
+  2026-12-31, as recommended, so that nothing is left out quietly.
 - [ ] **D4.** How wide can a diagram be? Recommended: 80 characters, with an option to change
   it. A longer rule carries on along a second track below the first.
 - [ ] **D5.** Are text and SVG done together? Recommended: yes, as one item, text first. If the
