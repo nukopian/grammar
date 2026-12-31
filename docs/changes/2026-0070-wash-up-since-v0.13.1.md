@@ -18,7 +18,8 @@ one of the documents. No search gave another result.
   had been taken out. **Got through because:** it was measured on titles and places,
   which are many short words, and against no check, not against the last release.
   **Fixed** by looking for the start of a long phrase (`TestPhraseTableTooLarge`).
-- **F2. A first search with 5,000 long ids took 2 seconds,** for 11 ms, and so did the
+- **F2. A first search with 5,000 ids of 20 to 400 letters took 2 seconds,** for about
+  10 ms, and so did the
   first after any change to any list or grammar. **Got through because:** the lists
   measured had words of a few lengths, and it slowed with the number of lengths. **Fixed**
   with a tree that gives up once it's too large.
@@ -37,6 +38,21 @@ one of the documents. No search gave another result.
 - **F6. No test would have noticed if `'nurse'` and `:i 'nurse'` had shared a table,**
   which loses matches. Nor if a rule with nothing to find in ASCII had shared its own.
   **Fixed** with `TestPhraseTablesNotShared`, which fails with either planted.
+
+Second reviews of both, at a3e0a13, once those were fixed, found no search that gave
+another result, and:
+
+- **F7. The CHANGELOG understated what's slower.** A first search with thousands of
+  phrases that don't fit takes up to five times as long, not twice, as three lengths of
+  them are tried. And a line that holds the start of a long phrase isn't turned away: with
+  300 made-up sentences, a line takes 2.3 µs for 1.6. **Got through because:** I measured
+  lists of names and long ids, and not of words, and the sentences I measured began with
+  job titles, whose first 8 letters are rare. **Fixed** in the CHANGELOG. Whole lines of
+  real postings were quicker, up to the 600 tried.
+- **F8. Phrases too short to cut were worked out three times for the same answer.** 20,000
+  codes of 8 letters took 12 ms, and take 5 now. **Got through because:** only the answer
+  was tested, not the work. **Fixed** by trying a length only if it cuts something the last
+  didn't (`TestMinimalTriesOnce`).
 
 ## Suspected and cleared
 
@@ -57,10 +73,13 @@ one of the documents. No search gave another result.
 
 - **A table for each rule whose phrases differ,** and for each grammar. It's in the
   CHANGELOG, and matters to a program with hundreds.
+- **No test holds that a rule's generation is read before the work and not after.** It is,
+  and a grammar compiled meanwhile would otherwise leave an old answer in place. A test
+  would have to change a grammar halfway through.
 
 ## Checks
 
-On the code with F1 to F6 fixed:
+On the code with F1 to F6 fixed, and the tests and fuzzing again with F8:
 
 - **Tests:** the whole suite, with Raku compared, `go vet`, `gofmt` and staticcheck, all
   clean. 19 bugs were planted, and the tests caught each.

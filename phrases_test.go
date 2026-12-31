@@ -550,3 +550,29 @@ func TestPhrasesGiveUpEarly(t *testing.T) {
 		t.Errorf("phrasesOf took %v for 50,000 phrases", d)
 	}
 }
+
+// TestMinimalTriesOnce checks that phrases too short to cut aren't worked
+// out again for each length when their table is too large: that's three times
+// the work for the same answer, before each first search. It counts
+// allocations, as they don't vary as time does.
+func TestMinimalTriesOnce(t *testing.T) {
+	var short, long phraseSet
+	for i := range 40000 {
+		short = append(short, phrase{fmt.Sprintf("%08x", uint32(i)*2654435761), false})
+		long = append(long, phrase{fmt.Sprintf("%08x%012d", uint32(i)*2654435761, i), false})
+	}
+	for _, c := range []struct {
+		name  string
+		set   phraseSet
+		tries float64
+	}{{"8 letters", short, 1}, {"20 letters", long, 3}} {
+		if minimal(c.set) != nil {
+			t.Fatalf("%s: a table fits, so this checks nothing", c.name)
+		}
+		once := testing.AllocsPerRun(2, func() { c.set.cut(8).minimal() })
+		all := testing.AllocsPerRun(2, func() { minimal(c.set) })
+		if tries := all / once; tries < c.tries*0.7 || tries > c.tries*1.4 {
+			t.Errorf("%s: minimal allocates %.1f times what one length does, want about %v", c.name, tries, c.tries)
+		}
+	}
+}

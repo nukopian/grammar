@@ -331,7 +331,7 @@ drops a phrase that holds another, and keeps only the first 32 characters of a
 long one, or 16 or 8 where the table would be too large with more
 (`phraseLengths`), as a text that holds a phrase holds its start. It builds the
 phrases as a tree as it goes, shortest first, and gives up as soon as that's too
-large, so its work is bounded however long the list. A rule whose phrases don't
+large, so a list that's too long costs little more than sorting it. A rule whose phrases don't
 fit even so has no phrase needs: by then most lines hold one, and looking for each
 by itself takes longer than the search would. Rules of a grammar that need the
 same phrases share their tables, and a rule keeps what it had through a change,
@@ -339,7 +339,7 @@ until it's next searched for, in case it's the same still.
 
 The table took 8 percent off jdc-lab's sieve (roadmap 2026-0067; the
 [record](changes/2026-0067-turn-away-a-line-sooner.md) has where it's slower),
-and room for longer lists took 19 percent off a search for 1,000 job titles and
+and room for longer lists took 18 percent off a search for 1,000 job titles and
 65 off one for 1,000 places (roadmap 2026-0069;
 [record](changes/2026-0069-a-quick-phrase-check-for-long-lists.md)).
 `TestPhraseTableAtRandom` checks the tables against looking for each phrase,

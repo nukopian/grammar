@@ -167,7 +167,9 @@ led to.
   as they'd need a table of 293,322 entries: they had gained 6 percent with one.
 - **A first search takes what it did for 4 titles,** within half a microsecond, less for
   40, and from a sixth to a third as long for hundreds. For thousands that don't fit it
-  takes up to twice as long, as it gave up at 512 before.
+  takes up to five times as long, as it gave up at 512 before, and now tries up to three
+  lengths: 17 ms for 6 with 20,000 ids of 36 letters, and 34 for 7 with 50,000 dictionary
+  words.
 - **300 rules over 250 titles keep 0.3 MB,** where they kept 24, and make 82 MB of garbage,
   where they made 120.
 - **No benchmark is slower,** over eight runs of each in turn, Participle's among them.
@@ -188,10 +190,13 @@ led to.
   measured on short words. With 100, a line takes 0.17 µs, where v0.13.1 took 0.94.
 - **What's needed is worked out with a tree of the phrases,** which gives up as soon as
   it's too large. The first way looked up each piece of a phrase among the rest, and took
-  2 seconds for 5,000 long ids.
+  2 seconds for 5,000 ids of 20 to 400 letters.
 - **A rule keeps what it had through a change until it's searched for again,** and no
   longer. The first way kept a copy of everything until the next change.
 
 **What's left:** a table for each rule whose phrases differ, however little: 300 rules
 with 1,000 words in common keep about 200 MB. None is known. Phrases that need more than
-1 MB have no check, and a table would gain them little.
+1 MB have no check, and a table would gain them little. Several hundred long phrases that
+start with common words are looked for by 8 characters, which turn away fewer lines than
+the whole phrases did: 300 made-up sentences took 2.3 µs a line for 1.6. So does a line
+with the first 32 characters of a phrase and not the rest, 0.6 µs for 0.2.

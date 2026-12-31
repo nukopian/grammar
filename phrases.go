@@ -56,7 +56,7 @@ type phraseSet []phrase
 // never changed, as rules that need the same phrases share them.
 type phraseNeeds struct {
 	set    phraseSet      // as minimal gives it
-	tables []*phraseTable // one, or two if the case of some of them matters
+	tables []*phraseTable // one, or two if the case of some matters and of others doesn't
 }
 
 // phraseFinder works out phrase needs, each rule's once: nil for a rule
@@ -67,9 +67,9 @@ type phraseFinder struct {
 }
 
 // phrasesOf returns the phrase needs of a search for rule, or nil if there
-// are none. If one of had, the grammar's other rules' and what they were last, has
-// the same phrases, it's shared, since a table can be large and takes a while to make;
-// it doesn't matter that a grammar or a list has changed since.
+// are none. had is the needs that the grammar's rules have now, or had before a
+// change: if one has the same phrases, it's shared, since a table can be large and
+// takes a while to make. That's safe after a change, as only the phrases matter.
 func (g *Grammar) phrasesOf(rule string, had iter.Seq[*phraseNeeds]) *phraseNeeds {
 	f := &phraseFinder{g: g, rules: map[string]phraseSet{}}
 	set := f.need(&call{name: rule}, false)
@@ -234,7 +234,14 @@ func shortest(s phraseSet) int {
 // own, whatever order s was in, so that two sets of the same phrases are equal.
 // It returns nil if a table for them would be too large.
 func minimal(s phraseSet) phraseSet {
-	for _, most := range phraseLengths {
+	longest := 0
+	for _, p := range s {
+		longest = max(longest, len(p.s))
+	}
+	for i, most := range phraseLengths {
+		if i > 0 && longest <= most {
+			continue // the last length cut nothing either, and that was too large
+		}
 		if out := s.cut(most).minimal(); out != nil {
 			return out
 		}
