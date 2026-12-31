@@ -56,6 +56,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [A first clean-up of how the code is organised](2026-0072-a-first-clean-up.md)
+  (roadmap 2026-0072), open
 - [Railroad diagrams](2026-0056-railroad-diagrams.md) (roadmap 2026-0056), in progress
 - [CI's race tests take less time](2026-0071-quicker-race-tests-in-ci.md)
   (roadmap 2026-0071), unreleased

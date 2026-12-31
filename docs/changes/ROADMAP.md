@@ -76,14 +76,9 @@ changed to match.
 It's kept to a few changes on purpose. More clean-ups follow, each an item of its own, until one
 finds nothing worth doing.
 
-**Questions:**
-
-- **D1. Which changes are on the shortlist?** Recommended: Claude reads the code against
-  [DESIGN.md](../DESIGN.md) and proposes three to five, each with what it improves, what it
-  would break and how much work it is, and Iain chooses.
-- **D2. How is an interface changed?** Recommended: as the practice says, with the old name kept
-  for one minor release and marked `Deprecated:`, so that a program can take up the version
-  first and change its code after.
+Its [record](2026-0072-a-first-clean-up.md) has the two questions, which are settled. Claude
+proposes three to five changes and Iain chooses among them, and an old name is kept for one minor
+release when an interface changes.
 
 **Done when:** the chosen changes are made, with every search giving the same results and no
 benchmark slower; the tests, DESIGN.md and the other documents describe the new arrangement; and
