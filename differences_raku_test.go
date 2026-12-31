@@ -132,13 +132,16 @@ say ~G.parse('y')`,
 		prints: "abcd",
 	},
 	{
-		row:        "An alternation straight after `~` picks by longest prefix too,",
-		raku:       `grammar G { token TOP { '(' ~ ')' [ a | ab ] } }; say ~(try G.parse('(ab)') // 'no match')`,
-		rakuPrints: "no match",
+		row: "An alternation straight after `~` picks by longest prefix too,",
+		raku: `grammar G { token TOP { '(' ~ ')' [ a | ab ] } }; grammar H { token TOP { a+ % [ a | aa ] } };
+			grammar I { token TOP { a+ % [ aa | a ] } }; say ((try G.parse('(ab)')).so, H.parse('aaaa').so, I.parse('aaaa').so).join(' ')`,
+		rakuPrints: "False False True",
 		grammar: func() string {
-			return grammar.MustCompile(`grammar G { token TOP { '(' ~ ')' [ a | ab ] } }`).Parse("(ab)").At("~").Str()
+			return strings.Join([]string{matches(`grammar G { token TOP { '(' ~ ')' [ a | ab ] } }`, "(ab)"),
+				matches(`grammar H { token TOP { a+ % [ a | aa ] } }`, "aaaa"),
+				matches(`grammar I { token TOP { a+ % [ aa | a ] } }`, "aaaa")}, " ")
 		},
-		prints: "(ab)",
+		prints: "True True True",
 	},
 	{
 		row: "A `\\|` in a `token` or a `rule` keeps its branch, with or without brackets of its own.",
@@ -162,15 +165,17 @@ say ~G.parse('y')`,
 		row: "A quantifier in a `rule` or a `token` never gives anything back.",
 		raku: `grammar G { rule TOP { [ <word> ]+ manager }; token word { \w+ } }; grammar H { token TOP { [ a ]+ %% b a } };
 			grammar I { rule TOP { [ <!before manager> <word> ]+ manager }; token word { \w+ } };
-			say (G.parse('senior sales manager'), H.parse('aba'), I.parse('senior sales manager')).map(*.so)`,
-		rakuPrints: "(True True True)",
+			grammar J { rule TOP { [ a | "" ] a} };
+			say (G.parse('senior sales manager'), H.parse('aba'), I.parse('senior sales manager'), J.parse('a')).map(*.so)`,
+		rakuPrints: "(True True True True)",
 		grammar: func() string {
 			parses := func(src, text string) bool { return grammar.MustCompile(src).Parse(text).Defined() }
 			return fmt.Sprint(parses(`grammar G { rule TOP { [ <word> ]+ manager }; token word { \w+ } }`, "senior sales manager"),
 				parses(`grammar H { token TOP { [ a ]+ %% b a } }`, "aba"),
-				parses(`grammar I { rule TOP { [ <!before manager> <word> ]+ manager }; token word { \w+ } }`, "senior sales manager"))
+				parses(`grammar I { rule TOP { [ <!before manager> <word> ]+ manager }; token word { \w+ } }`, "senior sales manager"),
+				parses(`grammar J { rule TOP { [ a | "" ] a} }`, "a"))
 		},
-		prints: "false false true",
+		prints: "false false true false",
 	},
 	{
 		row:        "A frugal list that may be empty matches its first item,",
@@ -435,12 +440,14 @@ say (G, 'aaabc', H, 'abc', I, 'aac', J, 'xabc', K, 'aaabc').map(-> $g, $t { so $
 	{
 		row: "A frugal count keeps to its maximum,",
 		raku: `grammar G { regex TOP { <d> **? 0..3 b }; regex d { a?? } }
-say <aaab aaaab aaaaaab>.map({ G.parse($_).so }).join(" ")`,
-		rakuPrints: "True True True",
+grammar H { regex TOP { [ a+ ] **? 2 } }
+say <aaab aaaab aaaaaab>.map({ G.parse($_).so }).join(" "), " ", H.parse("aa").so`,
+		rakuPrints: "True True True False",
 		grammar: func() string {
-			return matches(`grammar G { regex TOP { <d> **? 0..3 b }; regex d { a?? } }`, "aaab", "aaaab", "aaaaaab")
+			return matches(`grammar G { regex TOP { <d> **? 0..3 b }; regex d { a?? } }`, "aaab", "aaaab", "aaaaaab") + " " +
+				matches(`grammar H { regex TOP { [ a+ ] **? 2 } }`, "aa")
 		},
-		prints: "True False False",
+		prints: "True False False True",
 	},
 	{
 		row: "A negated escape can be added to a character class,",

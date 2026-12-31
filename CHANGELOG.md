@@ -30,7 +30,7 @@ each form run on every release from v0.6.1. Older releases have none.
   In `token TOP { [ :!r a+ ] a }`, what comes after the brackets can now send the token back
   into them, so it matches "aa". In v0.14.0 and before, it didn't match, and nothing said why.
   `&` now lets a repeat that takes as little as it can, such as `a+?`, take more, so
-  `[ a+? & \w+? ] b` matches "aab". Grammars that use neither take the same steps as before
+  `[ a+? & \w+? ] b` matches "aab". For this change, grammars that use neither take the same steps as before
   (roadmap 2026-0075; [record](docs/changes/2026-0075-a-token-goes-back-into-brackets.md)).
 - **`$<x>=[ (a) ]` makes both its captures,** as in Raku: `$<x>`, what the brackets match, and
   `$0`, what the parentheses do. In v0.14.0 and before, it made only `$<x>`, if there was nothing
@@ -57,10 +57,12 @@ each form run on every release from v0.6.1. Older releases have none.
   moves from `x` to the new number, so `At("x.lo")` gives nothing, and it's `At("0.lo")` instead. To
   keep what it did, take the brackets away: `$<x>=( … )`.
 - **Behaves differently:** a grammar with `$<x>=[ <p> ]`, where the call to `p` is all that's in the
-  brackets, no longer has p's captures in `x`. `At("x.amount")` gives nothing, and a struct filled from
-  `x` is an error. Look for `=[` with a `<` just after it, with or without spaces or another `[` between
-  them. Read `p` instead, as `At("p.amount")`. `CheckPath("x.amount")` says when a path like
-  that can't be there. To keep what it did, take the brackets away: `$<x>=<p>`.
+  brackets, no longer has p's captures in `x`, or its made value, such as a word list's canonical one.
+  `At("x.amount")` and `At("x.made")` give nothing. A string filled from `x` gets the text that was
+  matched, "yr", where it got the canonical "year", and nothing says so. A struct filled from `x` is an error. Look for `=[` with a `<` just after it, with or without spaces or another `[` between
+  them. Read `p` instead, as `At("p.amount")`. `CheckPath` says when a path such
+  as "x.amount" or "x.made" can't be there. To keep what it did, take the brackets away: `$<x>=<p>`, or
+  `$<x>=<.p>` for `$<x>=[ <.p> ]`.
 - **Behaves differently:** a `token` or a `rule` with `:!r` inside brackets, or on one side of `&`, can
   match a text that it didn't, or divide a text among its captures in another way. It can also stop
   matching one, where a branch of `||` that used to fail now matches first, or a `<!before … >` now
@@ -72,8 +74,11 @@ each form run on every release from v0.6.1. Older releases have none.
   one side of `&`, or in the last branch of `||`. To keep what it did, move that side, or that
   branch, to a token of its own.
 - **Behaves differently:** a repeat in a `token` or a `rule` that must have two items or more can stop
-  matching a text, if its item has a `+?`, `*?` or `??` in it. Look for `** 2`, or a higher number, after
-  a `]`. To keep what it did, put the repeat in brackets with `:!r`, as `[ :!r [ \w+? ] ** 2 % ',' ]`.
+  matching a text, if its item or its separator has a `+?`, `*?` or `??` in it. If it was in a branch of
+  `||`, a later branch can then match instead. Look for `** 2`, or a higher number. To keep what it did, put the repeat in brackets with `:!r`, as `[ :!r [ \w+? ] ** 2 % ',' ]`.
+- **Slower:** a part of a `token` under `:!r` in brackets can be tried in many ways before it fails, as in a
+  `regex`. A frugal repeat of one is the worst: `[ :!r a+ ] **? 26` on 25 a's took 30 steps in v0.14.0,
+  and now reaches `StepLimit`. Leave the `:!r` out where nothing after it needs something back.
 
 ## v0.14.0 (2026-12-31)
 

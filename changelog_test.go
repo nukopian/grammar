@@ -188,6 +188,9 @@ func TestUpgradingAdvice(t *testing.T) {
 		{`token TOP { [ b || <few> ] c }; token few { a+? }`, "aac", false}, // as in v0.14.0
 		{`token TOP { [ \w+? ] ** 2 % ',' }`, "ab,c", false},
 		{`token TOP { [ :!r [ \w+? ] ** 2 % ',' ] }`, "ab,c", true}, // as in v0.14.0
+		{`token TOP { a ** 3 % [ \w \w?? ] }`, "abaaxya", false},
+		{`token TOP { [ :!r [ a ** 3 % [ \w \w?? ] ] ] }`, "abaaxya", true}, // as in v0.14.0
+		{`token TOP { [ [ \w+? ] ** 2 % ',' || ab ',' cd ] }`, "ab,cd", true},
 		{`token TOP { $<x>=[ (a) ] (b) $1 }`, "abb", true},
 		{`token TOP { $<x>=(a) (b) $0 }`, "abb", true}, // as in v0.14.0
 		{`token TOP { \w || [ $<x>=a $<x> ] ** 0..3 b }`, "b", true},
@@ -212,6 +215,15 @@ func TestUpgradingAdvice(t *testing.T) {
 	} {
 		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).At(c.path).Kind(); got != c.kind {
 			t.Errorf("%s on %q: %s is %v", c.rules, c.text, c.path, got)
+		}
+	}
+	periods := NewWordList("periods").Add("year", "yr")
+	for body, want := range map[string]string{"$<x>=[ <p> ]": "yr", "$<x>=<p>": "year", "$<x>=[ <.p> ]": "yr", "$<x>=<.p>": "year"} {
+		m := MustCompile("grammar G { token TOP { "+body+" }; token p { @periods } }", periods).Parse("yr")
+		if got, err := To[struct {
+			X string `scalar:"x"`
+		}](m); err != nil || got.X != want {
+			t.Errorf("%s fills %q, %v, not %q", body, got.X, err, want)
 		}
 	}
 	l := NewWordList("w", ExactAcronyms(), FoldCase(), JoinedSpacing())

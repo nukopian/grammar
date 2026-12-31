@@ -36,10 +36,13 @@ was found by comparing random grammars with Raku, and by the same review. F3 and
   - **Cause:** Rakudo's compiler, `QASTRegexCompilerMAST.nqp`, shows that a greedy repeat in a token
     commits to each item, with the separator before it, once both have matched. grammar left that to
     `step`, which doesn't commit to something that can be matched another way.
-  - **Got through because:** no test had a repeat that needed two items or more. With a minimum of none
+  - **Got through because:** no test had a repeat that needed two items or more, of something that can
+    match in more than one way. With a minimum of none
     or one, a repeat that can't have another item simply stops, so it never has to go back.
   - **Fixed by** `Quant.keep`, which such repeats now use. `KeepItem` to `KeepItem15` in `rakuCases` and
     `TestKeptItems` hold it, and `TestRandomRatchetMatchesRaku` now makes repeats of two and more.
+  - **Still slow:** a frugal repeat, which Raku doesn't have keep its items, can take as long to fail:
+    `[ :!r a+ ] **? 26` on 25 a's reaches the limit. Upgrading says so.
 - **F2. A token never went back to the last branch of `||`, and Raku does.** `[ b || a+? ] c` on "aac"
   matches in Raku and didn't in grammar, in every release since v0.1.0. The reference's new paragraph on
   `:!r`, written for 2026-0075, said that a token keeps any choice, which was wrong for this one.
@@ -72,6 +75,24 @@ was found by comparing random grammars with Raku, and by the same review. F3 and
     can be alone in brackets.
   - **Fixed in** `quantified`, in `syntax.go`. `BoxCall` to `BoxCall9` hold it. A field that told the two
     forms apart when working out a prefix, `boxed`, was no longer needed, and is gone.
+- **F8. Four statements about these fixes were wrong or left something out.** Upgrading didn't say that
+  `$<x>=[ <p> ]` loses p's made value, so that a string gets "yr" for "year" without an error. It didn't say
+  that a separator in a repeat of two or more is kept too. The CHANGELOG said that grammars without `:!r`
+  or `&` take the same steps, which F1's and F2's fixes had made untrue. And the reference's example of
+  Rakudo losing count was only true of a pattern written between slashes. The second review found them,
+  and all four are put right. The two rows that F5 widened had no test of the new part, and now have.
+
+## Suspected and cleared
+
+- **That the new code is slower for grammars that use none of this.** Each repeat now asks whether it has to
+  keep its items.
+  - **Checked by:** `BenchmarkParse` and `BenchmarkFindAll`, six runs each on v0.14.0 and on ebe2440, one
+    after the other on an Apple M2. Both take the same time, memory and allocations: 5.04 µs and 17.6 µs.
+  - **Not covered:** 75bed48 wasn't timed. It changes only how a grammar is compiled.
+- **That turning off the lookbehind's rule in `Quant.keep` matters.** It sets `st.behind` to false, as `once`
+  does, so that what it keeps is what it would keep anywhere else. Taking the line out fails no test.
+  - **Checked by:** taking the line out and running the tests, once here and once in the second review.
+  - **Not covered:** it isn't proved that there's no such case, so the line stays.
 
 ## Taking it up
 
@@ -82,15 +103,16 @@ says when a grammar is affected, so each has to be looked for. `$<x>` stands for
 | Look for, in a grammar | What changed | What to do |
 |---|---|---|
 | `$<x>=[ ( … ) ]`, with nothing else in the brackets | It's two captures: `$<x>`, the text only, and a numbered one with what's captured inside. In v0.14.0 it was `$<x>` alone. | Write `$<x>=( … )` to keep what it did. Or read the numbered one, and add one to the number of each `( … )` after it, in the grammar and in the Go. |
-| `$<x>=[ <p> ]`, with nothing else in the brackets | `x` is the text only. In v0.14.0 it also had what `p` captured. | Write `$<x>=<p>` to keep what it did. Or read `p` in place of `x`: `At("p.amount")` for `At("x.amount")`. |
+| `$<x>=[ <p> ]`, with nothing else in the brackets | `x` is the text only. In v0.14.0 it also had what `p` captured, and its made value, such as a word list's canonical one. | Write `$<x>=<p>` to keep what it did, or `$<x>=<.p>` for `$<x>=[ <.p> ]`. Or read `p` in place of `x`: `At("p.amount")` for `At("x.amount")`, and `At("p.made")` for `At("x.made")`. |
 | `:!r` anywhere but at the start of a rule, and `Ratchet(x, false)` in Go | What comes after the brackets can have what's in them give something back. | Move what's in the brackets to a token of its own to keep what it did: `token some { :!r a+ }`, called as `<.some>`. |
 | `+?`, `*?` or `??` on a side of `&` or `&&`, in a token or a rule | What comes after can have it take more. | Move that side to a token of its own. |
 | `+?`, `*?`, `??` or `:!r` in the last branch of `\|\|`, in a token or a rule | The same. | Move that branch to a token of its own. |
-| `[ … ] ** 2` or more, in a token or a rule, with a `+?`, `*?` or `??` in the brackets | An item that has matched is kept, so the next can't have it take more. | Put the repeat in brackets with `:!r`: `[ :!r [ \w+? ] ** 2 % ',' ]`. |
+| `[ … ] ** 2` or more, in a token or a rule, with a `+?`, `*?` or `??` in the brackets or in its separator | An item that has matched is kept, and the separator before it, so the next can't have them take more. | Put the repeat in brackets with `:!r`: `[ :!r [ \w+? ] ** 2 % ',' ]`. |
 
 - **The first two are the ones to look for with most care,** as a capture that isn't there reads as nothing,
   and not as an error. `CheckPath` gives an error for a path that no match can have. Filling a struct from
-  `x` with `To` or `ToNative` is an error too.
+  `x` with `To` or `ToNative` is an error too. Filling a string from it isn't: it gets the text that was
+  matched, where it used to get the made value.
 - **In the other four, a text can match that didn't, stop matching, or be divided differently.** They only
   matter where one part of the pattern could match in more than one way.
 - **To check it:** run the program on both versions, on the same texts, and compare its whole output.
@@ -102,3 +124,5 @@ says when a grammar is affected, so each has to be looked for. `$<x>` stands for
   it, and into one with brackets it can't. It looks unintended. Iain decided on 2026-12-31 to leave
   grammar as it is, which keeps the branch either way, and to say so in full: it's a row in "Differences
   from Raku", and in the reference's section on alternatives. `TestDifferencesFromRaku` runs it in both.
+- **`$<z>=<q=p>`, a name given to a call that has a name already.** In Raku, `z` has p's captures. In
+  grammar, it's the text only, in v0.14.0 and now. The second review found it. It's for Iain to decide.
