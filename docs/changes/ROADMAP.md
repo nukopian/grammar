@@ -57,8 +57,13 @@ It starts once v0.15.0 is released, and nothing else is worked on beside it.
 It's kept to a few changes on purpose. More clean-ups follow, each an item of its own, until one
 finds nothing worth doing.
 
-Its [record](2026-0072-a-first-clean-up.md) has the questions, which are all settled, and the five
-changes that are to be made. An old name is kept for one minor release when an interface changes.
+Its [record](2026-0072-a-first-clean-up.md) has the five changes that are to be made, and the questions, which are
+settled but for one:
+
+- **D4.** Are the seven names that the fifth change replaces deprecated or removed? Recommended:
+  removed, as the programs that use grammar call only one of them.
+
+When an interface changes, an old name is deprecated only where it's worth it.
 
 **Done when:** the chosen changes are made, with every search giving the same results and no
 benchmark slower; the tests, DESIGN.md and the other documents describe the new arrangement; and

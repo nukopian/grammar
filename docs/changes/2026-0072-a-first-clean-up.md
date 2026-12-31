@@ -3,8 +3,8 @@
 **Status:** open
 
 **Decisions:** D1 settled: Claude proposes three to five changes, and Iain chooses. D2 settled: an
-interface's old name is kept for one minor release. D3 settled: all five
-proposed changes are made.
+interface's old name isn't deprecated automatically, but where it's worth it. D3 settled: all five
+proposed changes are made. D4 open: whether the seven names in change 5 are deprecated or removed.
 
 **Origin:** roadmap 2026-0072
 
@@ -23,12 +23,18 @@ the best time to change an interface.
 - [x] **D1.** Which changes are made? Claude reads the code against DESIGN.md and proposes three to
   five, on 2026-12-31, as recommended. Each says what it improves, what it would break and how much
   work it is. Iain then chooses, and the chosen ones are listed here before work starts.
-- [x] **D2.** How is an interface changed? The old name is kept for one minor release and marked
-  `Deprecated:`, saying what to use instead, on 2026-12-31, as recommended. A program can then take up
-  the version first and change its code after.
+- [x] **D2.** How is an interface changed? Each old name is looked at by itself: it's either kept and
+  marked `Deprecated:`, saying what to use instead, or removed at once. Iain decided this on
+  2026-12-31, as minor releases are fairly frequent at the moment. It replaces what was settled
+  earlier that day, that every old name is kept for one minor release, and it departs from the shared
+  practice, which says the same.
 - [x] **D3.** Which of these five are made? All of them, in this order, on 2026-12-31, as
   recommended. Claude proposed them that day, after reading the code against DESIGN.md. The first three only move or
   join code that users never see. The sizes are the roadmap's.
+
+- [ ] **D4.** Change 5 leaves seven names with nothing of their own to do, such as `AssertionNative`.
+  Are they deprecated or removed? Recommended: removed. The two programs that use grammar call one of
+  them, twice, and the compiler points to each call. The CHANGELOG would say what to write instead.
 
 ### 1. Split the two largest files by what they do
 
@@ -113,8 +119,8 @@ which kind of function it's been given, as `To` already does with a match. So `A
 
 **What it improves:** seven names fewer to learn, and one way to do it: give it your function.
 
-**What it breaks:** nothing at first. The other seven, such as `AssertionNative`, stay for one minor
-release, marked `Deprecated:`. A program that keeps `Assertion` itself in a variable, without calling
+**What it breaks:** a program that calls one of the other seven, such as `AssertionNative`, if they're
+removed; see D4. A program that keeps `Assertion` itself in a variable, without calling
 it, would have to say which kind it wants. Of the two programs that use grammar, jdc-lab calls
 `AssertionNative` twice, and would call `Assertion`. The other needs no change.
 
