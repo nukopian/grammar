@@ -209,6 +209,14 @@ var rakuCases = []rakuCase{
 	{Src: `grammar KeepCall { token TOP { [ :!r <t> ] a } ; token t { a+ } }`, Inputs: []string{"aa"}},
 	{Src: `grammar KeepRatchet { token TOP { :!r [ :r a+ ] a } }`, Inputs: []string{"aa"}},
 	{Src: `grammar KeepConj { token TOP { [ a & [ab|a] ] .* } }`, Inputs: []string{"ab"}},
+	// $<x>=[ ( … ) ] makes both captures, and $<x>=( … ) one (roadmap 2026-0076).
+	{Src: `grammar BoxParens { token TOP { $<x>=[ (a) ] (b) } }`, Inputs: []string{"ab"}},
+	{Src: `grammar BoxParens2 { token TOP { $<x>=[ [ (a) ] ] (b)? } }`, Inputs: []string{"a", "ab"}},
+	{Src: `grammar BoxParens3 { token TOP { (b) $<x>=[ ( $<y>=[ (a) ] c ) ] $<x>=(b) } }`, Inputs: []string{"bacb"}},
+	{Src: `grammar BoxParens4 { token TOP { [ $<x>=[ (a) ] ]+ $1? } }`, Sub: true, Inputs: []string{"aa"}},
+	{Src: `grammar BoxParens5 { rule TOP { $<x>=[ (a) ] $<x>=[ (b) ] $1 } }`, Inputs: []string{"a b b", "a b"}},
+	{Src: `grammar BoxParens6 { token TOP { $<x>=[ (a) ]? $<y>=[ (b) ]+ | $<z>=[ (a) ] } }`, Inputs: []string{"abb", "b", "a"}},
+	{Src: `grammar BoxParens7 { token TOP { :my $v = 'b'; $<x>=[ ($v) ] $0 } }`, Inputs: []string{"bb"}},
 	{Src: `grammar NoRatchet { token TOP { [:!r \d* 5 ] } }`, Inputs: []string{"12345"}},
 	// Zero-width calls, and \N.
 	{Src: `grammar ZeroWidth { token TOP { <?digit> \w+ <!alpha> } }`, Sub: true, Inputs: []string{"1a2", "a12"}},
@@ -885,7 +893,7 @@ func TestRandomRatchetMatchesRaku(t *testing.T) {
 			return "(" + a + ")"
 		}
 		named = true
-		return "$<x>=[ a? " + a + " ]"
+		return "$<x>=[ " + a + " ]"
 	}
 	var cases []rakuCase
 	for len(cases) < 300 {

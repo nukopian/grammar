@@ -182,6 +182,8 @@ func TestUpgradingAdvice(t *testing.T) {
 		{`token TOP { <some> a }; token some { :!r a+ }`, "aa", false}, // as in v0.14.0
 		{`token TOP { [ a+? & \w+? ] b }`, "aab", true},
 		{`token TOP { [ <few> & \w+? ] b }; token few { a+? }`, "aab", false}, // as in v0.14.0
+		{`token TOP { $<x>=[ (a) ] (b) $1 }`, "abb", true},
+		{`token TOP { $<x>=(a) (b) $0 }`, "abb", true}, // as in v0.14.0
 		{`token TOP { \w || [ $<x>=a $<x> ] ** 0..3 b }`, "b", true},
 	} {
 		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).Defined(); got != c.matches {

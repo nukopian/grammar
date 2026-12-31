@@ -589,6 +589,7 @@ them.
 | `( … )` | `Capture(x)` | `0`, `1` and on, in order, each with the captures inside it |
 | `$<k>=[ … ]`, `$<k>=\d+` | `Named("k", x)` | `k`, the text only |
 | `$<k>=( … )` | `Named("k", Capture(x))` | `k`, with the captures inside it |
+| `$<k>=[ ( … ) ]` | `Named("k", Seq(Capture(x), Seq()))` | both `k`, the text only, and `0` |
 
 A capture can be matched again: `$<k>`, or `Backref("k")`, matches the
 text `k` last matched, exactly, and `$0`, or `Backref("0")`, that of the

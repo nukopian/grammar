@@ -717,6 +717,9 @@ func (p *parser) quantified() (Node, bool) {
 	}
 	n, spaced := p.quantifier(atom)
 	if capName != "" {
+		if g, ok := n.(*group); ok && bracket {
+			n = seq{g} // $<x>=[ ( … ) ] captures $0 too, and $<x>=( … ) doesn't
+		}
 		n = Named(capName, n)
 		if c, ok := n.(*call); ok {
 			c.boxed = bracket

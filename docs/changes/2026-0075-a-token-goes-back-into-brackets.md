@@ -141,4 +141,5 @@ with `:!r` in brackets, compared with Raku; the speed-ups change nothing for the
 - **The programs that use grammar:** neither has `:!r` or `&` in a grammar, and all their tests pass on
   the new code. jdc-lab's whole output is compared before the release, as always.
 - **What's left:** `$<x>=[ (a) ]` captures `$<x>` and, in Raku, `$0` as well. grammar gives only `$<x>`,
-  if there's nothing else in the brackets. v0.14.0 does this too. It's roadmap 2026-0076.
+  if there's nothing else in the brackets. v0.14.0 does this too. It was mended just after, as roadmap
+  2026-0076.

@@ -36,40 +36,6 @@ Nothing.
 
 ## High priority
 
-### 2026-0076. `$<x>=[ (a) ]` captures `$0` as well as `$<x>`
-
-**Added:** 2026-12-31
-
-**Serves:** Raku
-
-**Priority:** H (1)
-
-**Size:** XS (1)
-
-**What:** in Raku, `$<x>=[ (a) ]` makes two captures: `$<x>`, what the brackets match, and `$0`, what the
-parentheses do. grammar makes only `$<x>`, as if the brackets weren't there and it were `$<x>=(a)`.
-
-**Why:** nothing says that a capture is missing, and those after it take the wrong numbers. Of
-`token TOP { $<x>=[ (a) ] (b) }`, the "b" is `$1` in Raku and `$0` in grammar. v0.14.0 has this fault.
-
-**What's known:** it happens only where the parentheses are all that's in the brackets, as in `[ (a) ]` or
-`[ [ (a) ] ]`. With anything beside them, or a quantifier on them or on the brackets, both captures are
-made, and so they are for a rule, as `$<x>=[ <d> ]`. The cause is in `Named`, in `node.go`. It turns a
-group with no name into one called `x`, which is right for `$<x>=(a)`. The parser gives it the same group
-for `$<x>=[ (a) ]`, as it drops the brackets. It knows that they were there, in `quantified`, in
-`syntax.go`, where `bracket` is set, and does this already for a rule in brackets. Neither program that
-uses grammar has one like it. This command shows what Raku does:
-
-```sh
-raku -e 'grammar G { token TOP { $<x>=[ (a) ] (b) } }; say G.parse("ab")'
-```
-
-It was found by comparing random grammars with Raku for 2026-0075. `TestRandomRatchetMatchesRaku`, in
-`raku_test.go`, puts something beside whatever `$<x>=[ ]` holds, so as not to meet it.
-
-**Done when:** the forms above are in `rakuCases` and give what Raku gives, the random grammars can have
-`$<x>=[ (a) ]`, and the CHANGELOG's Upgrading says what changes for a program that reads the captures.
-
 ### 2026-0072. A first clean-up of how the code is organised
 
 **Added:** 2026-12-31

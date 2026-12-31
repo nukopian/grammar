@@ -625,6 +625,8 @@ func TestEBNFAdverbBrackets(t *testing.T) {
 		{`<?before [[:i a] | b] | c>`, `/* <?before [ :i 'a' ] | 'b' | 'c'> */`},
 		{`<?before [:!r [a | [:i b]]] || [:!r c]>`, `/* <?before [ :!r 'a' | :i 'b' ] || :!r 'c'> */`},
 		{`<?before :i c & [a | b]>`, `/* <?before :i 'c' & [ :i 'a' | 'b' ]> */`},
+		{`<?before $<x>=[ (a) ]>`, `/* <?before $<x>=[ ( 'a' ) ]> */`},
+		{`<?before $<x>=(a)>`, `/* <?before $<x>=( 'a' )> */`},
 		{`<?before :i a | b>`, `/* <?before :i 'a' | :i 'b'> */`},
 		{`<?before [:i a] & b>`, `/* <?before [ :i 'a' ] & 'b'> */`},
 		{`<?before a & [b | c]>`, `/* <?before 'a' & [ 'b' | 'c' ]> */`},

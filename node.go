@@ -2557,7 +2557,9 @@ type named struct {
 
 // Named is $<name>=n. Named(name, Capture(n)) captures with a scope of its
 // own, as $<name>=( ... ) does, and Named(name, Call(rule)) is
-// Alias(name, rule), as $<name>=<rule> is <name=rule>. Named(name,
+// Alias(name, rule), as $<name>=<rule> is <name=rule>. For $<name>=[ ( ... ) ],
+// which captures $0 as well, put something beside the capture:
+// Named(name, Seq(Capture(n), Seq())). Named(name,
 // Words(list)), $<name>=@list, has the canonical value of what it matched
 // as its made value, as a rule that's only a list does; so does
 // $<name>=[ @list <!before ':'> ], with lookarounds or anchors beside it.

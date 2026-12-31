@@ -991,6 +991,9 @@ func rakuText(n Node) string {
 		}
 		return s
 	case *named:
+		if s, ok := n.inner.(seq); ok && len(s) == 1 { // one ( … ), whose brackets matter; see quantified
+			return "$<" + n.name + ">=[ " + rakuText(s) + " ]"
+		}
 		return "$<" + n.name + ">=" + rakuAtom(n.inner)
 	case commit:
 		if _, ok := n.inner.(*Quant); ok {

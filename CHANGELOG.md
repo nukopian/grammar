@@ -32,9 +32,16 @@ each form run on every release from v0.6.1. Older releases have none.
   `&` now lets a repeat that takes as little as it can, such as `a+?`, take more, so
   `[ a+? & \w+? ] b` matches "aab". Grammars that use neither take the same steps as before
   (roadmap 2026-0075; [record](docs/changes/2026-0075-a-token-goes-back-into-brackets.md)).
+- **`$<x>=[ (a) ]` makes both its captures,** as in Raku: `$<x>`, what the brackets match, and
+  `$0`, what the parentheses do. In v0.14.0 and before, it made only `$<x>`, if there was nothing
+  else in the brackets, and the captures after it took the wrong numbers (roadmap 2026-0076).
 
 ### Upgrading
 
+- **Behaves differently:** a grammar with `$<x>=[ ( … ) ]`, where the parentheses are all that's in the
+  brackets, has one more numbered capture. Look for `=[ (` in your grammars. The numbers of the `( … )`
+  after it go up by one, in the grammar and in the code that reads the match, so `$0` becomes `$1`.
+  To keep what it did, take the brackets away: `$<x>=( … )`.
 - **Behaves differently:** a `token` or a `rule` with `:!r` inside brackets can match a text that
   it didn't, or divide a text among its captures in another way. Look for `:!r` after a `[` in your
   grammars, and `Ratchet(` with `false` in your Go. To keep what they did, move what's in the
