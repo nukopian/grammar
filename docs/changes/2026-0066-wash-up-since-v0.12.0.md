@@ -1,6 +1,6 @@
 # 2026-0066. Wash-up since v0.12.0
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: mend the `token` in a lookbehind that kept another branch,
 before the release. D2 settled: the order of its branches is the whole text's.
@@ -13,6 +13,8 @@ D3 settled: a lookahead in a lookbehind matches as it does anywhere else.
 on it met elsewhere (F6).
 
 **Started:** 2026-12-30, from c81c4784097c27e633e0aa46752d317838c38b94
+
+**Finished:** 2026-12-31
 
 ## Decisions
 
@@ -341,9 +343,14 @@ The review of F19's fix, at e32f3c2, found that the code needed no change, and:
   that hadn't written it. The last found nothing wrong with the code: it compared a
   lookahead in a lookbehind with the same one outside, 1,087,200 times, by a generator
   of its own, and 650,000 results with no such lookahead with those before the fix.
+  Copilot read this record, and then the code, and ran nothing. The first led to F16.
+  In the second it looked for a piece of a lookbehind that takes text past the place or
+  drops a match, and for a branch that `|` leaves out and `||` finds. It found neither,
+  and says that this isn't proof that there's none.
 - **CI:** every job passed at d275fdf, GitHub's own macOS among them. Its code is
   640a9dc's, where all passed but macOS, which had no runner. Every job passed at
-  b6c1fa3 and e32f3c2 too.
+  b6c1fa3 and e32f3c2 too, the last change to the code. At 3165a44, tests and documents
+  after it, all did but macOS, which had no runner, and `scripts/macos-check.sh` passed.
 
 ## Lessons
 
