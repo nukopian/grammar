@@ -1,5 +1,5 @@
 ---
-last-id: 2026-0070
+last-id: 2026-0071
 ---
 
 # Roadmap
@@ -36,7 +36,34 @@ Nothing.
 
 ## High priority
 
-Nothing.
+### 2026-0071. CI's race tests take less time
+
+**Added:** 2026-12-31
+
+**Serves:** speed
+
+**Priority:** H (1)
+
+**Size:** S (2)
+
+`go test -race` took 12 and 14 minutes of CI on v0.13.2's code, on the two versions of
+Go, where the whole suite takes about 80 seconds on a Mac without the race detector.
+Every push waits for it, and so does every release. Four tests are most of the work,
+`FastPaths`, `PrefixTables`, `Needs` and `Starts`: each runs every Raku case's grammar with
+a speed-up on and off, and compares. They mostly search from one goroutine, where the race
+detector has little to find, so they could run without it, still in full and on both
+versions, while everything else keeps it.
+
+**Questions:**
+
+- **D1. Do the four run without the race detector?** Recommended: yes, if it's measured to
+  save several minutes. What's lost is a race that only they would have met, and the tests
+  that search from several goroutines at once keep the detector.
+- **D2. Should they still run with it now and then,** as on Mondays beside govulncheck?
+  Recommended: yes, as it costs nobody a wait.
+
+**Done when:** the slowest job's time is measured before and after, every test still runs on
+both versions of Go on every push, and the documents say which run with the detector.
 
 ## Medium priority
 
