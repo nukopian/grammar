@@ -1,5 +1,5 @@
 ---
-last-id: 2026-0074
+last-id: 2026-0075
 ---
 
 # Roadmap
@@ -35,6 +35,92 @@ Each item says what it serves:
 Nothing.
 
 ## High priority
+
+### 2026-0075. A token goes back into brackets that hold `:!r`
+
+**Added:** 2026-12-31
+
+**Serves:** Raku
+
+**Priority:** H (1)
+
+**Size:** M (3)
+
+**What:** inside a token, `:!r` in brackets should let the token go back into those brackets and try
+another way of matching what's there, as it does in Raku. It doesn't. It's to be mended after
+v0.14.0, which has the fault, as v0.13.2 does.
+
+**Why:** a token keeps the first way that each of its parts matches, and never goes back for another.
+`:!r` turns that off, up to the end of its brackets. It's how you'd let one part of a token give
+something back without making the whole rule a `regex`, and in grammar it does nothing for what comes
+after the brackets:
+
+| The body of `token TOP` | Text | Raku | grammar |
+|---|---|---|---|
+| `[ :!r a+ ] a` | aa | matches | doesn't |
+| `$<x>=[ :!r a+ ] a` | aa | matches | doesn't |
+| `[ :!r [ab\|a] c? ] b` | ab | matches | doesn't |
+| `[ :!r [ab\|a] ] b` | ab | matches | doesn't |
+| `[ :!r a & [ab\|a] ] .*` | ab | matches | doesn't |
+| `[ :!r a+ ]: a` | aa | matches | doesn't |
+| `[ a+? & \w+? ] b` | aab | matches | doesn't |
+| `:!r a+ a` | aa | matches | matches |
+| `[ :!r ab \| a ] b` | ab | doesn't | doesn't |
+| `( :!r a+ ) a` | aa | doesn't | doesn't |
+| `[ :!r a+ ]? a` | aa | doesn't | doesn't |
+
+Raku is Rakudo 2025.11. This command asks it about the first row:
+
+```sh
+raku -e 'grammar G { token TOP { [ :!r a+ ] a } }; say G.parse("aa")'
+```
+
+Nothing tells you that this has happened: the grammar compiles, and a text that should match doesn't.
+Until it's mended, put `:!r` outside the brackets, where it covers what follows too, or make the rule
+a `regex`.
+
+**How it was found:** by a check in the wash-up of v0.14.0 ([record](2026-0074-wash-up-since-v0.13.2.md)),
+which printed random lookaheads and read them back as grammars. One had `:!r` before `&`, and matched
+differently with brackets in another place. `&` turned out to have nothing to do with it. The Raku
+tests had missed it, as the only one of their cases with `:!r` has nothing after the brackets.
+
+**The cause:** in `node.go`, `step` matches one part of a token. It keeps the part's first match, unless
+`extendable` says that the part can be asked for more. `extendable` says so only for a repeat that takes
+as little as it can, such as `a+?`, and doesn't ask whether `:!r` is over the part. It also doesn't look
+inside `&`, which is the seventh row.
+
+**What's been tried,** on 2026-12-31, in a copy that wasn't kept. `extendable` was made to say yes for a
+`:!r` that isn't straight over a choice, and to look inside `&`. Of 40 grammars tried in both languages,
+28 gave a different answer from Raku's before the change, and 6 after it. None matched where Raku didn't.
+The whole test suite passed. Those left are of two kinds:
+
+- **Brackets that the parser drops.** Raku goes back into `[ :!r [ab|a] ]` and not into
+  `[ :!r ab | a ]`. In grammar's tree, both are a `:!r` over a choice, as brackets that only
+  group aren't kept. The parser would have to keep that these were there. The same goes for a side of
+  `&` that is only a choice in brackets.
+- **`:` after the brackets,** as in the sixth row.
+
+**What to watch for:**
+
+- **The speed-ups.** `fastPaths` in `node.go`, and what `starts.go`, `needs.go` and `lookbehind.go`
+  work out, assume that a token keeps its first match. The tests that turn each speed-up on and off
+  need grammars with `:!r` in brackets, and `FuzzMatch` leaves `:!r` out today.
+- **Tokens that get slower.** A token with `:!r` in brackets will try more ways, as it was asked to.
+  Others should take the same number of steps as before, which has to be measured.
+- **Grammars that change.** A text that didn't match may now match, or be split into its captures
+  differently. The CHANGELOG's Upgrading needs a line for it, opening "Behaves differently".
+
+**Questions:**
+
+- **D1. Does it wait until the whole fault can be mended,** the dropped brackets and `:` included?
+  Recommended: yes, as otherwise what `:!r` does would depend on what's in the brackets, which is
+  harder to explain than either.
+- **D2. Is `a+?` inside `&` mended with it?** Recommended: yes, as it's the same function and Raku is
+  clear about it.
+
+**Done when:** every row above is a case in `rakuCases` and gives what Raku gives, as do random grammars
+with `:!r` in brackets, compared with Raku; the speed-ups change nothing for them; a grammar without
+`:!r` or `&` takes the same steps as in v0.14.0; and the gap is gone from the reference.
 
 ### 2026-0072. A first clean-up of how the code is organised
 

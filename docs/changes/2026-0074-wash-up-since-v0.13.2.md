@@ -129,13 +129,12 @@ scripts. Neither found a change in how anything matches.
 
 ## Left
 
-- **A difference from Raku in matching,** which the third round's check came upon. v0.13.2 has it
-  too. `:!r` lets a token go back and try another way. In `token TOP { [ :!r [a|c]? & [ab|a?] ] .* }`,
-  the two sides of `&` have to match the same length, and on "ab" they can only if the second goes
-  back from "ab" to "a". Raku does so and matches; grammar doesn't. With brackets round both sides,
-  as `:!r [ [a|c]? & [ab|a?] ] .*`, grammar matches too. It isn't mended here, as nothing else in
-  this wash-up changes how anything matches. What to do about it is for Iain to decide.
-
+- **A difference from Raku in matching,** which v0.13.2 has too. `:!r` lets a token go back and try
+  another way, up to the end of its brackets. In Raku, what comes after the brackets can send it back
+  into them, so `token TOP { [ :!r a+ ] a }` matches "aa". In grammar it can't, so this doesn't match.
+  The third round's check came upon it through `&`, and looking for the cause showed that it's wider.
+  Iain decided to mend it after v0.14.0, as nothing else in this release changes how anything matches.
+  It's roadmap 2026-0075, which has what's known, and the reference lists it as a gap.
 - **A box for `&` doesn't show how far back it goes.** In `a [ b & c ] d`, the drawing and the EBNF
   both have `& c` after "b", with nothing to say that it doesn't cover "a". The reference says so,
   and what to do.
