@@ -122,8 +122,11 @@ a match would need, and gives up if it doesn't. That check is about 10 percent o
 the time jdc-lab's sieve takes over 6,000 postings, seven times what making runes
 is. It goes through the text a character at a time, and at each one tries every
 phrase that starts with that letter (`rejects`, in `phrases.go`), so a grammar with
-long lists of cues pays most. Looking at two letters before trying a phrase, or for
-all the phrases at once, might save much of it. It only ever says no sooner, so the
-results can't change, and it already has a switch to test that with.
+long lists of cues pays most. Looking for all the phrases at once took the sieve 8
+percent less time in a trial. It only ever says no sooner, so the results can't
+change, and it already has a switch to test that with.
+
+Its questions, D1 to D3, are in its [record](2026-0067-turn-away-a-line-sooner.md),
+each with a recommendation.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions
