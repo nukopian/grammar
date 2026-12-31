@@ -56,6 +56,8 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [CI's race tests take less time](2026-0071-quicker-race-tests-in-ci.md)
+  (roadmap 2026-0071), in progress
 - [Wash-up since v0.13.1](2026-0070-wash-up-since-v0.13.1.md),
   shipped in v0.13.2
 - [A quick phrase check for long lists](2026-0069-a-quick-phrase-check-for-long-lists.md)

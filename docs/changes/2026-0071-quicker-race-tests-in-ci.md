@@ -1,0 +1,89 @@
+# 2026-0071. CI's race tests take less time
+
+**Status:** in progress
+
+**Decisions:** D1 settled: a push uses the race detector only for the tests that use several
+goroutines. D2 settled: the whole suite runs with it every Monday, and before a release.
+
+**Origin:** roadmap 2026-0071
+
+**Started:** 2026-12-31, from e09d6ea1bf2140f46fe5942ab2199efe00e8720b
+
+## Background
+
+Go's race detector, `go test -race`, finds places where two goroutines use the same memory
+at once without taking turns, which can corrupt it. It watches every read and write, so
+tests take several times as long with it. It can only find something when a test runs more
+than one goroutine.
+
+CI is what GitHub runs on every push: the tests on Linux with the oldest and newest Go that
+grammar supports, and on macOS and Windows, with other checks. Work can't be released until
+it has finished.
+
+## Decisions
+
+- [x] **D1.** Which tests run with the race detector on every push? Only those that use
+  several goroutines, on 2026-12-31, as recommended. Every test still runs on every push, on
+  both versions of Go, but without the detector.
+  - The question was first whether four slow tests should run without it: `FastPaths`,
+    `PrefixTables`, `Needs` and `Starts`. Claude had said that those four were most of the
+    work. CI's log showed that they weren't, so Iain was asked again with the right figures.
+- [x] **D2.** When does the whole suite run with the race detector? Every Monday, and before
+  each release, on 2026-12-31, as recommended. A race could be in code that nobody expected
+  to be used from two goroutines, and this is what would find it.
+
+## What's known
+
+**In CI,** the last six runs on `develop` before this took 14 to 20 minutes for the slower of
+the two Linux jobs. The step that runs `go test -race` was 12 to 18 minutes of it. In the
+run for v0.13.2's release, that step had two parts, side by side:
+
+| Part | Go 1.25 | Newest Go |
+|---|---|---|
+| The four slow tests, each in a process of its own | 2 to 3.5 minutes | 2 to 3.5 minutes |
+| All the other tests, in one process | 15.4 minutes | 15.5 minutes |
+
+**On an Apple M2,** the other tests were run by themselves, with and without the detector:
+
+| Tests | Without the detector | With it |
+|---|---|---|
+| All 448 of them | 1 minute 43 seconds | 10 minutes 56 seconds |
+| `TestNativeMatchesScalar`, the slowest | 9 seconds | 89 seconds |
+| 11 that share data between goroutines | not timed | 4 seconds |
+
+- **The time is spread out.** The ten slowest tests are two thirds of it, so moving a few
+  tests to processes of their own wouldn't be enough.
+- **Nearly all of those tests use one goroutine.** They compare two ways of getting the same
+  result, one after the other.
+
+## The plan
+
+**Serves:** speed
+
+**What:** on a push, run every test without the race detector, and then those that use
+several goroutines again with it. Run the whole suite with it every Monday, and before a
+release.
+
+**Why:** every push waits for CI, and so does every release.
+
+**Steps:**
+
+1. Write a script, `scripts/race.sh`, that names the tests that use several goroutines and
+   runs them with the detector, or runs the whole suite with it. CI and a person use the same
+   one.
+2. Add a test that reads the tests' source, finds each one that starts a goroutine, and fails
+   if the script doesn't name it. Plant a mistake to show that it notices.
+3. Change the push's Linux jobs to run the suite without the detector, and then the script.
+4. Add a workflow that runs the whole suite with the detector every Monday, and can be
+   started by hand.
+5. Measure a real CI run, and compare it with the ones before.
+6. Say in MAINTAINING, CLAUDE.md and the README which tests run with the detector and when,
+   and add the full run to the release steps.
+
+**Done when:**
+
+- the slower Linux job takes less than half the time it did;
+- every test still runs on both versions of Go on every push, compared with Raku;
+- a planted race in a test that uses several goroutines fails the push's run;
+- a test that starts a goroutine and isn't in the script fails the suite;
+- the documents say what runs when.
