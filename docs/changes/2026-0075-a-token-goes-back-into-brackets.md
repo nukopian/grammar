@@ -143,3 +143,7 @@ with `:!r` in brackets, compared with Raku; the speed-ups change nothing for the
 - **What's left:** `$<x>=[ (a) ]` captures `$<x>` and, in Raku, `$0` as well. grammar gives only `$<x>`,
   if there's nothing else in the brackets. v0.14.0 does this too. It was mended just after, as roadmap
   2026-0076.
+- **Put right before the release:** the wash-up, [2026-0077](2026-0077-wash-up-since-v0.14.0.md), found that
+  a repeat which needs two items or more could go back into one it had matched, and that Raku doesn't
+  commit to the last branch of `||`. So Raku's rule above is right for `|` and not for that branch, and
+  the longer run described above should have shown it.

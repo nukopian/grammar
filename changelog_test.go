@@ -182,6 +182,12 @@ func TestUpgradingAdvice(t *testing.T) {
 		{`token TOP { <some> a }; token some { :!r a+ }`, "aa", false}, // as in v0.14.0
 		{`token TOP { [ a+? & \w+? ] b }`, "aab", true},
 		{`token TOP { [ <few> & \w+? ] b }; token few { a+? }`, "aab", false}, // as in v0.14.0
+		{`token TOP { [ :!r a+ ] a || aab }`, "aab", false},
+		{`token TOP { <some> a || aab }; token some { :!r a+ }`, "aab", true}, // as in v0.14.0
+		{`token TOP { [ b || a+? ] c }`, "aac", true},
+		{`token TOP { [ b || <few> ] c }; token few { a+? }`, "aac", false}, // as in v0.14.0
+		{`token TOP { [ \w+? ] ** 2 % ',' }`, "ab,c", false},
+		{`token TOP { [ :!r [ \w+? ] ** 2 % ',' ] }`, "ab,c", true}, // as in v0.14.0
 		{`token TOP { $<x>=[ (a) ] (b) $1 }`, "abb", true},
 		{`token TOP { $<x>=(a) (b) $0 }`, "abb", true}, // as in v0.14.0
 		{`token TOP { \w || [ $<x>=a $<x> ] ** 0..3 b }`, "b", true},
@@ -197,6 +203,9 @@ func TestUpgradingAdvice(t *testing.T) {
 		{"token TOP { <a>? }; token a { a }", "a", "a", scalar.HashRef},
 		{"token TOP { <a>? b }; token a { a+ }", "b", "a", scalar.Undef},
 		{"token TOP { $<q>=a $<k>=[ $<q>+ ] }", "aaa", "k", scalar.HashRef},
+		{"token TOP { $<x>=[ ( $<lo>=a ) ] }", "a", "x.lo", scalar.Undef},
+		{"token TOP { $<x>=[ ( $<lo>=a ) ] }", "a", "0.lo", scalar.HashRef},
+		{"token TOP { $<x>=( $<lo>=a ) }", "a", "x.lo", scalar.HashRef}, // as in v0.14.0
 	} {
 		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).At(c.path).Kind(); got != c.kind {
 			t.Errorf("%s on %q: %s is %v", c.rules, c.text, c.path, got)

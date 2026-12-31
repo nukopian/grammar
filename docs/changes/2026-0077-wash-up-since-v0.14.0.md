@@ -17,3 +17,48 @@ parts of a token can be matched another way, and it's what changed.
 
 In Raku, `$<x>=[ (a) ]` captures what's in the brackets as `$<x>`, and what's in the parentheses as
 `$0`. In v0.14.0 it captured only `$<x>`, so the captures after it had the wrong numbers.
+
+`Quant`, also in `node.go`, matches a repeat, such as `x+` or `x ** 2..5`. What it repeats is its item.
+A repeat is frugal if it takes as few items as it can, as `x+?` does, and greedy if not.
+
+## Findings
+
+F1 was found twice: by planting a bug that the tests didn't notice, and by the first outside review. F2
+was found by comparing random grammars with Raku, and by the same review. F3 and F4 are the review's.
+
+- **F1. A repeat could go back into an item it had already matched.** In a token, `[ :!r a+ ] ** 2` on
+  "aa" matched, by having the first `a+` give an "a" to the second. In Raku and in v0.14.0 it doesn't
+  match. It could also take very long to fail: `[ :!r a+ ] ** 26` on 25 a's took 30 steps in v0.14.0,
+  and in 7d43ff3 it reached the limit of 10 million steps, which is a panic. New in 7d43ff3, so never
+  released. An older form of it was in every release since v0.1.0: `[ \w+? ] ** 2 % ','` matched "ab,c",
+  by having the first `\w+?` take more.
+  - **Reproduce it with:** `token TOP { [ :!r a+ ] ** 2 }` on "aa".
+  - **Cause:** Rakudo's compiler, `QASTRegexCompilerMAST.nqp`, shows that a greedy repeat in a token
+    commits to each item, with the separator before it, once both have matched. grammar left that to
+    `step`, which doesn't commit to something that can be matched another way.
+  - **Got through because:** no test had a repeat that needed two items or more. With a minimum of none
+    or one, a repeat that can't have another item simply stops, so it never has to go back.
+  - **Fixed by** `Quant.keep`, which such repeats now use. `KeepItem` to `KeepItem15` in `rakuCases` and
+    `TestKeptItems` hold it, and `TestRandomRatchetMatchesRaku` now makes repeats of two and more.
+- **F2. A token never went back to the last branch of `||`, and Raku does.** `[ b || a+? ] c` on "aac"
+  matches in Raku and didn't in grammar, in every release since v0.1.0. The reference's new paragraph on
+  `:!r`, written for 2026-0075, said that a token keeps any choice, which was wrong for this one.
+  - **Reproduce it with:** `token TOP { [ b || a+? ] c }` on "aac".
+  - **Cause:** Rakudo commits to each branch but the last. It may not be meant, as the order of the
+    branches then matters in a second way, but Raku is the baseline, and grammar now does the same.
+  - **Got through because:** `TestRandomRatchetMatchesRaku` makes 300 grammars, and the first that shows
+    this is the 375th. The record of 2026-0075 says that a longer run never differed in what matched. The
+    review couldn't repeat that result, and nor does the longer run made for this record.
+  - **Fixed in** `first.match` and `extendable`. `BackLast` to `BackLast9` hold it.
+- **F3. Upgrading left out part of what 2026-0076 changes.** With `$<x>=[ ( $<lo>=… ) ]`, `lo` moves from
+  `x` to `0`, so that `At("x.lo")` gives nothing, and nothing says so. The line gave only the new number.
+  It says both now, and `TestUpgradingAdvice` has the case.
+- **F4. Upgrading said that a text could newly match, and not that it could stop matching.** In
+  `[ :!r a+ ] a || aab` on "aab", the first branch failed in v0.14.0, so the second matched. Now the first
+  matches "aa", and the "b" is left over. Raku does the same. The line says so now.
+- **F5. Two rows of "Differences from Raku" were too narrow.** Rakudo loses count in a frugal repeat such
+  as `**? 2` when it goes back into any item, not only into one that matched no text. And in a `rule`, a
+  choice in brackets with a space after it backtracks there, as a repeat does.
+- **F6. Two tests checked less than they seemed to.** Nothing would have said if the random grammars
+  stopped matching anything, so `TestRandomRatchetMatchesRaku` now fails if under a tenth of the texts
+  match. And nothing held that a token goes back through `~`, which `BackTilde` and `BackTilde2` now do.

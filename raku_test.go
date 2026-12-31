@@ -216,6 +216,33 @@ var rakuCases = []rakuCase{
 	{Src: `grammar BoxParens4 { token TOP { [ $<x>=[ (a) ] ]+ $1? } }`, Sub: true, Inputs: []string{"aa"}},
 	{Src: `grammar BoxParens5 { rule TOP { $<x>=[ (a) ] $<x>=[ (b) ] $1 } }`, Inputs: []string{"a b b", "a b"}},
 	{Src: `grammar BoxParens6 { token TOP { $<x>=[ (a) ]? $<y>=[ (b) ]+ | $<z>=[ (a) ] } }`, Inputs: []string{"abb", "b", "a"}},
+	{Src: `grammar KeepItem { token TOP { [ :!r a+ ] ** 2 } }`, Inputs: []string{"a", "aa", "aaa"}},
+	{Src: `grammar KeepItem2 { token TOP { [ :!r a+ ] ** 2..3 b } }`, Inputs: []string{"aab", "ab"}},
+	{Src: `grammar KeepItem3 { token TOP { [ :!r \w+ ] ** 2 % b } }`, Inputs: []string{"aba", "acbab"}},
+	{Src: `grammar KeepItem4 { token TOP { [ :!r a+ ] ** 2 % b } }`, Inputs: []string{"aba", "aabaa", "aa"}},
+	{Src: `grammar KeepItem5 { token TOP { [ [ :!r a+ ] b? ] ** 2 } }`, Inputs: []string{"aa", "aba", "abab"}},
+	{Src: `grammar KeepItem6 { token TOP { [ :!r (a+) ] ** 2 } }`, Inputs: []string{"aa"}},
+	{Src: `grammar KeepItem7 { token TOP { [ \w+? ] ** 2 % c } }`, Inputs: []string{"acb", "abcd", "acbc"}},
+	{Src: `grammar KeepItem8 { token TOP { [ x?? \w ] ** 2 % c } }`, Inputs: []string{"acb", "xacb"}},
+	{Src: `grammar KeepItem9 { token TOP { [ \w*? ] ** 2 % c } }`, Inputs: []string{"c", "abc"}},
+	{Src: `grammar KeepItem10 { token TOP { [ \w+? ] ** 2 %% c } }`, Inputs: []string{"abcdc", "acb"}},
+	{Src: `grammar KeepItem11 { token TOP { a ** 2..3 % [ :!r \w+ ] } }`, Inputs: []string{"abba", "aba", "abacba"}},
+	{Src: `grammar KeepItem12 { token TOP { [ :!r a+ ]+? a } }`, Inputs: []string{"aa", "aaa"}},
+	{Src: `grammar KeepItem13 { token TOP { [ a+? b? ] ** 2 c } }`, Inputs: []string{"abac", "aac", "aaac"}},
+	{Src: `grammar KeepItem14 { token TOP { a ** 3 % [ \w \w?? ] } }`, Inputs: []string{"abaaba", "abaabba"}},
+	{Src: `grammar KeepItem15 { token TOP { [ b || a+? ] ** 2 c } }`, Inputs: []string{"aac", "aaac", "bac"}},
+	// A token commits to every branch of || but the last.
+	{Src: `grammar BackLast { token TOP { [ b || a+? ] c } }`, Inputs: []string{"aac", "bc"}},
+	{Src: `grammar BackLast2 { token TOP { [ a+? || b ] c } }`, Inputs: []string{"aac", "ac"}},
+	{Src: `grammar BackLast3 { token TOP { [ b || a+? || d ] c } }`, Inputs: []string{"aac", "ac"}},
+	{Src: `grammar BackLast4 { token TOP { [ b+ c || [ :!r \w+ ] ] c } }`, Inputs: []string{"bbcc", "bbdc", "bbc"}},
+	{Src: `grammar BackLast5 { token TOP { [ a || [ :!r a+ ] ] a } }`, Inputs: []string{"aa", "aaa"}},
+	{Src: `grammar BackLast6 { token TOP { [ b || (a+?) ] c } }`, Inputs: []string{"aac", "ac"}},
+	{Src: `grammar BackLast7 { token TOP { [ [ b || a+? ] || c ] c } }`, Inputs: []string{"aac", "ac"}},
+	{Src: `grammar BackLast8 { token TOP { [ c || $<x>=[ b || a+? ] ] c } }`, Inputs: []string{"aac", "bc", "cc"}},
+	{Src: `grammar BackLast9 { token TOP { [ \d+ || .*? ] ';' } }`, Inputs: []string{"12;", "ab;", "12b;"}},
+	{Src: `grammar BackTilde { token TOP { [ b ~ [ :!r a+ ] c ] a } }`, Inputs: []string{"bcaa", "bca"}},
+	{Src: `grammar BackTilde2 { token TOP { [ b ~ c [ :!r a+ ] ] a } }`, Inputs: []string{"bac", "bacaa", "baaca"}},
 	{Src: `grammar BoxParens7 { token TOP { :my $v = 'b'; $<x>=[ ($v) ] $0 } }`, Inputs: []string{"bb"}},
 	{Src: `grammar NoRatchet { token TOP { [:!r \d* 5 ] } }`, Inputs: []string{"12345"}},
 	// Zero-width calls, and \N.
@@ -866,7 +893,7 @@ func TestRandomRatchetMatchesRaku(t *testing.T) {
 			return piece()
 		}
 		a, b := body(depth-1), body(r.Intn(depth))
-		many := []string{"+", "*", "?", "+?", "*?", "??", " ** 1..2"}[r.Intn(7)]
+		many := []string{"+", "*", "?", "+?", "*?", "??", " ** 1..2", " ** 2", " ** 2..3", " ** 2 % b"}[r.Intn(10)]
 		switch r.Intn(14) {
 		case 0, 1:
 			return a + " " + b
@@ -896,6 +923,7 @@ func TestRandomRatchetMatchesRaku(t *testing.T) {
 		return "$<x>=[ " + a + " ]"
 	}
 	var cases []rakuCase
+	matched := 0
 	for len(cases) < 300 {
 		named = false
 		top := body(1+r.Intn(3)) + " " + piece()
@@ -905,6 +933,17 @@ func TestRandomRatchetMatchesRaku(t *testing.T) {
 				Inputs: []string{"a", "aa", "ab", "ba", "aaa", "aab", "aba", "abb", "aaab", "aabb", "abab"},
 			})
 		}
+	}
+	for _, c := range cases {
+		g := MustCompile(c.Src)
+		for _, in := range c.Inputs {
+			if g.Parse(in).Defined() {
+				matched++
+			}
+		}
+	}
+	if all := 300 * len(cases[0].Inputs); matched < all/10 {
+		t.Errorf("only %d of %d texts match, so this checks little", matched, all)
 	}
 	compareWithRaku(t, cases)
 }

@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -299,4 +300,25 @@ func TestStepLimitWordList(t *testing.T) {
 			t.Error("a joined spelling didn't match within 1,000 steps")
 		}
 	})
+}
+
+// A repeat in a token that keeps items which could be matched another way, as
+// Quant.keep does, stops at ones that match no text, and reports a failure as
+// one of plain items does.
+func TestKeptItems(t *testing.T) {
+	withStepLimit(t, 1000, func() {
+		// In Raku the first runs for ever.
+		for body, text := range map[string]string{`[ a?? ]+ b`: "aab", `[ a?? ] ** 0..1000000 b`: "b"} {
+			if !MustCompile(`grammar G { token TOP { ` + body + ` } }`).Parse(text).Defined() {
+				t.Errorf("%s doesn't match %q", body, text)
+			}
+		}
+	})
+	report := func(item string) string {
+		_, err := MustCompile(`grammar G { token TOP { [ \d ` + item + ` ',' ]* b } }`).ParseErr("1x,?")
+		return fmt.Sprint(err)
+	}
+	if got, want := report("x+?"), report("x"); got != want || strings.Contains(got, "digit") {
+		t.Errorf("x+? is reported as\n%s\nand x as\n%s", got, want)
+	}
 }

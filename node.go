@@ -634,7 +634,8 @@ func firstAt(n Node, st *state, pos int, c *capList, e env) (int, *capList, bool
 // which can give something back. As in Raku, a token commits to an alternation, a
 // quantifier, a capture ( ... ) and a call, and never to brackets as such, so what
 // follows can go back through [ ... ], $<name>=[ ... ], &, ~ and an adverb to
-// something in them that isn't one of those.
+// something in them that isn't one of those. It can go back to the last branch of
+// || too, which Raku doesn't commit to, as it does to those before.
 func extendable(n Node) bool {
 	switch n := n.(type) {
 	case *Quant:
@@ -643,6 +644,8 @@ func extendable(n Node) bool {
 		return slices.ContainsFunc(n, extendable)
 	case conj:
 		return slices.ContainsFunc(n, extendable)
+	case first:
+		return len(n) > 0 && extendable(n[len(n)-1])
 	case *goal:
 		return extendable(n.seq())
 	case *named:
@@ -1589,8 +1592,16 @@ func (n first) match(st *state, pos int, c *capList, e env, k cont) bool {
 	st.tick()
 	st.deeper()
 	defer st.shallower()
-	for _, b := range n {
-		if b.match(st, pos, c, e, k) {
+	// As in Raku, a token commits to every branch but the last, which can be
+	// matched another way, if it's extendable. If it isn't, step has committed to n.
+	last := len(n) - 1
+	commit := e.ratchet == ratchetOn && extendable(n)
+	for i, b := range n {
+		if commit && i < last {
+			if p, cc, ok := once(b, st, pos, c, e); ok {
+				return k(p, cc)
+			}
+		} else if b.match(st, pos, c, e, k) {
 			return true
 		}
 	}
@@ -1652,6 +1663,9 @@ func (q *Quant) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if fastPaths && e.ratchet != ratchetOn && st.tr == nil && q.atomItem() {
 		return q.backtrack(st, pos, c, e, k)
 	}
+	if e.ratchet == ratchetOn && q.keeps() {
+		return q.keep(st, pos, c, e, k)
+	}
 	if st.behind && e.ratchet != ratchetOn && countEmpties && !st.reads(q) {
 		// Failures are kept for a repeat with no limit too, as [ \w+ ' '? ]+
 		// can divide a text in so many ways, and a lookbehind mostly fails.
@@ -1665,6 +1679,79 @@ func (q *Quant) match(st *state, pos int, c *capList, e env, k cont) bool {
 		failed = failures{}
 	}
 	return q.counting(st, pos, c, e, 0, k, failed)
+}
+
+// keeps reports whether q, under ratchet, has to be matched by keep: a greedy
+// repeat of something extendable, or with a separator that is. Any other item
+// is kept by step. A frugal repeat keeps none of its items, as in Raku, nor
+// does one with %%, whose items can give something back for it to have enough
+// of them.
+func (q *Quant) keeps() bool {
+	return !q.frugal && !q.trailing && (extendable(q.item) || q.sep != nil && extendable(q.sep))
+}
+
+// keep is iter for a repeat that keeps each item, with the separator before
+// it, once they've matched. The separator can be matched another way for the
+// item to match, and neither can for the next item to, so [ :!r a+ ] ** 2
+// doesn't match "aa": the first item has both.
+func (q *Quant) keep(st *state, pos int, c *capList, e env, k cont) bool {
+	behind := st.behind
+	st.behind = false // as in once
+	st.deeper()
+	count := 0
+	for {
+		st.tick()
+		if q.max >= 0 && count >= q.max {
+			break
+		}
+		before := st.vars
+		p, cc, ok := q.next(st, pos, c, e, count)
+		if !ok {
+			if q.vars {
+				st.vars = before
+			}
+			break
+		}
+		same := p == pos && cc == c && count >= q.min && !q.vars && !st.apart(q, c, cc)
+		pos, c = p, cc
+		count++
+		if same {
+			break // the rest are the same, to no effect
+		}
+	}
+	st.shallower()
+	st.behind = behind
+	return count >= q.min && k(pos, c)
+}
+
+// next gives the first way to match q's next item, after count others, with
+// the separator before it: where it ends, and the captures then.
+func (q *Quant) next(st *state, pos int, c *capList, e env, count int) (end int, caps *capList, ok bool) {
+	item := func(p0 int, c0 *capList) bool {
+		// As in iter, an item beyond the minimum is optional.
+		t := st.tr
+		optional := t != nil && count >= q.min
+		if optional {
+			t.opt = append(t.opt, p0)
+		}
+		ok := step(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
+			if p == pos && count >= q.min && q.endless(count) {
+				return false // an empty item would repeat forever
+			}
+			end, caps = p, cc
+			return true
+		})
+		if optional {
+			t.opt = t.opt[:len(t.opt)-1]
+		}
+		return ok
+	}
+	if count > 0 && q.sep != nil {
+		ok = step(q.sep, st, pos, c, e, item)
+	} else {
+		ok = item(pos, c)
+	}
+	return end, caps, ok
 }
 
 // iter matches q from its count-th item on.

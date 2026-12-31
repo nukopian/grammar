@@ -78,6 +78,7 @@ func TestVariablesUndone(t *testing.T) {
 		`[ [ a :my $*D = 'x'; ]+ % ',' z || a ]`,
 		`[ [ a :my $*D = 'x'; ]+? z || a ]`,
 		`[ a [ :my $*D = 'x'; ]? z || a ]`,
+		`[ a?? a ]+ % [ :my $*D = 'x'; ]`,
 		`a [ :my $*D = 'x'; b ]*`,
 		`a [ :my $*D = 'x'; ]*`,
 		`[ <?before a :my $*D = 'x'; > z || a ]`,
@@ -131,6 +132,7 @@ func TestVariablesUndone(t *testing.T) {
 func TestVariablesKept(t *testing.T) {
 	defer func() { fastPaths = true }()
 	for _, body := range []string{
+		`[ a?? a :my $*D = 'x'; ]+`, `[ b || a+? :my $*D = 'x'; ]`,
 		`[ a :my $*D = 'x'; | b ]`, `[ b | a :my $*D = 'x'; ]`, `[ b || a :my $*D = 'x'; ]`, `( a :my $*D = 'x'; )`,
 		`[ a :my $*D = 'x'; ]+`, `[ a :my $*D = 'x'; ]:`, `[ a :my $*D = 'x'; ]+?`, `[ a :my $*D = 'x'; ]+ % ','`,
 		`<?before a :my $*D = 'x'; > a`, `a <?after a :my $*D = 'x'; >`, `[ a && . :my $*D = 'x'; ]`,

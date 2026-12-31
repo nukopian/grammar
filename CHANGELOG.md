@@ -35,20 +35,37 @@ each form run on every release from v0.6.1. Older releases have none.
 - **`$<x>=[ (a) ]` makes both its captures,** as in Raku: `$<x>`, what the brackets match, and
   `$0`, what the parentheses do. In v0.14.0 and before, it made only `$<x>`, if there was nothing
   else in the brackets, and the captures after it took the wrong numbers (roadmap 2026-0076).
+- **A token can go back to the last branch of `||`,** as in Raku. A token commits to the branches
+  before the last, and not to the last itself, so in `[ b || a+? ] c` the `a+?` can take more when
+  the `c` isn't there yet. That matches "aac" now, and didn't in v0.14.0 and before (roadmap
+  2026-0077; [record](docs/changes/2026-0077-wash-up-since-v0.14.0.md)).
+- **A repeat in a token keeps each item once it has matched,** as in Raku. In v0.14.0 and before, a
+  repeat that needed two items or more could go back into one that ended in something like `\w+?`,
+  and have it take more so that the next could match. So `[ \w+? ] ** 2 % ','` matched "ab,c".
+  In Raku, and now here, the first item is "a", which no comma follows, so it doesn't match (roadmap
+  2026-0077).
 
 ### Upgrading
 
 - **Behaves differently:** a grammar with `$<x>=[ ( … ) ]`, where the parentheses are all that's in the
-  brackets, has one more numbered capture. Look for `=[ (` in your grammars. The numbers of the `( … )`
-  after it go up by one, in the grammar and in the code that reads the match, so `$0` becomes `$1`.
-  To keep what it did, take the brackets away: `$<x>=( … )`.
-- **Behaves differently:** a `token` or a `rule` with `:!r` inside brackets can match a text that
-  it didn't, or divide a text among its captures in another way. Look for `:!r` after a `[` in your
-  grammars, and `Ratchet(` with `false` in your Go. To keep what they did, move what's in the
+  brackets, has one more numbered capture. Look for `=[` with a `(` just after it, with or without
+  spaces or another `[` between them. The numbers of the `( … )` after it go up by one, in the grammar
+  and in the code that reads the match, so `$0` becomes `$1`. Anything captured inside the parentheses
+  moves from `x` to the new number, so `At("x.lo")` gives nothing, and it's `At("0.lo")` instead. To
+  keep what it did, take the brackets away: `$<x>=( … )`.
+- **Behaves differently:** a `token` or a `rule` with `:!r` inside brackets, or on one side of `&`, can
+  match a text that it didn't, or divide a text among its captures in another way. It can also stop
+  matching one, where a branch of `||` that used to fail now matches first, or a `<!before … >` now
+  finds what it looks for. Look for `:!r` in your grammars, other than at the start of a rule, and
+  `Ratchet(` with `false` in your Go. To keep what they did, move what's in the
   brackets to a token of its own, as `token some { :!r a+ }`, and call it with `<.some>`, as a
   token never goes back into a call to another.
 - **Behaves differently:** the same goes for a `token` or a `rule` that has a `+?`, `*?` or `??` on
-  one side of `&`. To keep what it did, move that side to a token of its own.
+  one side of `&`, or in the last branch of `||`. To keep what it did, move that side, or that
+  branch, to a token of its own.
+- **Behaves differently:** a repeat in a `token` or a `rule` that must have two items or more can stop
+  matching a text, if its item has a `+?`, `*?` or `??` in it. Look for `** 2`, or a higher number, after
+  a `]`. To keep what it did, put the repeat in brackets with `:!r`, as `[ :!r [ \w+? ] ** 2 % ',' ]`.
 
 ## v0.14.0 (2026-12-31)
 
