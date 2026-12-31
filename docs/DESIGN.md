@@ -413,6 +413,20 @@ either kind of grammar, or a native one would give scalar data without a word. T
 [record](changes/2026-0061-a-grammar-says-which-match-it-gives.md) has the
 decisions.
 
+### A diagram draws what `EBNF` prints
+
+**Decided:** 2026-12-31.
+**Held by:** `TestDiagramsSayWhatEBNFDoes` and `TestDiagramBoxes`.
+
+`DiagramText` and `DiagramSVG` draw the rules that `EBNF` prints, in the same
+order, and read them from what it writes, so the two never disagree. EBNF can't
+say everything, and puts the rest in comments. Those are of two kinds, and code that
+adds one has to choose: `part`, in `ebnf.go`, is for a part of the rule, which a
+diagram has in a box on the track, and `note` is for an explanation, which goes
+beside the rule's name. A part written as a note would be off the track, where nobody
+would see that the rule has it. The [record](changes/2026-0056-railroad-diagrams.md)
+has the other decisions.
+
 ### Clear and forgiving comes before fast
 
 **Decided:** 2026-10-19.

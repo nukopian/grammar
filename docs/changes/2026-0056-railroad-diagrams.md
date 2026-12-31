@@ -104,7 +104,8 @@ four widths: 80, 40, 12 and 0 characters. For each drawing it checks four things
   rule that was drawn, and leaves nothing unread;
 - that rule is what the tests' own reader of EBNF, which is itself a grammar, makes of what
   `EBNF` prints;
-- the drawing is no wider than was asked for, unless one part alone is wider;
+- the drawing is no wider than was asked for, unless its longest part, with the track of the
+  brackets round it, needs more;
 - the SVG is well-formed XML, with the same words, and its track goes the same way.
 
 `FuzzEBNF` does the same for grammars that it makes up. Other tests hold a few whole drawings,
@@ -131,6 +132,11 @@ that might take very long. A rule nested 60 deep, one with 3,000 alternatives an
   plan had only the text.
 - The guide used to say that RR, a separate tool, could draw what `EBNF` prints. That's gone,
   as grammar draws it now, and RR had never been tried on it.
+
+**What the wash-up changed.** The [wash-up](2026-0074-wash-up-since-v0.13.2.md) before the release
+found faults in this, and mended them. The SVG's classes were renamed, a drawing now shows where
+`:i` stops, and `EBNF` itself prints some brackets that it had left out, so it no longer prints
+exactly what it did.
 
 **What's left.** Whether wide characters, such as those of Japanese, line up depends on the
 reader's font. The drawing counts each as two columns, as most terminals do.

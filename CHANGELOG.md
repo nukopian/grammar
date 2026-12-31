@@ -29,8 +29,9 @@ each form run on every release from v0.6.1. Older releases have none.
   as a track to follow from left to right, where a fork is a choice and a way back is a
   repeat, so someone who reads neither Raku nor EBNF can check what a rule allows.
   `DiagramText` draws with characters, for a terminal or a comment, and `DiagramSVG` draws a
-  picture for a web page. Both draw the rules that `EBNF` prints. They're up to 80 characters
-  wide, or whatever `DiagramWidth` says, and a longer rule carries on along another line. The
+  picture for a web page. Both draw the rules that `EBNF` prints. They keep to 80 characters
+  across where they can, or to what `DiagramWidth` says, and a longer rule carries on along
+  another line. The
   guide's [Showing a grammar to others](docs/HOWTO.md#showing-a-grammar-to-others) has one of
   each (roadmap 2026-0056; [record](docs/changes/2026-0056-railroad-diagrams.md)).
 - **The race detector now runs in two ways when grammar itself is tested.** On every change,
@@ -38,10 +39,20 @@ each form run on every release from v0.6.1. Older releases have none.
   it runs for all of them. Until now, all of them ran with it on every change, which took up
   to 21 minutes. Nothing in the package has changed (roadmap 2026-0071;
   [record](docs/changes/2026-0071-quicker-race-tests-in-ci.md)).
+- **`EBNF` shows where `:i` stops.** `:i` ignores case up to the end of its brackets, and
+  `EBNF` puts it in a comment before what it covers. For `(:i a) b`, that was
+  `/* :i */ "a" "b"`, as if it covered both. It's now `( /* :i */ "a" ) "b"`. Brackets are
+  added wherever more follows what `:i` or `:!i` covers.
+- **`EBNF` prints names that can be read.** A rule or a word list made in Go can have any name,
+  such as `job titles`, which EBNF can't have. It's now printed as `job-titles`. A name with a
+  `[` in it, in a rule longer than a line, made `EBNF` run for ever, and no longer does.
 
 ### Upgrading
 
-Nothing to do.
+- **Behaves differently:** `EBNF` prints more brackets than it did in a grammar that uses `:i`
+  or `:!i` for part of a rule, and hyphens in a name that EBNF can't have. If you keep its output
+  to compare with, look for `EBNF(` in your code, read the difference and save the new output.
+  Matching is the same.
 
 ## v0.13.2 (2026-12-31)
 

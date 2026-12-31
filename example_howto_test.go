@@ -1259,7 +1259,7 @@ func ExampleGrammar_Check_mistakes() {
 }
 
 // EBNF prints a grammar's rules in EBNF, the notation that specifications
-// use, for someone who doesn't read Raku, or for a tool that does read EBNF.
+// use, for someone who doesn't read Raku, or for a tool that reads EBNF.
 func ExampleGrammar_EBNF_pay() {
 	periods := grammar.NewWordList("periods", grammar.FoldCase()).
 		Add("per year", "per annum", "p.a.", "a year").
@@ -1333,7 +1333,7 @@ grammar Hours {
     token period { 'per week' | 'a week' | weekly }
 }`)
 	page := "<h2>How hours are read</h2>\n" + hours.DiagramSVG(grammar.DiagramWidth(40))
-	fmt.Println("rules drawn:", strings.Count(page, `<text class="name"`))
+	fmt.Println("rules drawn:", strings.Count(page, `class="railroad-name"`))
 	// Output:
 	// rules drawn: 4
 }

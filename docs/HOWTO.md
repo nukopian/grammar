@@ -4827,7 +4827,7 @@ import (
 )
 
 // EBNF prints a grammar's rules in EBNF, the notation that specifications
-// use, for someone who doesn't read Raku, or for a tool that does read EBNF.
+// use, for someone who doesn't read Raku, or for a tool that reads EBNF.
 func main() {
 	periods := grammar.NewWordList("periods", grammar.FoldCase()).
 		Add("per year", "per annum", "p.a.", "a year").
@@ -4931,12 +4931,18 @@ branch: the pay may have a second figure, or go straight past it. An arrow marks
 the way back round, so after the first few digits of a number, a comma and three
 more may come as often as you like.
 
+A text that can follow the track may still not match. Like the EBNF, a picture
+doesn't show which way is tried first, or that a `token` never gives back what it
+has taken.
+
 What was a comment in the EBNF is one of two things here. A part of the rule
 that EBNF can't say, such as `<!before \d>`, is in a box on the track, where
 it's checked. A note, such as "in any case", is beside the rule's name.
 
 A drawing is up to 80 characters wide, and a longer rule carries on along a line
-below. `DiagramWidth` changes that, which is handy for a comment in your code.
+below, with an arrow on the way to it. `DiagramWidth` changes the width, which is
+handy for a comment in your code. A long phrase, or brackets many deep, can still
+make a drawing wider, as each part is drawn whole.
 
 For a web page, `DiagramSVG` draws the same thing as a picture:
 
@@ -4949,7 +4955,7 @@ grammar Hours {
     token period { 'per week' | 'a week' | weekly }
 }`)
 page := "<h2>How hours are read</h2>\n" + hours.DiagramSVG(grammar.DiagramWidth(40))
-fmt.Println("rules drawn:", strings.Count(page, `<text class="name"`))
+fmt.Println("rules drawn:", strings.Count(page, `class="railroad-name"`))
 ```
 
 ```
@@ -4979,7 +4985,7 @@ grammar Hours {
     token period { 'per week' | 'a week' | weekly }
 }`)
 	page := "<h2>How hours are read</h2>\n" + hours.DiagramSVG(grammar.DiagramWidth(40))
-	fmt.Println("rules drawn:", strings.Count(page, `<text class="name"`))
+	fmt.Println("rules drawn:", strings.Count(page, `class="railroad-name"`))
 }
 ```
 
@@ -4989,8 +4995,9 @@ This is the pay grammar again, from `DiagramSVG`:
 
 ![The rules of the pay grammar as railroad diagrams: TOP, money, period, num and digit](pay.svg)
 
-Each kind of shape has a class, such as `rule` or `part`, so your page's own
-styles can change its colours.
+Your page's own styles can change its colours. Each kind of shape is in a group
+with a class, so `.railroad-rule rect { fill: white }` colours the boxes of
+rules, and `.railroad-rule text { fill: navy }` the words in them.
 
 ### Starting from EBNF
 

@@ -1,81 +1,104 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="railroad" width="609" height="648" viewBox="0 0 609 648" style="max-width:100%;height:auto" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14" fill="#1a1a1a">
 <title>grammar Pay</title>
 <rect width="609" height="648" fill="#fff"/>
-<path class="track" fill="none" stroke="#1a1a1a" stroke-width="1.5" d="M16 51H34M70 51H340M97 51V73M214 51V73M241 51V73M322 51V73M101 77H115M101 77Q97 77 97 73M133 77H160M196 77H210M210 77Q214 77 214 73M245 77H259M245 77Q241 77 241 73M304 77H318M318 77Q322 77 322 73M16 155H34M52 155H79M97 155H205M124 155V177M178 155V177M340 155H358M128 181H142M128 181Q124 181 124 177M160 181H174M174 181Q178 181 178 177M16 259H52M34 259V411M115 259H178M160 259V411M34 285H52M124 285H160M34 311H52M115 311H160M34 337H52M97 337H160M34 363H52M142 363H160M34 389H52M133 389H160M38 415H52M38 415Q34 415 34 411M133 415H156M156 415Q160 415 160 411M16 493H34M70 493H592M97 493V515M169 493V515M196 493V515M268 493V515M295 493V515M574 493V515M101 519H115M101 519Q97 519 97 515M151 519H165M165 519Q169 519 169 515M200 519H214M200 519Q196 519 196 515M250 519H264M264 519Q268 519 268 515M299 519H331M299 519Q295 519 295 515M313 519V541M349 519H376M412 519H439M475 519H502M538 519H570M556 519V541M570 519Q574 519 574 515M317 545H552M317 545Q313 545 313 541M552 545Q556 545 556 541M16 623H34M70 623H88"/>
-<text class="name" font-weight="bold" x="12" y="30" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">TOP</text>
-<text class="note" fill="#555" x="57" y="30" textLength="62" lengthAdjust="spacingAndGlyphs" xml:space="preserve">(spaces</text>
-<text class="note" fill="#555" x="129" y="30" textLength="62" lengthAdjust="spacingAndGlyphs" xml:space="preserve">allowed</text>
-<text class="note" fill="#555" x="201" y="30" textLength="62" lengthAdjust="spacingAndGlyphs" xml:space="preserve">between</text>
-<text class="note" fill="#555" x="273" y="30" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">the</text>
-<text class="note" fill="#555" x="309" y="30" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">parts:</text>
-<text class="note" fill="#555" x="372" y="30" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&lt;.ws&gt;)</text>
-<circle class="track" cx="16" cy="51" r="5"/>
-<rect class="rule" x="26" y="40" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
-<text class="rule" x="30" y="56" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">money</text>
-<rect class="text" x="107" y="66" width="35" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
-<text class="text" x="111" y="82" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;-&#34;</text>
-<rect class="rule" x="152" y="66" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
-<text class="rule" x="156" y="82" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">money</text>
-<rect class="rule" x="251" y="66" width="62" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
-<text class="rule" x="255" y="82" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">period</text>
-<circle class="track" cx="340" cy="51" r="5"/>
-<text class="name" font-weight="bold" x="12" y="134" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">money</text>
-<circle class="track" cx="16" cy="155" r="5"/>
-<rect class="text" x="26" y="144" width="35" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
-<text class="text" x="30" y="160" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;£&#34;</text>
-<rect class="rule" x="71" y="144" width="35" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
-<text class="rule" x="75" y="160" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">num</text>
-<rect class="text" x="134" y="170" width="35" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
-<text class="text" x="138" y="186" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;k&#34;</text>
-<rect class="part" x="197" y="144" width="152" height="22" fill="#f1f1f1" stroke="#666" stroke-dasharray="4 2"/>
-<text class="part" x="219" y="160" textLength="107" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&lt;!before \d&gt;</text>
-<circle class="track" cx="358" cy="155" r="5"/>
-<text class="name" font-weight="bold" x="12" y="238" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">period</text>
-<text class="note" fill="#555" x="84" y="238" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">(in</text>
-<text class="note" fill="#555" x="120" y="238" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">any</text>
-<text class="note" fill="#555" x="156" y="238" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">case)</text>
-<circle class="track" cx="16" cy="259" r="5"/>
-<rect class="text" x="44" y="248" width="80" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
-<text class="text" x="48" y="264" textLength="71" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;a year&#34;</text>
-<rect class="text" x="44" y="274" width="89" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
-<text class="text" x="48" y="290" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;an hour&#34;</text>
-<rect class="text" x="44" y="300" width="80" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
-<text class="text" x="48" y="316" textLength="71" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;hourly&#34;</text>
-<rect class="text" x="44" y="326" width="62" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
-<text class="text" x="48" y="342" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;p.a.&#34;</text>
-<rect class="text" x="44" y="352" width="107" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
-<text class="text" x="48" y="368" textLength="98" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;per annum&#34;</text>
-<rect class="text" x="44" y="378" width="98" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
-<text class="text" x="48" y="394" textLength="89" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;per hour&#34;</text>
-<rect class="text" x="44" y="404" width="98" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
-<text class="text" x="48" y="420" textLength="89" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;per year&#34;</text>
-<circle class="track" cx="178" cy="259" r="5"/>
-<text class="name" font-weight="bold" x="12" y="472" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">num</text>
-<circle class="track" cx="16" cy="493" r="5"/>
-<rect class="rule" x="26" y="482" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
-<text class="rule" x="30" y="498" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
-<rect class="rule" x="107" y="508" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
-<text class="rule" x="111" y="524" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
-<rect class="rule" x="206" y="508" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
-<text class="rule" x="210" y="524" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
-<rect class="text" x="323" y="508" width="35" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
-<text class="text" x="327" y="524" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;,&#34;</text>
-<rect class="rule" x="368" y="508" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
-<text class="rule" x="372" y="524" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
-<rect class="rule" x="431" y="508" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
-<text class="rule" x="435" y="524" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
-<rect class="rule" x="494" y="508" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
-<text class="rule" x="498" y="524" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
-<path class="track" d="M426 545l8 -5v10z"/>
-<circle class="track" cx="592" cy="493" r="5"/>
-<text class="name" font-weight="bold" x="12" y="602" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
-<text class="note" fill="#555" x="75" y="602" textLength="35" lengthAdjust="spacingAndGlyphs" xml:space="preserve">(and</text>
-<text class="note" fill="#555" x="120" y="602" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">others</text>
-<text class="note" fill="#555" x="183" y="602" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">beyond</text>
-<text class="note" fill="#555" x="246" y="602" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ASCII:</text>
-<text class="note" fill="#555" x="309" y="602" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">\d)</text>
-<circle class="track" cx="16" cy="623" r="5"/>
-<rect class="set" x="26" y="612" width="53" height="22" rx="4" fill="#fdf3dc" stroke="#94712a"/>
-<text class="set" x="30" y="628" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">[0-9]</text>
-<circle class="track" cx="88" cy="623" r="5"/>
+<path class="railroad-track" fill="none" stroke="#1a1a1a" stroke-width="1.5" d="M16 51H34M70 51H340M97 51V73M214 51V73M241 51V73M322 51V73M101 77H115M101 77Q97 77 97 73M133 77H160M196 77H210M210 77Q214 77 214 73M245 77H259M245 77Q241 77 241 73M304 77H318M318 77Q322 77 322 73M16 155H34M52 155H79M97 155H205M124 155V177M178 155V177M340 155H358M128 181H142M128 181Q124 181 124 177M160 181H174M174 181Q178 181 178 177M16 259H52M34 259V411M115 259H178M160 259V411M34 285H52M124 285H160M34 311H52M115 311H160M34 337H52M97 337H160M34 363H52M142 363H160M34 389H52M133 389H160M38 415H52M38 415Q34 415 34 411M133 415H156M156 415Q160 415 160 411M16 493H34M70 493H592M97 493V515M169 493V515M196 493V515M268 493V515M295 493V515M574 493V515M101 519H115M101 519Q97 519 97 515M151 519H165M165 519Q169 519 169 515M200 519H214M200 519Q196 519 196 515M250 519H264M264 519Q268 519 268 515M299 519H331M299 519Q295 519 295 515M313 519V541M349 519H376M412 519H439M475 519H502M538 519H570M556 519V541M570 519Q574 519 574 515M317 545H552M317 545Q313 545 313 541M552 545Q556 545 556 541M16 623H34M70 623H88"/>
+<text class="railroad-name" font-weight="bold" x="12" y="30" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">TOP</text>
+<text class="railroad-note" fill="#555" x="57" y="30" textLength="62" lengthAdjust="spacingAndGlyphs" xml:space="preserve">(spaces</text>
+<text class="railroad-note" fill="#555" x="129" y="30" textLength="62" lengthAdjust="spacingAndGlyphs" xml:space="preserve">allowed</text>
+<text class="railroad-note" fill="#555" x="201" y="30" textLength="62" lengthAdjust="spacingAndGlyphs" xml:space="preserve">between</text>
+<text class="railroad-note" fill="#555" x="273" y="30" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">the</text>
+<text class="railroad-note" fill="#555" x="309" y="30" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">parts:</text>
+<text class="railroad-note" fill="#555" x="372" y="30" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&lt;.ws&gt;)</text>
+<circle class="railroad-mark" cx="16" cy="51" r="5"/>
+<g class="railroad-rule"><rect x="26" y="40" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
+<text x="30" y="56" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">money</text>
+</g>
+<g class="railroad-text"><rect x="107" y="66" width="35" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
+<text x="111" y="82" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;-&#34;</text>
+</g>
+<g class="railroad-rule"><rect x="152" y="66" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
+<text x="156" y="82" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">money</text>
+</g>
+<g class="railroad-rule"><rect x="251" y="66" width="62" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
+<text x="255" y="82" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">period</text>
+</g>
+<circle class="railroad-mark" cx="340" cy="51" r="5"/>
+<text class="railroad-name" font-weight="bold" x="12" y="134" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">money</text>
+<circle class="railroad-mark" cx="16" cy="155" r="5"/>
+<g class="railroad-text"><rect x="26" y="144" width="35" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
+<text x="30" y="160" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;£&#34;</text>
+</g>
+<g class="railroad-rule"><rect x="71" y="144" width="35" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
+<text x="75" y="160" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">num</text>
+</g>
+<g class="railroad-text"><rect x="134" y="170" width="35" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
+<text x="138" y="186" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;k&#34;</text>
+</g>
+<g class="railroad-part"><rect x="197" y="144" width="152" height="22" fill="#f1f1f1" stroke="#666" stroke-dasharray="4 2"/>
+<text x="219" y="160" textLength="107" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&lt;!before \d&gt;</text>
+</g>
+<circle class="railroad-mark" cx="358" cy="155" r="5"/>
+<text class="railroad-name" font-weight="bold" x="12" y="238" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">period</text>
+<text class="railroad-note" fill="#555" x="84" y="238" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">(in</text>
+<text class="railroad-note" fill="#555" x="120" y="238" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">any</text>
+<text class="railroad-note" fill="#555" x="156" y="238" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">case)</text>
+<circle class="railroad-mark" cx="16" cy="259" r="5"/>
+<g class="railroad-text"><rect x="44" y="248" width="80" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
+<text x="48" y="264" textLength="71" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;a year&#34;</text>
+</g>
+<g class="railroad-text"><rect x="44" y="274" width="89" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
+<text x="48" y="290" textLength="80" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;an hour&#34;</text>
+</g>
+<g class="railroad-text"><rect x="44" y="300" width="80" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
+<text x="48" y="316" textLength="71" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;hourly&#34;</text>
+</g>
+<g class="railroad-text"><rect x="44" y="326" width="62" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
+<text x="48" y="342" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;p.a.&#34;</text>
+</g>
+<g class="railroad-text"><rect x="44" y="352" width="107" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
+<text x="48" y="368" textLength="98" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;per annum&#34;</text>
+</g>
+<g class="railroad-text"><rect x="44" y="378" width="98" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
+<text x="48" y="394" textLength="89" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;per hour&#34;</text>
+</g>
+<g class="railroad-text"><rect x="44" y="404" width="98" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
+<text x="48" y="420" textLength="89" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;per year&#34;</text>
+</g>
+<circle class="railroad-mark" cx="178" cy="259" r="5"/>
+<text class="railroad-name" font-weight="bold" x="12" y="472" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">num</text>
+<circle class="railroad-mark" cx="16" cy="493" r="5"/>
+<g class="railroad-rule"><rect x="26" y="482" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
+<text x="30" y="498" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
+</g>
+<g class="railroad-rule"><rect x="107" y="508" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
+<text x="111" y="524" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
+</g>
+<g class="railroad-rule"><rect x="206" y="508" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
+<text x="210" y="524" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
+</g>
+<g class="railroad-text"><rect x="323" y="508" width="35" height="22" rx="11" fill="#e6f4ea" stroke="#3c7a52"/>
+<text x="327" y="524" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">&#34;,&#34;</text>
+</g>
+<g class="railroad-rule"><rect x="368" y="508" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
+<text x="372" y="524" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
+</g>
+<g class="railroad-rule"><rect x="431" y="508" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
+<text x="435" y="524" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
+</g>
+<g class="railroad-rule"><rect x="494" y="508" width="53" height="22" fill="#e8f0fc" stroke="#3a62a8"/>
+<text x="498" y="524" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
+</g>
+<path class="railroad-mark" d="M426 545l8 -5v10z"/>
+<circle class="railroad-mark" cx="592" cy="493" r="5"/>
+<text class="railroad-name" font-weight="bold" x="12" y="602" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">digit</text>
+<text class="railroad-note" fill="#555" x="75" y="602" textLength="35" lengthAdjust="spacingAndGlyphs" xml:space="preserve">(and</text>
+<text class="railroad-note" fill="#555" x="120" y="602" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">others</text>
+<text class="railroad-note" fill="#555" x="183" y="602" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">beyond</text>
+<text class="railroad-note" fill="#555" x="246" y="602" textLength="53" lengthAdjust="spacingAndGlyphs" xml:space="preserve">ASCII:</text>
+<text class="railroad-note" fill="#555" x="309" y="602" textLength="26" lengthAdjust="spacingAndGlyphs" xml:space="preserve">\d)</text>
+<circle class="railroad-mark" cx="16" cy="623" r="5"/>
+<g class="railroad-set"><rect x="26" y="612" width="53" height="22" rx="4" fill="#fdf3dc" stroke="#94712a"/>
+<text x="30" y="628" textLength="44" lengthAdjust="spacingAndGlyphs" xml:space="preserve">[0-9]</text>
+</g>
+<circle class="railroad-mark" cx="88" cy="623" r="5"/>
 </svg>

@@ -2878,7 +2878,8 @@ the EBNF allows, unless a comment says there's more to it:
 | `TOP` | first, then each rule in the order it's first used, those from roles and parents included, then any that `TOP` doesn't lead to |
 | a lookaround, an anchor, a code assertion, a backreference, a variable or a `Re` | a comment in its place, as the grammar would write it: `/* <!before \d> */`; the last three stand for some text, which the comment can't show |
 | the spaces a `rule` takes between its parts, or any `<.ws>` | left out, with a comment at the start of the rule |
-| `:i` | `/* :i */` before what it covers, and the text as it's written |
+| `:i` | `/* :i */` before what it covers, which has brackets round it if more follows, and the text as it's written |
+| a name that EBNF can't have, as a rule or a list made in Go may | the same with hyphens in it: a list called `job titles` is `job-titles` |
 | `x ** 3`, `x ** 1..2` | written out if it's short, as `x x x` and `x x?`; otherwise `x+` or `x*`, with the count in a comment |
 | `x+ % ','` | `x ( "," x )*` |
 | `x & y` | `x`, with `y` in a comment |
@@ -2909,27 +2910,36 @@ says which texts may match, and not which way is tried first.
 | `a \| b` | a fork, with a branch for each |
 | `a?` | a fork, with a branch that has nothing on it |
 | `a+` | a way back underneath, with an arrow |
-| `a ( "," a )*` | the same, with `","` on the way back |
+| `a ( "," a )*` | the same, with `","` on the way back, if what separates them is a single part. Otherwise it's drawn as EBNF writes it |
 | `a*` | a fork past the whole of `a+` |
 | text, the name of a rule, or a set such as `[0-9]` | as EBNF writes it; in the SVG, each has a shape and a colour of its own |
 | a comment for a part of the rule that EBNF can't say, such as a lookaround, a code assertion or a count | a box on the track, in its place, holding the part as the grammar would write it: `┤ <!before \d> ├`. A character in it that can't be seen is given by its number, such as `\x[200B]` |
+| the end of the brackets that `:i` is in | a box with `:!i`, if more follows, as a diagram has no brackets: `[ :i a ] b` is drawn as `:i a :!i b` |
+| a comment for `& y`, after what else has to match | a box after it. Neither shows how far back it goes, so give `x & y` a rule of its own if that isn't clear |
 | a comment that explains, such as "in any case", or a rule's parameters | beside the rule's name |
 
 Both take options, each a `DiagramOption`. There's one so far:
 
 - **`DiagramWidth(n)`** has a diagram take up to `n` characters across, where
   it's 80 otherwise. A rule that needs more carries on along another line, with
-  an arrow on the way to it. A single part that's wider than that, such as a long
-  phrase, is drawn whole, and is the one thing that makes a diagram wider. The
+  an arrow on the way to it. A single part, such as a long phrase, is drawn whole,
+  however wide, and brackets inside brackets need a few characters each for their
+  track. So a long phrase or deep nesting can make a diagram wider than you asked. The
   SVG's lines break in the same places as the text's, and it shrinks to fit a
   page that's narrower.
 
-A character that takes up two columns, as those of Chinese and Japanese do, is
-counted as two. Whether it lines up is up to your font.
+A character that takes up two columns, as an emoji does, or those of Chinese and
+Japanese, is counted as two. Whether it lines up is up to your font.
 
-The SVG has the class `railroad`, and what's in it has classes for your page's
-own styles: `text`, `rule`, `set` and `part` for what's on the track, `name` and
-`note` for what's above it, and `track` for the track.
+The SVG has the class `railroad`, and what's in it has classes of its own, for
+your page's styles:
+
+| Class | What it's on |
+|---|---|
+| `railroad-text`, `railroad-rule`, `railroad-set`, `railroad-part` | a group for each thing on the track: a `rect`, which is its box, and a `text`. `.railroad-rule rect { fill: white }` colours the boxes of rules, and `.railroad-rule text { fill: navy }` the words |
+| `railroad-name`, `railroad-note` | the `text` above each track |
+| `railroad-track` | the track, which is one `path`, so its colour is its `stroke` |
+| `railroad-mark` | the arrows, and the dots at each end, whose colour is their `fill` |
 
 `TestDiagramsSayWhatEBNFDoes` draws the grammars compared with Raku, at four
 widths, follows each track as a reader would, and checks that it gives back the

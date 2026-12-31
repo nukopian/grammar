@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nukopian/scalar"
 	"golang.org/x/text/unicode/norm"
@@ -505,6 +506,12 @@ TOP
   ┌───────────←────────────┘
   └─"dddd"───────────────────●
 `},
+		{"an adverb that stops before the rule does", `token TOP { [ :i a | b ] c [ :i d ]* }`, 80, `
+TOP
+●─┬─┤ :i ├──"a"──┤ :!i ├─┬──"c"──┬──────────────────────────┬─●
+  └─┤ :i ├──"b"──┤ :!i ├─┘       └─┬─┤ :i ├──"d"──┤ :!i ├─┬─┘
+                                   └──────────←───────────┘
+`},
 		{"nothing at all", `token TOP { '' }`, 80, `
 TOP
 ●─┤ '' ├─●
@@ -555,6 +562,10 @@ func TestDiagramBoxes(t *testing.T) {
 		{`token TOP { :i a :!i b }`, "┤ :i ├ ┤ :!i ├"},
 		{`token TOP { \w & <[a..f]> }`, "┤ & <[a..f]> ├"},
 		{`token TOP { ^ a $ <?before b> }`, "┤ ^ ├ ┤ $ ├ ┤ <?before 'b'> ├"},
+		{`token TOP { (:i a) b }`, "┤ :i ├ ┤ :!i ├"},
+		{`token TOP { :i a [ :!i b ] c }`, "┤ :i ├ ┤ :!i ├ ┤ :i ├"},
+		{`token TOP { c+ % [ :i x ] }`, "┤ :i ├ ┤ :!i ├"},
+		{`token TOP { a <!before 'b  c'> }`, "┤ <!before 'b  c'> ├"},
 		{`token TOP { (a) $0 }`, "┤ $0 ├"},
 		{`token TOP { @none }`, "┤ @none has no phrases ├"},
 		{`token TOP { <@nothing> }`, "┤ <@nothing> has no patterns ├"},
@@ -577,5 +588,91 @@ func TestDiagramBoxes(t *testing.T) {
 		if got := strings.Join(boxes, " "); got != c.want {
 			t.Errorf("%s has the boxes\n%s\nand not\n%s", c.src, got, c.want)
 		}
+	}
+}
+
+// EBNF has brackets round what an adverb covers wherever more comes after it,
+// since it would seem to cover that too.
+func TestEBNFAdverbBrackets(t *testing.T) {
+	for _, c := range []struct{ body, want string }{
+		{`:i a b`, `/* :i */ "a" "b"`},
+		{`x :i y`, `"x" /* :i */ "y"`},
+		{`(:i a) b`, `( /* :i */ "a" ) "b"`},
+		{`$<x>=[:i a] b`, `( /* :i */ "a" ) "b"`},
+		{`[x [:i a]] y`, `( "x" /* :i */ "a" ) "y"`},
+		{`[[:i a] | b]`, `( /* :i */ "a" ) | "b"`},
+		{`[:i a | b]`, `/* :i */ "a" | /* :i */ "b"`},
+		{`c+ % [:i x]`, `"c" ( ( /* :i */ "x" ) "c" )*`},
+		{`[:i a] & b`, `( /* :i */ "a" ) /* & 'b' */`},
+	} {
+		g := MustCompile("grammar G { token TOP { " + c.body + " } }")
+		if got := g.ebnf(false).lines[0][1]; got != c.want {
+			t.Errorf("%s is printed as\n%s\nand not\n%s", c.body, got, c.want)
+		}
+	}
+}
+
+// Go code can give a rule or a list any name, and it's drawn as one that can be
+// read.
+func TestDiagramOddNames(t *testing.T) {
+	for name, want := range map[string]string{
+		"my list": "my-list", "(x": "x", "a|b": "a-b", "a)b": "a-b", "a*": "a", "/x": "x", "a\nb": "a-b",
+		"jobs [UK": "jobs-UK", "2x": "_2x", "": "other", "*": "other", "don't": "don-t", "a.b_c-d": "a.b_c-d", "métier": "métier",
+	} {
+		list := NewWordList(name).Add("one")
+		g := New("G").Token("TOP", Seq(Words(list), Lit("R"), Call("rule "+name))).Token("rule "+name, Lit(strings.Repeat("long ", 20)))
+		if _, err := checkDiagrams(g, 80, 0); err != nil {
+			t.Errorf("%q: %v", name, err)
+		}
+		if got := g.DiagramText(); !strings.Contains(got, "●─"+want+"──\"R\"") {
+			t.Errorf("a list named %q isn't %s in\n%s", name, want, got)
+		}
+	}
+}
+
+// What the documents promise of the width, the notes and the SVG's title.
+func TestDiagramDefaults(t *testing.T) {
+	g := MustCompile(`grammar G { token TOP { ` + strings.Repeat("abcd <?> ", 20) + ` } }`)
+	widest := 0
+	for line := range strings.Lines(g.DiagramText()) {
+		widest = max(widest, columns(strings.TrimRight(line, "\n")))
+	}
+	if widest > 80 || widest < 65 {
+		t.Errorf("a long rule is drawn %d characters across, and not nearly 80", widest)
+	}
+	if a, b := g.DiagramText(DiagramWidth(-1<<63)), g.DiagramText(DiagramWidth(0)); a != b {
+		t.Error("a width below 0 isn't drawn as 0 is")
+	}
+	two := MustCompile(`grammar G { rule TOP($a = 'x  y') { b c } }`).DiagramText()
+	if !strings.Contains(two, "spaces allowed") || !strings.Contains(two, "$a = 'x  y'") {
+		t.Errorf("a note is missing from\n%s", two)
+	}
+	if svg := NewRole("R").Token("a", Lit("b")).DiagramSVG(); !strings.Contains(svg, "<title>role R</title>") {
+		t.Errorf("a role's picture isn't called one:\n%s", svg)
+	}
+}
+
+func TestColumns(t *testing.T) {
+	for s, want := range map[string]int{"": 0, "abc": 3, "時給": 4, "e\u0301": 1, "\u0301": 1, "❤️": 2, "❤": 1, "👍": 2, "👍🏽": 2, "a🏽": 3, "£5": 2} {
+		if got := columns(s); got != want {
+			t.Errorf("%q takes %d columns, and not %d", s, got, want)
+		}
+	}
+}
+
+// A choice of a great many things is drawn in time that grows with their number,
+// and not with its square, which took 11 seconds for this one where it takes 0.05.
+func TestDiagramWideChoice(t *testing.T) {
+	nodes := make([]Node, 50_000)
+	for i := range nodes {
+		nodes[i] = Lit(strconv.Itoa(i))
+	}
+	g := New("G").Token("TOP", Alt(nodes...))
+	start := time.Now()
+	if n := strings.Count(g.DiagramText(), "\n"); n != len(nodes)+1 {
+		t.Errorf("%d lines", n)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("took %v", took)
 	}
 }

@@ -170,7 +170,8 @@ const (
 
 // How tightly what's written holds together, for where it needs brackets.
 const (
-	loosest  = iota // a | b
+	adverbed = iota // /* :i */ a, which goes on to the end of its brackets
+	loosest         // a | b
 	joined          // a b
 	repeated        // a*
 	single          // a, or ( a b )
@@ -186,11 +187,26 @@ func (p *ebnf) name(key string) string {
 	if !variant {
 		base = key
 	}
-	name := strings.ReplaceAll(base, "'", "-") // Raku has don't as a name, and EBNF doesn't
+	name := readableName(base)
 	if variant {
 		name += "." + nameOf(sym)
 	}
 	return p.call(key, name)
+}
+
+// readableName is a rule's or a list's name as EBNF can have it. Raku has don't as
+// a name, and EBNF doesn't, and Go code can give any text.
+func readableName(s string) string {
+	s = strings.ReplaceAll(s, "'", "-")
+	for i, r := range s {
+		if !isWord(r) && (i == 0 || r != '-' && r != '.') || i == 0 && !isAlpha(r) {
+			if s = nameOf(s); !isAlpha([]rune(s)[0]) {
+				s = "_" + s
+			}
+			return s
+		}
+	}
+	return cmp.Or(s, "other")
 }
 
 // call gives key the name wanted, or that with a number after it if it's
@@ -330,9 +346,15 @@ func (p *ebnf) write(n Node) (string, int) {
 		return p.sequence(n.seq())
 	case *alt, first:
 		var branches []string
+		var levels []int
 		for _, c := range children(n) {
-			s, _ := p.write(c)
-			branches = append(branches, s)
+			s, l := p.write(c)
+			branches, levels = append(branches, s), append(levels, l)
+		}
+		for i := range branches { // an adverb mustn't seem to go on to a later one
+			if levels[i] == adverbed && slices.ContainsFunc(levels[i:], func(l int) bool { return l != adverbed }) {
+				branches[i] = brackets(branches[i])
+			}
 		}
 		if len(branches) == 1 {
 			return p.write(children(n)[0])
@@ -340,7 +362,7 @@ func (p *ebnf) write(n Node) (string, int) {
 		return strings.Join(branches, " | "), loosest
 	case conj:
 		s, level := p.write(n[0])
-		if level == loosest {
+		if level <= loosest {
 			s = brackets(s)
 		}
 		for _, c := range n[1:] {
@@ -366,7 +388,7 @@ func (p *ebnf) write(n Node) (string, int) {
 		if !*n.ci {
 			adverb = ":!i"
 		}
-		return join(p.part(adverb), s), joined
+		return join(p.part(adverb), s), adverbed
 	}
 	// An anchor, a lookaround, a backreference, a variable, a code assertion
 	// or a regex.
@@ -377,21 +399,21 @@ func (p *ebnf) write(n Node) (string, int) {
 func (p *ebnf) sequence(nodes []Node) (string, int) {
 	var parts []string
 	level := single
-	for i, c := range nodes {
+	for _, c := range nodes {
 		s, l := p.write(c)
 		if s == "" {
 			continue
 		}
-		// An adverb goes on to the end of its brackets, so it needs some of
-		// its own if there's more after it.
-		m, isMode := c.(*mode)
-		if l == loosest || isMode && m.ci != nil && *m.ci != p.ci && i < len(nodes)-1 {
+		if level == adverbed { // there's more after it, so it needs brackets of its own
+			parts[len(parts)-1] = brackets(parts[len(parts)-1])
+		}
+		if l == loosest {
 			s, l = brackets(s), single
 		}
 		parts = append(parts, s)
 		level = l
 	}
-	if len(parts) != 1 {
+	if len(parts) != 1 && level != adverbed {
 		level = joined
 	}
 	return join(parts...), level
@@ -444,7 +466,7 @@ func (p *ebnf) repeat(n *Quant) (string, int) {
 	}
 	if n.sep != nil && (n.max != 1 || n.trailing) {
 		sep, level := p.write(n.sep)
-		if level == loosest {
+		if level <= loosest {
 			sep, level = brackets(sep), single
 		}
 		s, whole := item, single
@@ -544,7 +566,7 @@ func (p *ebnf) listName(key, name string) string {
 	if given, ok := p.names["list "+key]; ok {
 		return given
 	}
-	return p.call("list "+key, name)
+	return p.call("list "+key, readableName(name))
 }
 
 // phrases writes a word list as its phrases, and says how else it matches

@@ -3,6 +3,7 @@ package grammar
 import (
 	"encoding/xml"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 	"unicode"
@@ -24,16 +25,21 @@ import (
 // such as a lookbehind, is in a box on the track, as the grammar would write
 // it, and what only explains is beside the rule's name.
 //
-// A diagram is up to 80 characters across, unless DiagramWidth says otherwise.
+// A diagram keeps to 80 characters across where it can, or to DiagramWidth.
 //
 // Raku has nothing like it.
 func (g *Grammar) DiagramText(opts ...DiagramOption) string { return g.diagram(opts).text() }
 
 // DiagramSVG draws the same diagrams as DiagramText does, as one SVG picture,
 // for a web page or a document. Its lines break in the same places, and it
-// shrinks to fit a page that's narrower. Its shapes have classes, for a page's
-// own styles: text, rule, set and part, for what's on the track, and name, note
-// and track.
+// shrinks to fit a page that's narrower.
+//
+// It has classes for a page's own styles. What's on the track is in groups of
+// the classes railroad-text, railroad-rule, railroad-set and railroad-part, each
+// with a rect and a text in it, so .railroad-rule rect { fill: … } colours the
+// boxes, and .railroad-rule text the words. railroad-name and railroad-note are
+// for what's above the track, railroad-track for the track itself, and
+// railroad-mark for its arrows and ends. The whole picture is railroad.
 func (g *Grammar) DiagramSVG(opts ...DiagramOption) string {
 	what := "grammar "
 	if g.role {
@@ -49,8 +55,9 @@ type diagramOptions struct{ width int }
 
 // DiagramWidth has diagrams take up to n characters across, and not 80. A rule
 // that needs more carries on along another line. A single part that's wider
-// than that is drawn whole.
-func DiagramWidth(n int) DiagramOption { return func(o *diagramOptions) { o.width = n } }
+// than that is drawn whole, and so is the track round brackets inside brackets,
+// so a diagram may be wider. With 0, or less, each part has a line of its own.
+func DiagramWidth(n int) DiagramOption { return func(o *diagramOptions) { o.width = max(n, 0) } }
 
 // diagram draws the grammar's rules.
 func (g *Grammar) diagram(opts []DiagramOption) *canvas {
@@ -89,7 +96,11 @@ func (c *canvas) heading(name string, notes []string, room int) {
 			notes[i] = n[1 : len(n)-1]
 		}
 	}
-	for _, word := range strings.Fields("(" + strings.Join(notes, "; ") + ")") {
+	for _, word := range strings.Split("("+strings.Join(notes, "; ")+")", " ") {
+		if word == "" { // two spaces together, in a parameter's text
+			x++
+			continue
+		}
 		if x > 2 && x+1+columns(word) > room {
 			x, y = 1, y+1
 		}
@@ -115,6 +126,7 @@ type track struct {
 	text  string
 	mark  drawnAs
 	items []*track // of a loop, what it repeats, and what's on the way back, if anything
+	back  bool     // it turns back an adverb, and isn't in the EBNF
 }
 
 type trackKind int
@@ -129,24 +141,54 @@ const (
 // readTrack reads what ebnf defined a rule as for a diagram, and the comments
 // in it that explain.
 func readTrack(s string) (t *track, notes []string) {
-	r := &trackReader{rest: s}
+	r := &trackReader{rest: s, adverb: ":!i"}
 	t = r.alt()
-	return t, r.notes
+	return endBare(t), r.notes
 }
 
 type trackReader struct {
-	rest  string
-	notes []string
+	rest   string
+	notes  []string
+	adverb string // the one in force, :i or :!i
 }
 
-// alt reads alternatives, up to a closing bracket or the end.
+// alt reads alternatives, up to a closing bracket or the end. An adverb in one
+// stops at its end, which EBNF shows by the brackets. A drawing has none, so
+// it's turned back there, as in :i a :!i b for [ :i a ] b.
 func (r *trackReader) alt() *track {
-	alts := []*track{r.seq()}
+	was := r.adverb
+	branch := func() *track {
+		t := r.seq()
+		if r.adverb == was {
+			return t
+		}
+		r.adverb = was
+		return &track{kind: trackSeq, items: []*track{t, {text: was, mark: markPart, back: true}}}
+	}
+	alts := []*track{branch()}
 	for strings.HasPrefix(r.rest, "|") {
 		r.rest = r.rest[1:]
-		alts = append(alts, r.seq())
+		alts = append(alts, branch())
 	}
 	return trackOf(trackAlt, alts)
+}
+
+// endBare takes out what turns an adverb back at the end of t, a whole rule's
+// track, as nothing follows it there.
+func endBare(t *track) *track {
+	switch t.kind {
+	case trackSeq:
+		if n := len(t.items); n > 0 && t.items[n-1].back {
+			return endBare(trackOf(trackSeq, t.items[:n-1]))
+		} else if n > 0 {
+			t.items[n-1] = endBare(t.items[n-1])
+		}
+	case trackAlt:
+		for i := range t.items {
+			t.items[i] = endBare(t.items[i])
+		}
+	}
+	return t
 }
 
 // trackOf is items as a kind of track, or the only one as it is.
@@ -220,7 +262,11 @@ func (r *trackReader) item() *track {
 		return &track{text: to(1, "]"), mark: markSet}
 	case partMark[0]:
 		part := to(1, partMark)
-		return &track{text: oneLine(part[1 : len(part)-1]), mark: markPart}
+		part = part[1 : len(part)-1]
+		if part == ":i" || part == ":!i" {
+			r.adverb = part
+		}
+		return &track{text: oneLine(part), mark: markPart}
 	case '/':
 		r.notes = append(r.notes, oneLine(strings.TrimSuffix(strings.TrimPrefix(to(2, "*/"), "/* "), " */")))
 		return nil
@@ -237,20 +283,20 @@ func (r *trackReader) item() *track {
 	return t
 }
 
-// oneLine is s on one line, as a regex may be on several, with any other
-// character that can't be seen as its number, as in \x[A0].
+// oneLine is s on one line, with any character that can't be seen written as
+// Raku would escape it, such as \n or \x[A0].
 func oneLine(s string) string {
 	var b strings.Builder
-	for _, word := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(" \t\n\v\f\r", r) }) {
-		if b.Len() > 0 {
-			b.WriteByte(' ')
-		}
-		for _, r := range word {
-			if unseen(r) && !unicode.In(r, unicode.Mn, unicode.Me) {
-				fmt.Fprintf(&b, `\x[%X]`, r)
-			} else {
-				b.WriteRune(r)
-			}
+	for _, r := range s {
+		switch {
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case unseen(r) && !unicode.In(r, unicode.Mn, unicode.Me):
+			fmt.Fprintf(&b, `\x[%X]`, r)
+		default:
+			b.WriteRune(r)
 		}
 	}
 	return b.String()
@@ -397,13 +443,15 @@ func (l *layouter) alt(items []*track, room int) block {
 		left, right, out := x+1, x+widest+2, y+branches[0].out
 		c.across(x, left, y)
 		c.across(right, right+1, out)
+		from, to := y, out // where the last branch left, and where it joined
 		for i, b := range branches {
 			row := y + starts[i]
 			c.across(left, left+1, row)
-			c.down(left, y, row)
+			c.down(left, from, row)
 			b.draw(c, left+1, row)
 			c.across(left+b.width, right, row+b.out)
-			c.down(right, out, row+b.out)
+			c.down(right, to, row+b.out)
+			from, to = row, row+b.out
 		}
 	}}
 }
@@ -503,21 +551,12 @@ func (c *canvas) down(x, y1, y2 int) {
 // write puts s at x, y, and returns the column after it.
 func (c *canvas) write(x, y int, s string, m drawnAs) int {
 	start := x
-	for _, r := range s {
-		n := runeColumns(r)
-		if n == 0 && x > start { // an accent goes with the character before
-			last := x - 1
-			for c.at(last, y).over {
-				last--
-			}
-			c.at(last, y).text += string(r)
-			continue
-		}
-		c.at(x, y).text = string(r)
+	for seen, n := range characters(s) {
+		c.at(x, y).text = seen
 		if n == 2 {
 			c.at(x+1, y).over = true
 		}
-		x += max(n, 1)
+		x += n
 	}
 	c.texts = append(c.texts, canvasText{start, y, x - start, s, m})
 	return x
@@ -525,15 +564,35 @@ func (c *canvas) write(x, y int, s string, m drawnAs) int {
 
 // columns is how many characters across s takes in a fixed-width font.
 func columns(s string) int {
-	n := 0
-	for i, r := range s {
-		w := runeColumns(r)
-		if i == 0 {
-			w = max(w, 1)
-		}
-		n += w
+	total := 0
+	for _, n := range characters(s) {
+		total += n
 	}
-	return n
+	return total
+}
+
+// characters are those that s is seen as, with how many columns each takes, 1
+// or 2. An accent goes with the letter before it, and an emoji's colour with the
+// emoji.
+func characters(s string) iter.Seq2[string, int] {
+	return func(yield func(string, int) bool) {
+		start, wide := 0, 0 // the character that's being read
+		for i, r := range s {
+			switch n := runeColumns(r); {
+			case i > 0 && r == '\uFE0F': // the one before is an emoji, as in ❤️
+				wide = 2
+			case i > 0 && (n == 0 || r >= '\U0001F3FB' && r <= '\U0001F3FF' && wide == 2):
+			default:
+				if i > 0 && !yield(s[start:i], wide) {
+					return
+				}
+				start, wide = i, max(n, 1)
+			}
+		}
+		if s != "" {
+			yield(s[start:], wide)
+		}
+	}
 }
 
 func runeColumns(r rune) int {
@@ -605,7 +664,7 @@ func (c *canvas) svg(title string) string {
 		` style="max-width:100%%;height:auto" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14" fill="#1a1a1a">`+"\n", w, h, w, h)
 	fmt.Fprintf(&b, "<title>%s</title>\n", escapeXML(title))
 	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="#fff"/>`+"\n", w, h)
-	fmt.Fprintf(&b, `<path class="track" fill="none" stroke="#1a1a1a" stroke-width="1.5" d="%s"/>`+"\n", c.path())
+	fmt.Fprintf(&b, `<path class="railroad-track" fill="none" stroke="#1a1a1a" stroke-width="1.5" d="%s"/>`+"\n", c.path())
 	for _, t := range c.texts {
 		c.svgText(&b, t)
 	}
@@ -621,33 +680,34 @@ func (c *canvas) svgText(b *strings.Builder, t canvasText) {
 	x, y, wide := svgMargin+t.x*svgAcross, svgY(t.y), t.width*svgAcross
 	switch t.mark {
 	case markEnd:
-		fmt.Fprintf(b, `<circle class="track" cx="%d" cy="%d" r="5"/>`+"\n", svgX(t.x), y)
+		fmt.Fprintf(b, `<circle class="railroad-mark" cx="%d" cy="%d" r="5"/>`+"\n", svgX(t.x), y)
 		return
 	case markBack:
-		fmt.Fprintf(b, `<path class="track" d="M%d %dl8 -5v10z"/>`+"\n", svgX(t.x)-4, y)
+		fmt.Fprintf(b, `<path class="railroad-mark" d="M%d %dl8 -5v10z"/>`+"\n", svgX(t.x)-4, y)
 		return
 	}
 	// The text's length is given, so that it fits whatever font is there.
-	text := func(class, attrs, s string) {
-		fmt.Fprintf(b, `<text class="%s"%s x="%d" y="%d" textLength="%d" lengthAdjust="spacingAndGlyphs" xml:space="preserve">%s</text>`+"\n",
-			class, attrs, x, y+5, columns(s)*svgAcross-1, escapeXML(s))
+	text := func(attrs, s string) {
+		fmt.Fprintf(b, `<text%s x="%d" y="%d" textLength="%d" lengthAdjust="spacingAndGlyphs" xml:space="preserve">%s</text>`+"\n",
+			attrs, x, y+5, columns(s)*svgAcross-1, escapeXML(s))
 	}
 	switch t.mark {
 	case markName:
-		text("name", ` font-weight="bold"`, t.s)
+		text(` class="railroad-name" font-weight="bold"`, t.s)
 		return
 	case markNote:
-		text("note", ` fill="#555"`, t.s)
+		text(` class="railroad-note" fill="#555"`, t.s)
 		return
 	}
 	shape := svgShapes[t.mark]
-	fmt.Fprintf(b, `<rect class="%s" x="%d" y="%d" width="%d" height="22" %s/>`+"\n", shape.class, x-4, y-11, wide+8, shape.attrs)
+	fmt.Fprintf(b, `<g class="railroad-%s"><rect x="%d" y="%d" width="%d" height="22" %s/>`+"\n", shape.class, x-4, y-11, wide+8, shape.attrs)
 	s := t.s
 	if t.mark == markPart { // its box is drawn already
 		s = strings.TrimSuffix(strings.TrimPrefix(s, "┤ "), " ├")
 		x += 2 * svgAcross
 	}
-	text(shape.class, "", s)
+	text("", s)
+	b.WriteString("</g>\n")
 }
 
 // path is all the track, as the lines of an SVG path: along each row, down each
