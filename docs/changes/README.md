@@ -57,7 +57,7 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [A token goes back into brackets that hold `:!r`](2026-0075-a-token-goes-back-into-brackets.md)
-  (roadmap 2026-0075), open
+  (roadmap 2026-0075), in progress
 - [Wash-up since v0.13.2](2026-0074-wash-up-since-v0.13.2.md), shipped in v0.14.0
 - [A first clean-up of how the code is organised](2026-0072-a-first-clean-up.md)
   (roadmap 2026-0072), open
