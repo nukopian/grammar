@@ -73,6 +73,30 @@ was found by comparing random grammars with Raku, and by the same review. F3 and
   - **Fixed in** `quantified`, in `syntax.go`. `BoxCall` to `BoxCall9` hold it. A field that told the two
     forms apart when working out a prefix, `boxed`, was no longer needed, and is gone.
 
+## Taking it up
+
+What a program has to change to move from v0.14.0 to v0.15.0, for someone who has only this page. It
+covers 2026-0075, 2026-0076 and this wash-up. Nothing here stops a program from compiling, and nothing
+says when a grammar is affected, so each has to be looked for. `$<x>` stands for any name.
+
+| Look for, in a grammar | What changed | What to do |
+|---|---|---|
+| `$<x>=[ ( … ) ]`, with nothing else in the brackets | It's two captures: `$<x>`, the text only, and a numbered one with what's captured inside. In v0.14.0 it was `$<x>` alone. | Write `$<x>=( … )` to keep what it did. Or read the numbered one, and add one to the number of each `( … )` after it, in the grammar and in the Go. |
+| `$<x>=[ <p> ]`, with nothing else in the brackets | `x` is the text only. In v0.14.0 it also had what `p` captured. | Write `$<x>=<p>` to keep what it did. Or read `p` in place of `x`: `At("p.amount")` for `At("x.amount")`. |
+| `:!r` anywhere but at the start of a rule, and `Ratchet(x, false)` in Go | What comes after the brackets can have what's in them give something back. | Move what's in the brackets to a token of its own to keep what it did: `token some { :!r a+ }`, called as `<.some>`. |
+| `+?`, `*?` or `??` on a side of `&` or `&&`, in a token or a rule | What comes after can have it take more. | Move that side to a token of its own. |
+| `+?`, `*?`, `??` or `:!r` in the last branch of `\|\|`, in a token or a rule | The same. | Move that branch to a token of its own. |
+| `[ … ] ** 2` or more, in a token or a rule, with a `+?`, `*?` or `??` in the brackets | An item that has matched is kept, so the next can't have it take more. | Put the repeat in brackets with `:!r`: `[ :!r [ \w+? ] ** 2 % ',' ]`. |
+
+- **The first two are the ones to look for with most care,** as a capture that isn't there reads as nothing,
+  and not as an error. `CheckPath` gives an error for a path that no match can have. Filling a struct from
+  `x` with `To` or `ToNative` is an error too.
+- **In the other four, a text can match that didn't, stop matching, or be divided differently.** They only
+  matter where one part of the pattern could match in more than one way.
+- **To check it:** run the program on both versions, on the same texts, and compare its whole output.
+- **The two programs that use grammar** have none of these. Their tests pass on this release, and the one
+  whose output can be compared gives the same.
+
 ## Left
 
 - **A `|` with no brackets of its own, beside `&&` or in the last branch of `||`.** Rakudo can go back into

@@ -4,7 +4,7 @@
 
 **Decisions:** D1 settled: Claude proposes three to five changes, and Iain chooses. D2 settled: an
 interface's old name isn't deprecated automatically, but where it's worth it. D3 settled: all five
-proposed changes are made. D4 open: whether the seven names in change 5 are deprecated or removed.
+proposed changes are made. D4 settled: the seven names that change 5 replaces are removed.
 
 **Origin:** roadmap 2026-0072
 
@@ -32,9 +32,12 @@ the best time to change an interface.
   recommended. Claude proposed them that day, after reading the code against DESIGN.md. The first three only move or
   join code that users never see. The sizes are the roadmap's.
 
-- [ ] **D4.** Change 5 leaves seven names with nothing of their own to do, such as `AssertionNative`.
-  Are they deprecated or removed? Recommended: removed. The two programs that use grammar call one of
-  them, twice, and the compiler points to each call. The CHANGELOG would say what to write instead.
+- [x] **D4.** Change 5 leaves seven names with nothing of their own to do, such as `AssertionNative`.
+  Are they deprecated or removed? Removed, on 2026-12-31, as recommended. The two programs that use
+  grammar call one of them, twice, and the compiler points to each call. Iain asked that this record,
+  and not only the CHANGELOG, says in detail what changed and what a program has to do about it. One
+  of the two programs isn't being changed this week, so it may take this up long after it was made,
+  and across several releases. "Taking it up", below, is for whoever does that.
 
 ### 1. Split the two largest files by what they do
 
@@ -119,12 +122,45 @@ which kind of function it's been given, as `To` already does with a match. So `A
 
 **What it improves:** seven names fewer to learn, and one way to do it: give it your function.
 
-**What it breaks:** a program that calls one of the other seven, such as `AssertionNative`, if they're
-removed; see D4. A program that keeps `Assertion` itself in a variable, without calling
+**What it breaks:** a program that calls one of the other seven, such as `AssertionNative`, won't
+compile until it's changed; see Taking it up. A program that keeps `Assertion` itself in a variable, without calling
 it, would have to say which kind it wants. Of the two programs that use grammar, jdc-lab calls
 `AssertionNative` twice, and would call `Assertion`. The other needs no change.
 
-### Considered and left out
+## Taking it up
+
+What a program that uses grammar has to change, for someone who has only this page. It's a draft until
+the changes are made. It's then checked by changing both programs in a scratch copy, following only
+what's here, and comparing their whole output with the release before.
+
+**Changes 1, 2 and 4** need nothing. They move code, or add a test, and no name or behaviour that a
+program can see is different.
+
+**Change 3** needs nothing, unless a program compares the whole text of an error message or a trace. The
+text of a literal is then written as a grammar has to write it: `'it\'s'` for `'it's'`, and `\x[200B]`
+for a character that can't be seen. Save the new text, or look for a part of it that has neither.
+
+**Change 5** needs a new name for each call to one of these seven. The function that's given to it, and
+the other arguments, stay as they are. The compiler says "undefined" at each call, so none can be
+missed. To find them first, search for `Assert` and `Native`, or `AssertionWith`, in one name.
+
+| Until then | Write instead |
+|---|---|
+| `AssertionWith(name, fn)` | `Assertion(name, fn)` |
+| `AssertionNative(name, fn)` | `Assertion(name, fn)` |
+| `AssertionWithNative(name, fn)` | `Assertion(name, fn)` |
+| `AssertNative(name, fn)` | `Assert(name, fn)` |
+| `AssertNotNative(name, fn)` | `AssertNot(name, fn)` |
+| `AssertWithNative(name, fn, args...)` | `AssertWith(name, fn, args...)` |
+| `AssertNotWithNative(name, fn, args...)` | `AssertNotWith(name, fn, args...)` |
+
+- **A program that keeps one of the functions in a variable,** without calling it, has to say which kind of
+  function it wants, as Go can no longer tell. No program we know of does this.
+- **The new names don't take a native function in v0.15.0 or before,** so the version and these names
+  change in the same commit.
+- **To check it:** the program's tests pass, and its output is the same as before.
+
+## Considered and left out
 
 - **`ToNative` and `ToAllNative`,** which `To` and `ToAll` now do for a native match too. They could go
   the same way as in 5, but DESIGN.md has a decision that a call has a form ending in `Native`, so

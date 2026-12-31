@@ -58,12 +58,9 @@ It's kept to a few changes on purpose. More clean-ups follow, each an item of it
 finds nothing worth doing.
 
 Its [record](2026-0072-a-first-clean-up.md) has the five changes that are to be made, and the questions, which are
-settled but for one:
-
-- **D4.** Are the seven names that the fifth change replaces deprecated or removed? Recommended:
-  removed, as the programs that use grammar call only one of them.
-
-When an interface changes, an old name is deprecated only where it's worth it.
+all settled. It also says what a program that uses grammar has to change, in enough detail for one
+that takes it up much later. When an interface changes, an old name is deprecated only where it's
+worth it, and the seven that this replaces are removed.
 
 **Done when:** the chosen changes are made, with every search giving the same results and no
 benchmark slower; the tests, DESIGN.md and the other documents describe the new arrangement; and

@@ -50,6 +50,13 @@ Why, What's known, Steps, Done when.
 - **Measurements,** and how they were taken.
 - **Tried and reverted,** with the numbers.
 - **What's left,** linked to its gap or roadmap item.
+
+## Taking it up
+
+Where a program that uses grammar has to change: what to look for, what
+changed, what to write instead or how to keep the old behaviour, and how to
+check it. In full, for someone who has only this page and may come to it
+several releases later. The CHANGELOG's Upgrading has the short form.
 ```
 
 ## Records
