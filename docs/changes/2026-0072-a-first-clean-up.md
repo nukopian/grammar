@@ -41,8 +41,9 @@ the best time to change an interface.
   after it was made, and across several releases. "Taking it up", below, is for whoever does that.
 - [x] **D5.** How is it tried on a real program before it's released? On a branch of jdc-lab, on
   2026-12-31, as recommended:
-  1. **Once v0.15.0 is released,** the branch changes only the version of grammar. The tests are run and
-     the whole output compared, which separates what v0.15.0 changes from what this does.
+  1. **Before this starts,** the branch changes only the version of grammar, to the latest release. The
+     tests are run and the whole output compared, which separates what that release changes from what
+     this does.
   2. **Before this is released,** the branch is moved to the new code by following "Taking it up" and
      nothing else. If more is needed than the calls renamed, work stops, and the names are deprecated
      instead of removed.
@@ -53,7 +54,8 @@ the best time to change an interface.
   on 2026-12-31. Iain asked why wash-ups were finding faults that had been in every release. Each wash-up
   looks at what changed since the last tag, and most cases compared with Raku were written by hand, so
   nobody had looked at the older syntax as a whole. He decided that the sweep is part of this clean-up,
-  and that 2026-0078 is mended before it, as the clean-up moves the code it's in.
+  and that 2026-0078 is mended and released before it, as the clean-up moves the code it's in and
+  stands alone.
   1. **A test makes random grammars** from all the syntax the two share, and compares the whole match:
      what matched, the captures and their order. It grows from `TestRandomRatchetMatchesRaku`. It counts
      how often each piece of syntax was in a grammar that matched, and fails if one never was.
@@ -179,7 +181,7 @@ missed. To find them first, search for `Assert` and `Native`, or `AssertionWith`
 
 - **A program that keeps one of the functions in a variable,** without calling it, has to say which kind of
   function it wants, as Go can no longer tell. No program we know of does this.
-- **The new names don't take a native function in v0.15.0 or before,** so the version and these names
+- **The new names don't take a native function in any release before this one,** so the version and these names
   change in the same commit.
 - **To check it:** the program's tests pass, and its output is the same as before.
 

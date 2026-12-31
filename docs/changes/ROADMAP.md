@@ -50,8 +50,8 @@ Nothing.
 In Raku, `z` then has p's captures and its made value, as `q` and `p` do. In grammar, up to v0.15.0 at
 least, `z` is the text only. The wash-up [2026-0077](2026-0077-wash-up-since-v0.14.0.md) found it. Iain
 decided on 2026-12-31 that grammar does as Raku does here, unless there's a good reason that it can't,
-which would be documented. It
-comes before 2026-0072, which moves the code it's in, and is released with it.
+which would be documented. It comes before 2026-0072, which moves the code it's in, and has a release of
+its own.
 
 `Named`, in `node.go`, gives a name to a call that has none, and the call then keeps its captures under
 both. For a call that has one already, it keeps only the text. The fix can change what a program gets
@@ -83,7 +83,8 @@ shares with Raku, run in both, until every difference is mended or is listed in 
 Wash-ups only look at what has changed since the last release, so faults as old as v0.1.0 have been
 turning up one at a time. The sweep finds them together, and its test then guards the moves.
 
-It starts once 2026-0078 is done, and nothing else is worked on beside it. The two are released together.
+It starts once 2026-0078 is released, and stands alone: nothing else is worked on beside it, and it has a
+release of its own.
 
 It's kept to a few changes on purpose. More clean-ups follow, each an item of its own, until one
 finds nothing worth doing.
