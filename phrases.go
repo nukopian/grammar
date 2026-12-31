@@ -25,6 +25,10 @@ import (
 // results.
 var skipPhrases = true
 
+// phraseTables has a text checked for all of a search's phrases at once, by a
+// phraseTable. Tests turn it off to check that it changes no results.
+var phraseTables = true
+
 // maxPhrases is the most strings a set of phrase needs keeps: past it, a
 // text is checked for so many that it's no longer worth it.
 const maxPhrases = 512
@@ -43,6 +47,7 @@ type phraseSet []phrase
 // phraseNeeds are a rule's phrase needs, ready to check a text for.
 type phraseNeeds struct {
 	byFirst [128][]phrase // each phrase, by its first character in lower case
+	table   *phraseTable  // for all of them at once, or nil
 }
 
 // phraseFinder works out phrase needs, each rule's once: nil for a rule
@@ -65,6 +70,7 @@ func (g *Grammar) phrasesOf(rule string) *phraseNeeds {
 		b := lowerASCII(n.s[0])
 		p.byFirst[b] = append(p.byFirst[b], n)
 	}
+	p.table = newPhraseTable(set)
 	return p
 }
 
@@ -243,9 +249,22 @@ func implies(p, q phrase) bool {
 }
 
 // rejects reports whether text, which must be ASCII to say so, holds none
-// of the phrases. It goes through the text once, checking at each
-// character only the phrases that start with it.
+// of the phrases.
 func (p *phraseNeeds) rejects(text string) bool {
+	if t := p.table; t != nil && phraseTables {
+		if !t.mayHold(text) {
+			return true
+		}
+		if !t.checked {
+			return false
+		}
+	}
+	return p.rejectsEach(text)
+}
+
+// rejectsEach is rejects, going through the text once and checking at each
+// character only the phrases that start with it.
+func (p *phraseNeeds) rejectsEach(text string) bool {
 	for i := 0; i < len(text); i++ {
 		b := text[i]
 		if b >= 128 {
@@ -290,4 +309,124 @@ func isASCII(s string) bool {
 		}
 	}
 	return true
+}
+
+// phraseTable looks for any of a set of phrases at once, as Aho and Corasick
+// showed. It goes through the text a character at a time, and its state is the
+// longest start of any phrase that the text has just had: so a text takes the
+// same time however many phrases there are. A character that's in no phrase, or
+// isn't ASCII, is in a class of its own, and all those that make no difference
+// share one, which keeps the table small.
+type phraseTable struct {
+	class [256]uint8
+	next  []uint16 // by a state and a class: the state after, or phraseFound
+
+	// checked is whether a phrase that's found has to be looked for again: the
+	// table is in lower case, and one of them has to be as it's written.
+	checked bool
+}
+
+// phraseFound is the state after a phrase, or after a character that isn't
+// ASCII, which the search has to see to. A state is the place its row starts
+// at in the table, so a table can have no more than this many places.
+const phraseFound = 1<<16 - 1
+
+// The classes of characters that aren't in any phrase.
+const (
+	noPhrase = iota // ASCII
+	notASCII
+	firstClass // that of the first character of the phrases'
+)
+
+// newPhraseTable is a table for set, or nil if it would be too large.
+func newPhraseTable(set phraseSet) *phraseTable {
+	t := &phraseTable{}
+	for b := 128; b < 256; b++ {
+		t.class[b] = notASCII
+	}
+	classes := firstClass
+	fold := slices.ContainsFunc(set, func(p phrase) bool { return p.fold })
+	written := func(b byte) byte {
+		if fold {
+			return lowerASCII(b)
+		}
+		return b
+	}
+	for _, p := range set {
+		t.checked = t.checked || fold && !p.fold
+		for i := range len(p.s) {
+			if b := written(p.s[i]); t.class[b] == noPhrase {
+				t.class[b] = uint8(classes)
+				classes++
+			}
+		}
+	}
+	if fold {
+		for b := byte('A'); b <= 'Z'; b++ {
+			t.class[b] = t.class[lowerASCII(b)]
+		}
+	}
+
+	// First the phrases as a tree, a row of the table for each start of one,
+	// with 0 where none goes on so, as none goes back to the root.
+	t.next = make([]uint16, classes)
+	ends := []bool{false}
+	for _, p := range set {
+		at := 0
+		for i := range len(p.s) {
+			c := int(t.class[p.s[i]])
+			if t.next[at+c] == 0 {
+				row := len(t.next)
+				if row+classes > phraseFound {
+					return nil
+				}
+				t.next[at+c] = uint16(row)
+				t.next = append(t.next, make([]uint16, classes)...)
+				ends = append(ends, false)
+			}
+			at = int(t.next[at+c])
+		}
+		ends[at/classes] = true
+	}
+
+	// Then each row, the shorter starts first, has its gaps filled from that of
+	// the longest start of a phrase that ends it, its back, which is shorter.
+	back := make([]int, len(ends))
+	rows := []int{0}
+	for i := 0; i < len(rows); i++ {
+		row := rows[i]
+		from := back[row/classes]
+		for c := range classes {
+			to := int(t.next[row+c])
+			switch {
+			case c == notASCII:
+				t.next[row+c] = phraseFound
+			case to == 0:
+				t.next[row+c] = t.next[from+c] // the root's own gaps go to the root
+			default:
+				if row != 0 {
+					back[to/classes] = int(t.next[from+c])
+				}
+				if ends[to/classes] || back[to/classes] == phraseFound {
+					t.next[row+c] = phraseFound // so nothing goes on to it
+				} else {
+					rows = append(rows, to)
+				}
+			}
+		}
+	}
+	return t
+}
+
+// mayHold reports whether text holds a phrase, in any case if checked, or a
+// character that isn't ASCII.
+func (t *phraseTable) mayHold(text string) bool {
+	state := uint16(0)
+	for i := 0; i < len(text); i++ {
+		state = t.next[int(state)+int(t.class[text[i]])]
+		if state == phraseFound {
+			return true
+		}
+	}
+	return false
 }

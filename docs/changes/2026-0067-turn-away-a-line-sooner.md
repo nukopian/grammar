@@ -12,19 +12,20 @@ from 930c4aaa48612c420b5ced1a53f36cc1a4d18fcf
 
 ## Decisions
 
-- [x] **D1.** Which way? The table, on 2026-12-31, as recommended. One is to look for every phrase at once, with a table that says,
-  for each character, how much of any phrase has been read so far (Aho and Corasick's
-  method). The other keeps today's loop, and tries a phrase only where its first two
-  letters are there. The table saves more, and takes the same time however many phrases
-  there are. It's about 50 lines and a table for each grammar, 1 to 53 KB in jdc-lab,
-  where two letters is about 15 lines and 2 KB. Today's loop is kept for a list so short
-  that it's quicker, and for a phrase whose case matters, which the table finds in any
-  case and the loop then checks.
-- [x] **D2.** Does the limit on phrases stay? Yes, on 2026-12-31, as recommended. A list that needs more than 512 phrases isn't checked for at all, as it
-  would have taken too long. The table wouldn't, so the limit could go up, and such a
-  list would gain the most. But a table for thousands of phrases is large, and working
-  out which phrases are needed compares each with every other. So a
-  higher one is measured after, and is an idea of its own if it pays.
+- [x] **D1.** Which way? The table, on 2026-12-31, as recommended. One is to look for
+  every phrase at once, with a table that says, for each character, how much of any
+  phrase has been read so far (Aho and Corasick's method). The other keeps today's loop,
+  and tries a phrase only where its first two letters are there. The table saves more,
+  and takes the same time however many phrases there are. It's about 50 lines and a
+  table for each grammar, 1 to 53 KB in jdc-lab, where two letters is about 15 lines and
+  2 KB. Today's loop is kept for a list so short that it's quicker, and for a phrase
+  whose case matters, which the table finds in any case and the loop then checks.
+- [x] **D2.** Does the limit on phrases stay? Yes, on 2026-12-31, as recommended. A list
+  that needs more than 512 phrases isn't checked for at all, as it would have taken too
+  long. The table wouldn't, so the limit could go up, and such a list would gain the
+  most. But a table for thousands of phrases is large, and working out which phrases are
+  needed compares each with every other. So a higher one is measured after, and is an
+  idea of its own if it pays.
 - [x] **D3.** Is it done now? Yes, at Medium priority, M (4), on 2026-12-31, as
   recommended. It's small, it changes no results, and a real program gains 8 percent
   from it.

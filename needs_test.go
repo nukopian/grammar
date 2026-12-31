@@ -74,7 +74,7 @@ func TestNeedsChangeNothing(t *testing.T) {
 	texts = eachOnce(texts)
 	rejected := 0
 	for n, g := range grammars {
-		needs := g.needsOf("TOP")
+		needs, phrases := g.needsOf("TOP"), g.phrasesOf("TOP")
 		tried := texts
 		if own[n] != nil {
 			tried = someTexts(n, own[n], texts)
@@ -87,6 +87,9 @@ func TestNeedsChangeNothing(t *testing.T) {
 				if d := with[i].Diff(without[i]); d != "" {
 					t.Errorf("%s.%s(%q): %s", g.Name(), name, text, d)
 				}
+			}
+			if phrases != nil && phrases.rejects(text) != phrases.rejectsEach(text) {
+				t.Errorf("%s: whether its phrases reject %q isn't the same with a table", g.Name(), text)
 			}
 			if needs != nil && lastNeeded(needs, []rune(nfc(text))) < 0 {
 				rejected++

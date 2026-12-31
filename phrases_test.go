@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -103,6 +104,13 @@ func withoutPhrases(f func()) {
 	f()
 }
 
+// withoutTables runs f with phraseTables off, restoring it even on a panic.
+func withoutTables(f func()) {
+	defer func() { phraseTables = true }()
+	phraseTables = false
+	f()
+}
+
 // Rejecting by phrase needs changes no search: each grammar over each
 // list above, searched in texts holding its phrases, written each way the
 // list allows, and texts holding none.
@@ -152,7 +160,16 @@ func TestPhrasesChangeNothing(t *testing.T) {
 					t.Errorf("%s.%s(%q): %s", src, name, text, d)
 				}
 			}
-			if p != nil && p.rejects(text) {
+			if p == nil {
+				continue
+			}
+			rejects := p.rejects(text)
+			withoutTables(func() {
+				if each := p.rejects(text); each != rejects {
+					t.Errorf("%s: rejects %q: %t with the table, %t without", src, text, rejects, each)
+				}
+			})
+			if rejects {
 				rejected++
 			}
 		}
@@ -162,29 +179,116 @@ func TestPhrasesChangeNothing(t *testing.T) {
 	}
 }
 
+// The table for all of a set's phrases at once says what looking for each does,
+// over phrases that overlap, that start or end another or are in one, and whose
+// case matters or doesn't, of few enough letters that a text nearly holds many.
+func TestPhraseTableAtRandom(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(67, 1))
+	word := func(letters string, least, most int) string {
+		b := make([]byte, least+rnd.IntN(most-least+1))
+		for i := range b {
+			b[i] = letters[rnd.IntN(len(letters))]
+		}
+		return string(b)
+	}
+	said := map[string]int{}
+	for n := range 6000 {
+		var set phraseSet
+		for range rnd.IntN(9) {
+			p := phrase{s: word("abAB '", 1, 5), fold: n%3 != 0 && (n%3 == 1 || rnd.IntN(2) == 0)}
+			if p.fold {
+				p.s = strings.ToLower(p.s)
+			}
+			set = append(set, p)
+		}
+		p := &phraseNeeds{table: newPhraseTable(set)}
+		for _, q := range set {
+			b := lowerASCII(q.s[0])
+			p.byFirst[b] = append(p.byFirst[b], q)
+		}
+		for range 30 {
+			text := word("abAB 'xyX", 0, 12)
+			if rnd.IntN(8) == 0 {
+				at := rnd.IntN(len(text) + 1)
+				text = text[:at] + "é" + text[at:]
+			}
+			want := p.rejectsEach(text)
+			if got := p.rejects(text); got != want {
+				t.Fatalf("%v rejects %q: %t, want %t", set, text, got, want)
+			}
+			said[fmt.Sprint(want, p.table.checked)]++
+		}
+	}
+	for _, k := range []string{"true true", "true false", "false true", "false false"} {
+		if said[k] < 5000 {
+			t.Errorf("rejected, and checked: %s only %d times", k, said[k])
+		}
+	}
+}
+
+// A set too large for a table is looked for a phrase at a time.
+func TestPhraseTableTooLarge(t *testing.T) {
+	long := strings.Repeat("abcdefghijklmnopqrstuvwxyz", 200)
+	g := New("G").Token("TOP", Lit(long))
+	p := g.phrasesOf("TOP")
+	if p == nil || p.table != nil {
+		t.Fatalf("%d letters: want phrase needs, and no table", len(long))
+	}
+	if p.rejects("x"+long) || !p.rejects(long[1:]) {
+		t.Error("a phrase too long for a table isn't looked for as it was")
+	}
+}
+
 // BenchmarkFindPhrases searches lines of prose for a word list of phrases
 // and a pattern list, as jdc-lab's sieve asks each line about its cues,
 // most lines holding none.
+//
+// repeated has six lines, over and over, so the processor learns which way each
+// branch goes, and a check with many of them looks quicker than it is. varied has
+// 2,000, each different, as real ones are.
 func BenchmarkFindPhrases(b *testing.B) {
 	g := MustCompile(`grammar Cue { token TOP { @cues | <@pats> } }`, phraseLists()...)
-	lines := strings.Split(strings.Repeat(`We are looking for an experienced care assistant to join our friendly team.
+	six := strings.Split(`We are looking for an experienced care assistant to join our friendly team.
 You will support residents with their daily needs and help them live well.
 Previous experience is desirable but full training will be given.
 Salary: £24,500 - £26,000 per annum
 Benefits include a pension, free parking and generous holiday.
-Apply now with your CV and a short covering letter.
-`, 20), "\n")
-	b.ReportAllocs()
-	for b.Loop() {
-		found := 0
-		for _, line := range lines {
-			if g.Find(line).Defined() {
-				found++
+Apply now with your CV and a short covering letter.`, "\n")
+	var words []string
+	for _, line := range six[:5] {
+		words = append(words, strings.Fields(strings.ReplaceAll(line, "£", ""))...)
+	}
+	rnd := rand.New(rand.NewPCG(67, 2))
+	varied := make([]string, 2000)
+	for i := range varied {
+		line := make([]string, 12)
+		for j := range line {
+			line[j] = words[rnd.IntN(len(words))]
+		}
+		varied[i] = strings.Join(line, " ")
+		if i%6 == 0 {
+			varied[i] += " " + six[5]
+		}
+	}
+	for _, bb := range []struct {
+		name  string
+		lines []string
+	}{{"repeated", slices.Repeat(six, 20)}, {"varied", varied}} {
+		b.Run(bb.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				found := 0
+				for _, line := range bb.lines {
+					if g.Find(line).Defined() {
+						found++
+					}
+				}
+				if want := (len(bb.lines) + 5) / 6; found != want {
+					b.Fatalf("found %d, want %d", found, want)
+				}
 			}
-		}
-		if found != 20 {
-			b.Fatalf("found %d", found)
-		}
+			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*len(bb.lines)), "ns/line")
+		})
 	}
 }
 

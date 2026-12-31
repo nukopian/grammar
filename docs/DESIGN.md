@@ -335,6 +335,7 @@ all of them:
 | `fastPaths` | `node.go` | has the matcher skip machinery that can't change the result |
 | `countEmpties` | `node.go` | has a limited repeat count its empty items rather than try each |
 | `skipPhrases` | `phrases.go` | has a search reject a text without any phrase of a word list that every match needs |
+| `phraseTables` | `phrases.go` | has a text checked for all of a search's phrases at once, by a phraseTable |
 | `prefixTables` | `prefix.go` | has an alternation keep the order it works out for some text, to use again, as a table of the automaton's states |
 | `skipStarts` | `starts.go` | has a search pass over places where no match can start |
 <!-- /design:switches -->
