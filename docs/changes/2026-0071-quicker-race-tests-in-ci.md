@@ -1,6 +1,6 @@
 # 2026-0071. CI's race tests take less time
 
-**Status:** unreleased
+**Status:** shipped in v0.14.0
 
 **Decisions:** D1 settled: a push uses the race detector only for the tests that use several
 goroutines. D2 settled: the whole suite runs with it every Monday, and before a release.

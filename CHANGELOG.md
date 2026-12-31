@@ -25,14 +25,19 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.14.0 (2026-12-31)
+
+A grammar can draw its own rules as railroad diagrams
+
 - **A grammar can draw its own rules as railroad diagrams.** A railroad diagram shows a rule
   as a track to follow from left to right, where a fork is a choice and a way back is a
   repeat, so someone who reads neither Raku nor EBNF can check what a rule allows.
   `DiagramText` draws with characters, for a terminal or a comment, and `DiagramSVG` draws a
   picture for a web page. Both draw the rules that `EBNF` prints. They keep to 80 characters
   across where they can, or to what `DiagramWidth` says, and a longer rule carries on along
-  another line. The
-  guide's [Showing a grammar to others](docs/HOWTO.md#showing-a-grammar-to-others) has one of
+  another line. The guide's [Showing a grammar to others](docs/HOWTO.md#showing-a-grammar-to-others) has one of
   each (roadmap 2026-0056; [record](docs/changes/2026-0056-railroad-diagrams.md)).
 - **The race detector now runs in two ways when grammar itself is tested.** On every change,
   it runs for the tests that use several goroutines. Every Monday, and before each release,
@@ -46,8 +51,7 @@ each form run on every release from v0.6.1. Older releases have none.
   `/* <?before [ :i 'a' ] | 'b'> */`, where they'd also gone from a choice inside another.
 - **`EBNF` prints names that can be read.** A rule or a word list made in Go can have any name,
   such as `job titles`, which EBNF can't have. It's now printed as one that EBNF can have, here
-  `job-titles`. A name with a
-  `[` in it, in a rule longer than a line, made `EBNF` run for ever, and no longer does.
+  `job-titles`. A name with a `[` in it, in a rule longer than a line, made `EBNF` run for ever, and no longer does.
 
 ### Upgrading
 

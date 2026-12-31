@@ -1,6 +1,6 @@
 # 2026-0056. Railroad diagrams
 
-**Status:** unreleased
+**Status:** shipped in v0.14.0
 
 **Decisions:** D1 settled: two methods, `DiagramText` and `DiagramSVG`. D2 settled: the
 rules that `EBNF` prints. D3 settled: a box of its own kind for the

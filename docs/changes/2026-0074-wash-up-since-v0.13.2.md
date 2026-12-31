@@ -1,6 +1,6 @@
 # 2026-0074. Wash-up since v0.13.2
 
-**Status:** unreleased
+**Status:** shipped in v0.14.0
 
 **Scope:** `v0.13.2..8775de3`, and the commits of this wash-up after it. The code in it is 2026-0056's, which draws railroad diagrams, and
 2026-0071's, which changed how CI runs the race detector.
