@@ -1,5 +1,5 @@
 ---
-last-id: 2026-0071
+last-id: 2026-0072
 ---
 
 # Roadmap
@@ -57,7 +57,37 @@ both ways, a long rule wraps, and the guide has a recipe with a diagram that a t
 
 ## High priority
 
-Nothing.
+### 2026-0072. A first clean-up of how the code is organised
+
+**Added:** 2026-12-31
+
+**Serves:** design
+
+**Priority:** H (2)
+
+**Size:** M (3)
+
+grammar's code has grown in layers, one feature at a time, and nobody has yet stood back and
+asked whether it's still arranged well. This looks at the layers, and shortlists a few changes
+that would make them more coherent: code to move, code to rework, and interfaces to improve.
+Now is the time to change an interface, as only two programs use grammar, and both can be
+changed to match.
+
+It's kept to a few changes on purpose. More clean-ups follow, each an item of its own, until one
+finds nothing worth doing.
+
+**Questions:**
+
+- **D1. Which changes are on the shortlist?** Recommended: Claude reads the code against
+  [DESIGN.md](../DESIGN.md) and proposes three to five, each with what it improves, what it
+  would break and how much work it is, and Iain chooses.
+- **D2. How is an interface changed?** Recommended: as the practice says, with the old name kept
+  for one minor release and marked `Deprecated:`, so that a program can take up the version
+  first and change its code after.
+
+**Done when:** the chosen changes are made, with every search giving the same results and no
+benchmark slower; the tests, DESIGN.md and the other documents describe the new arrangement; and
+both programs that use grammar are changed to match, with their output the same.
 
 ## Medium priority
 
