@@ -1,5 +1,5 @@
 ---
-last-id: 2026-0076
+last-id: 2026-0077
 ---
 
 # Roadmap
@@ -51,6 +51,8 @@ asked whether it's still arranged well. This looks at the layers, and shortlists
 that would make them more coherent: code to move, code to rework, and interfaces to improve.
 Now is the time to change an interface, as only two programs use grammar, and both can be
 changed to match.
+
+It starts once v0.15.0 is released, and nothing else is worked on beside it.
 
 It's kept to a few changes on purpose. More clean-ups follow, each an item of its own, until one
 finds nothing worth doing.

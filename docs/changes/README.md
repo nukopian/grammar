@@ -56,6 +56,7 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Wash-up since v0.14.0](2026-0077-wash-up-since-v0.14.0.md), in progress
 - [A token goes back into brackets that hold `:!r`](2026-0075-a-token-goes-back-into-brackets.md)
   (roadmap 2026-0075), unreleased
 - [Wash-up since v0.13.2](2026-0074-wash-up-since-v0.13.2.md), shipped in v0.14.0
