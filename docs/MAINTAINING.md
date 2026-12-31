@@ -594,9 +594,9 @@ patch (v0.1.2 to v0.1.3). Claude asks before tagging.
    `TODO.md`, ROADMAP.md is current (what shipped is out of it, and Now
    is what's really being worked on, three items at most), the Ideas
    are pruned, the tests pass against the scalar `go.mod` asks for, and
-   the history has no secrets. To prune the Ideas, list them by id,
-   and the maintainer keeps, promotes or drops each. A promoted idea
-   keeps its id and gains Serves and Priority lines; a dropped one is deleted,
+   the history has no secrets. To prune the Ideas, keep those with a
+   priority, and list the rest by id: the maintainer keeps, promotes or
+   drops each. A promoted idea keeps its id and gains Serves and Priority lines; a dropped one is deleted,
    and the commit message names its id.
 
    ```

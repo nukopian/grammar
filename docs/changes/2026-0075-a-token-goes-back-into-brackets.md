@@ -1,13 +1,16 @@
 # 2026-0075. A token goes back into brackets that hold `:!r`
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: it waits until the whole fault can be mended. D2 settled: `a+?` inside `&`
-is mended with it. D3 open: whether `:` after brackets does as Rakudo does, or as Raku's design says.
+is mended with it. D3 settled: `:` after brackets stays as it
+is, which is a difference from Rakudo that the reference already had.
 
 **Origin:** roadmap 2026-0075
 
 **Started:** 2026-12-31, from 8370014
+
+**Finished:** 2026-12-31
 
 ## Background
 
@@ -23,14 +26,12 @@ gives one back. In grammar it can't, so this doesn't match. v0.13.2 has this fau
   does would depend on what's in the brackets, which is harder to explain than either.
 - [x] **D2.** Is `a+?` inside `&` mended with it? Yes, on 2026-12-31, as recommended. The same
   function decides it, and Raku is clear about it.
-- [ ] **D3.** Does `:` after brackets do as Rakudo does? `:` after a part of a `regex` stops the
-  regex going back into it. D1 took `[ :!r a+ ]: a` for part of this fault. Work on it showed that it's
-  a different matter: in Rakudo 2025.11, `:` does nothing after most brackets, in a `regex` too. Of
-  `regex { [a+]: a }`, Rakudo matches "aa", and of `regex { a+: a }` it doesn't. grammar matches
-  neither. Recommended: leave grammar as it is, and list the difference in the reference. Raku's
-  design document, Synopsis 5, says that `:` stops the regex going back into the atom before it, and
-  brackets are an atom. It's also the only reason to write `[ ... ]:`, and a regex that relies on it to
-  fail quickly could become very slow.
+- [x] **D3.** Does `:` after brackets do as Rakudo does? No, on 2026-12-31, as recommended. `:` after a
+  part of a `regex` stops the regex going back into it. D1 took `[ :!r a+ ]: a` for part of this fault,
+  and it's a different matter: in Rakudo 2025.11, `:` does nothing after most brackets, in a `regex` too.
+  Raku's design document, Synopsis 5, says that it should, as brackets are one atom, and a regex that
+  relies on `[ ... ]:` to fail quickly could become very slow. The reference already had this among its
+  differences from Raku, with the same reasons and a test, which was missed when the question was asked.
 
 ## The plan
 
@@ -120,7 +121,7 @@ with `:!r` in brackets, compared with Raku; the speed-ups change nothing for the
 
 - **Outcome:** what's under `:!r` in brackets now gives way to what comes after them, as in Raku, and
   so does `a+?` on a side of `&`. Every row of the table does as Raku does but the one with `:`, which
-  waits on D3.
+  stays different on purpose (D3).
 - **The change is a few lines in `extendable`,** and the parser didn't have to change. The plan took
   `[ :!r [ab|a] ]` and `[ :!r ab | a ]` for the same tree. They aren't: the parser puts the `:!r` round
   the whole choice in the first, and on each branch in the second. The mend that was tried first had
@@ -140,4 +141,4 @@ with `:!r` in brackets, compared with Raku; the speed-ups change nothing for the
 - **The programs that use grammar:** neither has `:!r` or `&` in a grammar, and all their tests pass on
   the new code. jdc-lab's whole output is compared before the release, as always.
 - **What's left:** `$<x>=[ (a) ]` captures `$<x>` and, in Raku, `$0` as well. grammar gives only `$<x>`,
-  if there's nothing else in the brackets. v0.14.0 does this too.
+  if there's nothing else in the brackets. v0.14.0 does this too. It's roadmap 2026-0076.

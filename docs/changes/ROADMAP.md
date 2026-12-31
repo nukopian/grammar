@@ -1,5 +1,5 @@
 ---
-last-id: 2026-0075
+last-id: 2026-0076
 ---
 
 # Roadmap
@@ -32,7 +32,11 @@ Each item says what it serves:
 
 ## Now
 
-### 2026-0075. A token goes back into brackets that hold `:!r`
+Nothing.
+
+## High priority
+
+### 2026-0076. `$<x>=[ (a) ]` captures `$0` as well as `$<x>`
 
 **Added:** 2026-12-31
 
@@ -40,20 +44,31 @@ Each item says what it serves:
 
 **Priority:** H (1)
 
-**Size:** M (3)
+**Size:** XS (1)
 
-A token keeps the first way that each of its parts matches. `:!r` turns that off, up to the end of its
-brackets, and in Raku what comes after the brackets can then send the token back into them. So
-`token TOP { [ :!r a+ ] a }` matches "aa" in Raku. In grammar it doesn't, and nothing says why.
+**What:** in Raku, `$<x>=[ (a) ]` makes two captures: `$<x>`, what the brackets match, and `$0`, what the
+parentheses do. grammar makes only `$<x>`, as if the brackets weren't there and it were `$<x>=(a)`.
 
-Its [record](2026-0075-a-token-goes-back-into-brackets.md) has the plan: the grammars that differ, the
-cause and the steps.
+**Why:** nothing says that a capture is missing, and those after it take the wrong numbers. Of
+`token TOP { $<x>=[ (a) ] (b) }`, the "b" is `$1` in Raku and `$0` in grammar. v0.14.0 has this fault.
 
-**Done when:** every row of the plan's table is a case in `rakuCases` and gives what Raku gives, as do random grammars
-with `:!r` in brackets, compared with Raku; the speed-ups change nothing for them; a grammar without
-`:!r` or `&` takes the same steps as in v0.14.0; and the gap is gone from the reference.
+**What's known:** it happens only where the parentheses are all that's in the brackets, as in `[ (a) ]` or
+`[ [ (a) ] ]`. With anything beside them, or a quantifier on them or on the brackets, both captures are
+made, and so they are for a rule, as `$<x>=[ <d> ]`. The cause is in `Named`, in `node.go`. It turns a
+group with no name into one called `x`, which is right for `$<x>=(a)`. The parser gives it the same group
+for `$<x>=[ (a) ]`, as it drops the brackets. It knows that they were there, in `quantified`, in
+`syntax.go`, where `bracket` is set, and does this already for a rule in brackets. Neither program that
+uses grammar has one like it. This command shows what Raku does:
 
-## High priority
+```sh
+raku -e 'grammar G { token TOP { $<x>=[ (a) ] (b) } }; say G.parse("ab")'
+```
+
+It was found by comparing random grammars with Raku for 2026-0075. `TestRandomRatchetMatchesRaku`, in
+`raku_test.go`, puts something beside whatever `$<x>=[ ]` holds, so as not to meet it.
+
+**Done when:** the forms above are in `rakuCases` and give what Raku gives, the random grammars can have
+`$<x>=[ (a) ]`, and the CHANGELOG's Upgrading says what changes for a program that reads the captures.
 
 ### 2026-0072. A first clean-up of how the code is organised
 
