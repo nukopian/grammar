@@ -301,3 +301,112 @@ func FuzzLookbehind(f *testing.F) {
 		}, text)
 	})
 }
+
+// promises makes up patterns, with everything in them that has given a lookbehind
+// trouble, to check what the reference says of a lookbehind: that what it calls,
+// and a lookahead in it, are as they are anywhere else.
+type promises struct{ *rand.Rand }
+
+const promisedRules = `; token u { a <?before b> | a b }; regex v { b c? | \w+ }; token v2 { <v> }; ` +
+	`proto token p {*}; token p:sym<a> { a+ }; token p:sym<b> { a b } }`
+
+func promisedLists() []Use {
+	return []Use{NewWordList("w").Add("a").Add("ab").Add("ab c"), MustPatternList("l", `a`, `a b`, `\w+ <?before c>`)}
+}
+
+func (r promises) pick(s ...string) string { return s[r.IntN(len(s))] }
+
+// piece is a pattern with no more than depth others round any part of it, and
+// ahead a lookahead.
+func (r promises) piece(depth int) string {
+	if depth <= 0 || r.IntN(4) == 0 {
+		return r.pick(`a`, `b`, `c`, `\w`, `.`, `'ab'`, `<[ab]>`, `@w`, `<@l>`, `<u>`, `<v>`, `<v2>`, `<p>`, `{}`, `<.ws>`, `.*? c`, `\w+? b`, `\w+`, `\w+: b`)
+	}
+	d := depth - 1
+	switch r.IntN(10) {
+	case 0, 1, 2:
+		return r.piece(d) + " " + r.piece(d)
+	case 3, 4:
+		return "[ " + r.piece(d) + r.pick(" | ", " | ", " || ") + r.piece(d) + " ]"
+	case 5, 6:
+		return "[ " + r.piece(d) + " ]" + r.pick("?", "*", "+", "+?", "*?", " ** 0..2", " ** 1..2", "+ % ' '")
+	case 7:
+		in := r.piece(d)
+		return r.pick("[ :r "+in+" ]", "[ :!r "+in+" ]", "( "+in+" )", "$<x>=[ "+in+" ]")
+	default:
+		return r.ahead(d)
+	}
+}
+
+func (r promises) ahead(depth int) string {
+	return r.pick("<?before ", "<!before ") + r.piece(depth) + " >"
+}
+
+func (r promises) text() string {
+	var b strings.Builder
+	for range 1 + r.IntN(6) {
+		b.WriteString(r.pick("a", "b", "c", "a", "b", " "))
+	}
+	return b.String()
+}
+
+// A lookahead in a lookbehind is true just where it is with no lookbehind round it,
+// whatever's in it.
+func TestLookbehindLookaheadAtRandom(t *testing.T) {
+	r := promises{rand.New(rand.NewPCG(66, 19))}
+	held := [2]int{}
+	for range 4000 {
+		look := r.ahead(3)
+		kind := r.pick("token", "regex")
+		grammar := func(top string) *Grammar {
+			return MustCompile(`grammar G { `+kind+` TOP { `+top+` }`+promisedRules, promisedLists()...)
+		}
+		alone, after, notAfter := grammar(`'x' `+look), grammar(`<?after 'x' `+look+` >`), grammar(`<!after 'x' `+look+` >`)
+		for range 4 {
+			text := "x" + r.text()
+			want := alone.SubparseNative(text).Defined()
+			if got := after.SubparseNative(text, Pos(1)).Defined(); got != want {
+				t.Fatalf("%s, in %q: <?after 'x' %s > is %t, and 'x' %s is %t", kind, text, look, got, look, want)
+			}
+			if got := notAfter.SubparseNative(text, Pos(1)).Defined(); got == want {
+				t.Fatalf("%s, in %q: <!after 'x' %s > is %t, and 'x' %s is too", kind, text, look, got, look)
+			}
+			held[map[bool]int{true: 1}[want]]++
+		}
+	}
+	if min(held[0], held[1]) < 3000 {
+		t.Errorf("true and false %v times: too few of one", held)
+	}
+}
+
+// A lookbehind that calls a token is true just after what the token takes, but for
+// a few: where a branch or a repeat that the token would try first, and give up,
+// has less text to take before the place, and matches there. As \d+ [ ' to ' \d+ ]?
+// <?before ' to 5'> does before the end of "40 to 50", with | \d+ ' to' after it.
+func TestLookbehindTokenAtRandom(t *testing.T) {
+	r := promises{rand.New(rand.NewPCG(66, 20))}
+	matched, missed := 0, []string{}
+	for range 8000 {
+		body := r.piece(2) + r.pick(" | ", " | ", " || ") + r.piece(2) + " " + r.piece(1)
+		rules := `; token t { ` + body + ` }` + promisedRules
+		whole := MustCompile(`grammar G { token TOP { <t> }`+rules, promisedLists()...)
+		behind := MustCompile(`grammar G { token TOP { <?after ^ <t>> }`+rules, promisedLists()...)
+		for range 4 {
+			text := r.text()
+			m := whole.SubparseNative(text)
+			if !m.Defined() {
+				continue
+			}
+			matched++
+			if !behind.SubparseNative(text, Pos(m.To())).Defined() {
+				missed = append(missed, fmt.Sprintf("%s in %q, at %d", body, text, m.To()))
+			}
+		}
+	}
+	if matched < 15000 {
+		t.Errorf("only %d matched", matched)
+	}
+	if len(missed) > 4 { // each wrong order of the branches that's been tried gave more
+		t.Errorf("%d of %d missed, more than the few that stopping at the place gives:\n%s", len(missed), matched, strings.Join(missed, "\n"))
+	}
+}

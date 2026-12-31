@@ -39,9 +39,30 @@ type cont func(pos int, c *capList) bool
 // scope started, which code assertions need, is marked on its capture
 // list instead, by the scopes that have one in them; see start.
 type env struct {
-	ratchet bool
+	ratchet ratchet
 	ci      bool
 	sc      *scope
+}
+
+// ratchet is whether what's matched keeps its first match, as in a token, or
+// can be asked for another, as in a regex. ratchetPaused is off, for the
+// pattern of a lookbehind, which finds any way, where what's around the
+// lookbehind has it on: a lookahead in the pattern has it on again. It isn't a
+// field of its own, as one more would slow every grammar; see env.
+type ratchet uint8
+
+const (
+	ratchetOff ratchet = iota
+	ratchetOn
+	ratchetPaused
+)
+
+// ratchetIf is ratchetOn if b is true, or ratchetOff.
+func ratchetIf(b bool) ratchet {
+	if b {
+		return ratchetOn
+	}
+	return ratchetOff
 }
 
 // state is one match attempt over one input.
@@ -431,9 +452,9 @@ type onceSlot struct {
 func step(n Node, st *state, pos int, c *capList, e env, k cont) bool {
 	st.deeper()
 	var ok bool
-	if q, isQuant := n.(*Quant); isQuant && fastPaths && e.ratchet && st.tr == nil && q.loopable() {
+	if q, isQuant := n.(*Quant); isQuant && fastPaths && e.ratchet == ratchetOn && st.tr == nil && q.loopable() {
 		ok = q.loop(st, pos, c, e, k)
-	} else if !e.ratchet || extendable(n) || fastPaths && oneWay(n) {
+	} else if e.ratchet != ratchetOn || extendable(n) || fastPaths && oneWay(n) {
 		ok = n.match(st, pos, c, e, k)
 	} else {
 		var p int
@@ -895,7 +916,7 @@ func groupEnd(rs []rune, start int) int {
 }
 
 func (n re) match(st *state, pos int, c *capList, e env, k cont) bool {
-	if st.behind && !e.ratchet {
+	if st.behind && e.ratchet != ratchetOn {
 		return n.matchBehind(st, pos, c, e, k)
 	}
 	end := n.end(st, pos, e.ci)
@@ -1285,7 +1306,7 @@ func (n seq) from(i int, st *state, pos int, c *capList, e env, k cont) bool {
 			st.deeper()
 			stepped++
 			p, ok = atomAt(item, st, pos, e)
-		} else if e.ratchet && !extendable(item) {
+		} else if e.ratchet == ratchetOn && !extendable(item) {
 			st.deeper()
 			stepped++
 			p, c, ok = firstAt(item, st, pos, c, e)
@@ -1363,7 +1384,7 @@ func (n *alt) match(st *state, pos int, c *capList, e env, k cont) bool {
 			continue
 		}
 		b := n.branches[i]
-		if !e.ratchet {
+		if e.ratchet != ratchetOn {
 			if b.match(st, pos, c, e, k) {
 				return true
 			}
@@ -1382,7 +1403,7 @@ func (n *alt) match(st *state, pos int, c *capList, e env, k cont) bool {
 func (n *alt) matchAll(st *state, pos int, c *capList, e env, k cont) bool {
 	before := st.vars
 	order := st.ranks(n, e.ci).order(st, pos)
-	if !e.ratchet {
+	if e.ratchet != ratchetOn {
 		won := -1
 		for i, b := range order {
 			if n.branches[b].match(st, pos, c, e, k) {
@@ -1624,10 +1645,10 @@ func (q *Quant) Frugal() *Quant {
 }
 
 func (q *Quant) match(st *state, pos int, c *capList, e env, k cont) bool {
-	if fastPaths && !e.ratchet && st.tr == nil && q.atomItem() {
+	if fastPaths && e.ratchet != ratchetOn && st.tr == nil && q.atomItem() {
 		return q.backtrack(st, pos, c, e, k)
 	}
-	if st.behind && !e.ratchet && countEmpties && !st.reads(q) {
+	if st.behind && e.ratchet != ratchetOn && countEmpties && !st.reads(q) {
 		// Failures are kept for a repeat with no limit too, as [ \w+ ' '? ]+
 		// can divide a text in so many ways, and a lookbehind mostly fails.
 		return q.counting(st, pos, c, e, 0, k, failures{})
@@ -2261,7 +2282,7 @@ func (n *call) run(st *state, pos int, c *capList, e env, k cont, r *rule) bool 
 	if r.proto {
 		return n.matchProto(st, pos, c, e, k, r)
 	}
-	ce := env{ratchet: r.ratchet, sc: r.sc}
+	ce := env{ratchet: ratchetIf(r.ratchet), sc: r.sc}
 	t := st.tr
 	if t == nil && r.ratchet && fastPaths {
 		// Without finish, which a closure would allocate at every call.
@@ -2348,7 +2369,7 @@ func captureTwice(key, alias string, m mnode, c *capList) *capList {
 // first match has failed: if v and the caller backtrack, it tries v's other
 // matches.
 func (n *call) rematch(st *state, pos int, c *capList, e env, k cont, v *rule) bool {
-	if v.ratchet || e.ratchet {
+	if v.ratchet || e.ratchet == ratchetOn {
 		return false
 	}
 	f := frame{v.name, pos}
@@ -2429,7 +2450,7 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 		if v.vars != nil {
 			st.vars = newVars(v, callers)
 		}
-		p, inner, ok := once(v.body, st, pos, start(v.code, pos), env{ratchet: v.ratchet, sc: v.sc})
+		p, inner, ok := once(v.body, st, pos, start(v.code, pos), env{ratchet: ratchetIf(v.ratchet), sc: v.sc})
 		st.vars = callers
 		if tr != nil {
 			tr.leave()
@@ -2636,11 +2657,10 @@ func (n *look) match(st *state, pos int, c *capList, e env, k cont) bool {
 			cc = mark(pos, c)
 		}
 		was := st.lookFrom(len(st.in), st.behind)
-		if st.behind { // once would have it keep the first match of what's in it
-			ok = n.inner.match(st, pos, cc, e, func(int, *capList) bool { return true })
-		} else {
-			_, _, ok = once(n.inner, st, pos, cc, e)
+		if e.ratchet == ratchetPaused {
+			e.ratchet = ratchetOn // what's in it matches as it would outside a lookbehind
 		}
+		_, _, ok = once(n.inner, st, pos, cc, e)
 		st.lookDone(was)
 	}
 	if st.tr != nil {
@@ -2691,8 +2711,10 @@ func (n *look) endsFrom(st *state, pos int, c *capList, e env, inner Node, start
 	was := st.lookFrom(pos, true)
 	// It's matched as in a regex, so that it finds any way to end here:
 	// forwards, a+ ab in a token would never match "aaab". What it calls is
-	// as it's declared.
-	e = env{ci: e.ci, sc: e.sc}
+	// as it's declared, and a lookahead in it as it would be out here.
+	if e.ratchet == ratchetOn {
+		e.ratchet = ratchetPaused
+	}
 	endsHere := func(p int, _ *capList) bool { return p == pos }
 	try := func(from int) bool {
 		st.tick()
@@ -2768,7 +2790,7 @@ func (n *mode) match(st *state, pos int, c *capList, e env, k cont) bool {
 		e.ci = *n.ci
 	}
 	if n.ratchet != nil {
-		e.ratchet = *n.ratchet
+		e.ratchet = ratchetIf(*n.ratchet)
 	}
 	if n.guard {
 		return n.matchGuarded(st, pos, c, e, k)

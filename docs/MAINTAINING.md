@@ -432,11 +432,14 @@ worked out from the whole text, as it is anywhere else, and only what a branch t
 stops at the place. So with `token t { a <?before bc> | ab }`, `t` keeps "a" at the
 start of "abc", in a lookbehind too. A branch that's first can have less to take
 there: with `token t { ab | a [ b c ]? }`, `t` takes "abc", so `<?after ^ <t>>` isn't
-true after the "ab", but after the "a", where "bc" won't fit. Two other rules were
-tried, the text up to the place for all of a branch, and for all but its lookaheads,
+true after the "ab", but after the "a", where "bc" won't fit. That can cost the
+place where `t` does end, when a branch or a repeat that `t` would give up on has
+less to take before it, and matches: the reference has one, and it's about one match
+in 16,000 of patterns made up at random. Two other rules were tried, the text up to the place for all of a branch, and for all but its lookaheads,
 and each had a `token` keep another branch than it does elsewhere
 ([record](changes/2026-0066-wash-up-since-v0.12.0.md), F16 to F18).
-`TestLookbehindTokenKeepsItsBranch` and `TestLookbehindTokenOrderAtRandom` hold it.
+`TestLookbehindTokenKeepsItsBranch`, `TestLookbehindTokenOrderAtRandom` and
+`TestLookbehindTokenAtRandom` hold it.
 
 The order comes from the first match of a `Re` or a list, so it can leave out a branch
 that goes on only from another, or from a shorter one that stops at the place. Those
@@ -448,6 +451,13 @@ to a match, matches as if there were no lookbehind (`state.behind`), but for the
 place where text stops. `TestLookbehindKeepsAsElsewhere` checks that, and
 `TestLookbehindAtRandom` and `FuzzLookbehind` put all of this together, with
 patterns made up at random and a grammar with no lookbehind to say what's right.
+
+A lookahead in a lookbehind goes through `once` too, and has the ratchet of what's
+around the lookbehind, which is why `env.ratchet` has a third value,
+`ratchetPaused`: off for the lookbehind's pattern, and on again for a lookahead in
+it. A field of its own for that slowed every grammar by about 1.6 percent.
+`TestLookbehindLookaheadAsElsewhere` and `TestLookbehindLookaheadAtRandom` check it
+against the same lookahead with no lookbehind round it.
 
 The matcher has fast paths, which skip machinery that can't change the
 result. Inside a token, committing to an atom that can match only one

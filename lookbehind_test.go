@@ -574,13 +574,10 @@ func TestLookbehindKeepsAsElsewhere(t *testing.T) {
 		}
 	}
 	// A proto keeps to its variant, and that can still match any way, the one it
-	// would try first in a lookbehind among them. A lookahead written there can
-	// too.
-	for _, src := range []string{`<w>`, `<?before @w bcd> \w+`} {
-		g := MustCompile(`grammar G { token TOP { <?after ^ `+src+`> }; proto regex w {*}; regex w:sym<a> { [ @w bcd || abc ] } }`, uses...)
-		if !g.Subparse("abcd", Pos(4)).Defined() {
-			t.Errorf("<?after ^ %s> isn't true after abcd", src)
-		}
+	// would try first in a lookbehind among them.
+	g := MustCompile(`grammar G { token TOP { <?after ^ <w>> }; proto regex w {*}; regex w:sym<a> { [ @w bcd || abc ] } }`, uses...)
+	if !g.Subparse("abcd", Pos(4)).Defined() {
+		t.Error("<?after ^ <w>> isn't true after abcd")
 	}
 	// And no more than it does anywhere.
 	for _, src := range []string{`[ @w bc ]: d`, `[ <@p> bc ]: d`, `:r @w bcd`} {
@@ -590,9 +587,60 @@ func TestLookbehindKeepsAsElsewhere(t *testing.T) {
 	}
 	// A regex terminal's first match that ends by the place is the first it
 	// prefers, not the longest.
-	g := New("G").Token("TOP", After(Seq(Lit("x"), Call("e"), Lit("b")))).Token("e", Re(`\b(?:abcd|a|ab)|(?=a)(?:abcd|a|ab)`))
+	g = New("G").Token("TOP", After(Seq(Lit("x"), Call("e"), Lit("b")))).Token("e", Re(`\b(?:abcd|a|ab)|(?=a)(?:abcd|a|ab)`))
 	if !g.Subparse("xabcd", Pos(3)).Defined() {
 		t.Error("a token's Re kept its longest match, not its first")
+	}
+}
+
+// A lookahead in a lookbehind is as it is anywhere else: in a token, each piece of
+// it keeps its first match. Finding any way made <!before \w+ k> false before
+// "40k", where a token's \w+ takes the "k" and it's true.
+func TestLookbehindLookaheadAsElsewhere(t *testing.T) {
+	uses := []Use{NewWordList("unit").Add("per").Add("per annum"), MustPatternList("p", `per`, `'per annum'`)}
+	for _, tt := range []struct {
+		look, text   string
+		token, regex bool
+	}{
+		{`<!before \w+ k >`, "£40k", true, false},
+		{`<?before \w+ k >`, "£40k", false, true},
+		{`<!before [ \w+ k ] >`, "£40k", true, false},
+		{`<?before <?before \w+ k > >`, "£40k", false, true},
+		{`<!before <!before \w+ k > >`, "£40k", false, true},
+		{`( <!before \w+ k > )`, "£40k", true, false},
+		{`<!before \w+: k >`, "£40k", true, true},
+		{`<!before :r \w+ k >`, "£40k", true, true},
+		{`:r <!before \w+ k >`, "£40k", true, true},
+		{`:!r <!before \w+ k >`, "£40k", false, false},
+		{`<!before :!r \w+ k >`, "£40k", false, false},
+		{`:r [ :!r <!before \w+ k > ]`, "£40k", false, false},
+		{`<!before <any> >`, "£40k", false, false},
+		{`<!before <kept> >`, "£40k", true, true},
+		{`<seen>`, "£40k", false, false}, // the lookahead is in a regex
+		{`<unseen>`, "£40k", true, true}, // and in a token
+		{`<!before <?after '£' \d+ 0 k> >`, "£40k", true, true},
+		{`<!before \w \w <?after '£' \d+ 0> >`, "£40k", false, false}, // a lookbehind in it finds any way again
+		{`<!before @unit ' annum' >`, "£per annum", true, true},       // a list keeps its longest
+		{`<!before <@p> ' annum' >`, "£per annum", true, true},
+	} {
+		const rules = `; regex any { \w+ k }; token kept { \w+ k }; regex seen { <!before \w+ k > }; token unseen { <!before \w+ k > } }`
+		for _, kind := range []string{"token", "regex"} {
+			want := tt.token
+			if kind == "regex" {
+				want = tt.regex
+			}
+			ahead := MustCompile(`grammar G { `+kind+` TOP { '£' `+tt.look+` }`+rules, uses...)
+			if got := ahead.Subparse(tt.text).Defined(); got != want {
+				t.Errorf("%s: '£' %s: %v in %q, want %v", kind, tt.look, got, tt.text, want)
+			}
+			for _, neg := range []bool{false, true} {
+				src := map[bool]string{false: `<?after`, true: `<!after`}[neg] + ` '£' ` + tt.look + ` >`
+				g := MustCompile(`grammar G { `+kind+` TOP { `+src+` }`+rules, uses...)
+				if got := g.Subparse(tt.text, Pos(1)).Defined(); got != (want != neg) {
+					t.Errorf("%s: %s: %v in %q, want %v", kind, src, got, tt.text, want != neg)
+				}
+			}
+		}
 	}
 }
 
@@ -769,6 +817,9 @@ func TestLookbehindTokenOrderStops(t *testing.T) {
 		{`@unit <?before ' a'> | <?before @unit> x`, "hours a week", []int{5}},
 		{`@unit ' a' | hour`, "hours a week", []int{4}},
 		{`@unit ' a' | x`, "hours a week", []int{7}}, // with the list's shorter phrase
+		// t takes "40 to", but the first has only "40" to take before the place, and
+		// matches there. The reference has this one.
+		{`\d+ [ ' to ' \d+ ]? <?before ' to 5'> | \d+ ' to'`, "40 to 50", []int{2}},
 	} {
 		g := MustCompile(`grammar G { token TOP { <?after ^ <t>> }; token t { `+tt.body+` } }`, unit)
 		for _, tables := range []bool{true, false} {

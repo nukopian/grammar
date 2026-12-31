@@ -6,15 +6,15 @@ One task, and it waits on Iain. Now is empty in the
 ## Finish the wash-up since v0.12.0
 
 **From:** grammar's session, 2026-12-30 (grammar 640a9dc4994dc7e7ab38c491d09f140775128c05)
-**Waiting on:** a review of F16's fix, then Iain, for Copilot's.
+**Waiting on:** a review of F19's fix, then Iain, for Copilot's.
 
 The audit and its fixes are done, and Iain has kept all three Ideas. The
 [record](docs/changes/2026-0066-wash-up-since-v0.12.0.md) has it all. Two things are
 left:
 
-1. **A fresh review of F16's fix,** in `prefix.go`, by a session that didn't write it.
-   Iain asked for it on 2026-12-30 (D1). If it changes the code, that change is
-   reviewed too.
+1. **A fresh review of F19's fix,** `ratchetPaused` in `node.go`, by a session that
+   didn't write it. Iain asked for it on 2026-12-31 (D3). If it changes the code, that
+   change is reviewed too.
 2. **Copilot's review,** which Iain runs himself, once the first is done. It has read
    the record and the CHANGELOG, and led to F16. It couldn't see this file, so it
    hasn't answered the two questions put to it, which need the code, on `develop`:

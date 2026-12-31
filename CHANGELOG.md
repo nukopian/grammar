@@ -38,8 +38,9 @@ each form run on every release from v0.6.1. Older releases have none.
   in one finds any of its matches too, not only its longest or its first, so
   `<?after @unit ' annum'>` and ``After(Re(`per|per annum`))`` are both true
   after "per annum". It finds some that Raku misses, such as `<?after a a+>`
-  after "aa", so that `<!after …>` lets nothing through: [Looking
-  behind](docs/REFERENCE.md#looking-behind) has why (roadmap 2026-0057).
+  after "aa", so that `<!after …>` stops what it says it does. A lookahead in one,
+  and a `token` that it calls, still keep their first match, as anywhere else:
+  [Looking behind](docs/REFERENCE.md#looking-behind) has why (roadmap 2026-0057).
 - **An alternation reads a backreference or a variable in a branch as Raku does.**
   With `[ [ $<q>=<['"]> $<q> ] ** 0..3 b | c ]`, "b" didn't match, though it does in
   Raku: the branch was left out unless the text had one of the repeat. And
@@ -66,7 +67,11 @@ each form run on every release from v0.6.1. Older releases have none.
   false, part of the way through what its pattern would match:
   `<?after '£' \d+>` in a `token` is true after the "£1" of "£123", where it was
   true only after the whole. To ask for the end of it, say what mustn't follow,
-  as `<?after '£' \d+ <!before \d> >`, which does the same on either version.
+  as `<?after '£' \d+ <!before \d> >`, which does the same on either version. Now
+  and then it goes the other way, for a rule that's called and looks at what comes
+  next, as a lookahead or `<.ws>` does: a branch that used to run past the place, and
+  fail, stops there and matches, and the lookbehind isn't true where the rule itself
+  ends. [Looking behind](docs/REFERENCE.md#looking-behind) has an example.
 - **Behaves differently:** a lookbehind with a repeat, an optional piece, a word
   list, a pattern list or a `||` beside something else, as in `<!after \w+ \d>`,
   which never stopped anything and now does, or with a `Re` that can match in

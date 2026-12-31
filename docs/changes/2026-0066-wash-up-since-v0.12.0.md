@@ -4,6 +4,7 @@
 
 **Decisions:** D1 settled: mend the `token` in a lookbehind that kept another branch,
 before the release. D2 settled: the order of its branches is the whole text's.
+D3 settled: a lookahead in a lookbehind matches as it does anywhere else.
 
 **Origin:** a `TODO.md` task from grammar's own session, 2026-12-30 (grammar
 1d9c8596f5036a09b5ee277eebbf278ec8963427)
@@ -27,6 +28,12 @@ on it met elsewhere (F6).
   takes elsewhere then settles which branch it keeps, as the reference says. It gives
   up `<?after ^ <t>>` being true after the "ab" of "abc", with
   `token t { ab | a [ b c ]? }`, which v0.12.0 hadn't either.
+- [x] **D3.** Does a lookahead written in a lookbehind find any way, as the rest of it
+  does, or keep its first match, as it would elsewhere and did in v0.12.0 (F19)? As
+  elsewhere, both `<?before …>` and `<!before …>`, on 2026-12-31, as Claude
+  recommended. It gives up `<?after ^ <?before @w bcd> \w+>` being true after "abcd",
+  with "a" and "ab" in the list, which no release has had. `:!r` in the lookahead
+  gives that back.
 
 ## Findings
 
@@ -176,6 +183,28 @@ The review of that, at d632082, found the code right and the rule wrong:
   **Fixed** by taking the order from the whole text (D2), which took out nearly all
   of what F16 and F17 had added.
 
+The review of b6c1fa3, by a session that wrote none of it, found that code right, and
+something older:
+
+- **F19. A lookahead written in a lookbehind found any way to match, and so
+  `<!before …>` failed where it shouldn't.** In a `token`, `'£' <!before \w+ k >`
+  matches in "£40k", and `<?after '£' <!before \w+ k > >` wasn't true there. Since
+  e6e2fda, and against what the reference says; v0.12.0 had it right. **Got through
+  because:** it was done on purpose, in F2's fix, with a test that asked for it, and
+  only `<?before …>` was thought of, where more ways to match is more matches. For
+  `<!before …>` it's fewer. The patterns made up at random had lookaheads for one
+  character, which matches one way. **Fixed** in `look.match` (D3;
+  `TestLookbehindLookaheadAsElsewhere` and `TestLookbehindLookaheadAtRandom`, which
+  asks each lookahead the same with no lookbehind round it).
+- **F20. The documents promised too much.** The reference said that a `token` called
+  from a lookbehind keeps the match it would keep with none, but a branch can have less
+  text to take before the place, and match there, as Checks has it. The CHANGELOG said
+  that `<!after …>` lets nothing through, and Upgrading only that a lookbehind can be
+  true where it wasn't. **Got through because:** the numbers were put under Checks, and
+  not where a reader would need them. **Fixed**, with an example
+  (`TestLookbehindTokenOrderStops`), and `TestLookbehindTokenAtRandom` holds how
+  seldom it is.
+
 ## Suspected and cleared
 
 - **That regexp2 reads some other regex wrongly backwards,** as lazy repeats,
@@ -202,6 +231,10 @@ The review of that, at d632082, found the code right and the rule wrong:
 - **F6, with the branch tried last, as a last resort:** it matched, but Raku has
   it tie with the others. **And with what follows going on only from none of the
   repeat:** that lost "aa" to another branch, where Raku has the repeat first.
+
+- **F19, with a second field in `env`** for whether what's around a lookbehind keeps
+  its first match: right, and every grammar took about 1.6 percent longer, as `env`'s
+  comment says that a field does. A third value for the field it has costs nothing.
 
 ## Left
 
@@ -252,9 +285,18 @@ The review of that, at d632082, found the code right and the rule wrong:
 - **The branch a `token` keeps in a lookbehind, for F16 to F18:** 60,000 grammars
   made up at random, of lookaheads, repeats, lists and calls in an alternation, on
   five texts each. Where the `token` matched, 187,826 times, a lookbehind that calls
-  it ought to be true just after. It wasn't 130 times in v0.12.0, 1,468 at 640a9dc,
-  22 at d632082 and 17 now, where a branch or a repeat that comes first has less text
-  to take before the place, and still matches.
+  it ought to be true just after. It wasn't 1,468 times at 640a9dc, 22 at d632082 and
+  17 now, where a branch or a repeat that comes first has less text to take before the
+  place, and still matches. v0.12.0 never missed: it did 130 times by this count, but
+  each is where the `token` itself takes something else now (F6), and the places
+  are today's. A second generator, with `.*?`, lists, protos and `:!r`, gave 217 at
+  640a9dc, 92 at 8b31c0c, 95 at d632082 and 9 now, of 147,942, and none in v0.12.0.
+- **A lookahead in a lookbehind, for F19:** 80,000 made up at random, on four texts
+  each, are true just where they are with no lookbehind, for `<?after …>` and
+  `<!after …>`. On b6c1fa3 the test fails at once. Of 16 bugs planted in the fix, 15
+  were caught. The other changes no result: it was in what's tried again for a failure
+  report, which says nothing of what's in a lookbehind. Nothing outside a lookbehind moved, over
+  56,224 results and their steps, and the benchmarks are level.
 - **Outside a lookbehind, for the same:** 12,000 more grammars, on four texts each,
   with the tables on and off, give what they did at 640a9dc, byte for byte: results,
   captures, errors and steps. The benchmarks take the same time. Of eight bugs
@@ -279,6 +321,9 @@ The review of that, at d632082, found the code right and the rule wrong:
 
 ## Lessons
 
+- **More ways to match is fewer matches, under a `!`.** F19's test asked only about
+  `<?before …>`. Whatever loosens a pattern has to be tried inside a `<!before …>` and
+  a `<!after …>` too.
 - **A limit that's left on purpose needs what it costs beside it.** F16 was written
   down as one that only made up cases met, and nobody had tried an ordinary one. It
   took a minute, once somebody asked.

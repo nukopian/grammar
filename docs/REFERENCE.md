@@ -411,9 +411,21 @@ end, so the last two fail, though their patterns match those texts. grammar
 differs there on purpose, and only by finding more: what it misses that Raku
 finds is in what a pattern calls, or is told to keep.
 
-What the pattern calls is as it is anywhere else. A `token` keeps the match it
-would keep with no lookbehind, so with `token w { a+ }`, `<?after <w> ab>` isn't
-true after "aaab". To have a piece written there keep its match too, end it with
+What the pattern calls is as it is anywhere else. A `token` keeps its first match,
+so with `token w { a+ }`, `<?after <w> ab>` isn't true after "aaab". It still
+stops at the place, though, and that can change what it takes. With
+`token t { \d+ [ ' to ' \d+ ]? <?before ' to 5'> | \d+ ' to' }`, `t` takes "40 to"
+from "40 to 50", as its first branch takes the lot and then fails. Just after
+"40 to", that branch has room for only the "40", and matches there, so
+`<?after <t>>` isn't true.
+
+A lookahead written in a lookbehind is as it is anywhere else too: in a `token`,
+each piece of it keeps its first match. `<?after '£' <!before \w+ k> >` is true
+after the "£" of "£40k", as the `\w+` takes the "k". Finding any way would have it
+stop more than it says. For that, start the lookahead with `:!r`, as
+`<!before :!r \w+ k>`.
+
+To have a piece written there keep its match too, end it with
 a `:`, as `a+:`. To have all of them do so, start the lookbehind with `:r`.
 
 A word list written there, or a pattern list, finds any of its phrases or

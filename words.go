@@ -658,7 +658,7 @@ func (n words) match(st *state, pos int, c *capList, e env, k cont) bool {
 		st.fail(pos, n, e)
 		return false
 	}
-	if !st.behind || e.ratchet || n.last {
+	if !st.behind || e.ratchet == ratchetOn || n.last {
 		return k(end, c) // last, a shorter phrase wouldn't reach the place either
 	}
 	// In a lookbehind, a shorter phrase will do: any way to end there does.

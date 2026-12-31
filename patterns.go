@@ -94,7 +94,7 @@ func (n patterns) match(st *state, pos int, c *capList, e env, k cont) bool {
 			end = p
 		}
 	}
-	if st.behind && !e.ratchet {
+	if st.behind && e.ratchet != ratchetOn {
 		return n.matchEach(st, pos, end, c, e, k)
 	}
 	if end < 0 {
