@@ -92,8 +92,8 @@ nanoseconds, the best of four.
   list, so it isn't new.
 - **Working out what's needed can be quick.** Comparing each phrase with every other
   took 668 ms for 30,000 titles. Looking up each piece of a phrase among the rest took 5,
-  and gave the same phrases. For 300 titles it took 0.10 or 0.28 ms, for about 0.46, so
-  a rule's first search would gain too.
+  and gave the same phrases. For 300 titles, comparing took about 0.46 ms, and looking up
+  took 0.10 ms in one run and 0.28 in another, so a rule's first search would gain too.
 - **Making the table is quick:** 0.3 to 0.6 ms for 1,000 to 3,000 phrases.
 
 No program that uses grammar is known to have a list this long: jdc-lab's largest has 97
@@ -139,13 +139,16 @@ take 10 to 65 percent less time, and some take longer today than with no check.
 
 ## What happened
 
-**Outcome:** all of it is there but one list, by a little. The first version of it met
-the plan and was still wrong for lists that nobody had measured; the wash-up's
-[reviews](2026-0070-wash-up-since-v0.13.1.md) found them, and what's here is what they
-led to.
+**Outcome:** everything under Done when is met, except for one list, the 5,143 places, which
+gained 6 percent in the trial and gains nothing now. The first version met the plan too, but
+made some kinds of list slower that nobody had measured. The wash-up's
+[reviews](2026-0070-wash-up-since-v0.13.1.md) found those, and what follows is about the
+version that was released.
 
-- **Long lists gain what was measured,** in nanoseconds a line, with v0.13.1 run beside.
-  "First" is a rule's first search, or its first after the list changes, in microseconds:
+- **Long lists gain what the trial said they would.** The table has the time to search one
+  line, in nanoseconds: with no phrase check, with v0.13.1's, and with this one. Its last two
+  columns have the time a rule's first search takes, in microseconds, which is also what the
+  first search takes after the list changes:
 
   | List | Phrases | No check | v0.13.1 | Now | First, v0.13.1 | First, now |
   |---|---|---|---|---|---|---|
@@ -163,40 +166,52 @@ led to.
   | | 3,000 | 3,074 | 3,017 | 2,832 | 2,161 | 1,495 |
   | | 5,143 | 3,137 | 3,082 | 3,082 | 2,401 | 3,520 |
 
-- **None is more than 3 percent slower than with no check.** 5,143 places have none now,
-  as they'd need a table of 293,322 entries: they had gained 6 percent with one.
-- **A first search takes what it did for 4 titles,** within half a microsecond, less for
-  40, and from a sixth to a third as long for hundreds. For thousands that don't fit it
-  takes up to five times as long, as it gave up at 512 before, and now tries up to three
-  lengths: 17 ms for 6 with 20,000 ids of 36 letters, and 34 for 7 with 50,000 dictionary
-  words.
-- **300 rules over 250 titles keep 0.3 MB,** where they kept 24, and make 82 MB of garbage,
-  where they made 120.
-- **No benchmark is slower,** over eight runs of each in turn, Participle's among them.
-  The documents' figures were from the same day, and still hold. jdc-lab's sieve takes
-  the 1.38 ms a posting that it did, as its lists are short, and its pipeline gives the
-  same output over 29,597 postings.
-- **Every search gives what it did,** over the Raku cases, and what's needed is the same
-  as by comparing each phrase with every other, over 3,000 sets made up at random. Of
-  19 planted bugs the tests caught all 19. `FuzzWords` and `FuzzMatch` found nothing.
+- **No list is more than 3 percent slower than with no check.** The 5,143 places have no
+  check now, as their table would need 293,322 entries, which is over the limit.
+- **The first search is as quick as in v0.13.1 for 4 titles,** to within half a microsecond,
+  and quicker for 40. With hundreds of titles it takes between a sixth and a third of the
+  time.
+- **The first search is slower with thousands of phrases that don't fit in a table.** v0.13.1
+  gave up as soon as a list needed more than 512 phrases. Now up to three lengths of phrase
+  are tried first, which can take up to five times as long. With 20,000 ids of 36 letters it
+  took 6 ms in v0.13.1, and takes 17 ms now. With 50,000 dictionary words it took 7 ms, and
+  takes 34 ms now.
+- **300 rules over 250 titles use much less memory.** They kept 24 MB in v0.13.1, and keep
+  0.3 MB now. Working them out made 120 MB of garbage, and makes 82 MB now.
+- **No benchmark is slower,** over eight runs of each version in turn, those against
+  Participle included. The documents' speed figures had been measured the same day, and still
+  hold. jdc-lab's lists are short, so its sieve takes the same 1.4 ms a posting as before,
+  and its pipeline gives the same output for 29,597 postings.
+- **Every search gives the same results as before,** over the Raku cases. The quicker way of
+  working out which phrases are needed also gives the same phrases as comparing each with
+  every other, over 3,000 random sets. 19 bugs were put in on purpose, and the tests caught
+  them all. `FuzzWords` and `FuzzMatch` found nothing.
 
 **Changes from the plan:**
 
-- **Phrases whose case matters have a table of their own,** beside that of the others,
-  and one pass over the text reads both. So nothing is looked for by itself now, and the
-  loop that D6 kept for them is gone.
-- **A long phrase is cut short,** to 32 characters, and to 16 or 8 where the table would
-  be too large. Without that, 80 sentences to choose from had no table, and D6 had been
-  measured on short words. With 100, a line takes 0.17 µs, where v0.13.1 took 0.94.
-- **What's needed is worked out with a tree of the phrases,** which gives up as soon as
-  it's too large. The first way looked up each piece of a phrase among the rest, and took
-  2 seconds for 5,000 ids of 20 to 400 letters.
-- **A rule keeps what it had through a change until it's searched for again,** and no
-  longer. The first way kept a copy of everything until the next change.
+- **Phrases whose case matters have a table of their own,** beside the table for the other
+  phrases, and the text is read once with both. So no phrase is looked for by itself any
+  more, and the loop that D6 meant to keep for them is gone.
+- **Only the start of a long phrase is looked for:** its first 32 characters, or its first 16
+  or 8 if the table would be too large otherwise. D6 was decided from measurements of short
+  words. With long phrases, 80 sentences were enough to have no table, and so no check. With
+  100 sentences to look for, a line took 0.94 µs in v0.13.1, and takes 0.17 µs now.
+- **The phrases that are needed are worked out with a tree,** and the work stops as soon as the
+  tree is too large. The first version looked up each piece of a phrase among the others,
+  which took 2 seconds for 5,000 ids of 20 to 400 letters.
+- **After a change, a rule keeps its old table only until it's next searched for,** in case
+  the same table can be used again. The first version kept a copy of every rule's table until
+  the next change.
 
-**What's left:** a table for each rule whose phrases differ, however little: 300 rules
-with 1,000 words in common keep about 200 MB. None is known. Phrases that need more than
-1 MB have no check, and a table would gain them little. Several hundred long phrases that
-start with common words are looked for by 8 characters, which turn away fewer lines than
-the whole phrases did: 300 made-up sentences took 2.3 µs a line for 1.6. So does a line
-with the first 32 characters of a phrase and not the rest, 0.6 µs for 0.2.
+**What's left:**
+
+- **Rules whose phrases differ even slightly each have a table of their own.** 300 rules that
+  need the same 1,000 words, and one more word each, keep about 200 MB. No program is known
+  that does this.
+- **A list whose table would be larger than 1 MB has no check.** It would gain little from one,
+  as most lines hold one of its words.
+- **A text that holds only the start of a long phrase is no longer skipped.** When looking for
+  one long URL, a line with another URL that starts with the same 32 characters took 0.2 µs in
+  v0.13.1, and takes 0.6 µs now. With several hundred long phrases that start with common
+  words, only the first 8 characters are looked for, and many lines hold those: when looking
+  for 300 made-up sentences, a line took 1.6 µs, and takes 2.3 µs now.

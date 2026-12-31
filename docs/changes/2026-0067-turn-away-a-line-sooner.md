@@ -50,11 +50,11 @@ characters on average, and it turns away 70 percent of them.
   through 10 percent more postings a second.
 - **The more phrases, the more it saves.** For the 38 phrases of one cue it goes from 677
   ns to 137, and for the 97 openings from 350 to 68. For a list of one or two there's
-  little in it either way, and one with a single phrase, of a few characters, took more
-  than twice as long, 162 ns for 68.
-- **`BenchmarkFindPhrases` took 10 percent longer,** 43.4 µs for 39.4, with six phrases.
-  The check alone was 78 ns for 72, which doesn't account for it all, so that has to be
-  understood before it ships.
+  little in it either way. One list with a single phrase, of a few characters, took more
+  than twice as long: 68 ns today, and 162 ns with the table.
+- **`BenchmarkFindPhrases` took 10 percent longer** with the table, 43.4 µs where it takes
+  39.4 today, with six phrases. The check alone took 78 ns, where it takes 72 today, which
+  doesn't account for it all, so that has to be understood before it ships.
 - **What a phrase need is doesn't change,** nor when the check is made. Only ASCII text
   is answered for, and `skipPhrases` turns it off, which `TestPhrasesChangeNothing` and
   `TestNeedsChangeNothing` use.
@@ -109,10 +109,10 @@ that were all different, where the table's took 61 and 97. Real lines are differ
 the benchmark now has both, as `repeated` and `varied`. On `varied` the whole search
 takes 8 percent less, 826 to 758 ns a line.
 
-**That doesn't explain the 10 percent.** On the six lines the check takes no longer by
-itself, 61 ns for 62, but the whole search takes 33 more. On the varied ones the check
-saves 117, and the search only 68. So 30 to 50 ns a line goes somewhere outside the
-check, and where isn't known. The review of the wash-up after this found that
+**That doesn't explain the 10 percent.** On the six lines the check alone takes 61 ns with
+the table, and took 62 ns with the loop, and yet the whole search takes 33 ns longer. On the
+varied lines the table saves 117 ns in the check, but only 68 ns in the whole search. So 30
+to 50 ns a line is being lost somewhere outside the check, and it isn't known where. The review of the wash-up after this found that
 (2026-0068); this record had said that the processor's learning was all of it.
 
 **Changes from the plan:**
@@ -123,11 +123,20 @@ check, and where isn't known. The review of the wash-up after this found that
   64 to 40 and "sponsor" from 212 to 239. No rule drawn from a list's length got them
   all right. The loop is kept for phrases whose case matters beside others whose case
   doesn't, and for a table that would have over 65,535 entries.
-- **A search after a list changes takes longer,** as the table has to be made again:
-  8.3 to 9.1 µs for 4 phrases, 22 to 25 for 40, and 308 to 324 for 400. So does a
-  grammar's first search. Those phrases were much alike. With job titles it's more: 8.0
-  to 9.9, 26 to 38 and 282 to 305, as the review found. The searches that follow it are quicker, by 9 percent for 40
-  phrases and 24 for 400 in the same trial.
+- **The first search after a list changes takes longer,** as the table has to be made again.
+  So does a grammar's first search. The searches that follow are quicker, by 9 percent with 40
+  phrases and by 24 percent with 400. The first search was measured with two sets of phrases,
+  in microseconds. The job titles are from the wash-up's review, as my own phrases were too
+  much alike:
+
+  | Phrases | How many | v0.13.0 | With the table |
+  |---|---|---|---|
+  | Much alike | 4 | 8.3 | 9.1 |
+  | | 40 | 22 | 25 |
+  | | 400 | 308 | 324 |
+  | Job titles | 4 | 8.0 | 9.9 |
+  | | 40 | 26 | 38 |
+  | | 400 | 282 | 305 |
 
 **The other benchmarks don't move.** With v0.13.0 and this run in turn, eight times,
 none of the rest moved by more than about 1 percent, either way.

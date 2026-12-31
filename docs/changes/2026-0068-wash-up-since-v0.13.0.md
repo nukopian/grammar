@@ -76,8 +76,8 @@ the documents, and F6 to F9 from that of the code, which met F1, F3 and F5 as we
 ## Tried and reverted
 
 - **Setting it aside only when it's set,** which nearly always saves two writes. It
-  took as long: 445 µs for 445 on `BenchmarkFindProse` without needs, where v0.12.0
-  takes 434.
+  gained nothing: `BenchmarkFindProse` without needs took 445 µs with this and without it,
+  where v0.12.0 takes 434.
 
 ## Left
 

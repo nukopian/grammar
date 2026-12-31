@@ -31,62 +31,79 @@ Nothing yet.
 
 A long list of phrases is looked for at once too, as a short one is
 
-- **A search for a long list of phrases is quicker,** where a match needs one of about
-  300 to 1,500 different words. They're looked for at once, as shorter lists have been
-  since v0.13.1. Over the lines of job postings, a search for 1,000 job titles takes 18
-  percent less time, and one for 1,000 places, 65. A list of about 500 to 800 job titles
-  was slower for being checked at all, by up to 38 percent, and isn't now (roadmap 2026-0069;
+Before a search, grammar works out which phrases a match must hold one of, and skips a
+text that holds none of them. v0.13.1 made that check quick for up to about 300 different
+words, with a table that looks for them all at once. This release extends it to longer
+lists. The times below are for searching one line of a job posting, on an Apple M2.
+
+- **Searching for a long list of phrases is quicker,** where the list has between about
+  300 and 1,500 different words. A search for 1,000 job titles takes 18 percent less time
+  than in v0.13.1, and a search for 1,000 places takes 65 percent less. With 500 to 800
+  job titles, the old check took longer than it saved, and made a search up to 38 percent
+  slower than having no check. That no longer happens (roadmap 2026-0069;
   [record](docs/changes/2026-0069-a-quick-phrase-check-for-long-lists.md)).
-- **So is one for phrases some of whose case matters, beside others whose case doesn't,**
-  as in `@w | :i 'zebra'`, by up to 87 percent, and one for many long phrases: with 100
-  sentences to choose from, a line that holds none takes 0.17 µs, where it took 0.94.
-- **A rule's first search with hundreds of job titles takes a third of the time or less,** and
-  so does the first after the list changes: 0.18 ms for 0.57 with 300 job titles. After any
-  other change, such as another grammar compiled, a rule keeps its table.
-- **Rules of a grammar that need the same phrases share a table,** so 300 rules that use a
-  list of 250 job titles keep 0.3 MB between them, and not 24. But a table can
-  be up to 1 MB, where the most was 128 KB, and each grammar has its own, as does each
-  rule whose phrases differ: 300 rules with 1,000 words in common, and one each of their
-  own, keep about 200 MB, where they kept 11. A rule keeps its table until it's searched
-  for again after a change.
+- **So is a search that mixes phrases whose case matters with phrases whose case
+  doesn't,** such as `@w | :i 'zebra'`. It takes up to 87 percent less time.
+- **So is a search for many long phrases.** With 100 sentences to look for, a line that
+  holds none of them took 0.94 µs in v0.13.1, and takes 0.17 µs now.
+- **The first search with a list of a few hundred job titles is quicker,** and so is the
+  first search after the list changes, as that's when the table is made. With 300 titles
+  it took 0.57 ms in v0.13.1, and takes 0.18 ms now. The table is also kept when something
+  else changes, such as another grammar being compiled.
+- **Rules in the same grammar share a table when they need the same phrases.** 300 rules
+  that all use one list of 250 job titles kept 24 MB of tables in v0.13.1, and keep 0.3 MB
+  now.
+- **A program can use more memory, if it has many rules that need different phrases.** A
+  table can now be up to 1 MB, where v0.13.1's limit was 128 KB, and only rules that need
+  exactly the same phrases share one. 300 rules that each need the same 1,000 words, and
+  one more word of their own, kept 11 MB in v0.13.1, and keep about 200 MB now. A rule
+  keeps its table until it's next searched for after a change.
 
 ### Upgrading
 
-- **Slower:** the first search, and the first after any change, with thousands of phrases,
-  or about 1,000 long ones. Where there are too many to look for at once, it can take five
-  times as long, as it now finds that out by trying: 3.0 ms for 1.6 with 5,000 places, 17
-  for 6 with 20,000 ids of 36 letters, and 34 for 7 with 50,000 dictionary words. Each
-  rule searched for pays it. Compile your grammars and fill your lists before you search.
-- **Slower:** a search of a text that holds the start of a long phrase and not the rest, as
-  only its first 32 letters are looked for, or 16 or 8 where there are hundreds. With one
-  URL to find, a text with another from the same site takes two to three times as long, 0.6
-  µs for 0.2 for a line, and with 300 made-up
-  sentences, a line of a job posting took 2.3 for 1.6.
+- **Slower:** the first search with thousands of phrases, or with about 1,000 long ones,
+  and the first search after any list or grammar changes. Some lists are too long for a
+  table, and grammar now has to start building one to find that out. That can make the
+  first search up to five times as long as in v0.13.1. With 5,000 places it took 1.6 ms,
+  and takes 3.0 ms now. With 20,000 ids of 36 letters it took 6 ms, and takes 17 ms now.
+  With 50,000 dictionary words it took 7 ms, and takes 34 ms now. This happens once for
+  each rule you search for, and later searches aren't affected. To avoid paying it again,
+  compile your grammars and fill your lists before you search.
+- **Slower:** searching a text that holds the start of a long phrase, but not the whole
+  phrase. The check now looks only for a phrase's first 32 letters, or its first 16 or 8
+  if there are hundreds of long phrases, so it no longer skips such a text. The search then
+  takes two to three times as long as in v0.13.1. For example, when looking for one URL,
+  a line with a different URL from the same site took 0.2 µs, and takes 0.6 µs now. When
+  looking for 300 made-up sentences, a line of a job posting took 1.6 µs, and takes 2.3 µs
+  now.
 
 ## v0.13.1 (2026-12-31)
 
 A text that holds none of the phrases a match needs is turned away sooner
 
-- **A text that can't hold a match is turned away sooner,** where a match needs one
-  of several phrases, as a word list's does. All of them are looked for at once, so it
-  takes about the same time for 4 phrases as for 300. jdc-lab's sieve, which has 46 such
-  sets of phrases for the lines of job postings, takes 8 percent less time. Each rule
-  that's searched for keeps a table for it, of about 1 KB for 4 phrases and 11 for 40,
-  and never more than 128. Phrases that would need a larger one, as those of more than about
-  300 different words can, are looked for one at a time, as before (roadmap 2026-0067;
+- **A text that can't hold a match is skipped sooner,** where every match must hold one of
+  several phrases, such as the phrases of a word list. grammar now looks for all of them at
+  once, with a table, so checking a text for 300 phrases takes about as long as checking it
+  for 4. jdc-lab's sieve, which checks the lines of job postings for 46 such sets of
+  phrases, takes 8 percent less time than on v0.13.0. Each rule you search for keeps a
+  table of its own: about 1 KB for 4 phrases, about 11 KB for 40, and never more than 128
+  KB. A set of phrases that would need a larger table, which can happen from about 300
+  different words, is looked for one phrase at a time, as before (roadmap 2026-0067;
   [record](docs/changes/2026-0067-turn-away-a-line-sooner.md)).
 
 ### Upgrading
 
-- **Slower:** a rule's first search, where every match needs one of some phrases, as
-  it makes the table that later searches use. It can take half as long again, about 10
-  µs more for 40 phrases, and the next 50 or so searches that find nothing pay that
-  back. Compiling any grammar, or changing any list, has it made again. So compile
-  your grammars before you search, and add all you have to a list at once.
-- **Slower:** a search of a long text that needs one of a few phrases, five or fewer,
-  and hasn't got it, by up to about 70 percent. For `:i 'visa'` in 4,000 characters it's
-  half as long again, 7.7 µs for 5.2, and in a line it's up to about 30 ns. It can be
-  twice as long if the case of some of them matters and of others doesn't.
+- **Slower:** the first search for a rule, where every match must hold one of some phrases,
+  as that's when its table is made. It can take half as long again as in v0.13.0, which is
+  about 10 µs more with 40 phrases. After about 50 searches that find nothing, the table
+  has saved more time than it took. The table is made again after any grammar is compiled,
+  or any list changes. So compile your grammars before you search, and add everything to a
+  list at once.
+- **Slower:** searching a long text for five or fewer phrases, when it holds none of them.
+  It can take up to about 70 percent longer than in v0.13.0. Searching 4,000 characters for
+  `:i 'visa'` took 5.2 µs, and takes 7.7 µs now. For a single line the difference is at most
+  about 30 ns. If the case of some of the phrases matters and the case of others doesn't,
+  it can take twice as long.
 
 ## v0.13.0 (2026-12-31)
 
