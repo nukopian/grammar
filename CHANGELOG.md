@@ -25,6 +25,12 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.13.0 (2026-12-31)
+
+Lookbehinds that stop where they look back from, and find any way to match there
+
 - **A lookbehind stops at the place it looks back from,** as Raku's does. A word
   list, a `token`, an alternation or a repeat in one could run past it, where
   the text went on to match more, and then didn't match. With "per" and "per

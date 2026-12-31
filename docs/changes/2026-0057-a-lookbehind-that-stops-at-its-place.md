@@ -1,6 +1,6 @@
 # 2026-0057. A lookbehind that stops at its place
 
-**Status:** unreleased
+**Status:** shipped in v0.13.0
 
 **Decisions:** D1 settled: the pattern is still matched forwards, with the
 text ended at the place. D2 settled: anchors, lookaheads and `WholeWords`

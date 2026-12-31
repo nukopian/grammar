@@ -57,9 +57,9 @@ Why, What's known, Steps, Done when.
 Newest first.
 
 - [Wash-up since v0.12.0](2026-0066-wash-up-since-v0.12.0.md)
-  (a `TODO.md` task), unreleased
+  (a `TODO.md` task), shipped in v0.13.0
 - [A lookbehind that stops at its place](2026-0057-a-lookbehind-that-stops-at-its-place.md)
-  (roadmap 2026-0057), unreleased
+  (roadmap 2026-0057), shipped in v0.13.0
 - [Wash-up since v0.11.0](2026-0064-wash-up-since-v0.11.0.md),
   shipped in v0.12.0
 - [A native match read by path](2026-0062-a-native-match-read-by-path.md)

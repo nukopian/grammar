@@ -1,6 +1,6 @@
 # 2026-0066. Wash-up since v0.12.0
 
-**Status:** unreleased
+**Status:** shipped in v0.13.0
 
 **Decisions:** D1 settled: mend the `token` in a lookbehind that kept another branch,
 before the release. D2 settled: the order of its branches is the whole text's.
