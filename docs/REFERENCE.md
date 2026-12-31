@@ -423,18 +423,20 @@ A lookahead written in a lookbehind is as it is anywhere else too: in a `token`,
 each piece of it keeps its first match. `<?after '£' <!before \w+ k> >` is true
 after the "£" of "£40k", as the `\w+` takes the "k". Finding any way would have it
 stop more than it says. For that, start the lookahead with `:!r`, as
-`<!before :!r \w+ k>`.
+`<!before :!r \w+ k>`. A word list, a pattern list or a `Re` in the lookahead still
+has its one match, as it has in a `regex`, so write its phrases out:
+`[ per | 'per annum' ]`.
 
-To have a piece written there keep its match too, end it with
-a `:`, as `a+:`. To have all of them do so, start the lookbehind with `:r`.
+To have a piece written straight in the lookbehind keep its match too, end it with a
+`:`, as `a+:`. To have all of them do so, start the lookbehind with `:r`.
 
-A word list written there, or a pattern list, finds any of its phrases or
+A word list written straight in it, or a pattern list, finds any of its phrases or
 matches, not only the longest. With "per" and "per annum" in the list,
 `<?after @unit ' annum'>` is true after "per annum". Write `@unit:` for only the
 longest that ends by the place, which is what a list in a `token` that the
 pattern calls takes.
 
-A `Re` written there finds any way too. Elsewhere it has one match at a place,
+A `Re` written straight in it finds any way too. Elsewhere it has one match at a place,
 its first, so ``Re(`per|per annum`)`` never gets past "per". After "per annum",
 a lookbehind with it is true all the same. Its own assertions, such as `\b` and
 `(?=k)`, see past the place: `\d+\b` isn't true in the middle of a number. In a

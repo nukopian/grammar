@@ -32,8 +32,9 @@ on it met elsewhere (F6).
   does, or keep its first match, as it would elsewhere and did in v0.12.0 (F19)? As
   elsewhere, both `<?before …>` and `<!before …>`, on 2026-12-31, as Claude
   recommended. It gives up `<?after ^ <?before @w bcd> \w+>` being true after "abcd",
-  with "a" and "ab" in the list, which no release has had. `:!r` in the lookahead
-  gives that back.
+  with "a" and "ab" in the list, which no release has had. Writing them out, as
+  `<?before :!r [ a | ab ] bcd>`, gives that back. `:!r` alone doesn't, as this said
+  at first: a list has one match, but straight in a lookbehind.
 
 ## Findings
 
@@ -186,16 +187,17 @@ The review of that, at d632082, found the code right and the rule wrong:
 The review of b6c1fa3, by a session that wrote none of it, found that code right, and
 something older:
 
-- **F19. A lookahead written in a lookbehind found any way to match, and so
-  `<!before …>` failed where it shouldn't.** In a `token`, `'£' <!before \w+ k >`
-  matches in "£40k", and `<?after '£' <!before \w+ k > >` wasn't true there. Since
-  e6e2fda, and against what the reference says; v0.12.0 had it right. **Got through
-  because:** it was done on purpose, in F2's fix, with a test that asked for it, and
-  only `<?before …>` was thought of, where more ways to match is more matches. For
-  `<!before …>` it's fewer. The patterns made up at random had lookaheads for one
-  character, which matches one way. **Fixed** in `look.match` (D3;
-  `TestLookbehindLookaheadAsElsewhere` and `TestLookbehindLookaheadAtRandom`, which
-  asks each lookahead the same with no lookbehind round it).
+- **F19. A lookahead written in a lookbehind found any way to match, and so `<!before
+  …>` failed where it shouldn't.** In a `token`, `'£' <!before \w+ k >` matches in
+  "£40k", and `<?after '£' <!before \w+ k > >` wasn't true there. Since 342360c, and
+  with a list since 14b8105, against what the reference says; v0.12.0 had it right.
+  **Got through because:** nothing tried it, and then F2's fix, e6e2fda, did it on
+  purpose, with a test that asked for it, and only `<?before …>` was thought of, where
+  more ways to match is more matches. For `<!before …>` it's fewer. The patterns made up
+  at random had lookaheads for one character, which matches one way. **Fixed** in
+  `look.match` (D3; `TestLookbehindLookaheadAsElsewhere` and
+  `TestLookbehindLookaheadAtRandom`, which asks each lookahead the same with no
+  lookbehind round it).
 - **F20. The documents promised too much.** The reference said that a `token` called
   from a lookbehind keeps the match it would keep with none, but a branch can have less
   text to take before the place, and match there, as Checks has it. The CHANGELOG said
@@ -204,6 +206,21 @@ something older:
   not where a reader would need them. **Fixed**, with an example
   (`TestLookbehindTokenOrderStops`), and `TestLookbehindTokenAtRandom` holds how
   seldom it is.
+
+The review of F19's fix, at e32f3c2, found that the code needed no change, and:
+
+- **F21. F20's fix still promised too much,** and D3 and F19 here each said something
+  that wasn't so, put right above. The CHANGELOG had the `token` that misses its place
+  need a lookahead or a `<.ws>`, and it needs neither: `token t { \d+ | [ \d+ ' to '
+  \d+ ]? \d }` takes the "40" of "40 to 50", and `<?after ^ <t>>` isn't true there. The
+  reference offered `:!r` without saying that it leaves a list or a `Re` as it is. **Got
+  through because:** each was written from the cases in hand, and not tried on others.
+  **Fixed**, with rows in `TestLookbehindTokenOrderStops` and
+  `TestLookbehindLookaheadAsElsewhere`.
+- **F22. No test had an `:i` round a lookahead in a lookbehind,** so a bug planted there
+  passed the whole suite. **Got through because:** the author's 16 planted bugs were in
+  what the fix had changed, and not beside it. **Fixed** in the same test, and in
+  `promises`.
 
 ## Suspected and cleared
 
@@ -252,6 +269,10 @@ something older:
 - **The Ideas,** 2026-0052, 2026-0056 and 2026-0065: Iain kept all three, on
   2026-12-30.
 
+- **A lookahead in a lookbehind can divide a text in 2ⁿ ways again,** as
+  `<!before [ \w+ ' '? ]+ '!'>` does in a `regex`: 262,144 steps for 16 letters, as in
+  v0.12.0, and as with no lookbehind round it. In a `token` it takes one way.
+
 ## Checks
 
 - **Tests:** the whole suite, with every comparison with Rakudo 2025.11 run and
@@ -294,18 +315,18 @@ something older:
 - **A lookahead in a lookbehind, for F19:** 80,000 made up at random, on four texts
   each, are true just where they are with no lookbehind, for `<?after …>` and
   `<!after …>`. On b6c1fa3 the test fails at once. Of 16 bugs planted in the fix, 15
-  were caught. The other changes no result: it was in what's tried again for a failure
-  report, which says nothing of what's in a lookbehind. Nothing outside a lookbehind moved, over
+  were caught by the lookbehind tests, and the other, in what's tried again for a
+  failure report, by `TestTrackLateChangesNothing`. Nothing outside a lookbehind moved, over
   56,224 results and their steps, and the benchmarks are level.
 - **Outside a lookbehind, for the same:** 12,000 more grammars, on four texts each,
   with the tables on and off, give what they did at 640a9dc, byte for byte: results,
   captures, errors and steps. The benchmarks take the same time. Of eight bugs
   planted in the fix, seven are caught, and the other changes no result.
-- **Dogfooding:** at 640a9dc, jdc-lab's pipeline over 29,597 ads gives what it does
-  on v0.12.0, but for the names of its folders and its timings, and its tests pass.
-  So do those of another program that uses grammar. Its longest took a fifth more
-  time at first, while the review had the machine busy. Run side by side, v0.12.0
-  and 76f5ca1 took 359 seconds each.
+- **Dogfooding:** at 640a9dc, and again at e32f3c2, jdc-lab's pipeline over 29,597 ads
+  gives what it does on v0.12.0, but for the names of its folders and its timings, and
+  its tests pass. So do those of another program that uses grammar. Its longest took a
+  fifth more time at first, while the review had the machine busy. Run side by side,
+  v0.12.0 and 76f5ca1 took 359 seconds each.
 - **Design:** [DESIGN.md](../DESIGN.md) reread. Every decision still stands, F6
   among them: a difference from Raku that isn't in the table is a bug. `prefix.go`
   now depends on `params.go`, to know a variable. No exception to a rule went.
@@ -316,8 +337,13 @@ something older:
   fix, so the second session reviewed that, at 640a9dc: 3,200 more grammars against
   Rakudo, and 920,000 with `|` against `||`. The code needed no change, and the
   CHANGELOG two lines.
+  Then F16 to F19's fixes, at 8b31c0c, d632082, b6c1fa3 and e32f3c2, each by a session
+  that hadn't written it. The last found nothing wrong with the code: it compared a
+  lookahead in a lookbehind with the same one outside, 1,087,200 times, by a generator
+  of its own, and 650,000 results with no such lookahead with those before the fix.
 - **CI:** every job passed at d275fdf, GitHub's own macOS among them. Its code is
-  640a9dc's, where all passed but macOS, which had no runner.
+  640a9dc's, where all passed but macOS, which had no runner. Every job passed at
+  b6c1fa3 and e32f3c2 too.
 
 ## Lessons
 

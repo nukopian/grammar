@@ -434,8 +434,8 @@ start of "abc", in a lookbehind too. A branch that's first can have less to take
 there: with `token t { ab | a [ b c ]? }`, `t` takes "abc", so `<?after ^ <t>>` isn't
 true after the "ab", but after the "a", where "bc" won't fit. That can cost the
 place where `t` does end, when a branch or a repeat that `t` would give up on has
-less to take before it, and matches: the reference has one, and it's about one match
-in 16,000 of patterns made up at random. Two other rules were tried, the text up to the place for all of a branch, and for all but its lookaheads,
+less to take before it, and matches: the reference has one, and it's one match in
+10,000 to 20,000 of patterns made up at random. Two other rules were tried, the text up to the place for all of a branch, and for all but its lookaheads,
 and each had a `token` keep another branch than it does elsewhere
 ([record](changes/2026-0066-wash-up-since-v0.12.0.md), F16 to F18).
 `TestLookbehindTokenKeepsItsBranch`, `TestLookbehindTokenOrderAtRandom` and

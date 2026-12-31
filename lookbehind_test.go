@@ -611,6 +611,7 @@ func TestLookbehindLookaheadAsElsewhere(t *testing.T) {
 		{`<!before \w+: k >`, "£40k", true, true},
 		{`<!before :r \w+ k >`, "£40k", true, true},
 		{`:r <!before \w+ k >`, "£40k", true, true},
+		{`[ :i <!before \w+ K > ]`, "£40k", true, false},
 		{`:!r <!before \w+ k >`, "£40k", false, false},
 		{`<!before :!r \w+ k >`, "£40k", false, false},
 		{`:r [ :!r <!before \w+ k > ]`, "£40k", false, false},
@@ -622,6 +623,8 @@ func TestLookbehindLookaheadAsElsewhere(t *testing.T) {
 		{`<!before \w \w <?after '£' \d+ 0> >`, "£40k", false, false}, // a lookbehind in it finds any way again
 		{`<!before @unit ' annum' >`, "£per annum", true, true},       // a list keeps its longest
 		{`<!before <@p> ' annum' >`, "£per annum", true, true},
+		{`<!before :!r @unit ' annum' >`, "£per annum", true, true}, // which :!r doesn't change
+		{`<!before :!r [ per | 'per annum' ] ' annum' >`, "£per annum", false, false},
 	} {
 		const rules = `; regex any { \w+ k }; token kept { \w+ k }; regex seen { <!before \w+ k > }; token unseen { <!before \w+ k > } }`
 		for _, kind := range []string{"token", "regex"} {
@@ -820,6 +823,9 @@ func TestLookbehindTokenOrderStops(t *testing.T) {
 		// t takes "40 to", but the first has only "40" to take before the place, and
 		// matches there. The reference has this one.
 		{`\d+ [ ' to ' \d+ ]? <?before ' to 5'> | \d+ ' to'`, "40 to 50", []int{2}},
+		// And with nothing that looks past the place: t takes "40", but the "4" is
+		// enough for the second.
+		{`\d+ | [ \d+ ' to ' \d+ ]? \d`, "40 to 50", []int{1}},
 	} {
 		g := MustCompile(`grammar G { token TOP { <?after ^ <t>> }; token t { `+tt.body+` } }`, unit)
 		for _, tables := range []bool{true, false} {

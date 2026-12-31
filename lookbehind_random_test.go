@@ -332,7 +332,7 @@ func (r promises) piece(depth int) string {
 		return "[ " + r.piece(d) + " ]" + r.pick("?", "*", "+", "+?", "*?", " ** 0..2", " ** 1..2", "+ % ' '")
 	case 7:
 		in := r.piece(d)
-		return r.pick("[ :r "+in+" ]", "[ :!r "+in+" ]", "( "+in+" )", "$<x>=[ "+in+" ]")
+		return r.pick("[ :r "+in+" ]", "[ :!r "+in+" ]", "[ :i "+in+" ]", "( "+in+" )", "$<x>=[ "+in+" ]")
 	default:
 		return r.ahead(d)
 	}
@@ -406,7 +406,7 @@ func TestLookbehindTokenAtRandom(t *testing.T) {
 	if matched < 15000 {
 		t.Errorf("only %d matched", matched)
 	}
-	if len(missed) > 4 { // each wrong order of the branches that's been tried gave more
+	if len(missed) > 2 { // each wrong order of the branches that's been tried gave more
 		t.Errorf("%d of %d missed, more than the few that stopping at the place gives:\n%s", len(missed), matched, strings.Join(missed, "\n"))
 	}
 }
