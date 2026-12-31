@@ -217,11 +217,11 @@ What's checked, and how often, so you can judge for yourself:
   GitHub's Dependabot alerts watch the dependencies too.
   `golang.org/x/text` is held at v0.41.0 or later, the oldest without
   known vulnerabilities.
-- **Code:** `go vet` and staticcheck; the tests, on Linux, macOS and
-  Windows; the race detector, for the tests that use several goroutines, and every
-  Monday and before a release for all of them; and a run of each fuzz target,
-  `FuzzCompile`, `FuzzEBNF`, `FuzzFromEBNF`, `FuzzLookbehind`, `FuzzMatch`,
-  `FuzzWords` and `FuzzPlainNumbers`, on every push.
+- **Code:** on every push, `go vet` and staticcheck; the tests, on Linux, macOS and
+  Windows; the race detector, on the tests that use several goroutines; and a run of
+  each fuzz target, `FuzzCompile`, `FuzzEBNF`, `FuzzFromEBNF`, `FuzzLookbehind`,
+  `FuzzMatch`, `FuzzWords` and `FuzzPlainNumbers`. Every Monday and before a release,
+  the race detector runs on every test.
 - **Secrets:** gitleaks scans the whole history on every push, and
   GitHub's secret scanning and push protection are on.
 - **Provenance:** every commit and release tag is signed, and `main`,

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math/bits"
+	"math/rand"
 	"regexp"
 	"slices"
 	"strconv"
@@ -562,8 +563,15 @@ func TestDiagramBoxes(t *testing.T) {
 		{`token TOP { :i a :!i b }`, "┤ :i ├ ┤ :!i ├"},
 		{`token TOP { \w & <[a..f]> }`, "┤ & <[a..f]> ├"},
 		{`token TOP { ^ a $ <?before b> }`, "┤ ^ ├ ┤ $ ├ ┤ <?before 'b'> ├"},
+		{`token TOP { '' }`, "┤ '' ├"},
+		{`token TOP { <b(1)> }; token b($c) { c }`, "┤ (1) ├"},
+		{`token TOP { a ** 0 }`, "┤ 'a' ** 0 ├"},
+		{`token TOP { <.ws>+ % ',' }`, "┤ + % ',' ├"},
+		{`token TOP { <[a] - [a]> }`, "┤ <[a] - [a]>, which matches nothing ├"},
 		{`token TOP { (:i a) b }`, "┤ :i ├ ┤ :!i ├"},
 		{`token TOP { :i a [ :!i b ] c }`, "┤ :i ├ ┤ :!i ├ ┤ :i ├"},
+		{`token TOP { c [ :i a | b ] }`, "┤ :i ├ ┤ :i ├"},
+		{"token TOP { <!before 'a\tb'> }", `┤ <!before "a\tb"> ├`},
 		{`token TOP { c+ % [ :i x ] }`, "┤ :i ├ ┤ :!i ├"},
 		{`token TOP { a <!before 'b  c'> }`, "┤ <!before 'b  c'> ├"},
 		{`token TOP { (a) $0 }`, "┤ $0 ├"},
@@ -602,6 +610,21 @@ func TestEBNFAdverbBrackets(t *testing.T) {
 		{`[x [:i a]] y`, `( "x" /* :i */ "a" ) "y"`},
 		{`[[:i a] | b]`, `( /* :i */ "a" ) | "b"`},
 		{`[:i a | b]`, `/* :i */ "a" | /* :i */ "b"`},
+		{`[:i a | b] | c`, `( /* :i */ "a" | /* :i */ "b" ) | "c"`},
+		{`[x | [:i a | b]] | c`, `( "x" | /* :i */ "a" | /* :i */ "b" ) | "c"`},
+		{`x [:i a | b]`, `"x" ( /* :i */ "a" | /* :i */ "b" )`},
+		{`[:i a | b]+`, `( /* :i */ "a" | /* :i */ "b" )+`},
+		{`[[:i a] | [:i b] | c]`, `( /* :i */ "a" ) | ( /* :i */ "b" ) | "c"`},
+		{`[[x | [:i a]] | b]`, `( "x" | /* :i */ "a" ) | "b"`},
+		{`[[:i a] | b :i c]`, `( /* :i */ "a" ) | "b" /* :i */ "c"`},
+		{`[[a :i b] | [:i c]]`, `"a" /* :i */ "b" | /* :i */ "c"`},
+		{`:i [[a | [:!i b]]]`, `/* :i */ ( "a" | /* :!i */ "b" )`},
+		{`<?before [:i a] | b>`, `/* <?before [ :i 'a' ] | 'b'> */`},
+		{`<?before :i a | b>`, `/* <?before :i 'a' | :i 'b'> */`},
+		{`<?before [:i a] & b>`, `/* <?before [ :i 'a' ] & 'b'> */`},
+		{`<?before a & [b | c]>`, `/* <?before 'a' & [ 'b' | 'c' ]> */`},
+		{`<?before a & b | c || d>`, `/* <?before 'a' & 'b' | 'c' || 'd'> */`},
+		{`<?before [a || b] | c>`, `/* <?before [ 'a' || 'b' ] | 'c'> */`},
 		{`c+ % [:i x]`, `"c" ( ( /* :i */ "x" ) "c" )*`},
 		{`[:i a] & b`, `( /* :i */ "a" ) /* & 'b' */`},
 	} {
@@ -612,12 +635,92 @@ func TestEBNFAdverbBrackets(t *testing.T) {
 	}
 }
 
+// EBNF puts every text of a rule under the adverb that it's under in the
+// grammar, whichever way a reader takes one to go on: to the end of its brackets,
+// or only to the next |. The rules are random, as cases chosen by hand missed
+// this three times.
+func TestEBNFAdverbScope(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	texts := 0
+	var body func(depth int) string
+	body = func(depth int) string {
+		if depth == 0 {
+			texts++
+			return fmt.Sprintf("n%dq", texts)
+		}
+		a, b := body(depth-1), body(r.Intn(depth))
+		return [...]string{a + " " + b, ":i " + a, ":!i " + a, a + " :i " + b, "[" + a + " | " + b + "]", "[" + a + " || " + b + "]",
+			"[" + a + " & " + b + "]", "(" + a + ")", "[" + a + "]+", "[" + a + "]* % [" + b + "]", "[" + a + "] ~ [" + b + "] x",
+			"<?before " + a + ">", "[" + a + "]"}[r.Intn(13)]
+	}
+	for range 5000 {
+		texts = 0
+		source := body(1 + r.Intn(5))
+		g, err := Compile("grammar G { token TOP { " + source + " } }")
+		if err != nil {
+			continue // such as a ~ that needs brackets round what's before it
+		}
+		want := map[string]bool{}
+		var walk func(Node, bool)
+		walk = func(n Node, ci bool) {
+			switch n := n.(type) {
+			case lit:
+				want[string(n.rs)] = ci
+			case *mode:
+				if n.ci != nil {
+					ci = *n.ci
+				}
+			}
+			for _, c := range children(n) {
+				walk(c, ci)
+			}
+		}
+		walk(g.lookup("TOP").body, false)
+		printed := g.ebnf(false).lines[0][1]
+		for _, barEnds := range []bool{false, true} {
+			for text, ci := range adverbScopes(printed, barEnds) {
+				if ci != want[text] {
+					t.Fatalf("%s is under :i=%t in\n%s\nand :i=%t in\n%s", text, want[text], source, ci, printed)
+				}
+			}
+		}
+	}
+}
+
+// adverbScopes gives each text such as n1q in EBNF, and whether it's under :i.
+// Where barEnds, an adverb goes on only to the next |, but not in a comment,
+// which has Raku's syntax, where it goes on past one.
+func adverbScopes(ebnf string, barEnds bool) map[string]bool {
+	scopes := map[string]bool{}
+	var open []bool
+	ci, comment := false, false
+	for _, s := range regexp.MustCompile(`/\*|\*/|:!?i|n\d+q|[][()|]|<\?before|>`).FindAllString(ebnf, -1) {
+		switch s {
+		case "/*", "*/":
+			comment = s == "/*"
+		case ":i", ":!i":
+			ci = s == ":i"
+		case "[", "(", "<?before":
+			open = append(open, ci)
+		case "]", ")", ">":
+			ci, open = open[len(open)-1], open[:len(open)-1]
+		case "|":
+			if barEnds && !comment {
+				ci = len(open) > 0 && open[len(open)-1]
+			}
+		default:
+			scopes[s] = ci
+		}
+	}
+	return scopes
+}
+
 // Go code can give a rule or a list any name, and it's drawn as one that can be
 // read.
 func TestDiagramOddNames(t *testing.T) {
 	for name, want := range map[string]string{
 		"my list": "my-list", "(x": "x", "a|b": "a-b", "a)b": "a-b", "a*": "a", "/x": "x", "a\nb": "a-b",
-		"jobs [UK": "jobs-UK", "2x": "_2x", "": "other", "*": "other", "don't": "don-t", "a.b_c-d": "a.b_c-d", "métier": "métier",
+		"jobs [UK": "jobs-UK", "2x": "_2x", "": "other", "*": "other", "don't": "don-t", "a.b_c-d": "a.b_c-d", "métier": "métier", "a-": "a", "a.": "a", "a--b": "a-b",
 	} {
 		list := NewWordList(name).Add("one")
 		g := New("G").Token("TOP", Seq(Words(list), Lit("R"), Call("rule "+name))).Token("rule "+name, Lit(strings.Repeat("long ", 20)))
@@ -672,7 +775,34 @@ func TestDiagramWideChoice(t *testing.T) {
 	if n := strings.Count(g.DiagramText(), "\n"); n != len(nodes)+1 {
 		t.Errorf("%d lines", n)
 	}
-	if took := time.Since(start); took > 5*time.Second {
+	if took := time.Since(start); took > 2*time.Second {
 		t.Errorf("took %v", took)
+	}
+}
+
+// A rule that a role calls and doesn't have is in a box, as it's all there is
+// to say of it.
+func TestDiagramMissingRule(t *testing.T) {
+	if got := NewRole("R").Token("a", Call("b")).DiagramText(); !strings.Contains(got, "┤ not in the grammar: b ├") {
+		t.Errorf("drawn as\n%s", got)
+	}
+}
+
+// A rule keeps its own name, whatever another's becomes, and a pattern of a list
+// shows where its adverb stops.
+func TestEBNFNamesAndLists(t *testing.T) {
+	g := New("G").Token("TOP", Seq(Call("my list"), Call("my-list"))).Token("my list", Lit("a")).Token("my-list", Lit("b"))
+	if got := g.EBNF(); !strings.Contains(got, "::= my-list-2 my-list\n") {
+		t.Errorf("a rule loses its name:\n%s", got)
+	}
+	if got, err := FromEBNF("H", New("G").Token("TOP", Call("a-")).Token("a-", Lit("x")).EBNF()); err != nil {
+		t.Errorf("%v\n%s", err, got)
+	}
+	list, err := NewPatternList("pl", ":i a", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := MustCompile(`grammar G { token TOP { <@pl> } }`, list).EBNF(); !strings.Contains(got, `( /* :i */ "a" ) | "b"`) {
+		t.Errorf("a list's :i has no end:\n%s", got)
 	}
 }

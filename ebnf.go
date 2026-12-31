@@ -3,6 +3,7 @@ package grammar
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,8 +70,14 @@ func (g *Grammar) ebnf(diagram bool) *ebnf {
 	slices.SortStableFunc(rules, func(a, b *rule) int {
 		return cmp.Or(-compareBool(a.name == "TOP", b.name == "TOP"), cmp.Compare(g.declared(a.name), g.declared(b.name)))
 	})
-	for _, r := range rules { // so that no list or class takes a rule's name
-		p.name(r.name)
+	// Names are given out here, so that no list or class takes a rule's, and
+	// first to the rules that keep their own, so that no other rule does.
+	for _, keeps := range []bool{true, false} {
+		for _, r := range rules {
+			if (readableName(r.name) == r.name) == keeps {
+				p.name(r.name)
+			}
+		}
 	}
 	for _, r := range rules {
 		p.use(r.name)
@@ -170,11 +177,12 @@ const (
 
 // How tightly what's written holds together, for where it needs brackets.
 const (
-	adverbed = iota // /* :i */ a, which goes on to the end of its brackets
-	loosest         // a | b
-	joined          // a b
-	repeated        // a*
-	single          // a, or ( a b )
+	adverbedLast = iota // a | /* :i */ b
+	adverbed            // /* :i */ a, which goes on to the end of its brackets
+	loosest             // a | b
+	joined              // a b
+	repeated            // a*
+	single              // a, or ( a b )
 )
 
 // name is what the rule called key is called in EBNF: itself, but for a
@@ -198,16 +206,17 @@ func (p *ebnf) name(key string) string {
 // a name, and EBNF doesn't, and Go code can give any text.
 func readableName(s string) string {
 	s = strings.ReplaceAll(s, "'", "-")
-	for i, r := range s {
-		if !isWord(r) && (i == 0 || r != '-' && r != '.') || i == 0 && !isAlpha(r) {
-			if s = nameOf(s); !isAlpha([]rune(s)[0]) {
-				s = "_" + s
-			}
-			return s
-		}
+	if ebnfNames.MatchString(s) {
+		return s
 	}
-	return cmp.Or(s, "other")
+	if s = nameOf(s); !ebnfNames.MatchString(s) {
+		s = "_" + s
+	}
+	return s
 }
+
+// ebnfNames are the names that FromEBNF reads.
+var ebnfNames = regexp.MustCompile(`^[\pL_][\pL\pM\p{Nd}_]*([.-][\pL\pM\p{Nd}_]+)*$`)
 
 // call gives key the name wanted, or that with a number after it if it's
 // taken.
@@ -314,7 +323,8 @@ const partMark = "\xff"
 // part is a comment that's a part of the grammar which EBNF can't say, such as
 // <!before \d>, and not one that explains. A diagram has it on its track, so
 // it's marked for one, and takes as much room as the comment would, as repeat
-// goes by the length.
+// goes by the length. Written with note instead, it would be beside the rule's
+// name, where nobody would see that the rule has it.
 func (p *ebnf) part(s string) string {
 	if p.diagram {
 		return "    " + partMark + strings.ReplaceAll(s, partMark, "?") + partMark
@@ -345,21 +355,11 @@ func (p *ebnf) write(n Node) (string, int) {
 	case *goal:
 		return p.sequence(n.seq())
 	case *alt, first:
-		var branches []string
-		var levels []int
-		for _, c := range children(n) {
-			s, l := p.write(c)
-			branches, levels = append(branches, s), append(levels, l)
-		}
-		for i := range branches { // an adverb mustn't seem to go on to a later one
-			if levels[i] == adverbed && slices.ContainsFunc(levels[i:], func(l int) bool { return l != adverbed }) {
-				branches[i] = brackets(branches[i])
-			}
-		}
+		branches := children(n)
 		if len(branches) == 1 {
-			return p.write(children(n)[0])
+			return p.write(branches[0])
 		}
-		return strings.Join(branches, " | "), loosest
+		return p.choice(branches)
 	case conj:
 		s, level := p.write(n[0])
 		if level <= loosest {
@@ -381,7 +381,7 @@ func (p *ebnf) write(n Node) (string, int) {
 		p.ci = *n.ci
 		s, level := p.write(n.inner)
 		p.ci = was
-		if level == loosest {
+		if level == loosest || level == adverbedLast {
 			s = brackets(s)
 		}
 		adverb := ":i"
@@ -393,6 +393,29 @@ func (p *ebnf) write(n Node) (string, int) {
 	// An anchor, a lookaround, a backreference, a variable, a code assertion
 	// or a regex.
 	return p.part(rakuText(n)), joined
+}
+
+// choice writes nodes as alternatives.
+func (p *ebnf) choice(nodes []Node) (string, int) {
+	var branches []string
+	var levels []int
+	for _, c := range nodes {
+		s, l := p.write(c)
+		branches, levels = append(branches, s), append(levels, l)
+	}
+	// An adverb mustn't seem to go on to the next, unless that opens with its own.
+	// Going backwards, as brackets round one are what the one before it meets.
+	for i := len(branches) - 2; i >= 0; i-- {
+		next := branches[i+1]
+		if levels[i] <= adverbed && !strings.HasPrefix(next, p.part(":i")) && !strings.HasPrefix(next, p.part(":!i")) {
+			branches[i] = brackets(branches[i])
+		}
+	}
+	level := loosest
+	if len(levels) > 0 && levels[len(levels)-1] <= adverbed {
+		level = adverbedLast
+	}
+	return strings.Join(branches, " | "), level
 }
 
 // sequence writes nodes one after another.
@@ -407,7 +430,7 @@ func (p *ebnf) sequence(nodes []Node) (string, int) {
 		if level == adverbed { // there's more after it, so it needs brackets of its own
 			parts[len(parts)-1] = brackets(parts[len(parts)-1])
 		}
-		if l == loosest {
+		if l == loosest || l == adverbedLast {
 			s, l = brackets(s), single
 		}
 		parts = append(parts, s)
@@ -606,18 +629,10 @@ func (p *ebnf) phrases(l *WordList) string {
 }
 
 func (p *ebnf) patterns(l *PatternList) string {
-	var out []string
-	for i, n := range l.nodes {
-		if i == ebnfPhrases {
-			break
-		}
-		s, _ := p.write(n)
-		out = append(out, s)
-	}
-	if len(out) == 0 {
+	if len(l.nodes) == 0 {
 		return p.part("<@" + l.name + "> has no patterns")
 	}
-	s := strings.Join(out, " | ")
+	s, _ := p.choice(l.nodes[:min(len(l.nodes), ebnfPhrases)])
 	if more := len(l.nodes) - ebnfPhrases; more > 0 {
 		s += " " + note(fmt.Sprintf("and %d more in <@%s>", more, l.name))
 	}
@@ -943,12 +958,25 @@ func rakuText(n Node) string {
 		})
 	case *goal:
 		return rakuAtom(n.open) + " ~ " + rakuAtom(n.close) + " " + rakuAtom(n.inner)
-	case conj:
-		return list(" & ", rakuText)
-	case *alt:
-		return list(" | ", rakuText)
-	case first:
-		return list(" || ", rakuText)
+	case conj, *alt, first:
+		var b strings.Builder
+		branches := children(n)
+		for i, c := range branches {
+			if i > 0 {
+				b.WriteString([...]string{" || ", " | ", " & "}[choiceKind(n)])
+			}
+			// An adverb would go on to the next, unless that has the same, and
+			// what's looser would take it in.
+			goesOn := adverbAtEnd(c) && slices.ContainsFunc(branches[i+1:], func(later Node) bool {
+				return adverbs(c) == "" || adverbs(later) != adverbs(c)
+			})
+			if goesOn || choiceKind(c) < choiceKind(n) {
+				b.WriteString("[ " + rakuText(c) + " ]")
+			} else {
+				b.WriteString(rakuText(c))
+			}
+		}
+		return b.String()
 	case *Quant:
 		count := rakuCount(n)
 		if strings.HasPrefix(count, "**") {
@@ -969,16 +997,55 @@ func rakuText(n Node) string {
 		}
 		return rakuAtom(n.inner) + ":"
 	case *mode:
-		var adverbs string
-		if n.ci != nil {
-			adverbs += map[bool]string{true: ":i ", false: ":!i "}[*n.ci]
-		}
-		if n.ratchet != nil {
-			adverbs += map[bool]string{true: ":r ", false: ":!r "}[*n.ratchet]
-		}
-		return adverbs + rakuText(n.inner)
+		return adverbs(n) + rakuText(n.inner)
 	}
 	return describe(n, false) // a list, a regex, a backreference, a variable, a code assertion or :my
+}
+
+// choiceKind is how tightly what's in n holds together, as Raku has it: 0 for
+// ||, 1 for |, 2 for &, and 3 for anything else.
+func choiceKind(n Node) int {
+	switch n := n.(type) {
+	case first:
+		return 0
+	case *alt:
+		return 1
+	case conj:
+		return 2
+	case *mode:
+		if n.ci == nil && n.ratchet == nil {
+			return choiceKind(n.inner)
+		}
+	}
+	return 3
+}
+
+// adverbs are those that rakuText writes n with, if it's what they're over.
+func adverbs(n Node) string {
+	m, ok := n.(*mode)
+	if !ok {
+		return ""
+	}
+	var s string
+	if m.ci != nil {
+		s += map[bool]string{true: ":i ", false: ":!i "}[*m.ci]
+	}
+	if m.ratchet != nil {
+		s += map[bool]string{true: ":r ", false: ":!r "}[*m.ratchet]
+	}
+	return s
+}
+
+// adverbAtEnd reports whether rakuText leaves an adverb in force after n.
+func adverbAtEnd(n Node) bool {
+	switch n := n.(type) {
+	case *mode:
+		return adverbs(n) != "" || adverbAtEnd(n.inner)
+	case conj, *alt, first:
+		c := children(n)
+		return len(c) > 0 && adverbAtEnd(c[len(c)-1])
+	}
+	return false
 }
 
 // rakuLit is text in quotes: single ones, or, for a character that can't be

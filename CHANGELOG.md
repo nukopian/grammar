@@ -42,15 +42,17 @@ each form run on every release from v0.6.1. Older releases have none.
 - **`EBNF` shows where `:i` stops.** `:i` ignores case up to the end of its brackets, and
   `EBNF` puts it in a comment before what it covers. For `(:i a) b`, that was
   `/* :i */ "a" "b"`, as if it covered both. It's now `( /* :i */ "a" ) "b"`. Brackets are
-  added wherever more follows what `:i` or `:!i` covers.
+  added wherever more follows what `:i` or `:!i` covers, and in a comment such as
+  `/* <?before [ :i 'a' ] | 'b'> */`, where they'd also gone from a choice inside another.
 - **`EBNF` prints names that can be read.** A rule or a word list made in Go can have any name,
-  such as `job titles`, which EBNF can't have. It's now printed as `job-titles`. A name with a
+  such as `job titles`, which EBNF can't have. It's now printed as one that EBNF can have, here
+  `job-titles`. A name with a
   `[` in it, in a rule longer than a line, made `EBNF` run for ever, and no longer does.
 
 ### Upgrading
 
 - **Behaves differently:** `EBNF` prints more brackets than it did in a grammar that uses `:i`
-  or `:!i` for part of a rule, and hyphens in a name that EBNF can't have. If you keep its output
+  or `:!i` for part of a rule, and changes a name that EBNF can't have. If you keep its output
   to compare with, look for `EBNF(` in your code, read the difference and save the new output.
   Matching is the same.
 

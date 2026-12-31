@@ -4941,8 +4941,8 @@ it's checked. A note, such as "in any case", is beside the rule's name.
 
 A drawing is up to 80 characters wide, and a longer rule carries on along a line
 below, with an arrow on the way to it. `DiagramWidth` changes the width, which is
-handy for a comment in your code. A long phrase, or brackets many deep, can still
-make a drawing wider, as each part is drawn whole.
+handy for a comment in your code. A long phrase is drawn whole, and brackets inside
+brackets each need room for their track, so either can still make a drawing wider.
 
 For a web page, `DiagramSVG` draws the same thing as a picture:
 

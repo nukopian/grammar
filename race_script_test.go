@@ -76,12 +76,14 @@ func BenchmarkGo(b *testing.B) { go work() }
 func alone() {}`, `package p
 func helper() { deeper() }
 func deeper() { go work() }
+func Exported() { go work() }
 var cases = []func(){func() { go work() }}`, `package p_test
 func same() { go work() }
 func helper() {}
 func TestOutside(t *testing.T) { helper() }
-func TestOutsideToo(t *testing.T) { same() }`}
-	want := []string{"TestGroup", "TestHelper", "TestInside", "TestLater", "TestMethod",
+func TestOutsideToo(t *testing.T) { same() }
+func TestImported(t *testing.T) { p.Exported() }`}
+	want := []string{"TestGroup", "TestHelper", "TestImported", "TestInside", "TestLater", "TestMethod",
 		"TestOutsideToo", "TestParallel", "TestPassed", "TestStatement", "TestVariable"}
 	if got := testsWithGoroutines(t, src); !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
@@ -91,7 +93,8 @@ func TestOutsideToo(t *testing.T) { same() }`}
 // testsWithGoroutines returns the names, sorted, of the tests in some files'
 // source that start a goroutine, or that use a function, a method or a package's
 // variable there that does. It knows a method by its name alone, so it may name
-// a test for another type's method, and never misses one for it.
+// a test for another type's method, and never misses one for it. It doesn't see
+// a function that's given to a variable after it's declared, as init might.
 func testsWithGoroutines(t *testing.T, src []string) []string {
 	t.Helper()
 	starts := map[string]bool{}   // whether a function starts one, by its package and name
@@ -117,6 +120,9 @@ func testsWithGoroutines(t *testing.T, src []string) []string {
 						starts[name] = true
 					}
 					uses[name] = append(uses[name], method(n.Sel.Name))
+					if x, ok := n.X.(*ast.Ident); ok { // or it's another package's: grammar.Helper
+						uses[name] = append(uses[name], x.Name+"."+n.Sel.Name)
+					}
 					ast.Inspect(n.X, look)
 					return false
 				case *ast.KeyValueExpr: // nor is a struct's field

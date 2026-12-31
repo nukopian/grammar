@@ -2879,7 +2879,7 @@ the EBNF allows, unless a comment says there's more to it:
 | a lookaround, an anchor, a code assertion, a backreference, a variable or a `Re` | a comment in its place, as the grammar would write it: `/* <!before \d> */`; the last three stand for some text, which the comment can't show |
 | the spaces a `rule` takes between its parts, or any `<.ws>` | left out, with a comment at the start of the rule |
 | `:i` | `/* :i */` before what it covers, which has brackets round it if more follows, and the text as it's written |
-| a name that EBNF can't have, as a rule or a list made in Go may | the same with hyphens in it: a list called `job titles` is `job-titles` |
+| a name that EBNF can't have, as a rule or a list made in Go may | one it can: a hyphen for what's between its letters and digits, so `job titles` is `job-titles`; a `_` before a digit that starts it; and `other` if nothing is left |
 | `x ** 3`, `x ** 1..2` | written out if it's short, as `x x x` and `x x?`; otherwise `x+` or `x*`, with the count in a comment |
 | `x+ % ','` | `x ( "," x )*` |
 | `x & y` | `x`, with `y` in a comment |
