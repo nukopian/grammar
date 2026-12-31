@@ -620,6 +620,11 @@ func TestEBNFAdverbBrackets(t *testing.T) {
 		{`[[a :i b] | [:i c]]`, `"a" /* :i */ "b" | /* :i */ "c"`},
 		{`:i [[a | [:!i b]]]`, `/* :i */ ( "a" | /* :!i */ "b" )`},
 		{`<?before [:i a] | b>`, `/* <?before [ :i 'a' ] | 'b'> */`},
+		{`<?before [:i a] | [:i b] | c>`, `/* <?before [ :i 'a' ] | [ :i 'b' ] | 'c'> */`},
+		{`<?before [a | [:i b]] | c>`, `/* <?before [ 'a' | :i 'b' ] | 'c'> */`},
+		{`<?before [[:i a] | b] | c>`, `/* <?before [ :i 'a' ] | 'b' | 'c'> */`},
+		{`<?before [:!r [a | [:i b]]] || [:!r c]>`, `/* <?before [ :!r 'a' | :i 'b' ] || :!r 'c'> */`},
+		{`<?before :i c & [a | b]>`, `/* <?before :i 'c' & [ :i 'a' | 'b' ]> */`},
 		{`<?before :i a | b>`, `/* <?before :i 'a' | :i 'b'> */`},
 		{`<?before [:i a] & b>`, `/* <?before [ :i 'a' ] & 'b'> */`},
 		{`<?before a & [b | c]>`, `/* <?before 'a' & [ 'b' | 'c' ]> */`},
@@ -641,7 +646,7 @@ func TestEBNFAdverbBrackets(t *testing.T) {
 // this three times.
 func TestEBNFAdverbScope(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
-	texts := 0
+	texts, rules, checked := 0, 0, 0
 	var body func(depth int) string
 	body = func(depth int) string {
 		if depth == 0 {
@@ -650,7 +655,7 @@ func TestEBNFAdverbScope(t *testing.T) {
 		}
 		a, b := body(depth-1), body(r.Intn(depth))
 		return [...]string{a + " " + b, ":i " + a, ":!i " + a, a + " :i " + b, "[" + a + " | " + b + "]", "[" + a + " || " + b + "]",
-			"[" + a + " & " + b + "]", "(" + a + ")", "[" + a + "]+", "[" + a + "]* % [" + b + "]", "[" + a + "] ~ [" + b + "] x",
+			"[" + a + " & " + b + "]", "(" + a + ")", "[" + a + "]+", "[" + a + "]* % [" + b + "]", "[" + a + "] ~ [" + b + `] \d`,
 			"<?before " + a + ">", "[" + a + "]"}[r.Intn(13)]
 	}
 	for range 5000 {
@@ -676,14 +681,67 @@ func TestEBNFAdverbScope(t *testing.T) {
 			}
 		}
 		walk(g.lookup("TOP").body, false)
+		rules++
 		printed := g.ebnf(false).lines[0][1]
 		for _, barEnds := range []bool{false, true} {
-			for text, ci := range adverbScopes(printed, barEnds) {
+			got := adverbScopes(printed, barEnds)
+			if len(got) != len(want) {
+				t.Fatalf("%d texts, and not the %d of\n%s\nare in\n%s", len(got), len(want), source, printed)
+			}
+			checked += len(got)
+			for text, ci := range got {
 				if ci != want[text] {
 					t.Fatalf("%s is under :i=%t in\n%s\nand :i=%t in\n%s", text, want[text], source, ci, printed)
 				}
 			}
 		}
+	}
+	if rules < 4500 || checked < 20000 {
+		t.Errorf("only %d rules and %d texts were checked", rules, checked)
+	}
+}
+
+// A lookaround is printed in a comment as Raku would have it, so what's printed,
+// read as a grammar, matches what the grammar does.
+func TestEBNFCommentMeansTheSame(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	var body func(depth int) string
+	body = func(depth int) string {
+		if depth == 0 || r.Intn(5) == 0 {
+			return []string{"a", "b", "c", "ab"}[r.Intn(4)]
+		}
+		a, b := body(depth-1), body(depth-1)
+		return [...]string{a + " " + b, "[" + a + " | " + b + "]", "[" + a + " || " + b + "]", "[" + a + " & " + b + "]",
+			a + " & " + b, a + " | " + b, ":i " + a, ":!i " + a, "[" + a + "]", "[" + a + "]?"}[r.Intn(10)]
+	}
+	texts := []string{""}
+	for _, a := range "aAbBcC" {
+		texts = append(texts, string(a))
+		for _, b := range "aAbBcC" {
+			texts = append(texts, string(a)+string(b))
+		}
+	}
+	rules := 0
+	for range 5000 {
+		source := "<?before " + body(1+r.Intn(4)) + ">"
+		g, err := Compile("grammar G { token TOP { " + source + " .* } }")
+		if err != nil {
+			continue
+		}
+		rules++
+		printed := rakuText(g.lookup("TOP").body.(seq)[0])
+		same, err := Compile("grammar G { token TOP { " + printed + " .* } }")
+		if err != nil {
+			t.Fatalf("%s is printed as %s: %v", source, printed, err)
+		}
+		for _, text := range texts {
+			if a, b := g.Parse(text).Bool(), same.Parse(text).Bool(); a != b {
+				t.Fatalf("on %q, %s gives %t, and as it's printed, %s, gives %t", text, source, a, printed, b)
+			}
+		}
+	}
+	if rules < 4000 {
+		t.Errorf("only %d of the 5,000 rules compile", rules)
 	}
 }
 
@@ -720,7 +778,7 @@ func adverbScopes(ebnf string, barEnds bool) map[string]bool {
 func TestDiagramOddNames(t *testing.T) {
 	for name, want := range map[string]string{
 		"my list": "my-list", "(x": "x", "a|b": "a-b", "a)b": "a-b", "a*": "a", "/x": "x", "a\nb": "a-b",
-		"jobs [UK": "jobs-UK", "2x": "_2x", "": "other", "*": "other", "don't": "don-t", "a.b_c-d": "a.b_c-d", "métier": "métier", "a-": "a", "a.": "a", "a--b": "a-b",
+		"jobs [UK": "jobs-UK", "2x": "_2x", "": "other", "*": "other", "don't": "don-t", "a.b_c-d": "a.b_c-d", "métier": "métier", "a-": "a", "a.": "a", "a--b": "a-b", "job_titles (UK)": "job-titles-UK", "क\u093f": "क",
 	} {
 		list := NewWordList(name).Add("one")
 		g := New("G").Token("TOP", Seq(Words(list), Lit("R"), Call("rule "+name))).Token("rule "+name, Lit(strings.Repeat("long ", 20)))

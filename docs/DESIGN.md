@@ -419,9 +419,9 @@ decisions.
 **Held by:** `TestDiagramsSayWhatEBNFDoes` and `TestDiagramBoxes`.
 
 `DiagramText` and `DiagramSVG` draw the rules that `EBNF` prints, in the same
-order, and read them from what it writes, so the two never disagree. What EBNF
-can't say, and puts in a comment, is in a box on the track, so that nothing is left
-out quietly. The [record](changes/2026-0056-railroad-diagrams.md)
+order, and read them from what it writes, so the two never disagree. A part
+of a rule that EBNF can't say, and puts in a comment, is in a box on the track. A
+comment that only explains, such as "in any case", is beside the rule's name. The [record](changes/2026-0056-railroad-diagrams.md)
 has the other decisions.
 
 ### Clear and forgiving comes before fast

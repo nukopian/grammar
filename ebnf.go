@@ -216,7 +216,7 @@ func readableName(s string) string {
 }
 
 // ebnfNames are the names that FromEBNF reads.
-var ebnfNames = regexp.MustCompile(`^[\pL_][\pL\pM\p{Nd}_]*([.-][\pL\pM\p{Nd}_]+)*$`)
+var ebnfNames = regexp.MustCompile(`^[\pL_][\pL\p{Mn}\p{Nd}_]*([.-][\pL\p{Mn}\p{Nd}_]+)*$`)
 
 // call gives key the name wanted, or that with a number after it if it's
 // taken.
@@ -968,7 +968,8 @@ func rakuText(n Node) string {
 			// An adverb would go on to the next, unless that has the same, and
 			// what's looser would take it in.
 			goesOn := adverbAtEnd(c) && slices.ContainsFunc(branches[i+1:], func(later Node) bool {
-				return adverbs(c) == "" || adverbs(later) != adverbs(c)
+				m, ok := c.(*mode)
+				return !ok || adverbAtEnd(m.inner) || adverbs(later) != adverbs(c)
 			})
 			if goesOn || choiceKind(c) < choiceKind(n) {
 				b.WriteString("[ " + rakuText(c) + " ]")
@@ -1012,10 +1013,8 @@ func choiceKind(n Node) int {
 		return 1
 	case conj:
 		return 2
-	case *mode:
-		if n.ci == nil && n.ratchet == nil {
-			return choiceKind(n.inner)
-		}
+	case *mode: // brackets don't show round what an adverb is over
+		return choiceKind(n.inner)
 	}
 	return 3
 }

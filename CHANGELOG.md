@@ -52,7 +52,8 @@ each form run on every release from v0.6.1. Older releases have none.
 ### Upgrading
 
 - **Behaves differently:** `EBNF` prints more brackets than it did in a grammar that uses `:i`
-  or `:!i` for part of a rule, and changes a name that EBNF can't have. If you keep its output
+  or `:!i` for part of a rule, and in a comment that has a choice inside another choice or
+  beside `&`. It also changes a name that EBNF can't have. If you keep its output
   to compare with, look for `EBNF(` in your code, read the difference and save the new output.
   Matching is the same.
 

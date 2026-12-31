@@ -99,6 +99,19 @@ scripts. Neither found a change in how anything matches.
   repeat, and not the way on to a rule's next line. MAINTAINING said that a failed
   Monday run always means a race. 2026-0071's record gave two figures for CI's time without saying
   that they were from different runs. All are fixed.
+- **F13. In a comment, a choice under `:i` lost its brackets beside `&`.** `&` holds tighter than
+  `|`. The lookahead `<?before :i c & [a | b]>` means "c, and also a or b", but was printed as
+  `<?before :i 'c' & :i 'a' | 'b'>`, which means "c and a, or else b". v0.13.2 has this fault too,
+  and so has a box in a drawing. The third round of review found it.
+  - **Got through because:** the tests compared the printed text with what was expected of it, and
+    never read it back as a grammar.
+  - **Fixed.** `TestEBNFCommentMeansTheSame` prints 5,000 random lookaheads, reads each back as a
+    grammar and checks that both match the same short texts. The reviewer's own check, over 30,000,
+    found 2,262 that differed in v0.13.2 and 341 before this fix. One is left, which is the
+    difference from Raku under Left.
+- **F14. `TestEBNFAdverbScope`, new in this wash-up, could pass without checking anything,** if no
+  grammar compiled or if its reader found no text. The third round of review found this by planting
+  both. It now counts what it checks, and fails if a text is missing.
 
 ## Suspected and cleared
 
@@ -115,6 +128,13 @@ scripts. Neither found a change in how anything matches.
   with one goroutine, which is what 2026-0071 meant to do.
 
 ## Left
+
+- **A difference from Raku in matching,** which the third round's check came upon. v0.13.2 has it
+  too. `:!r` lets a token go back and try another way. In `token TOP { [ :!r [a|c]? & [ab|a?] ] .* }`,
+  the two sides of `&` have to match the same length, and on "ab" they can only if the second goes
+  back from "ab" to "a". Raku does so and matches; grammar doesn't. With brackets round both sides,
+  as `:!r [ [a|c]? & [ab|a?] ] .*`, grammar matches too. It isn't mended here, as nothing else in
+  this wash-up changes how anything matches. What to do about it is for Iain to decide.
 
 - **A box for `&` doesn't show how far back it goes.** In `a [ b & c ] d`, the drawing and the EBNF
   both have `& c` after "b", with nothing to say that it doesn't cover "a". The reference says so,
