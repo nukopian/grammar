@@ -71,19 +71,8 @@ It would draw text first, for a terminal or a comment, and then SVG, a picture f
 page, from the same layout. The hard part is wrapping a rule that's too long for one line.
 It's next after 2026-0071.
 
-**Questions:**
-
-- **D1. What does a program call?** Recommended: two methods beside `EBNF`, `Diagram` for
-  text and `DiagramSVG` for a picture, each giving a string.
-- **D2. What is drawn?** Recommended: what `EBNF` prints, so that the two never disagree,
-  with one diagram for each rule, in the same order.
-- **D3. What about the parts that EBNF can't say,** such as a lookbehind or a code
-  assertion? Recommended: a box of its own kind, holding the part as it's written in the
-  grammar, so that nothing is left out quietly.
-- **D4. How wide can a diagram be?** Recommended: 80 characters, with an option to change it.
-  A longer rule carries on along a second track below.
-- **D5. Are text and SVG done together?** Recommended: yes, as one item, text first. If the
-  SVG turns out to be large, it becomes an item of its own.
+Its [record](2026-0056-railroad-diagrams.md) has the questions. D1 is settled: the two
+methods are `DiagramText` and `DiagramSVG`. D2 to D5 are open.
 
 **Done when:** every rule of the guide's pay grammar and of the Raku test cases can be drawn
 both ways, a long rule wraps, and the guide has a recipe with a diagram that a test checks.

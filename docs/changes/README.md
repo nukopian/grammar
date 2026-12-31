@@ -56,6 +56,7 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Railroad diagrams](2026-0056-railroad-diagrams.md) (roadmap 2026-0056), open
 - [CI's race tests take less time](2026-0071-quicker-race-tests-in-ci.md)
   (roadmap 2026-0071), in progress
 - [Wash-up since v0.13.1](2026-0070-wash-up-since-v0.13.1.md),
