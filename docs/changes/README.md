@@ -56,9 +56,10 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
-- [Wash-up since v0.13.1](2026-0070-wash-up-since-v0.13.1.md), in progress
+- [Wash-up since v0.13.1](2026-0070-wash-up-since-v0.13.1.md),
+  shipped in v0.13.2
 - [A quick phrase check for long lists](2026-0069-a-quick-phrase-check-for-long-lists.md)
-  (roadmap 2026-0069), unreleased
+  (roadmap 2026-0069), shipped in v0.13.2
 - [Wash-up since v0.13.0](2026-0068-wash-up-since-v0.13.0.md),
   shipped in v0.13.1
 - [Turn away a line without its phrases sooner](2026-0067-turn-away-a-line-sooner.md)

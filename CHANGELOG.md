@@ -25,6 +25,12 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.13.2 (2026-12-31)
+
+A long list of phrases is looked for at once too, as a short one is
+
 - **A search for a long list of phrases is quicker,** where a match needs one of about
   300 to 1,500 different words. They're looked for at once, as shorter lists have been
   since v0.13.1. Over the lines of job postings, a search for 1,000 job titles takes 18

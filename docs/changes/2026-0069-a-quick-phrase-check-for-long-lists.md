@@ -1,6 +1,6 @@
 # 2026-0069. A quick phrase check for long lists
 
-**Status:** unreleased
+**Status:** shipped in v0.13.2
 
 **Decisions:** D1 settled: it's worth doing. D2 settled: the table's size is the only
 limit, 262,144 entries. D3 settled: the limit doesn't depend on how much memory there

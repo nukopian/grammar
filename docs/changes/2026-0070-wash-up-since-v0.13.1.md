@@ -1,11 +1,13 @@
 # 2026-0070. Wash-up since v0.13.1
 
-**Status:** in progress
+**Status:** shipped in v0.13.2
 
 **Scope:** `v0.13.1..75b44c0`, whose only code is 2026-0069's: larger phrase tables,
 shared between rules.
 
 **Started:** 2026-12-31, from 75b44c0941f0ee3678be6f9f5c642d016e261d8c
+
+**Finished:** 2026-12-31
 
 ## Findings
 
@@ -19,10 +21,9 @@ one of the documents. No search gave another result.
   which are many short words, and against no check, not against the last release.
   **Fixed** by looking for the start of a long phrase (`TestPhraseTableTooLarge`).
 - **F2. A first search with 5,000 ids of 20 to 400 letters took 2 seconds,** for about
-  10 ms, and so did the
-  first after any change to any list or grammar. **Got through because:** the lists
-  measured had words of a few lengths, and it slowed with the number of lengths. **Fixed**
-  with a tree that gives up once it's too large.
+  10 ms, and so did the first after any change to any list or grammar. **Got through
+  because:** the lists measured had words of a few lengths, and it slowed with the number
+  of lengths. **Fixed** with a tree that gives up once it's too large.
 - **F3. A list whose case matters, beside a phrase whose case doesn't, took up to 4 times
   as long,** as in `@w | :i 'zebra'` with 1,000 titles. The table found each in any case,
   and then all were looked for one at a time. **Got through because:** the record listed
@@ -88,11 +89,17 @@ On the code with F1 to F6 fixed, and the tests and fuzzing again with F8:
 - **Tests:** the whole suite, with Raku compared, `go vet`, `gofmt` and staticcheck, all
   clean. 19 bugs were planted, and the tests caught each.
 - **Fuzzing:** `FuzzWords` for 40 seconds and `FuzzMatch` for 60 found nothing.
-- **Benchmarks:** eight runs of each in turn with v0.13.1, Participle's among them. None
+- **Benchmarks:** before F8, eight runs of each in turn with v0.13.1, Participle's among them. None
   is slower by more than the 2 percent that runs differ by.
 - **Rehearsal:** jdc-lab's pipeline gives the same output over 29,597 postings, its 35
   packages' tests pass, and its sieve takes the 1.39 ms a posting it did. The 28 packages'
-  tests of another program that uses grammar pass.
+  tests of another program that uses grammar pass. All but the sieve's time was run again
+  after F8.
+- **Design:** [DESIGN.md](../DESIGN.md) was reread, in the second review of the documents.
+  Every decision still stands.
+- **Reviewed by:** two sessions of Claude's that wrote none of it, in copies, one the code
+  and one the documents, both at 75b44c0 and again at a3e0a13. The first then reviewed F8's
+  fix, at 5f2f314. What came after is a test, and the documents.
 
 ## Lessons
 
