@@ -3,7 +3,7 @@
 **Status:** open
 
 **Decisions:** D1 settled: Claude proposes three to five changes, and Iain chooses. D2 settled: an
-interface's old name is kept for one minor release.
+interface's old name is kept for one minor release. D3 open: which of the five proposed changes.
 
 **Origin:** roadmap 2026-0072
 
@@ -25,3 +25,106 @@ the best time to change an interface.
 - [x] **D2.** How is an interface changed? The old name is kept for one minor release and marked
   `Deprecated:`, saying what to use instead, on 2026-12-31, as recommended. A program can then take up
   the version first and change its code after.
+- [ ] **D3.** Which of these five are made? Claude proposed them on 2026-12-31, after reading the
+  code against DESIGN.md, and recommends all five, in this order. The first three only move or
+  join code that users never see. The sizes are the roadmap's.
+
+### 1. Split the two largest files by what they do
+
+**Size:** S (2)
+
+`node.go` has 2,960 lines and `grammar.go` has 1,732, which together is three
+tenths of the package's code, not counting tests. Each does several jobs:
+
+- `node.go` has the state of a match in progress, every kind of node, regexes, repeats, and calls to
+  rules. Regexes, repeats and calls would each get a file: `re.go`, `quant.go` and `call.go`.
+- `grammar.go` has a grammar and its rules, the calls that parse and search, the limits and errors,
+  and the code that turns a match into scalar data. The calls that give scalar data are here,
+  those that give native matches are in `match.go`, and `native.go` has more of both. All the calls
+  would go in `calls.go`, the limits and errors in `errors.go`, and the code that builds results in
+  `build.go`, which belongs to the Results part.
+
+**What it improves:** someone looking for how a search or a repeat works has one file to open.
+
+**What it breaks:** nothing. It's moves alone, so the tests stay as they are. `git blame` needs
+`-C` to follow the moved lines.
+
+### 2. Keep the reading of Raku's syntax in the Syntax part
+
+**Size:** XS (1)
+
+DESIGN.md says that the Syntax part reads a grammar's source, and the Matcher part matches. But the
+code that reads a rule's parameters and `:my` is in `params.go` and `vars.go`, which are the
+Matcher's. So each of the two parts uses the other. Moving that code to the Syntax part, and the
+small `Use` interface to the Grammar part, leaves Syntax using Matcher and not the other way round.
+A test would then hold it so.
+
+**What it improves:** one of DESIGN.md's two-way arrows becomes one-way, which is the first time
+that any has.
+
+**What it breaks:** nothing.
+
+### 3. One place that writes Raku's syntax
+
+**Size:** S (2)
+
+Four files write a piece of a grammar back as Raku source: `ebnf.go` for comments and diagrams,
+`fromebnf.go` for a new grammar, `trace.go` for a trace, and `node.go` for error messages. Each has
+its own way to write a character that can't be seen, and they differ. Given a zero-width space,
+which is U+200B, `FromEBNF` writes `\x[200B]`, but an error message prints the character itself, so
+the reader sees nothing there. `rakuLit`, in `ebnf.go`, has a comment that says it escapes such a
+character, and it doesn't. An error message also writes `'it's'` for text that has to be written
+`'it\'s'`. One file, `raku.go`, would do it for all four.
+
+**What it improves:** what an error message, a trace, a diagram and `FromEBNF` show can be pasted
+into a grammar, and means the same.
+
+**What it breaks:** the wording of an error message changes for text that has a quote or an unseen
+character in it. A program that compares whole messages would notice.
+
+### 4. A test that every kind of node is thought about everywhere
+
+**Size:** S (2)
+
+A grammar is made of nodes, and there are 24 kinds. The code asks which kind a node is in 45 places,
+such as the one that works out which characters a match can start with. Go doesn't say when a kind is
+missing from one of them, and it then gets whatever the default is. That's usually right, and
+sometimes the comment there says why, but nothing checks. A new kind means finding all 45 by hand.
+
+The test would list, for each place, the kinds that it leaves to its default. It fails when a kind
+is in neither the code nor the list. DESIGN.md would gain it as a rule.
+
+**What it improves:** adding a kind of node can't quietly go wrong in a place that nobody looked at.
+Reading each list for the first time may also find a mistake that's there today.
+
+**What it breaks:** nothing.
+
+### 5. Five functions for code assertions, not twelve
+
+**Size:** S (2)
+
+A code assertion is a Go function that a grammar calls to ask whether a match can go on. Twelve
+exported functions make one: `Assertion` and `Assert` and `AssertNot`, then each again for a function
+that takes values, for one that's given a native match, and for one that does both. Go can tell
+which kind of function it's been given, as `To` already does with a match. So `Assertion`, `Assert`,
+`AssertNot`, `AssertWith` and `AssertNotWith` would each take any kind that fits. A trial of
+`Assertion` that takes all four kinds works, and callers write no types.
+
+**What it improves:** seven names fewer to learn, and one way to do it: give it your function.
+
+**What it breaks:** nothing at first. The other seven, such as `AssertionNative`, stay for one minor
+release, marked `Deprecated:`. A program that keeps `Assertion` itself in a variable, without calling
+it, would have to say which kind it wants. Of the two programs that use grammar, jdc-lab calls
+`AssertionNative` twice, and would call `Assertion`. The other needs no change.
+
+### Considered and left out
+
+- **`ToNative` and `ToAllNative`,** which `To` and `ToAll` now do for a native match too. They could go
+  the same way as in 5, but DESIGN.md has a decision that a call has a form ending in `Native`, so
+  that would be a change to the decision. It's better taken alone.
+- **The four searches for what a rule needs, starts with, or is anchored to,** in `needs.go`,
+  `phrases.go` and `starts.go`. They walk a grammar in the same way, and could share the walk. They're
+  what makes a search quick, so the change needs measuring. The test in 4 should come first, as it
+  would show where they differ.
+- **More packages.** 17 of the 26 files depend on each other in a circle, so none of those can move to
+  a package of its own yet.
