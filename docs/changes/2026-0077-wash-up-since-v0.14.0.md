@@ -1,12 +1,14 @@
 # 2026-0077. Wash-up since v0.14.0
 
-**Status:** in progress
+**Status:** shipped in v0.15.0
 
 **Scope:** `v0.14.0..36a38b2`, and the commits of this wash-up after it. The code in it is 2026-0075's, which
 lets a token go back into brackets that hold `:!r`, and 2026-0076's, which gives `$<x>=[ (a) ]` both its
 captures.
 
 **Started:** 2026-12-31, from 36a38b2
+
+**Finished:** 2026-12-31
 
 ## Background
 
@@ -126,3 +128,41 @@ says when a grammar is affected, so each has to be looked for. `$<x>` stands for
   from Raku", and in the reference's section on alternatives. `TestDifferencesFromRaku` runs it in both.
 - **`$<z>=<q=p>`, a name given to a call that has a name already.** In Raku, `z` has p's captures. In
   grammar, it's the text only, in v0.14.0 and now. The second review found it. It's for Iain to decide.
+
+## Checks
+
+The code that matches was last changed in 75bed48. Only tests and documents have changed since.
+
+- **CI:** passed at 75bed48, on Linux with Rakudo, on macOS and on Windows, with the fuzzing and the scan
+  for secrets.
+- **Tests:** the whole suite passes on that code, with the results compared with Raku's, and `go vet`,
+  `gofmt` and staticcheck find nothing. 25 bugs were put in on purpose, one at a time. The tests caught
+  20 of the 24 that ran. Three of the others change nothing that can be seen, and the fourth is the
+  lookbehind's rule, above. The last one didn't compile.
+- **Against Raku:** 336,000 parses, of 24,000 random grammars with `:!r` in brackets on 14 texts each, never
+  differed, after F2's fix. The second review's own grammars differed only where this page or the reference
+  says, in those it traced.
+- **Race detector:** `scripts/race.sh all`, which runs every test with it, passed at 75bed48.
+- **Fuzzing:** `FuzzMatch` found nothing in 60 seconds, at 75bed48.
+- **Against v0.14.0:** `BenchmarkParse` and `BenchmarkFindAll` take the same time. The second review compared
+  about 47,500 results of grammars without `:!r` or `&`. 159 differed: 27 had the new captures, and those it
+  read of the rest were F1's older form.
+- **Rehearsal:** at 75bed48, the tests of jdc-lab's 35 packages passed, and its pipeline's whole output was
+  the same as with v0.14.0.
+- **Design:** [DESIGN.md](../DESIGN.md) was reread. Every decision still stands, and its list of where
+  grammar doesn't follow Rakudo has one more row.
+- **Secrets and vulnerabilities:** gitleaks found nothing in the whole history, and govulncheck found nothing.
+- **Reviewed by:** a session of Claude's that wrote none of the code, in a copy of its own. It looked at
+  e2ecdc6, and then at ebe2440 and 75bed48. It asked for no change to the code of the last two.
+
+## Lessons
+
+- **Random tests only find what their pieces can make.** The generator had one count, `** 1..2`, so it could
+  never show a repeat that needs two. When a rule is about a kind of thing, the generator needs each form
+  of it.
+- **Rakudo's source answers in minutes what trying cases can't.** Its results for repeats looked
+  contradictory until the code showed three separate rules, and one fault.
+- **A fix has near relatives.** 2026-0076 mended `( … )` alone in brackets, and a call alone in brackets had
+  the same fault. Ask what else reaches the same line.
+- **Advice on upgrading is easiest to get wrong where nothing fails.** Each line needs a program that reads
+  the result in every way it can be read: by path, as a struct, as a string and by its made value.

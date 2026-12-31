@@ -63,9 +63,9 @@ several releases later. The CHANGELOG's Upgrading has the short form.
 
 Newest first.
 
-- [Wash-up since v0.14.0](2026-0077-wash-up-since-v0.14.0.md), in progress
+- [Wash-up since v0.14.0](2026-0077-wash-up-since-v0.14.0.md), shipped in v0.15.0
 - [A token goes back into brackets that hold `:!r`](2026-0075-a-token-goes-back-into-brackets.md)
-  (roadmap 2026-0075), unreleased
+  (roadmap 2026-0075), shipped in v0.15.0
 - [Wash-up since v0.13.2](2026-0074-wash-up-since-v0.13.2.md), shipped in v0.14.0
 - [A first clean-up of how the code is organised](2026-0072-a-first-clean-up.md)
   (roadmap 2026-0072), open

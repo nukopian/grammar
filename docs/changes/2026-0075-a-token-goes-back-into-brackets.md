@@ -1,6 +1,6 @@
 # 2026-0075. A token goes back into brackets that hold `:!r`
 
-**Status:** unreleased
+**Status:** shipped in v0.15.0
 
 **Decisions:** D1 settled: it waits until the whole fault can be mended. D2 settled: `a+?` inside `&`
 is mended with it. D3 settled: `:` after brackets stays as it
