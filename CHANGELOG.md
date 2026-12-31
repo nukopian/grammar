@@ -25,7 +25,25 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-Nothing yet.
+- **A search for a long list of phrases is quicker,** where a match needs one of about
+  300 to 1,500 different words. They're looked for at once, as shorter lists have been
+  since v0.13.1. Over the lines of job postings, a search for 1,000 job titles takes 20
+  percent less time, and one for 1,000 places, 65. A list of about 500 to 800 job titles
+  was slower for being checked at all, by up to 38 percent, and isn't now (roadmap 2026-0069;
+  [record](docs/changes/2026-0069-a-quick-phrase-check-for-long-lists.md)).
+- **A rule's first search with a list of hundreds is quicker,** and the first after the
+  list changes: 0.24 ms for 0.57 with 300 job titles. After any other change, such as
+  another grammar compiled, the tables are kept.
+- **Rules that need the same phrases share a table,** so 300 rules that use a list of 250
+  job titles keep 0.3 MB between them, and not 24. A table for a long list can be up to
+  1 MB, where the most was 128 KB, and one for a short list is twice what it was, about 2
+  KB for 4 phrases and 25 for 40.
+
+### Upgrading
+
+- **Slower:** the first search, and the first after a change, for a list of many thousands,
+  as it takes longer to see that there are too many to check for: 25 ms for 14 with 45,000
+  job titles. The searches after it take what they did.
 
 ## v0.13.1 (2026-12-31)
 

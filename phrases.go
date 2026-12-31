@@ -1,6 +1,7 @@
 package grammar
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 )
@@ -29,9 +30,10 @@ var skipPhrases = true
 // phraseTable. Tests turn it off to check that it changes no results.
 var phraseTables = true
 
-// maxPhrases is the most strings a set of phrase needs keeps: past it, working
-// them out compares each with too many others, and the table would be large.
-const maxPhrases = 512
+// maxTable is the most entries a phraseTable has, of 4 bytes each. A set of
+// phrases that needs more isn't looked for: by then most texts hold one of
+// them, and looking for each by itself takes longer than the search does.
+const maxTable = 1 << 18
 
 // phrase is a string a match may hold, in ASCII; under fold, in any case,
 // and kept in lower case.
@@ -44,10 +46,12 @@ type phrase struct {
 // set means no match can be made in ASCII text; nil, that it can't tell.
 type phraseSet []phrase
 
-// phraseNeeds are a rule's phrase needs, ready to check a text for.
+// phraseNeeds are a rule's phrase needs, ready to check a text for. They're
+// never changed, as rules that need the same phrases share them.
 type phraseNeeds struct {
+	set     phraseSet     // as minimal gives it
 	byFirst [128][]phrase // each phrase, by its first character in lower case
-	table   *phraseTable  // for all of them at once, or nil
+	table   *phraseTable  // for all of them at once
 }
 
 // phraseFinder works out phrase needs, each rule's once: nil for a rule
@@ -58,14 +62,21 @@ type phraseFinder struct {
 }
 
 // phrasesOf returns the phrase needs of a search for rule, or nil if there
-// are none.
-func (g *Grammar) phrasesOf(rule string) *phraseNeeds {
+// are none. If one of had, the grammar's other rules' and what they were last, has
+// the same phrases, it's shared, since a table can be large and takes a while to make;
+// it doesn't matter that a grammar or a list has changed since.
+func (g *Grammar) phrasesOf(rule string, had []*phraseNeeds) *phraseNeeds {
 	f := &phraseFinder{g: g, rules: map[string]phraseSet{}}
 	set := f.need(&call{name: rule}, false)
 	if set == nil {
 		return nil
 	}
-	p := &phraseNeeds{}
+	for _, p := range had {
+		if slices.Equal(p.set, set) {
+			return p
+		}
+	}
+	p := &phraseNeeds{set: set}
 	for _, n := range set {
 		b := lowerASCII(n.s[0])
 		p.byFirst[b] = append(p.byFirst[b], n)
@@ -86,7 +97,7 @@ func (f *phraseFinder) need(n Node, ci bool) phraseSet {
 		if ci {
 			s = strings.ToLower(s)
 		}
-		return phraseSet{{s, ci}}
+		return minimal(phraseSet{{s, ci}}) // nil if it's too long
 	case words:
 		return listPhrases(n.l, ci)
 	case *goal:
@@ -220,21 +231,77 @@ func shortest(s phraseSet) int {
 
 // minimal returns s without the phrases a text can't hold without holding
 // another of s too: "managers" beside "manager", or "Lead" beside "lead"
-// in any case. Past maxPhrases, it returns nil, as checking for so many
-// isn't worth it, and it gives up as soon as it's past, so that each phrase
-// is compared with at most maxPhrases others, not every other: a list of
-// 20,000 phrases took 5.4s otherwise (TestPhrasesGiveUpEarly).
+// in any case. It's in an order of its own, whatever order s was in, so that
+// two sets of the same phrases are equal. It returns nil if a table for them
+// would be too large.
+//
+// The shortest go first, so that each has only those kept so far to hold. It
+// either looks for each of those, or, where they're many, looks up each piece of
+// the phrase that's as long as one of them: 30,000 job titles took 670 ms
+// otherwise, and take 5.
 func minimal(s phraseSet) phraseSet {
-	slices.SortFunc(s, func(a, b phrase) int { return len(a.s) - len(b.s) })
+	slices.SortFunc(s, func(a, b phrase) int {
+		if a.fold != b.fold && len(a.s) == len(b.s) {
+			if a.fold { // it may be in the other
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(len(a.s)-len(b.s), strings.Compare(a.s, b.s))
+	})
 	out := phraseSet{}
+	kept := map[phrase]bool{}
+	var lengths []int // of those kept, shortest first
 	for _, p := range s {
-		if !slices.ContainsFunc(out, func(q phrase) bool { return implies(p, q) }) {
-			if out = append(out, p); len(out) > maxPhrases {
-				return nil
+		if kept[p] {
+			continue // many titles have the same longest word
+		}
+		pieces := 0
+		for _, n := range lengths {
+			pieces += len(p.s) - n + 1
+		}
+		if pieces < len(out) {
+			if holdsAny(p, kept, lengths) {
+				continue
+			}
+		} else if slices.ContainsFunc(out, func(q phrase) bool { return implies(p, q) }) {
+			continue
+		}
+		// Each has a row of the table to itself, of 3 entries or more.
+		if out = append(out, p); len(out) > maxTable/3 {
+			return nil
+		}
+		kept[p] = true
+		if n := len(p.s); len(lengths) == 0 || lengths[len(lengths)-1] != n {
+			lengths = append(lengths, n)
+		}
+	}
+	letters := 1
+	for _, p := range out {
+		letters += len(p.s)
+	}
+	// Few phrases fit whatever they are, as there are 128 characters in ASCII.
+	if letters*(firstClass+128) > maxTable && tableSize(out) > maxTable {
+		return nil
+	}
+	return out
+}
+
+// holdsAny reports whether a text holding p holds one of the phrases kept,
+// which have those lengths, none longer than p.
+func holdsAny(p phrase, kept map[phrase]bool, lengths []int) bool {
+	low := p.s
+	if !p.fold {
+		low = strings.ToLower(low)
+	}
+	for _, n := range lengths {
+		for i := 0; i+n <= len(low); i++ {
+			if kept[phrase{low[i : i+n], true}] || !p.fold && kept[phrase{p.s[i : i+n], false}] {
+				return true
 			}
 		}
 	}
-	return out
+	return false
 }
 
 // implies reports whether a text holding p holds q too.
@@ -248,10 +315,48 @@ func implies(p, q phrase) bool {
 	return strings.Contains(p.s, q.s)
 }
 
+// tableSize is how many entries newPhraseTable makes for set: a row for each
+// different start of a phrase, and the empty one, with an entry for each class
+// of character.
+func tableSize(set phraseSet) int {
+	fold := set.anyFold()
+	all := make([]string, len(set))
+	var seen [128]bool
+	classes := firstClass
+	for i, p := range set {
+		all[i] = p.s
+		if fold {
+			all[i] = strings.ToLower(p.s)
+		}
+		for _, b := range []byte(all[i]) {
+			if !seen[b] {
+				seen[b] = true
+				classes++
+			}
+		}
+	}
+	slices.Sort(all) // so that a phrase shares the most with the one before
+	rows, last := 1, ""
+	for _, s := range all {
+		n := 0
+		for n < len(s) && n < len(last) && s[n] == last[n] {
+			n++
+		}
+		rows += len(s) - n
+		last = s
+	}
+	return rows * classes
+}
+
+// anyFold reports whether any of the phrases is in any case.
+func (s phraseSet) anyFold() bool {
+	return slices.ContainsFunc(s, func(p phrase) bool { return p.fold })
+}
+
 // rejects reports whether text, which must be ASCII to say so, holds none
 // of the phrases.
 func (p *phraseNeeds) rejects(text string) bool {
-	if t := p.table; t != nil && phraseTables {
+	if t := p.table; phraseTables {
 		if !t.mayHold(text) {
 			return true
 		}
@@ -319,7 +424,7 @@ func isASCII(s string) bool {
 // share one, which keeps the table small.
 type phraseTable struct {
 	class [256]uint8
-	next  []uint16 // by a state and a class: the state after, or phraseFound
+	next  []uint32 // by a state and a class: the state after, or phraseFound
 
 	// checked is whether a phrase that's found has to be looked for again: the
 	// table is in lower case, and one of them has to be as it's written.
@@ -327,9 +432,9 @@ type phraseTable struct {
 }
 
 // phraseFound is the state after a phrase, or after a character that isn't
-// ASCII, which the search has to see to. A state is the place its row starts
-// at in the table, so a table can have no more than this many places.
-const phraseFound = 1<<16 - 1
+// ASCII, which the search has to see to. Any other state is the place its row
+// starts at in the table.
+const phraseFound = 1<<32 - 1
 
 // The classes of characters that aren't in any phrase.
 const (
@@ -338,14 +443,14 @@ const (
 	firstClass // that of the first character of the phrases'
 )
 
-// newPhraseTable is a table for set, or nil if it would be too large.
+// newPhraseTable is a table for set.
 func newPhraseTable(set phraseSet) *phraseTable {
 	t := &phraseTable{}
 	for b := 128; b < 256; b++ {
 		t.class[b] = notASCII
 	}
 	classes := firstClass
-	fold := slices.ContainsFunc(set, func(p phrase) bool { return p.fold })
+	fold := set.anyFold()
 	written := func(b byte) byte {
 		if fold {
 			return lowerASCII(b)
@@ -369,7 +474,7 @@ func newPhraseTable(set phraseSet) *phraseTable {
 
 	// First the phrases as a tree, a row of the table for each start of one,
 	// with 0 where none goes on so, as none goes back to the root.
-	t.next = make([]uint16, classes)
+	t.next = make([]uint32, classes, max(classes, tableSize(set)))
 	ends := []bool{false}
 	for _, p := range set {
 		at := 0
@@ -377,11 +482,8 @@ func newPhraseTable(set phraseSet) *phraseTable {
 			c := int(t.class[p.s[i]])
 			if t.next[at+c] == 0 {
 				row := len(t.next)
-				if row+classes > phraseFound {
-					return nil
-				}
-				t.next[at+c] = uint16(row)
-				t.next = append(t.next, make([]uint16, classes)...)
+				t.next[at+c] = uint32(row)
+				t.next = append(t.next, make([]uint32, classes)...)
 				ends = append(ends, false)
 			}
 			at = int(t.next[at+c])
@@ -421,7 +523,7 @@ func newPhraseTable(set phraseSet) *phraseTable {
 // mayHold reports whether text holds a phrase, in any case if checked, or a
 // character that isn't ASCII.
 func (t *phraseTable) mayHold(text string) bool {
-	state := uint16(0)
+	state := uint32(0)
 	for i := 0; i < len(text); i++ {
 		state = t.next[int(state)+int(t.class[text[i]])]
 		if state == phraseFound {

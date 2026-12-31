@@ -226,16 +226,136 @@ func TestPhraseTableAtRandom(t *testing.T) {
 	}
 }
 
-// A set too large for a table is looked for a phrase at a time.
+// A set just small enough for a table has one, and one letter more leaves
+// nothing to check for: looking for each phrase by itself would take longer
+// than the search.
 func TestPhraseTableTooLarge(t *testing.T) {
-	long := strings.Repeat("abcdefghijklmnopqrstuvwxyz", 200)
-	g := New("G").Token("TOP", Lit(long))
-	p := g.phrasesOf("TOP")
-	if p == nil || p.table != nil {
-		t.Fatalf("%d letters: want phrase needs, and no table", len(long))
+	long := strings.Repeat("abcdefghijklmnopqrstuvwxyz", maxTable/26/28+1)
+	most := maxTable/(26+firstClass) - 1 // a row for each letter, and the empty one
+	g := New("G").Token("TOP", Lit(long[:most]))
+	p := g.phrasesOf("TOP", nil)
+	if p == nil {
+		t.Fatalf("%d letters: want phrase needs", most)
 	}
-	if p.rejects("x"+long) || !p.rejects(long[1:]) {
-		t.Error("a phrase too long for a table isn't looked for as it was")
+	if n := len(p.table.next); n > maxTable || n < maxTable-28 {
+		t.Errorf("the table has %d entries, where %d are the most", n, maxTable)
+	}
+	if p.rejects("x"+long) || !p.rejects(long[1:most]) {
+		t.Error("the largest table doesn't say what the text holds")
+	}
+	g = New("G").Token("TOP", Lit(long[:most+1]))
+	if p := g.phrasesOf("TOP", nil); p != nil {
+		t.Errorf("%d letters: want no phrase needs", most+1)
+	}
+	if !g.Find("x" + long).Defined() {
+		t.Error("no match where there's no table")
+	}
+	// Where a match needs one of two sets, it's the one that fits.
+	g = New("G").Token("TOP", Seq(Lit(long[:most+1]), Lit("ab")))
+	if got := phraseStrings(g.phrasesOf("TOP", nil)); !slices.Equal(got, []string{"ab"}) {
+		t.Errorf("%d phrases, want only the one that fits in a table", len(got))
+	}
+}
+
+// tableSize is what the table then has.
+func TestTableSize(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(69, 1))
+	for range 3000 {
+		set := randomPhrases(rnd, "abcABC '", 12, 1, 6)
+		if got, want := tableSize(set), len(newPhraseTable(set).next); got != want {
+			t.Fatalf("%v: tableSize is %d, and the table has %d", set, got, want)
+		}
+	}
+}
+
+// randomPhrases is up to most phrases of from short to long of the letters, some in any
+// case, some not, or all the same.
+func randomPhrases(rnd *rand.Rand, letters string, most, short, long int) phraseSet {
+	set, kind := phraseSet{}, rnd.IntN(3)
+	for range rnd.IntN(most + 1) {
+		b := make([]byte, short+rnd.IntN(long-short+1))
+		for i := range b {
+			b[i] = letters[rnd.IntN(len(letters))]
+		}
+		p := phrase{string(b), kind == 1 || kind == 2 && rnd.IntN(2) == 0}
+		if p.fold {
+			p.s = strings.ToLower(p.s)
+		}
+		set = append(set, p)
+	}
+	return set
+}
+
+// minimal keeps the phrases that hold no other, as comparing each with every
+// other finds, for few phrases and many, and gives the same whatever order
+// they're in.
+func TestMinimalAtRandom(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(69, 2))
+	dropped, many := 0, 0
+	for n := range 3000 {
+		most, short, long, letters := 12, 1, 5, "abAB"
+		if n%10 == 0 {
+			most, short, long, letters = 400, 3, 9, "abcdefgABCDEFG "
+		}
+		set := randomPhrases(rnd, letters, most, short, long)
+		want := map[phrase]bool{}
+		for _, p := range set {
+			if !slices.ContainsFunc(set, func(q phrase) bool { return q != p && implies(p, q) && !(implies(q, p) && !q.fold) }) {
+				want[p] = true
+			}
+		}
+		got := minimal(slices.Clone(set))
+		for _, p := range got {
+			if !want[p] {
+				t.Fatalf("%v: keeps %v", set, p)
+			}
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%v: keeps %v, want %v", set, got, want)
+		}
+		rnd.Shuffle(len(set), func(i, j int) { set[i], set[j] = set[j], set[i] })
+		if again := minimal(slices.Clone(set)); !slices.Equal(again, got) {
+			t.Fatalf("%v, in another order: %v, want %v", set, again, got)
+		}
+		dropped += len(set) - len(got)
+		if len(got) > 60 {
+			many++
+		}
+	}
+	if dropped < 1000 || many < 100 {
+		t.Errorf("%d phrases dropped, %d sets of many: too few to show anything", dropped, many)
+	}
+}
+
+// Rules that need the same phrases share a table, and it's kept when something
+// else changes, but not when what they need does.
+func TestPhraseTablesShared(t *testing.T) {
+	titles := NewWordList("titles", FoldCase()).Add("nurse").Add("driver")
+	towns := NewWordList("towns", FoldCase()).Add("leeds").Add("york")
+	g := MustCompile(`grammar G { token TOP { @titles }; token a { \d @titles }; token b { @towns } }`, titles, towns)
+	table := func(rule string) *phraseTable { return g.searchFor(rule).phrases.table }
+	top, b := table("TOP"), table("b")
+	if table("a") != top {
+		t.Error("two rules that need the same phrases have a table each")
+	}
+	if b == top {
+		t.Error("two rules that need different phrases share a table")
+	}
+	towns.Add("hull")
+	if table("TOP") != top || table("a") != top {
+		t.Error("a change to another list has the table made again")
+	}
+	b = table("b")
+	New("Other").Token("TOP", Lit("x"))
+	if table("TOP") != top || table("b") != b {
+		t.Error("another grammar has the tables made again")
+	}
+	if !g.Find("in Hull", Rule("b")).Defined() || g.Find("in Bath", Rule("b")).Defined() {
+		t.Error("a changed list is answered from its old table")
+	}
+	titles.Add("cook")
+	if !g.Find("a cook").Defined() || !g.Find("1cook", Rule("a")).Defined() {
+		t.Error("a changed list is answered from its old table")
 	}
 }
 
@@ -260,23 +380,23 @@ func TestPhraseTableEveryCharacter(t *testing.T) {
 	}
 }
 
-// A list of 200 words that share little has a table: without one, the search
-// is as slow as it was before there were any, and nothing else would say so.
+// A list of 1,000 words that share little has a table: without one, the search is
+// as slow as if nothing were checked for, and nothing else would say so.
 func TestPhraseTableForManyWords(t *testing.T) {
 	rnd := rand.New(rand.NewPCG(68, 1))
 	l := NewWordList("words", FoldCase())
-	for range 200 {
+	for range 1000 {
 		word := make([]byte, 5+rnd.IntN(8))
 		for i := range word {
 			word[i] = byte('a' + rnd.IntN(26))
 		}
 		l.Add(string(word))
 	}
-	p := MustCompile("grammar G { token TOP { @words } }", l).phrasesOf("TOP")
-	if p == nil || p.table == nil {
-		t.Fatal("200 words have no table")
+	p := MustCompile("grammar G { token TOP { @words } }", l).phrasesOf("TOP", nil)
+	if p == nil {
+		t.Fatal("1,000 words have no table")
 	}
-	if size := len(p.table.next); size < 30_000 {
+	if size := len(p.table.next); size < 150_000 {
 		t.Errorf("the table has %d entries: too few to show that a large one is made", size)
 	}
 }
@@ -334,12 +454,10 @@ Apply now with your CV and a short covering letter.`, "\n")
 	}
 }
 
-// A list with many phrases, each needing a word of its own, has more than
-// maxPhrases needs, and is given up on as soon as it's seen to: comparing
-// each phrase with every other first took v0.5.6's development build 5.4s
-// for 20,000 phrases, where v0.5.5's first search took 38µs (found at the
-// wash-up). Compared with every one kept, up to maxPhrases, it takes well
-// under a second, even with the race detector.
+// A list with many phrases, each needing a word of its own, needs too large a
+// table, and is given up on soon: comparing each phrase with every other first
+// took v0.5.6's development build 5.4s for 20,000 phrases, where v0.5.5's first
+// search took 38µs (found at the wash-up).
 func TestPhrasesGiveUpEarly(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a list of 50,000 phrases")
@@ -350,8 +468,8 @@ func TestPhrasesGiveUpEarly(t *testing.T) {
 	}
 	g := MustCompile("grammar G { token TOP { @titles } }", l)
 	start := time.Now()
-	if p := g.phrasesOf("TOP"); p != nil {
-		t.Errorf("phrasesOf = %v, want nil: more than %d needs", phraseStrings(p), maxPhrases)
+	if p := g.phrasesOf("TOP", nil); p != nil {
+		t.Errorf("phrasesOf has %d phrases, want nil: too many for a table", len(p.set))
 	}
 	if d := time.Since(start); d > 10*time.Second {
 		t.Errorf("phrasesOf took %v for 50,000 phrases", d)

@@ -1,6 +1,6 @@
 # 2026-0069. A quick phrase check for long lists
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: it's worth doing. D2 settled: the table's size is the only
 limit, 262,144 entries. D3 settled: the limit doesn't depend on how much memory there
@@ -12,6 +12,8 @@ is. D4 settled: rules that need the same phrases share a table. D5 settled: entr
 **Started:** 2026-12-31, on the branch
 `experiment/2026-0069-a-quick-phrase-check-for-long-lists`, from
 cb71a6ed7a176d007b426cdf55e89d6a6c652a45
+
+**Finished:** 2026-12-31
 
 ## Decisions
 
@@ -134,3 +136,52 @@ take 10 to 65 percent less time, and some take longer today than with no check.
 - 300 rules over one list of 250 words keep less than the 32 MB they do now;
 - no benchmark is slower, and jdc-lab's output is the same;
 - every search gives what it did, over the Raku cases and grammars made up at random.
+
+## What happened
+
+**Outcome:** all of it is there but one list, by a little.
+
+- **Long lists gain what was measured,** in nanoseconds a line, the best of 12, with
+  v0.13.1 run in turn. "First" is a rule's first search, in microseconds:
+
+  | List | Phrases | No check | v0.13.1 | Now | First, v0.13.1 | First, now |
+  |---|---|---|---|---|---|---|
+  | UK titles | 4 | 931 | 249 | 251 | 7.5 | 7.5 |
+  | | 40 | 2,406 | 725 | 745 | 37.0 | 38.0 |
+  | | 450 | 2,976 | 1,977 | 2,009 | 1,110 | 351 |
+  | | 700 | 3,130 | 4,022 | 2,422 | 2,217 | 629 |
+  | | 1,000 | 3,189 | 3,179 | 2,577 | 3,099 | 886 |
+  | | 24,211 | 2,844 | 2,795 | 2,851 | 10,878 | 10,336 |
+  | US titles | 800 | 3,165 | 4,281 | 2,552 | 3,020 | 758 |
+  | | 3,000 | 3,454 | 3,387 | 3,097 | 3,051 | 2,442 |
+  | | 44,779 | 3,651 | 3,640 | 3,673 | 13,752 | 24,741 |
+  | Places | 500 | 2,822 | 3,157 | 838 | 1,400 | 507 |
+  | | 1,000 | 2,901 | 2,879 | 1,001 | 1,783 | 947 |
+  | | 3,000 | 3,027 | 3,006 | 2,814 | 2,129 | 2,757 |
+  | | 5,143 | 3,114 | 3,061 | 3,096 | 2,383 | 3,354 |
+
+- **None is more than 3 percent slower than with no check.** Places at 5,143 has none
+  now, as the table would have 293,322 entries: it had gained 6 percent with one.
+- **A first search takes what it did for 4 and 40 titles,** within 3 percent, and less
+  than half for hundreds. For many thousands it takes longer, up to 11 ms once, as it
+  used to give up at 512.
+- **300 rules over 250 words keep 0.3 MB,** where they kept 24. They also make 28 MB of
+  garbage and not 120.
+- **No benchmark is slower,** over eight runs of each in turn, Participle's among them.
+  The documents' figures were from the same day, and still hold: none had moved by more
+  than 2 percent. jdc-lab's sieve takes the 1.38 ms a posting that it did, as its lists
+  are short, and its pipeline gives the same output over 29,597 postings.
+- **Every search gives what it did,** over the Raku cases, and what's needed is the same
+  as by comparing each phrase with every other, over 3,000 sets made up at random. Of 13
+  planted bugs the tests caught 12. The other chose the slower of two ways to the same
+  answer, which only the time would show. `FuzzWords` and `FuzzMatch` found nothing.
+
+**Changes from the plan:**
+
+- **A word that's already kept is seen to be at once,** as many titles share their
+  longest one. That halved what was left of the work for the longest lists.
+- **What's kept through a change is every rule's table,** and not only the first rule's
+  to be searched after it, as the first try had it.
+
+**What's left:** nothing planned. A list of more than about 3,000 titles has no check, and
+a table wouldn't help it.

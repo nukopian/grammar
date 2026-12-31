@@ -111,6 +111,22 @@ func (s *starts) merge(o *starts) {
 type startsEntry struct {
 	gen   uint64
 	rules map[string]ruleStartsOf
+
+	// before is the phrase needs that the rules had until the last change, for
+	// those that still have the same.
+	before []*phraseNeeds
+}
+
+// phraseNeeds returns the rules' phrase needs. Rules can share them, so some may
+// be there more than once: seeing to that would take longer than it saves.
+func (e *startsEntry) phraseNeeds() []*phraseNeeds {
+	var out []*phraseNeeds
+	for _, r := range e.rules {
+		if r.phrases != nil {
+			out = append(out, r.phrases)
+		}
+	}
+	return out
 }
 
 // ruleStartsOf is what a search for a rule works out from the grammar.
@@ -134,27 +150,26 @@ func (g *Grammar) startsOf(rule string) (*starts, bool) {
 func (g *Grammar) searchFor(rule string) ruleStartsOf {
 	gen := generation.Load()
 	e := g.starts.Load()
-	if e != nil && e.gen != gen {
-		e = nil
+	if e == nil {
+		e = &startsEntry{gen: gen}
+	} else if e.gen != gen {
+		e = &startsEntry{gen: gen, before: e.phraseNeeds()}
 	}
-	if e != nil {
-		if r, ok := e.rules[rule]; ok {
-			return r
-		}
+	if r, ok := e.rules[rule]; ok {
+		return r
 	}
+	had := append(e.phraseNeeds(), e.before...)
 	f := &startFinder{g: g, rules: map[string]*ruleStarts{}}
 	s := &starts{runes: map[rune]bool{}}
 	empty := f.add(&call{name: rule}, false, s)
 	s.table()
-	r := ruleStartsOf{s: s, empty: empty, needs: g.needsOf(rule), phrases: g.phrasesOf(rule),
+	r := ruleStartsOf{s: s, empty: empty, needs: g.needsOf(rule), phrases: g.phrasesOf(rule, had),
 		anchored: (&anchorFinder{g: g, rules: map[string]bool{}}).rule(rule)}
 	rules := map[string]ruleStartsOf{rule: r}
-	if e != nil {
-		for k, r := range e.rules {
-			rules[k] = r
-		}
+	for k, r := range e.rules {
+		rules[k] = r
 	}
-	g.starts.Store(&startsEntry{gen, rules})
+	g.starts.Store(&startsEntry{gen, rules, e.before})
 	return r
 }
 

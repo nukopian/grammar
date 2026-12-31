@@ -32,19 +32,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2026-0069. A quick phrase check for long lists
-
-**Serves:** speed
-
-**Priority:** M (4)
-
-**Size:** M (3)
-
-A search looks for all the phrases it needs at once, with a table, but a list of more
-than about 300 different words doesn't get one, and some such lists are slower for being
-checked at all. With larger tables, a search for one of 1,000 real job titles took 20
-percent less time, and for one of 1,000 places, 65: see
-[the record](2026-0069-a-quick-phrase-check-for-long-lists.md).
+Nothing.
 
 ## High priority
 

@@ -318,20 +318,26 @@ and a pattern list all their branches'. A text that holds a needed
 character is checked for them too, before it's read into
 runes; as only ASCII text is answered for, a phrase with a character
 that isn't ASCII adds nothing, and a literal that isn't, under `:i`,
-needs nothing, as `ſ` matches "s". A rule with more than 512 phrase
-needs, as a list of that many phrases each with a word of its own has,
-has none, as checking a text for so many wasn't worth it. All a rule's phrases are looked for at
-once, in one pass over the text, with a table (`phraseTable`): each of its
-rows stands for how much of a phrase has been read so far, and gives the row
-to go to for each kind of character, so a character costs two look-ups,
-however many phrases there are. A table is about 1 KB for 4 phrases and 11 for 40,
-and making it can have a rule's first search take half as long again. This is Aho and Corasick's method. Where some phrases are
-to be found in one case only and others in any, the table finds each in any
-case, and each is then looked for by itself (`rejectsEach`), as all were
-before, and as they are if the table would have over 65,535 entries, as one for more than about 300 different words can. It took
-8 percent off jdc-lab's sieve (roadmap 2026-0067; the
-[record](changes/2026-0067-turn-away-a-line-sooner.md) has where it's
-slower). `TestPhraseTableAtRandom` checks the table against the loop,
+needs nothing, as `ſ` matches "s". All a rule's phrases are looked for at once, in one pass over the
+text, with a table (`phraseTable`): each of its rows stands for how much of a
+phrase has been read so far, and gives the row to go to for each kind of
+character, so a character costs two look-ups, however many phrases there are.
+This is Aho and Corasick's method. A table has at most 262,144 entries, or
+1 MB (`maxTable`), which is enough for 1,000 to 3,000 job titles. A rule that
+would need a larger one has no phrase needs: by then most lines hold one of the
+phrases, and looking for each by itself takes longer than the search would.
+Rules that need the same phrases share a table, and keep it when something else
+in the program changes, as `TestPhraseTablesShared` checks. `minimal` drops the
+phrases that hold another, and looks up the pieces of a phrase to find them where
+comparing it with every other would take longer. Where some phrases are to be
+found in one case only and others in any, the table finds each in any case, and
+each is then looked for by itself (`rejectsEach`), as all were before v0.13.1.
+The table took 8 percent off jdc-lab's sieve (roadmap 2026-0067; the
+[record](changes/2026-0067-turn-away-a-line-sooner.md) has where it's slower),
+and room for longer lists took 20 percent off a search for 1,000 job titles and
+65 off one for 1,000 places (roadmap 2026-0069;
+[record](changes/2026-0069-a-quick-phrase-check-for-long-lists.md)).
+`TestPhraseTableAtRandom` checks the table against the loop,
 `TestPhraseTableForManyWords` that a long list has one, and
 `phraseTables` turns it off. Before the table, searching lines of prose for a list
 of phrases and a pattern list, most lines holding neither

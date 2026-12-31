@@ -74,7 +74,7 @@ func TestNeedsChangeNothing(t *testing.T) {
 	texts = eachOnce(texts)
 	rejected := 0
 	for n, g := range grammars {
-		needs, phrases := g.needsOf("TOP"), g.phrasesOf("TOP")
+		needs, phrases := g.needsOf("TOP"), g.phrasesOf("TOP", nil)
 		tried := texts
 		if own[n] != nil {
 			tried = someTexts(n, own[n], texts)
