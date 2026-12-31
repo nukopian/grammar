@@ -94,9 +94,11 @@ all settled. It also says what a program that uses grammar has to change, in eno
 that takes it up much later. When an interface changes, an old name is deprecated only where it's
 worth it, and the seven that this replaces are removed.
 
-**Done when:** a long run of the sweep finds no difference from Raku that isn't listed; the chosen changes are made, with every search giving the same results and no
-benchmark slower; the tests, DESIGN.md and the other documents describe the new arrangement; and
-jdc-lab is changed to match, with its output the same.
+**Done when:** a long run of the sweep finds no difference from Raku that isn't listed; the chosen
+changes are made, with every search giving the same results and no benchmark slower; no test is weaker;
+the tests, DESIGN.md and the other documents describe the new arrangement; and programs that use
+grammar work on it, with their output the same. Everything that a change affects is made good before
+the next one starts, or the change is undone.
 
 ## Medium priority
 

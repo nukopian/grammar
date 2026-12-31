@@ -7,6 +7,7 @@ interface's old name isn't deprecated automatically, but where it's worth it. D3
 proposed changes are made. D4 settled: the seven names that change 5 replaces are removed,
 unless D5's trial goes badly. D5 settled: a branch of jdc-lab tries it first.
 D6 settled: a sweep of the whole syntax against Raku comes first.
+D7 settled: nothing is left worse, and everything a change affects is made good.
 
 **Origin:** roadmap 2026-0072
 
@@ -63,6 +64,23 @@ the best time to change an interface.
      test leaves out what the rows cover, each with why.
   3. **It ends** when a long run finds nothing that isn't listed. A short run of it stays in the tests, and
      is run after each of the changes below.
+
+- [x] **D7.** What must be true when it's finished? Nothing works less well than before, and everything
+  that a change affects is made good and whole again. Iain set this on 2026-12-31. For each of the five
+  changes, before the next one starts:
+  - **Tests:** the whole suite and the sweep pass. No test is removed or loosened to make a change fit,
+    unless what it tested is gone, and then the commit says so. Bugs put in on purpose are still caught.
+  - **Results and speed:** every search gives the same matches, captures and errors as the release before,
+    but for the messages that change 3 is meant to alter. No benchmark is slower.
+  - **Documents:** the README, guide, reference, MAINTAINING, CLAUDE.md, the comments and the examples name
+    files, functions and behaviour as they now are. Every link works. Finished change records are left
+    as they were, as they say what was true then.
+  - **Design:** DESIGN.md is reread as well as rewritten from the code, and each of its decisions still
+    holds, or is changed with Iain.
+  - **Programs that use grammar:** each is moved to the new code, builds, passes its own tests and gives the
+    same output, before the release. What it has to change is written down, for it and in this record.
+
+  A change that can't meet all of these is undone, and the record says why.
 
 ### 1. Split the two largest files by what they do
 
