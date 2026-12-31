@@ -1,5 +1,5 @@
 ---
-last-id: 2026-0072
+last-id: 2026-0074
 ---
 
 # Roadmap
@@ -122,5 +122,30 @@ Go program already has. A grammar that doesn't use it wouldn't change.
 
 Its [record](2026-0065-a-regex-from-gos-own-library.md) has what's been decided. One
 question is open, D1: whether to build it before a program needs it.
+
+### 2026-0073. A command that documents a grammar
+
+**Added:** 2026-12-31
+
+**Size:** L (5)
+
+A command, `grammar`, for someone who has written a grammar and wants to explain it to others.
+These are its parts, the most useful first:
+
+- **Keeping a document in step with the code.** A marker in a Markdown file names a grammar, and the
+  command puts its railroad diagrams or its EBNF below. An option only checks, and fails if the
+  document is out of date, for CI to run. grammar's own guide is kept in step in much this way.
+- **A page for a whole grammar,** as HTML or Markdown: each rule's diagram, its source, the comment
+  that describes it and links to the rules it calls. Raku has a form of comment for describing a
+  rule, `#|`, which this could follow.
+- **Examples that are checked.** Sample texts for a rule, with what each one matched, which fail
+  when one stops matching.
+- **Quick looks at a terminal:** a grammar in a file drawn, printed as EBNF, checked or traced, and a
+  first grammar written from EBNF.
+
+The hard part is reaching the grammar. Most are strings in a Go program, with word lists and
+assertions that exist only in Go, so a command that reads grammar files would miss them. It could
+build a small program that imports the package and asks the grammar to draw itself, which is simple
+for an exported one and harder for others. Nothing has been tried yet, and that's what to try first.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions
