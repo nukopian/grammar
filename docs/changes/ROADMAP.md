@@ -1,5 +1,5 @@
 ---
-last-id: 2026-0068
+last-id: 2026-0069
 ---
 
 # Roadmap
@@ -110,5 +110,20 @@ Go program already has. A grammar that doesn't use it wouldn't change.
 
 Its [record](2026-0065-a-regex-from-gos-own-library.md) has what's been decided. One
 question is open, D1: whether to build it before a program needs it.
+
+### 2026-0069. A quick phrase check for long lists
+
+**Added:** 2026-12-31
+
+**Size:** S (2)
+
+Since 2026-0067 a search looks for all the phrases it needs at once, with a table, but
+a long list doesn't get one. The table stops at 65,535 entries, which about 300
+different words can reach, and past it a search takes about ten times as long: 1.6 µs a
+line for 162 ns. Past 512 phrases there's no check at all. The two limits go together.
+A larger table takes more memory, and each rule keeps its own, so 300 rules that share
+a list of 250 words keep 32 MB already. Working out which phrases are needed also
+compares each with every other. So measure first, with a list from a real program: [the
+wash-up's record](2026-0068-wash-up-since-v0.13.0.md) has the figures so far.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions
