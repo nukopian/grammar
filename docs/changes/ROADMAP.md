@@ -49,8 +49,7 @@ Nothing.
 grammar's code has grown in layers, one feature at a time, and nobody has yet stood back and
 asked whether it's still arranged well. This looks at the layers, and shortlists a few changes
 that would make them more coherent: code to move, code to rework, and interfaces to improve.
-Now is the time to change an interface, as only two programs use grammar, and both can be
-changed to match.
+Now is the time to change an interface, as few programs use grammar.
 
 It starts once v0.15.0 is released, and nothing else is worked on beside it.
 
@@ -64,7 +63,7 @@ worth it, and the seven that this replaces are removed.
 
 **Done when:** the chosen changes are made, with every search giving the same results and no
 benchmark slower; the tests, DESIGN.md and the other documents describe the new arrangement; and
-both programs that use grammar are changed to match, with their output the same.
+jdc-lab is changed to match, with its output the same.
 
 ## Medium priority
 

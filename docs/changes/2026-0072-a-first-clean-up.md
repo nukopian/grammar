@@ -5,7 +5,7 @@
 **Decisions:** D1 settled: Claude proposes three to five changes, and Iain chooses. D2 settled: an
 interface's old name isn't deprecated automatically, but where it's worth it. D3 settled: all five
 proposed changes are made. D4 settled: the seven names that change 5 replaces are removed,
-unless D5's trial goes badly. D5 settled: a branch in each program that uses grammar tries it first.
+unless D5's trial goes badly. D5 settled: a branch of jdc-lab tries it first.
 
 **Origin:** roadmap 2026-0072
 
@@ -16,7 +16,7 @@ parts are and which of them use which. Nobody has yet stood back and asked wheth
 arranged well.
 
 This is the first of several clean-ups, each kept to a few changes. They go on until one finds
-nothing worth doing. Only two programs use grammar today, and both can be changed to match, so it's
+nothing worth doing. Few programs use grammar today, so it's
 the best time to change an interface.
 
 ## Decisions
@@ -34,26 +34,19 @@ the best time to change an interface.
   join code that users never see. The sizes are the roadmap's.
 
 - [x] **D4.** Change 5 leaves seven names with nothing of their own to do, such as `AssertionNative`.
-  Are they deprecated or removed? Removed, on 2026-12-31, as recommended. The two programs that use
-  grammar call one of them, twice, and the compiler points to each call. Iain asked that this record,
-  and not only the CHANGELOG, says in detail what changed and what a program has to do about it. One
-  of the two programs isn't being changed this week, so it may take this up long after it was made,
-  and across several releases. "Taking it up", below, is for whoever does that.
-- [x] **D5.** How do the programs that use grammar take this up safely, when one of them may not be
-  touched for some time? Each gets a branch that tries it, and a task in its `TODO.md`, on 2026-12-31,
-  as recommended. A program stays on the version in its `go.mod` until someone changes it, so nothing
-  breaks while it waits. The steps are:
-  1. **Once v0.15.0 is released,** each program gets a branch that changes only the version of grammar.
-     Its tests are run, and its whole output compared where it can be. That separates what v0.15.0
-     changes from what this does.
-  2. **Before this is released,** each branch is moved to the new code by following "Taking it up" and
-     nothing else. If a program needs more than its calls renamed, work stops, and the names are
-     deprecated instead of removed.
-  3. **Each program's `TODO.md` has a task** that names its branch, what changed, what was checked and
-     what's left. Iain decides when a branch is merged.
-
-  jdc-lab calls `AssertionNative` twice. The other program calls only `Assertion`, which stays, so this
-  should need no change there.
+  Are they deprecated or removed? Removed, on 2026-12-31, as recommended. jdc-lab calls one of them,
+  twice, and the compiler points to each call. Iain asked that this record, and not only the CHANGELOG,
+  says in detail what changed and what a program has to do about it, as a program may take this up long
+  after it was made, and across several releases. "Taking it up", below, is for whoever does that.
+- [x] **D5.** How is it tried on a real program before it's released? On a branch of jdc-lab, on
+  2026-12-31, as recommended:
+  1. **Once v0.15.0 is released,** the branch changes only the version of grammar. The tests are run and
+     the whole output compared, which separates what v0.15.0 changes from what this does.
+  2. **Before this is released,** the branch is moved to the new code by following "Taking it up" and
+     nothing else. If more is needed than the calls renamed, work stops, and the names are deprecated
+     instead of removed.
+  3. **jdc-lab's `TODO.md` has a task** that names the branch, what changed, what was checked and what's
+     left.
 
 ### 1. Split the two largest files by what they do
 
@@ -140,14 +133,14 @@ which kind of function it's been given, as `To` already does with a match. So `A
 
 **What it breaks:** a program that calls one of the other seven, such as `AssertionNative`, won't
 compile until it's changed; see Taking it up. A program that keeps `Assertion` itself in a variable, without calling
-it, would have to say which kind it wants. Of the two programs that use grammar, jdc-lab calls
-`AssertionNative` twice, and would call `Assertion`. The other needs no change.
+it, would have to say which kind it wants. jdc-lab calls
+`AssertionNative` twice, and would call `Assertion`.
 
 ## Taking it up
 
 What a program that uses grammar has to change, for someone who has only this page. It's a draft until
-the changes are made. It's then checked by changing both programs in a scratch copy, following only
-what's here, and comparing their whole output with the release before.
+the changes are made. It's then checked by changing jdc-lab, following only what's here, and
+comparing its whole output with the release before.
 
 **Changes 1, 2 and 4** need nothing. They move code, or add a test, and no name or behaviour that a
 program can see is different.

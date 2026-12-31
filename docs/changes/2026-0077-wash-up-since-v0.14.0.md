@@ -94,8 +94,7 @@ says when a grammar is affected, so each has to be looked for. `$<x>` stands for
 - **In the other four, a text can match that didn't, stop matching, or be divided differently.** They only
   matter where one part of the pattern could match in more than one way.
 - **To check it:** run the program on both versions, on the same texts, and compare its whole output.
-- **The two programs that use grammar** have none of these. Their tests pass on this release, and the one
-  whose output can be compared gives the same.
+- **jdc-lab** has none of these. Its tests pass on this release, and its whole output is the same.
 
 ## Left
 
