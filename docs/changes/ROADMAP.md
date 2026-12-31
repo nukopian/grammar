@@ -71,10 +71,10 @@ It would draw text first, for a terminal or a comment, and then SVG, a picture f
 page, from the same layout. The hard part is wrapping a rule that's too long for one line.
 It's next after 2026-0071.
 
-Its [record](2026-0056-railroad-diagrams.md) has the questions. D1 to D4 are
-settled: `DiagramText` and `DiagramSVG` draw the rules that `EBNF` prints, with a box of its
-own kind for each part that EBNF can't say, and text is 80 characters wide unless an option
-says otherwise. D5 and D6 are open.
+Its [record](2026-0056-railroad-diagrams.md) has the questions. All its
+questions are settled: `DiagramText` and `DiagramSVG` draw the rules that `EBNF` prints, with a box of its
+own kind for each part that EBNF can't say. Both are 80 characters wide unless an option says
+otherwise, and text is done first.
 
 **Done when:** every rule of the guide's pay grammar and of the Raku test cases can be drawn
 both ways, a long rule wraps, and the guide has a recipe with a diagram that a test checks.

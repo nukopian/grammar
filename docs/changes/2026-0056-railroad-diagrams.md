@@ -5,7 +5,8 @@
 **Decisions:** D1 settled: two methods, `DiagramText` and `DiagramSVG`. D2 settled: the
 rules that `EBNF` prints. D3 settled: a box of its own kind for the
 parts that EBNF can't say. D4 settled: text is 80 characters wide, with an option to change
-it. D5 open: whether text and SVG are done together. D6 open: how wide an SVG can be.
+it. D5 settled: text and SVG are done together, text first. D6 settled: SVG has the same
+width and option as text.
 
 **Origin:** roadmap 2026-0056
 
@@ -32,11 +33,11 @@ grammar would draw them itself, with no other software to install.
   2026-12-31, as recommended, so that nothing is left out quietly.
 - [x] **D4.** How wide can a text diagram be? 80 characters, with an option to change it, on
   2026-12-31, as recommended. A longer rule carries on along a second track below the first.
-- [ ] **D5.** Are text and SVG done together? Recommended: yes, as one item, text first. If the
-  SVG turns out to be a lot of work, it becomes an item of its own.
-- [ ] **D6.** How wide can an SVG diagram be? Iain asked this when settling D4. Recommended: the
-  same option, counted in characters, and the same 80 to start with. Both kinds then wrap a
-  rule in the same place. 80 characters is about 700 pixels, which fits the text column of
-  most web pages, and the picture shrinks to fit a narrower one. The other way is a width in
-  pixels for SVG alone, which would need a second option, and could wrap a rule differently
+- [x] **D5.** Are text and SVG done together? Yes, as one item, text first, on 2026-12-31, as
+  recommended. If the SVG turns out to be a lot of work, it becomes an item of its own.
+- [x] **D6.** How wide can an SVG diagram be? As wide as text: the same option, counted in
+  characters, and the same 80 to start with, on 2026-12-31, as recommended. Iain asked this
+  when settling D4. Both kinds then wrap a rule in the same place. 80 characters is about 700 pixels, which fits the text column of
+  most web pages, and the picture shrinks to fit a narrower one. The other way was a width in
+  pixels for SVG alone, which would have needed a second option, and could have wrapped a rule differently
   from its text.
