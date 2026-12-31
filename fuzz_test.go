@@ -133,6 +133,10 @@ var fuzzMatchSeeds = [][2]string{
 	{`$<x> = [ a ] $<x>`, "aa"},
 	{`(\w) $0+`, "aaa"},
 	{`[ a | ab ]: b`, "abb"},
+	{`[ :!r <a>+ ] <a>`, "xxx"},
+	{`$<x>=[ :!r [ab|a] c? ] b?`, "abb"},
+	{`[ :!r (\w)+ & <c>? \w* ]+ % ',' b`, "ab,abb"},
+	{`[ a+? & \w+? ] <b>`, "aay"},
 	{`<:L>+ <:!L>? <:Lu + [_]>*`, "Zoë1A_"},
 	{`<p>+ % ','`, "x,xyab,x"},
 	{`:i <@pats>+ % ' '`, "XX z z abY"},
@@ -185,9 +189,13 @@ func FuzzMatch(f *testing.F) {
 		f.Add(seed[0], seed[1])
 	}
 	f.Fuzz(func(t *testing.T, body, text string) {
-		// Short texts, and no unrestricted backtracking, which can take
-		// exponential time by design.
-		if len(body) > 200 || utf8.RuneCountInString(text) > 40 || strings.Contains(body, "regex") || strings.Contains(body, ":!r") {
+		// Short texts, and no regex rules, as unrestricted backtracking can
+		// take exponential time by design. :!r allows it too, so with one the
+		// texts are shorter still.
+		if len(body) > 200 || utf8.RuneCountInString(text) > 40 || strings.Contains(body, "regex") {
+			t.Skip()
+		}
+		if strings.Contains(body, ":!") && (len(body) > 60 || utf8.RuneCountInString(text) > 10) {
 			t.Skip()
 		}
 		g, err := fuzzGrammar(body)

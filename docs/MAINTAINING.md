@@ -205,7 +205,8 @@ what it depends on, see [Design](DESIGN.md#the-parts):
   `k` for each way it can match, and returning false means "try another
   way", which is all backtracking is. `step` is where a token's ratchet
   happens: it commits to a node's first match, except where `extendable`
-  says a frugal quantifier inside may still need to take more.
+  says that something inside may match another way: a frugal quantifier,
+  which can take more, or what's under `:!r`, which can give something back.
 - **[grammar.go](../grammar.go)** has grammars, roles, rule lookup (by name,
   when called, so overriding works), the capture scopes worked out from
   each rule (`newScope`: which captures are arrays), turning matches into

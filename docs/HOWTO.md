@@ -2059,7 +2059,8 @@ takes the whole of "Engineering", and there's no "ing" left for
 can match, as regexes do in Perl, Python and most languages. Giving back costs time, and most rules
 don't need it, which is why the tour used tokens. Inside a regex, `:r`
 stops it giving back from there on, and `\w+:` stops it for that part
-alone.
+alone. Inside a token, `:!r` does the opposite, up to the end of its brackets:
+`[ :!r \w+ ] 'ing'` finds "Engineering" and "testing" too.
 
 <!-- recipe: ExampleGrammar_FindAll_backtracking -->
 ```go

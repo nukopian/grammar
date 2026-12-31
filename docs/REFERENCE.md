@@ -462,6 +462,14 @@ regexes](HOWTO.md#giving-back-tokens-and-regexes) uses `:r`.
 | `:r`, `:!r` | `Ratchet(x, true)`, `Ratchet(x, false)` | nothing is given back, as in a token, or things are, as in a regex |
 | `:s`, `:!s` | `Silent("ws")` where the spaces go | spaces match spaces in the text, as in a `rule`, or don't |
 
+`:!r` in brackets lets one part of a `token` give something back, without making
+the whole of it a `regex`: `[ :!r a+ ] a` matches "aa", as what comes after the
+brackets can send the token back into them. A token still keeps the first match
+of a choice, a repeat, a `( … )` or a call to a `token`, whatever is in it. So these don't
+match: `[ :!r ab | a ] b` on "ab", as the brackets are a choice, and
+`[ :!r a+ ]? a` and `( :!r a+ ) a` on "aa". Put the choice in brackets of its own,
+as in `[ :!r [ ab | a ] ] b`, and it's under the `:!r`, so it can give way.
+
 #### Brackets, lists, regexes and code
 
 These bring in what a pattern can't easily say for itself. The guide has
@@ -2271,7 +2279,7 @@ matching](HOWTO.md#every-way-of-matching) uses it.
 
 - Two ways of matching the same text are two matches, as in Raku, and
   their captures may differ.
-- A `token` never gives anything back, so it matches in one way from each
+- A `token` never gives anything back, unless `:!r` lets it, so it matches in one way from each
   place, and `Exhaustive` finds what `Overlap` does. Give the parts that
   can vary a `regex`.
 - A `Re` gives one match from each place, as its engine gives no more.
@@ -3116,7 +3124,7 @@ failed, which are kept in `testdata/fuzz`. To look for new ones:
 go test -run '^$' -fuzz '^FuzzMatch$' -fuzztime 2m
 ```
 
-`FuzzMatch` keeps texts short and leaves out `regex` rules and `:!r`,
+`FuzzMatch` keeps texts short, and shorter still with `:!r`, and leaves out `regex` rules,
 whose backtracking can take exponential time by design (see [Runaway
 matches](#runaway-matches)). A failure it finds is written to `testdata/fuzz`;
 commit it, so it's checked from then on.
@@ -3150,7 +3158,6 @@ it), or *by design* (it's deliberate; change it only for a good reason).
 | **Code blocks**: `{ make … }` | Making values in the grammar itself. | Actions do this. Not worth adding unless grammars are written by people who won't write Go. | by design | — |
 | **More kinds of parameter and variable**: named (`:$cur`), typed (`Int $n`) and arrays (`@words`), a count from one, `\d ** {$n}`, and assigning in a block, `{ $*CUR = ~$0 }` | Grammars brought from Raku that use them. For the last, a `:my` after the capture usually does. | Each is small beside what's there. Strings, numbers and defaults cover most of what a grammar passes, and a word list covers an array. | yes | 2 |
 | **Interpolated patterns**: `<$regex>`, `<{ … }>` | Patterns chosen at run time. A variable, `$name`, matches as text. | Word lists cover literal phrases, pattern lists (`<@name>`) patterns from data, and `Re` regex strings. | partly | 2 |
-| **Going back into brackets that hold `:!r`,** in a token: `token { [ :!r a+ ] a }` matches "aa" in Raku, and not in grammar | Letting one part of a token give something back. Until then, put `:!r` outside the brackets, as in `:!r a+ a`, or make the rule a `regex`. | It's planned: roadmap 2026-0075 has the cause, and what's been tried. | yes | 2 |
 | **Backtracking control beyond `:`**: `::`, `:::`, `<commit>`, `<cut>` | Taming slow, heavily backtracking `regex` rules. `:` after an atom (`[ a \| ab ]:`, `<w>:`) is supported, as Rakudo supports it. | Rakudo doesn't implement these either (2025.11: `::` and `:::` are "not yet implemented", and `<commit>` and `<cut>` are taken as calls to rules of those names), so there's nothing to check them against, and a grammar using them wouldn't run in Raku; `Compile` rejects `::` and `:::`. They need the matcher to unwind to a marked point, which continuation-passing makes awkward. `:`, tokens and `StepLimit` usually do the job. | partly | 3 |
 
 ### Engineering

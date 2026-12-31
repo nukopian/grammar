@@ -2,6 +2,8 @@ package grammar
 
 import (
 	"encoding/json"
+	"fmt"
+	"math/rand"
 	"os/exec"
 	"slices"
 	"strings"
@@ -180,6 +182,33 @@ var rakuCases = []rakuCase{
 	// Backtracking through alternations, and switching ratchet off.
 	{Src: `grammar RxAlt1 { regex TOP { [ a | ab ] c } }`, Inputs: []string{"abc", "ac"}},
 	{Src: `grammar RxAlt2 { regex TOP { [ ab | a ] bc } }`, Inputs: []string{"abc", "abbc"}},
+	// What's under :!r in a token can give something back to what comes after its
+	// brackets, but not through a choice, a repeat, a capture or a call, which a
+	// token commits to (roadmap 2026-0075).
+	{Src: `grammar GiveBack { token TOP { [ :!r a+ ] a } }`, Inputs: []string{"a", "aa", "aaa", "aab"}},
+	{Src: `grammar GiveBackNamed { token TOP { $<x>=[ :!r a+ ] a } }`, Inputs: []string{"aa", "aaa"}},
+	{Src: `grammar GiveBackSeq { token TOP { [ :!r [ab|a] c? ] b } }`, Inputs: []string{"ab", "acb", "abb"}},
+	{Src: `grammar GiveBackAlt { token TOP { [ :!r [ab|a] ] b } }`, Inputs: []string{"ab", "abb"}},
+	{Src: `grammar GiveBackFirst { token TOP { [ :!r [ab||a] ] b } }`, Inputs: []string{"ab", "abb"}},
+	{Src: `grammar GiveBackConj { token TOP { [ :!r a & [ab|a] ] .* } }`, Inputs: []string{"ab", "a", "b"}},
+	{Src: `grammar GiveBackConj2 { token TOP { [ :!r [a|c]? & [ab|a?] ] .* } }`, Inputs: []string{"ab", "cb", ""}},
+	{Src: `grammar GiveBackAnd { token TOP { [ :!r a+ && \w+ ] a } }`, Inputs: []string{"aa", "aaa"}},
+	{Src: `grammar GiveBackLate { token TOP { [ x :!r a+ ] a } }`, Inputs: []string{"xaa", "xa"}},
+	{Src: `grammar GiveBackCase { token TOP { [ :i :!r a+ ] a } }`, Inputs: []string{"AAa", "AAA"}},
+	{Src: `grammar GiveBackDeep { token TOP { [ [ :!r a+ ] b? ] a } }`, Inputs: []string{"aa", "aba"}},
+	{Src: `grammar GiveBackGoal { token TOP { '' ~ a [ :!r a+ ] } }`, Inputs: []string{"aa", "a"}},
+	{Src: `grammar GiveBackCaps { token TOP { [ :!r (a)+ (b)? ] a b } }`, Inputs: []string{"aab", "aaab"}},
+	{Src: `grammar GiveBackCall { token TOP { [ :!r <r> ] a } ; regex r { a+ } }`, Inputs: []string{"aa"}},
+	{Src: `grammar GiveBackMy { token TOP { [ :!r :my $x = 'a'; a+ ] $x } }`, Inputs: []string{"aa", "ab"}},
+	{Src: `grammar GiveBackFew { token TOP { [ a+? & \w+? ] b } }`, Inputs: []string{"aab", "ab"}},
+	{Src: `grammar KeepAlt { token TOP { [ :!r ab | a ] b } }`, Inputs: []string{"ab", "abb"}},
+	{Src: `grammar KeepFirst { token TOP { [ :!r ab || a ] b } }`, Inputs: []string{"ab", "abb"}},
+	{Src: `grammar KeepParens { token TOP { ( :!r a+ ) a } }`, Inputs: []string{"aa"}},
+	{Src: `grammar KeepRepeat { token TOP { [ :!r a+ ]? a } }`, Inputs: []string{"aa", "a"}},
+	{Src: `grammar KeepSep { token TOP { [ :!r a+ ]+ % b a } }`, Inputs: []string{"aabaa"}},
+	{Src: `grammar KeepCall { token TOP { [ :!r <t> ] a } ; token t { a+ } }`, Inputs: []string{"aa"}},
+	{Src: `grammar KeepRatchet { token TOP { :!r [ :r a+ ] a } }`, Inputs: []string{"aa"}},
+	{Src: `grammar KeepConj { token TOP { [ a & [ab|a] ] .* } }`, Inputs: []string{"ab"}},
 	{Src: `grammar NoRatchet { token TOP { [:!r \d* 5 ] } }`, Inputs: []string{"12345"}},
 	// Zero-width calls, and \N.
 	{Src: `grammar ZeroWidth { token TOP { <?digit> \w+ <!alpha> } }`, Sub: true, Inputs: []string{"1a2", "a12"}},
@@ -744,10 +773,16 @@ var units = map[string][]string{"units": {"year", "yr", "years", "wk", "a.b"}}
 // The grammars match as Raku's do: the same text, the same captures, the
 // same shape. It needs raku, and is skipped without it.
 func TestMatchesRaku(t *testing.T) {
+	compareWithRaku(t, rakuCases)
+}
+
+// compareWithRaku checks that each case's grammar matches as it does in Raku.
+func compareWithRaku(t *testing.T, cases []rakuCase) {
+	t.Helper()
 	if _, err := exec.LookPath("raku"); err != nil {
 		t.Skip("raku isn't installed")
 	}
-	in, _ := json.Marshal(rakuCases)
+	in, _ := json.Marshal(cases)
 	const script = `
 use MONKEY-SEE-NO-EVAL;
 sub conv($m) {
@@ -790,7 +825,7 @@ print Rakudo::Internals::JSON.to-json(@out, :!pretty);
 	if err != nil {
 		t.Fatalf("raku's output: %v", err)
 	}
-	for i, c := range rakuCases {
+	for i, c := range cases {
 		g, err := Compile(c.Src, c.uses()...)
 		if err != nil {
 			t.Errorf("case %d: %v", i, err)
@@ -804,10 +839,66 @@ print Rakudo::Internals::JSON.to-json(@out, :!pretty);
 			if d := got.Diff(w); d != "" {
 				gj, _ := got.MarshalJSON()
 				wj, _ := w.MarshalJSON()
-				t.Errorf("%s on %q: %s\n got: %s\nwant: %s", g.Name(), input, d, gj, wj)
+				t.Errorf("%s on %q: %s\n got: %s\nwant: %s", c.Src, input, d, gj, wj)
 			}
 		}
 	}
+}
+
+// What a token gives back, and what it commits to, is as in Raku for random
+// grammars with :!r in brackets. The brackets that repeat always take some
+// text, as Rakudo can go on for ever with a repeat of nothing.
+func TestRandomRatchetMatchesRaku(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	piece := func() string { return []string{"a", "b", "ab", `\w`, "a+", "a*", "b?", "<t>", "<r>"}[r.Intn(9)] }
+	named := false
+	var body func(depth int) string
+	body = func(depth int) string {
+		if depth == 0 {
+			return piece()
+		}
+		a, b := body(depth-1), body(r.Intn(depth))
+		many := []string{"+", "*", "?", "+?", "*?", "??", " ** 1..2"}[r.Intn(7)]
+		switch r.Intn(14) {
+		case 0, 1:
+			return a + " " + b
+		case 2, 3, 4:
+			return "[ :!r " + a + " ]"
+		case 5:
+			return "[ :!r a " + a + " ]" + many
+		case 6:
+			return "[ b " + a + " ]" + many
+		case 7:
+			return "[ " + a + " | " + b + " ]"
+		case 8:
+			return "[ " + a + " || " + b + " ]"
+		case 9:
+			return "[ " + a + " & " + b + " ]"
+		case 10:
+			return "[ " + a + " :!r " + b + " ]"
+		case 11:
+			return "[ a " + a + " ]+ % [ " + b + " ]"
+		case 12:
+			return "[ :r " + a + " ]"
+		}
+		if named {
+			return "(" + a + ")"
+		}
+		named = true
+		return "$<x>=[ a? " + a + " ]"
+	}
+	var cases []rakuCase
+	for len(cases) < 300 {
+		named = false
+		top := body(1+r.Intn(3)) + " " + piece()
+		if strings.Contains(top, ":!r") {
+			cases = append(cases, rakuCase{
+				Src:    fmt.Sprintf("grammar Ratchet%d { token TOP { %s } ; token t { a+ } ; regex r { a+ } }", len(cases), top),
+				Inputs: []string{"a", "aa", "ab", "ba", "aaa", "aab", "aba", "abb", "aaab", "aabb", "abab"},
+			})
+		}
+	}
+	compareWithRaku(t, cases)
 }
 
 // caseUses turns a case's lists into exact word lists, as Raku's arrays

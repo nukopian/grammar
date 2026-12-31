@@ -25,7 +25,23 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-Nothing yet.
+- **`:!r` in brackets lets a token give something back,** as in Raku. A token keeps the first
+  way that each of its parts matches, and `:!r` turns that off up to the end of its brackets.
+  In `token TOP { [ :!r a+ ] a }`, what comes after the brackets can now send the token back
+  into them, so it matches "aa". In v0.14.0 and before, it didn't match, and nothing said why.
+  `&` now lets a repeat that takes as little as it can, such as `a+?`, take more, so
+  `[ a+? & \w+? ] b` matches "aab". Grammars that use neither take the same steps as before
+  (roadmap 2026-0075; [record](docs/changes/2026-0075-a-token-goes-back-into-brackets.md)).
+
+### Upgrading
+
+- **Behaves differently:** a `token` or a `rule` with `:!r` inside brackets can match a text that
+  it didn't, or divide a text among its captures in another way. Look for `:!r` after a `[` in your
+  grammars, and `Ratchet(` with `false` in your Go. To keep what they did, move what's in the
+  brackets to a token of its own, as `token some { :!r a+ }`, and call it with `<.some>`, as a
+  token never goes back into a call to another.
+- **Behaves differently:** the same goes for a `token` or a `rule` that has a `+?`, `*?` or `??` on
+  one side of `&`. To keep what it did, move that side to a token of its own.
 
 ## v0.14.0 (2026-12-31)
 

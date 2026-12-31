@@ -629,22 +629,26 @@ func firstAt(n Node, st *state, pos int, c *capList, e env) (int, *capList, bool
 	return once(n, st, pos, c, e)
 }
 
-// extendable reports whether n holds a frugal quantifier that can still
-// take more under ratchet. As in Raku, one can through [ ... ], $<name>=[
-// ... ] and :i, but not through a capture ( ... ), a call, an alternation or
-// another quantifier, all of which commit.
+// extendable reports whether n holds something that can be matched another way
+// under ratchet: a frugal quantifier, which can take more, or anything under :!r,
+// which can give something back. As in Raku, a token commits to an alternation, a
+// quantifier, a capture ( ... ) and a call, and never to brackets as such, so what
+// follows can go back through [ ... ], $<name>=[ ... ], &, ~ and an adverb to
+// something in them that isn't one of those.
 func extendable(n Node) bool {
 	switch n := n.(type) {
 	case *Quant:
 		return n.frugal
 	case seq:
 		return slices.ContainsFunc(n, extendable)
+	case conj:
+		return slices.ContainsFunc(n, extendable)
 	case *goal:
 		return extendable(n.seq())
 	case *named:
 		return extendable(n.inner)
 	case *mode:
-		return extendable(n.inner)
+		return n.ratchet != nil && !*n.ratchet || extendable(n.inner)
 	}
 	return false
 }
@@ -2780,7 +2784,8 @@ type mode struct {
 // IgnoreCase is :i over n.
 func IgnoreCase(n Node) Node { t := true; return &mode{inner: n, ci: &t} }
 
-// Ratchet is :r over n, or :!r when on is false.
+// Ratchet is :r over n, or :!r when on is false. Under :!r, what's in n can give
+// something back to what follows it, in a token too.
 func Ratchet(n Node, on bool) Node { return &mode{inner: n, ratchet: &on} }
 
 func (n *mode) match(st *state, pos int, c *capList, e env, k cont) bool {
