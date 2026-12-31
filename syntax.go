@@ -752,9 +752,7 @@ func namesEach(atom Node) bool {
 	switch atom := atom.(type) {
 	case *group:
 		return atom.name == ""
-	case *call:
-		return atom.alias == ""
-	case words, patterns, backref, *textOf:
+	case *call, words, patterns, backref, *textOf:
 		return true
 	}
 	return false
@@ -1246,7 +1244,7 @@ func (p *parser) assertion() Node {
 	c := &call{name: name, capture: !silent}
 	if !silent && p.eat("=") {
 		p.ws()
-		c.alias, c.capture = name, !p.eat(".")
+		c.aliases, c.capture = []string{name}, !p.eat(".")
 		c.name = p.ident()
 	}
 	c.id = ruleID(c.name)

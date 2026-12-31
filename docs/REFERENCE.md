@@ -598,10 +598,14 @@ them.
 | `<alias=.name>` | `AliasOnly("alias", "name")` | `alias` only |
 | `( … )` | `Capture(x)` | `0`, `1` and on, in order, each with the captures inside it |
 | `$<k>=[ … ]`, `$<k>=\d+` | `Named("k", x)` | `k`, the text only |
+| `$<k>=<alias=name>` | `Named("k", Alias("alias", "name"))` | `k`, `alias` and `name`, each with the captures inside it |
 | `$<k>=( … )` | `Named("k", Capture(x))` | `k`, with the captures inside it |
 | `$<k>=<name>` | `Named("k", Call("name"))` | both `k` and `name`, each with the captures inside it |
 | `$<k>=[ ( … ) ]` | `Named("k", Seq(Capture(x), Seq()))` | both `k`, the text only, and `0` |
 | `$<k>=[ <name> ]` | `Named("k", Seq(Call("name"), Seq()))` | both `k`, the text only, and `name`, with the captures inside it |
+
+A call that's given the same name twice, as in `<name=name>` or
+`$<name>=<name>`, captures it once, as in Raku.
 
 A capture can be matched again: `$<k>`, or `Backref("k")`, matches the
 text `k` last matched, exactly, and `$0`, or `Backref("0")`, that of the
@@ -624,7 +628,7 @@ brackets:
 |---|---|
 | `$<k>=[ … ]?`, `$<k>=\d+` | One `k`, always there, as the quantifier is inside the capture. When the group didn't match, `k` is an empty match. |
 | `[ $<k>=[ … ] ]?` | `k` only when it matched. |
-| `$<k>=( … )*`, `$<k>=<name>+`, `$<k>=@list ** 2`, `$<k>=$<q>+` | A list of `k`, one for each match, as the quantifier repeats the capture. In Go, that's `Star(Named("k", Capture(x)))` and the like. |
+| `$<k>=( … )*`, `$<k>=<name>+`, `$<k>=<alias=name>+`, `$<k>=@list ** 2`, `$<k>=$<q>+` | A list of `k`, one for each match, as the quantifier repeats the capture. In Go, that's `Star(Named("k", Capture(x)))` and the like. |
 | `$<k>=( … )?`, `$<k>=<name>?` | One `k`, or none. |
 
 The guide's [A capture that's always

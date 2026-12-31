@@ -334,7 +334,7 @@ func (p *prefixer) classPart(part classPart, crlf, ci bool, from, to int) int {
 // call adds a call to a rule. As in Raku, <ws> ends the prefix, and
 // <alpha> and <ident> are Raku's own, whatever the grammar's are.
 func (p *prefixer) call(n *call, from, to int) int {
-	plain := n.alias == ""
+	plain := len(n.aliases) == 0
 	switch {
 	case plain && n.name == "ws":
 		return p.fate(from)

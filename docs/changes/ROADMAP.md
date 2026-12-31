@@ -36,31 +36,6 @@ Nothing.
 
 ## High priority
 
-### 2026-0078. A second name on a call has the call's captures
-
-**Added:** 2026-12-31
-
-**Serves:** Raku
-
-**Priority:** H (1)
-
-**Size:** XS (1)
-
-`<q=p>` calls the rule `p` and names what it matched `q` as well. `$<z>=<q=p>` gives it a third name.
-In Raku, `z` then has p's captures and its made value, as `q` and `p` do. In grammar, up to v0.15.0 at
-least, `z` is the text only. The wash-up [2026-0077](2026-0077-wash-up-since-v0.14.0.md) found it. Iain
-decided on 2026-12-31 that grammar does as Raku does here, unless there's a good reason that it can't,
-which would be documented. It comes before 2026-0072, which moves the code it's in, and has a release of
-its own.
-
-`Named`, in `node.go`, gives a name to a call that has none, and the call then keeps its captures under
-both. For a call that has one already, it keeps only the text. The fix can change what a program gets
-without an error, as a string filled from `z` would have the made value in place of the text, so
-Upgrading needs a line for it.
-
-**Done when:** `$<z>=<q=p>`, `$<z>=<q=.p>` and `$<z>=[ <q=p> ]` are cases in `rakuCases` and give what Raku
-gives; and native matches, `CheckPath` and `Alias` in Go agree.
-
 ### 2026-0072. A first clean-up of how the code is organised
 
 **Added:** 2026-12-31
@@ -68,8 +43,6 @@ gives; and native matches, `CheckPath` and `Alias` in Go agree.
 **Serves:** design
 
 **Priority:** H (2)
-
-**Depends on:** 2026-0078
 
 **Size:** L (5)
 

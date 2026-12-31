@@ -1614,8 +1614,8 @@ func (sc *scope) count(n Node, next int) (map[string]int, int) {
 		if n.capture {
 			out[n.name] = 1
 		}
-		if n.alias != "" {
-			add(map[string]int{n.alias: 1})
+		for _, alias := range n.aliases {
+			out[alias] = 1 // once, though it's the rule's name too, as in Raku
 		}
 	case *look:
 		sc.count(n.inner, next) // number its groups, but keep none of its captures

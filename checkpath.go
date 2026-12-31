@@ -139,8 +139,8 @@ func (pc *pathCheck) collect(n Node, sc *scope, out map[string][]*place) {
 		if n.capture {
 			out[n.name] = append(out[n.name], pc.rule(n.name)...)
 		}
-		if n.alias != "" {
-			out[n.alias] = append(out[n.alias], pc.rule(n.name)...)
+		for _, alias := range n.aliases {
+			out[alias] = append(out[alias], pc.rule(n.name)...)
 		}
 	case *look, patterns:
 		// They keep none of their captures.

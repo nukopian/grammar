@@ -920,19 +920,21 @@ func rakuText(n Node) string {
 		return [...]string{aStart: "^", aEnd: "$", aLineStart: "^^", aLineEnd: "$$", aWordStart: "<<", aWordEnd: ">>",
 			aNotWithinWord: "<!ww>", aBlock: "{}"}[n]
 	case *call:
-		name := n.name
-		switch {
-		case n.capture && n.alias != "":
-			name = n.alias + "=" + n.name
-		case n.alias != "":
-			name = n.alias + "=." + n.name
-		case !n.capture:
-			name = "." + n.name
+		name, before := n.name, ""
+		if !n.capture {
+			name = "." + name
+		}
+		for i, alias := range n.aliases {
+			if i == 0 {
+				name = alias + "=" + name
+			} else {
+				before = "$<" + alias + ">=" + before
+			}
 		}
 		if len(n.args) > 0 {
 			name += argText(n.args)
 		}
-		return "<" + name + ">"
+		return before + "<" + name + ">"
 	case *look:
 		if inner, ok := n.inner.(seq); ok && len(inner) == 0 {
 			return map[bool]string{false: "<?>", true: "<!>"}[n.neg]

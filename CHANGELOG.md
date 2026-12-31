@@ -25,7 +25,30 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-Nothing yet.
+A second name on a call has the call's captures, as in Raku
+
+- **`$<z>=<q=p>` gives `z` the whole match,** as in Raku, with p's captures and its made value, such as a
+  word list's canonical one. `<q=p>` calls the rule `p` and names its match `q` as well, and `$<z>=` gives
+  it a third name. In v0.15.0 and before, `z` had the text only. With a quantifier, as in `$<z>=<q=p>+`,
+  `z` is now a list of matches, where it was one match of all the text (roadmap 2026-0078;
+  [record](docs/changes/2026-0078-a-second-name-on-a-call.md)).
+- **A call that's given the same name twice captures it once,** as in Raku. In v0.15.0 and before, `<p=p>`
+  and `$<p>=<p>` made `p` a list that held the same match twice (roadmap 2026-0078).
+
+### Upgrading
+
+- **Behaves differently:** in a grammar with `$<z>=<q=p>` or `$<z>=<q=.p>`, `z` has p's captures and its
+  made value. A string filled from `z` gets the canonical "year", where it got the text that was matched,
+  "yr", and nothing says so. If `p` has captures, a string can't be filled from `z`, and it's an error.
+  Look for `>=<` with an `=` before the next `>`, and in Go for `Named(` round `Alias(` or `AliasOnly(`. To
+  keep what it did, put the call in brackets: `$<z>=[ <q=p> ]`. The
+  [record](docs/changes/2026-0078-a-second-name-on-a-call.md#taking-it-up) has this and the next two in full.
+- **Behaves differently:** with a quantifier after it, as in `$<z>=<q=p>+`, `z` is a list, where it was one
+  match. With `?`, `z` is missing if `p` didn't match, where it was an empty match. `$<z>` later in the
+  grammar can then match something else, or nothing. To keep what it did, put the quantifier in the
+  brackets too: `$<z>=[ <q=p>+ ]`.
+- **Behaves differently:** `<p=p>`, `$<p>=<p>`, `$<z>=<z=p>` and `$<p>=<q=p>` make one match of the name
+  that's given twice, where they made a list of two. Read it as `At("p")`, where it was `At("p[0]")`.
 
 ## v0.15.0 (2026-12-31)
 

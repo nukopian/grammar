@@ -2264,7 +2264,7 @@ func captures(n Node, keys map[string]bool) bool {
 	walk(n, func(n Node) {
 		switch n := n.(type) {
 		case *call:
-			found = found || n.capture && keys[n.name] || keys[n.alias]
+			found = found || n.capture && keys[n.name] || slices.ContainsFunc(n.aliases, func(a string) bool { return keys[a] })
 		case *named:
 			found = found || keys[n.name]
 		case *group:
@@ -2283,10 +2283,10 @@ func captures(n Node, keys map[string]bool) bool {
 // call is a node that matches another rule, by its name.
 type call struct {
 	name    string
-	id      int    // the name's number, for ruleOf; see ruleID
-	capture bool   // false for <.name>
-	alias   string // <alias=name>
-	args    []val  // <name(…)>; see params.go
+	id      int      // the name's number, for ruleOf; see ruleID
+	capture bool     // false for <.name>
+	aliases []string // <alias=name>, and another for $<name>=<alias=name>
+	args    []val    // <name(…)>; see params.go
 }
 
 // ruleIDs number rule names as calls to them are made, from 1, so that a
@@ -2343,11 +2343,13 @@ func Silent(name string) Node { return &call{name: name, id: ruleID(name)} }
 
 // Alias is <alias=name>. As in Raku, the match is captured under both names.
 func Alias(alias, name string) Node {
-	return &call{name: name, id: ruleID(name), capture: true, alias: alias}
+	return &call{name: name, id: ruleID(name), capture: true, aliases: []string{alias}}
 }
 
 // AliasOnly is <alias=.name>, captured only as alias.
-func AliasOnly(alias, name string) Node { return &call{name: name, id: ruleID(name), alias: alias} }
+func AliasOnly(alias, name string) Node {
+	return &call{name: name, id: ruleID(name), aliases: []string{alias}}
+}
 
 // match finds the rule that n names, and matches it.
 func (n *call) match(st *state, pos int, c *capList, e env, k cont) bool {
@@ -2417,17 +2419,21 @@ func (n *call) run(st *state, pos int, c *capList, e env, k cont, r *rule) bool 
 }
 
 // captured is c with the match of r added, as the call captures it: under its
-// name, its alias, both or neither. The match is from pos to p, and inner are
+// name, its aliases, both or neither. The match is from pos to p, and inner are
 // its captures.
 func (n *call) captured(c *capList, r *rule, pos, p int, inner *capList) *capList {
 	m := mnode{rule: r.name, from: pos, to: p, caps: inner, sc: r.sc, words: r.words}
+	rest := n.aliases
 	switch {
-	case n.capture && n.alias != "":
-		return captureTwice(n.name, n.alias, m, c)
+	case n.capture && len(rest) > 0:
+		c, rest = captureTwice(n.name, rest[0], m, c), rest[1:]
 	case n.capture:
 		return captureAs(n.name, m, c)
-	case n.alias != "":
-		return captureAs(n.alias, m, c)
+	case len(rest) > 0:
+		c, rest = captureAs(rest[0], m, c), rest[1:]
+	}
+	for _, alias := range rest {
+		c = &capList{alias, c.m, c}
 	}
 	return c
 }
@@ -2643,7 +2649,8 @@ type named struct {
 
 // Named is $<name>=n. Named(name, Capture(n)) captures with a scope of its
 // own, as $<name>=( ... ) does, and Named(name, Call(rule)) is
-// Alias(name, rule), as $<name>=<rule> is <name=rule>. For $<name>=[ ( ... ) ],
+// Alias(name, rule), as $<name>=<rule> is <name=rule>. A call that has an alias
+// is given another, as in $<name>=<alias=rule>. For $<name>=[ ( ... ) ],
 // which captures $0 as well, put something beside the capture:
 // Named(name, Seq(Capture(n), Seq())). Named(name,
 // Words(list)), $<name>=@list, has the canonical value of what it matched
@@ -2656,9 +2663,7 @@ func Named(name string, n Node) Node {
 			return &group{inner: n.inner, sc: n.sc, name: name, code: n.code}
 		}
 	case *call:
-		if n.alias == "" {
-			return &call{name: n.name, id: n.id, capture: n.capture, alias: name, args: n.args}
-		}
+		return &call{name: n.name, id: n.id, capture: n.capture, aliases: append(slices.Clone(n.aliases), name), args: n.args}
 	}
 	l, n := wordsIn(n)
 	return &named{name, n, l}

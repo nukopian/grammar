@@ -194,6 +194,10 @@ func TestUpgradingAdvice(t *testing.T) {
 		{`token TOP { $<x>=[ (a) ] (b) $1 }`, "abb", true},
 		{`token TOP { $<x>=(a) (b) $0 }`, "abb", true}, // as in v0.14.0
 		{`token TOP { \w || [ $<x>=a $<x> ] ** 0..3 b }`, "b", true},
+		{`token TOP { $<z>=<q=x>+ % ',' $<z> }; ` + x, "a,aa", true},
+		{`token TOP { $<z>=[ <q=x>+ % ',' ] $<z> }; ` + x, "a,aa,a", true}, // as in v0.15.0
+		{`token TOP { $<z>=<q=x>? '-' $<z> }; ` + x, "-", false},
+		{`token TOP { $<z>=[ <q=x>? ] '-' $<z> }; ` + x, "-", true}, // as in v0.15.0
 	} {
 		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).Defined(); got != c.matches {
 			t.Errorf("%s on %q: %v", c.rules, c.text, got)
@@ -212,13 +216,22 @@ func TestUpgradingAdvice(t *testing.T) {
 		{"token TOP { $<x>=[ <p> ] }; token p { $<lo>=a }", "a", "x.lo", scalar.Undef},
 		{"token TOP { $<x>=[ <p> ] }; token p { $<lo>=a }", "a", "p.lo", scalar.HashRef},
 		{"token TOP { $<x>=<p> }; token p { $<lo>=a }", "a", "x.lo", scalar.HashRef}, // as in v0.14.0
+		{"token TOP { $<z>=<q=p> }; token p { $<lo>=a }", "a", "z.lo", scalar.HashRef},
+		{"token TOP { $<z>=[ <q=p> ] }; token p { $<lo>=a }", "a", "z.lo", scalar.Undef}, // as in v0.15.0
+		{"token TOP { $<z>=<q=p>+ }; token p { a }", "aa", "z", scalar.ArrayRef},
+		{"token TOP { $<z>=[ <q=p>+ ] }; token p { a }", "aa", "z", scalar.HashRef}, // as in v0.15.0
+		{"token TOP { $<z>=<q=p>? }; token p { a }", "", "z", scalar.Undef},
+		{"token TOP { $<z>=[ <q=p>? ] }; token p { a }", "", "z", scalar.HashRef}, // as in v0.15.0
+		{"token TOP { <p=p> }; token p { a }", "a", "p", scalar.HashRef},
+		{"token TOP { $<p>=<q=p> }; token p { a }", "a", "p", scalar.HashRef},
 	} {
 		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).At(c.path).Kind(); got != c.kind {
 			t.Errorf("%s on %q: %s is %v", c.rules, c.text, c.path, got)
 		}
 	}
 	periods := NewWordList("periods").Add("year", "yr")
-	for body, want := range map[string]string{"$<x>=[ <p> ]": "yr", "$<x>=<p>": "year", "$<x>=[ <.p> ]": "yr", "$<x>=<.p>": "year"} {
+	for body, want := range map[string]string{"$<x>=[ <p> ]": "yr", "$<x>=<p>": "year", "$<x>=[ <.p> ]": "yr", "$<x>=<.p>": "year",
+		"$<x>=<q=p>": "year", "$<x>=<q=.p>": "year", "$<x>=[ <q=p> ]": "yr"} {
 		m := MustCompile("grammar G { token TOP { "+body+" }; token p { @periods } }", periods).Parse("yr")
 		if got, err := To[struct {
 			X string `scalar:"x"`

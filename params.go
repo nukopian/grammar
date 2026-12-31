@@ -470,8 +470,8 @@ func (vc *valueCheck) walk(n Node, s seen) seen {
 		if n.capture {
 			vc.capture(&s, n.name)
 		}
-		if n.alias != "" {
-			vc.capture(&s, n.alias)
+		for _, alias := range n.aliases {
+			vc.capture(&s, alias)
 		}
 	case *look:
 		// What it captures is its own, and dropped; what was ready outside

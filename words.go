@@ -850,7 +850,7 @@ func wordsIn(n Node) (*WordList, Node) {
 		case *look, anchor, *code, *myVar:
 			return n
 		case *call:
-			if n.name == "ws" && !n.capture && n.alias == "" {
+			if n.name == "ws" && !n.capture && len(n.aliases) == 0 {
 				return n
 			}
 		}
