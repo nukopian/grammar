@@ -32,7 +32,19 @@ Each item says what it serves:
 
 ## Now
 
-Nothing.
+### 2026-0067. Turn away a line without its phrases sooner
+
+**Serves:** speed
+
+**Priority:** M (4)
+
+**Size:** S (2)
+
+Before a search, grammar checks whether an ASCII text holds any of the phrases that
+a match would need, and gives up if it doesn't. That check is about 10 percent of
+the time jdc-lab's sieve takes, as it tries every phrase wherever its first letter
+is. Looking for all of them at once took the sieve 8 percent less time in a trial,
+with the same results: see [the record](2026-0067-turn-away-a-line-sooner.md).
 
 ## High priority
 
@@ -110,23 +122,5 @@ Go program already has. A grammar that doesn't use it wouldn't change.
 
 Its [record](2026-0065-a-regex-from-gos-own-library.md) has what's been decided. One
 question is open, D1: whether to build it before a program needs it.
-
-### 2026-0067. Turn away a line without its phrases sooner
-
-**Added:** 2026-12-31
-
-**Size:** S (2)
-
-Before a search, grammar checks whether an ASCII text holds any of the phrases that
-a match would need, and gives up if it doesn't. That check is about 10 percent of
-the time jdc-lab's sieve takes over 6,000 postings, seven times what making runes
-is. It goes through the text a character at a time, and at each one tries every
-phrase that starts with that letter (`rejects`, in `phrases.go`), so a grammar with
-long lists of cues pays most. Looking for all the phrases at once took the sieve 8
-percent less time in a trial. It only ever says no sooner, so the results can't
-change, and it already has a switch to test that with.
-
-Its questions, D1 to D3, are in its [record](2026-0067-turn-away-a-line-sooner.md),
-each with a recommendation.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions

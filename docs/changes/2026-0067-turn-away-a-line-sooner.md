@@ -1,29 +1,33 @@
 # 2026-0067. Turn away a line without its phrases sooner
 
-**Status:** open
+**Status:** in progress
 
-**Decisions:** D1 open: look for every phrase at once, or for two letters before trying
-one? D2 open: does the limit of 512 phrases stay? D3 open: is it done now?
+**Decisions:** D1 settled: look for every phrase at once, with a table. D2 settled: the
+limit of 512 phrases stays. D3 settled: it's done now.
 
 **Origin:** roadmap 2026-0067
 
+**Started:** 2026-12-31, on the branch `experiment/2026-0067-turn-away-a-line-sooner`,
+from 930c4aaa48612c420b5ced1a53f36cc1a4d18fcf
+
 ## Decisions
 
-- [ ] **D1.** Which way? One is to look for every phrase at once, with a table that says,
+- [x] **D1.** Which way? The table, on 2026-12-31, as recommended. One is to look for every phrase at once, with a table that says,
   for each character, how much of any phrase has been read so far (Aho and Corasick's
   method). The other keeps today's loop, and tries a phrase only where its first two
   letters are there. The table saves more, and takes the same time however many phrases
   there are. It's about 50 lines and a table for each grammar, 1 to 53 KB in jdc-lab,
-  where two letters is about 15 lines and 2 KB. *Recommended:* the table, with today's
-  loop kept for a list so short that it's quicker, and for a phrase whose case matters,
-  which the table finds in any case and the loop then checks.
-- [ ] **D2.** A list that needs more than 512 phrases isn't checked for at all, as it
+  where two letters is about 15 lines and 2 KB. Today's loop is kept for a list so short
+  that it's quicker, and for a phrase whose case matters, which the table finds in any
+  case and the loop then checks.
+- [x] **D2.** Does the limit on phrases stay? Yes, on 2026-12-31, as recommended. A list that needs more than 512 phrases isn't checked for at all, as it
   would have taken too long. The table wouldn't, so the limit could go up, and such a
   list would gain the most. But a table for thousands of phrases is large, and working
-  out which phrases are needed compares each with every other. *Recommended:* keep 512
-  here, and measure a higher one after, as an idea of its own if it pays.
-- [ ] **D3.** Is it done now? It's small, it changes no results, and a real program gains
-  8 percent from it. *Recommended:* yes, at Medium priority, M (4).
+  out which phrases are needed compares each with every other. So a
+  higher one is measured after, and is an idea of its own if it pays.
+- [x] **D3.** Is it done now? Yes, at Medium priority, M (4), on 2026-12-31, as
+  recommended. It's small, it changes no results, and a real program gains 8 percent
+  from it.
 
 ## What's known
 
@@ -52,10 +56,32 @@ characters on average, and it turns away 70 percent of them.
   is answered for, and `skipPhrases` turns it off, which `TestPhrasesChangeNothing` and
   `TestNeedsChangeNothing` use.
 
-## Done when
+## The plan
 
-- The sieve's saving is there again, measured the same way, with its output unchanged.
-- No benchmark of grammar's is slower, `BenchmarkFindPhrases` among them.
-- The table gives today's answers over phrases and texts made up at random, with phrases
-  that overlap, that are one in another, and whose case matters, and a planted bug shows
-  that the comparison would notice.
+**Serves:** speed
+
+**What:** look for all of a search's phrase needs at once, going through the text once
+with a table, where today each phrase is tried wherever its first letter is.
+
+**Why:** the check is 10 percent of the time jdc-lab's sieve takes, and a trial brought
+that down to about 3.
+
+**Steps:**
+
+1. Take the baseline: `BenchmarkFindPhrases` and the other searches, and the sieve.
+2. Add the table in `phrases.go`, behind a switch of its own, `phraseTables`, and a test
+   that it says what the loop does, over phrases and texts made up at random, and over
+   every Raku case's. Plant bugs to show that the test notices.
+3. Find out why `BenchmarkFindPhrases` took longer, and which lists the loop is better
+   for.
+4. Measure the sieve again, and compare its output.
+5. Say in MAINTAINING how it works, in the CHANGELOG what it saves, and in DESIGN.md
+   the switch.
+
+**Done when:**
+
+- the sieve's saving is there again, measured the same way, with its output unchanged;
+- no benchmark of grammar's is slower, `BenchmarkFindPhrases` among them;
+- the table gives today's answers over phrases and texts made up at random, with
+  phrases that overlap, that are one in another, and whose case matters, and a planted
+  bug shows that the comparison would notice.
