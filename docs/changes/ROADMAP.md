@@ -1,5 +1,5 @@
 ---
-last-id: 2026-0066
+last-id: 2026-0067
 ---
 
 # Roadmap
@@ -61,10 +61,19 @@ characters, looking for them in the string first would save most of it. But
 lookbehinds, anchors, word boundaries, regexes and positions all read the
 runes, so the risk is much greater, and it helps fewer grammars.
 
-Measured in a program that reads postings, over 6,000 of them on 2026-12-31, it
-would save next to nothing. Making runes was 1.5 percent of the program's time,
-where grammar was 44. It searches a line at a time, about 100 characters, and three
-searches in four are given up before any runes are made.
+It was measured on 2026-12-31 in jdc-lab, which reads job postings, before being
+planned, and there it would save next to nothing:
+
+- **Making runes is 1.5 percent of the time** its sieve takes over 6,000 postings,
+  where grammar is 44 percent. In its pipeline, over 29,597, reading the text is 1.4
+  percent and grammar 7.
+- **It searches a line at a time,** about 100 characters, and not a whole posting, as
+  the benchmark does.
+- **Three searches in four never make any,** as the text is seen first to have nothing
+  that the grammar needs. What that check costs is 2026-0067.
+
+So it's for a program that searches long texts for something rare. Take it up when
+there is one, and profile that program first.
 
 ### 2026-0056. Railroad diagrams
 
@@ -101,5 +110,20 @@ Go program already has. A grammar that doesn't use it wouldn't change.
 
 Its [record](2026-0065-a-regex-from-gos-own-library.md) has what's been decided. One
 question is open, D1: whether to build it before a program needs it.
+
+### 2026-0067. Turn away a line without its phrases sooner
+
+**Added:** 2026-12-31
+
+**Size:** S (2)
+
+Before a search, grammar checks whether an ASCII text holds any of the phrases that
+a match would need, and gives up if it doesn't. That check is about 10 percent of
+the time jdc-lab's sieve takes over 6,000 postings, seven times what making runes
+is. It goes through the text a character at a time, and at each one tries every
+phrase that starts with that letter (`rejects`, in `phrases.go`), so a grammar with
+long lists of cues pays most. Looking at two letters before trying a phrase, or for
+all the phrases at once, might save much of it. It only ever says no sooner, so the
+results can't change, and it already has a switch to test that with.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions
