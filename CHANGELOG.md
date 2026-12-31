@@ -35,6 +35,9 @@ each form run on every release from v0.6.1. Older releases have none.
 - **`$<x>=[ (a) ]` makes both its captures,** as in Raku: `$<x>`, what the brackets match, and
   `$0`, what the parentheses do. In v0.14.0 and before, it made only `$<x>`, if there was nothing
   else in the brackets, and the captures after it took the wrong numbers (roadmap 2026-0076).
+- **`$<x>=[ <p> ]` names the text only,** as in Raku. `p` still has its own captures, and in v0.14.0 and
+  before, `x` had them as well. `$<x>=<p>`, with no brackets, gives them to both, as it did (roadmap
+  2026-0077; [record](docs/changes/2026-0077-wash-up-since-v0.14.0.md)).
 - **A token can go back to the last branch of `||`,** as in Raku. A token commits to the branches
   before the last, and not to the last itself, so in `[ b || a+? ] c` the `a+?` can take more when
   the `c` isn't there yet. That matches "aac" now, and didn't in v0.14.0 and before (roadmap
@@ -53,6 +56,11 @@ each form run on every release from v0.6.1. Older releases have none.
   and in the code that reads the match, so `$0` becomes `$1`. Anything captured inside the parentheses
   moves from `x` to the new number, so `At("x.lo")` gives nothing, and it's `At("0.lo")` instead. To
   keep what it did, take the brackets away: `$<x>=( … )`.
+- **Behaves differently:** a grammar with `$<x>=[ <p> ]`, where the call to `p` is all that's in the
+  brackets, no longer has p's captures in `x`. `At("x.amount")` gives nothing, and a struct filled from
+  `x` is an error. Look for `=[` with a `<` just after it, with or without spaces or another `[` between
+  them. Read `p` instead, as `At("p.amount")`. `CheckPath("x.amount")` says when a path like
+  that can't be there. To keep what it did, take the brackets away: `$<x>=<p>`.
 - **Behaves differently:** a `token` or a `rule` with `:!r` inside brackets, or on one side of `&`, can
   match a text that it didn't, or divide a text among its captures in another way. It can also stop
   matching one, where a branch of `||` that used to fail now matches first, or a `<!before … >` now

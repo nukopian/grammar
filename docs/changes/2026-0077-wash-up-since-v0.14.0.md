@@ -62,3 +62,20 @@ was found by comparing random grammars with Raku, and by the same review. F3 and
 - **F6. Two tests checked less than they seemed to.** Nothing would have said if the random grammars
   stopped matching anything, so `TestRandomRatchetMatchesRaku` now fails if under a tenth of the texts
   match. And nothing held that a token goes back through `~`, which `BackTilde` and `BackTilde2` now do.
+- **F7. `$<x>=[ <p> ]` gave p's captures to `x`.** In Raku, `x` is the text only, and `p` has them. In
+  every release since v0.1.0, grammar read it as `$<x>=<p>`, which gives them to both. It's the same
+  fault as 2026-0076's, with a call where that had `( … )`. The first review found it, and Iain asked for
+  it to be mended now.
+  - **Reproduce it with:** `token TOP { $<x>=[ <p> ] }; token p { (a+) }` on "aa", and read `x.0`.
+  - **Cause:** the parser dropped brackets that had only one thing in them.
+  - **Got through because:** 2026-0076's fix and its tests looked at `( … )` alone, and not at what else
+    can be alone in brackets.
+  - **Fixed in** `quantified`, in `syntax.go`. `BoxCall` to `BoxCall9` hold it. A field that told the two
+    forms apart when working out a prefix, `boxed`, was no longer needed, and is gone.
+
+## Left
+
+- **A `|` with no brackets of its own, beside `&&` or in the last branch of `||`.** Rakudo can go back into
+  it, and into one with brackets it can't. It looks unintended. Iain decided on 2026-12-31 to leave
+  grammar as it is, which keeps the branch either way, and to say so in full: it's a row in "Differences
+  from Raku", and in the reference's section on alternatives. `TestDifferencesFromRaku` runs it in both.

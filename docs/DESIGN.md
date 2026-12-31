@@ -371,6 +371,7 @@ table is what grammar hasn't got, or does in its own way.
 
 <!-- design:rakudo -->
 - A branch that Raku loses sight of is still tried.
+- A `\|` in a `token` or a `rule` keeps its branch, with or without brackets of its own.
 - A literal counts only towards a prefix it's in.
 - An alternation straight after `~` picks by longest prefix too.
 - A quantifier in a `rule` or a `token` never gives anything back.

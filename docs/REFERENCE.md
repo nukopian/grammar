@@ -300,6 +300,11 @@ and then the one written first.
 In a `token`, the first branch that matches is kept. In a `regex`, if what
 follows fails, the next is tried. To have your own order, write `||`.
 
+A `token` keeps the branch of a `|` wherever it's written. Rakudo 2025.11 doesn't
+when the `|` has no brackets of its own and is beside `&&`, or in the last branch
+of `||`: see [Differences from Raku](#differences-from-raku). Give it brackets there,
+as in `[ b || [ ab | a ] ]`, and it's kept in both.
+
 The order matters when a branch's prefix ends early:
 
 - **Phrases in a `rule`** are compared by their first words only, as the
@@ -471,7 +476,8 @@ is in it. So these don't match: `[ :!r ab | a ] b` on "ab", as the brackets are 
 as in `[ :!r [ ab | a ] ] b`, and it's under the `:!r`, so it can give way.
 
 Two things aren't kept, as in Raku. One is the last branch of `||`: `[ b || a+? ] c`
-matches "aac", and `[ a+? || b ] c` doesn't. The other is an item of a repeat that takes
+matches "aac", and `[ a+? || b ] c` doesn't. What's in that branch may still be kept, as
+a `|` or a `( … )` is. The other is an item of a repeat that takes
 as few as it can: `[ :!r a+ ]+? a` matches "aa".
 
 #### Brackets, lists, regexes and code
@@ -593,7 +599,9 @@ them.
 | `( … )` | `Capture(x)` | `0`, `1` and on, in order, each with the captures inside it |
 | `$<k>=[ … ]`, `$<k>=\d+` | `Named("k", x)` | `k`, the text only |
 | `$<k>=( … )` | `Named("k", Capture(x))` | `k`, with the captures inside it |
+| `$<k>=<name>` | `Named("k", Call("name"))` | both `k` and `name`, each with the captures inside it |
 | `$<k>=[ ( … ) ]` | `Named("k", Seq(Capture(x), Seq()))` | both `k`, the text only, and `0` |
+| `$<k>=[ <name> ]` | `Named("k", Seq(Call("name"), Seq()))` | both `k`, the text only, and `name`, with the captures inside it |
 
 A capture can be matched again: `$<k>`, or `Backref("k")`, matches the
 text `k` last matched, exactly, and `$0`, or `Backref("0")`, that of the
@@ -3011,6 +3019,7 @@ why it can't be run in Raku.
 | **An unknown Unicode property is an error.** Raku's `<:Bogus>` matches nothing, silently. | Never for a property that exists. A misspelt one fails when the grammar compiles, rather than making a rule that can never match. | — | by design | — |
 | **`Caps` puts captures at the same place in name order.** Raku's `.caps` leaves them in hash order, which changes from run to run. | Never for captures at different places. An alias and its rule's name, or two empty captures at one spot, come in a fixed order here and a varying one in Raku. | — | by design | — |
 | **A branch that Raku loses sight of is still tried,** after the rest. Rakudo 2025.11 never tries a branch whose prefix the text doesn't show, and it doesn't always see what a prefix could match: past the first branch of a `\|\|`, past `x* % y`, or where a grammar has an `ident` or `alpha` of its own. So `[ [ x \|\| y ] a \| bc ]` doesn't match "ya" there. And where a repeat with a maximum has a lookahead, a `{}` or a rule's space in it, it can stop with "Invalid to edge 0 in NFA statelist", as on `[ [ a {} ] ** 0..2 b \| c ]`. | A grammar that matches here, and not in Raku. Put a `{}` before such a part, which ends the prefix, and the grammar runs in both. | — | by design | — |
+| **A `\|` in a `token` or a `rule` keeps its branch, with or without brackets of its own.** Rakudo 2025.11 keeps it only when the `\|` has brackets to itself, or is all that's in them. Written without them on a side of `&&`, or in the last branch of `\|\|`, it isn't kept: what follows can go back and have another branch tried, or have the branch take more. So `token { [ b \|\| ab \| a ] b }` matches "ab" there, by giving up `ab` for `a`, as does `token { [ \w+? && ab \| a ] b }`. With brackets, as in `[ b \|\| [ ab \| a ] ] b`, it doesn't match there either. To see it, `raku -e 'my token t { [ b \|\| ab \| a ] b }; my token u { [ b \|\| [ ab \| a ] ] b }; say so "ab" ~~ /^ <t> $/; say so "ab" ~~ /^ <u> $/'` prints True, then False. It looks unintended, as brackets that only group are said to change nothing, but we know of no ruling on it. | A grammar that mixes `\|` with `\|\|` or `&&` in the same brackets, where one branch of the `\|` starts as another does, or has a `+?` in it. Raku then matches a text that this doesn't, or takes a different branch of something further out. Give the `\|` brackets of its own, and the grammar does as it does here in both. To have it give way in both, put `:!r` in front as well: `[ b \|\| [ :!r [ ab \| a ] ] ] b`. | Have the parser remember that a `\|` had no brackets, and let the matcher go back into those. Brackets that only group would then change what matches. | by design | 1 |
 | **A literal counts only towards a prefix it's in.** Of two prefixes as long, the one that starts with the longer literal is tried first. Rakudo 2025.11 also counts a literal the text matches beyond where the prefix ends, but only when it happens to look at the literal first: in `[ a \| a [ b \d \| {} ] ]` on "abx" it tries the second branch first, for its `b`, and with the inner branches swapped, the first. | Which of two branches as long as each other is tried first, and only where a longer way through one of them starts to match and then fails. | — | by design | — |
 | **A word list is part of a branch's prefix,** as long as the phrase it matches, so `[ @short \| @long ]` takes the longer phrase whichever list it's in. In Raku, an array ends the prefix, so the first list that matches wins. | Two lists that share a start, in one alternation, with the shorter phrase's first. Put the longer's first, and the grammar runs in both. | — | by design | — |
 | **An alternation straight after `~` picks by longest prefix too,** as any other does. Rakudo 2025.11 takes the first branch that matches there, as if it were `\|\|`, so `'(' ~ ')' [ a \| ab ]` doesn't match "(ab)". | An alternation between brackets, as in `'(' ~ ')' [ … ]`, with a shorter branch before a longer. Give it a rule of its own, and the grammar runs in both. | — | by design | — |

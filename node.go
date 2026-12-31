@@ -2286,7 +2286,6 @@ type call struct {
 	id      int    // the name's number, for ruleOf; see ruleID
 	capture bool   // false for <.name>
 	alias   string // <alias=name>
-	boxed   bool   // $<alias>=[<name>], which differs in its prefix; see prefixer.call
 	args    []val  // <name(…)>; see params.go
 }
 

@@ -141,6 +141,24 @@ say ~G.parse('y')`,
 		prints: "(ab)",
 	},
 	{
+		row: "A `\\|` in a `token` or a `rule` keeps its branch, with or without brackets of its own.",
+		raku: `grammar G { token TOP { [ b || ab | a ] b } }; grammar H { token TOP { [ \w+? && ab | a ] b } };
+			grammar I { token TOP { [ ab | a && \w+? ] b } }; grammar J { token TOP { [ b || [ ab | a ] ] b } };
+			grammar K { token TOP { [ \w+? && [ ab | a ] ] b } }; grammar L { token TOP { [ b || [ :!r [ ab | a ] ] ] b } };
+			grammar M { token TOP { [ ab | a || b ] b } }; grammar N { token TOP { [ b || a+? | d ] b } };
+			say (G, H, I, J, K, L, M).map({ so .parse('ab') }).join(' '), ' ', so N.parse('aab')`,
+		rakuPrints: "True True True False False True False True",
+		grammar: func() string {
+			var out []string
+			for _, body := range []string{`[ b || ab | a ] b`, `[ \w+? && ab | a ] b`, `[ ab | a && \w+? ] b`, `[ b || [ ab | a ] ] b`,
+				`[ \w+? && [ ab | a ] ] b`, `[ b || [ :!r [ ab | a ] ] ] b`, `[ ab | a || b ] b`} {
+				out = append(out, matches("grammar G { token TOP { "+body+" } }", "ab"))
+			}
+			return strings.Join(append(out, matches(`grammar G { token TOP { [ b || a+? | d ] b } }`, "aab")), " ")
+		},
+		prints: "False False False False False True False False",
+	},
+	{
 		row: "A quantifier in a `rule` or a `token` never gives anything back.",
 		raku: `grammar G { rule TOP { [ <word> ]+ manager }; token word { \w+ } }; grammar H { token TOP { [ a ]+ %% b a } };
 			grammar I { rule TOP { [ <!before manager> <word> ]+ manager }; token word { \w+ } };

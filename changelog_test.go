@@ -206,6 +206,9 @@ func TestUpgradingAdvice(t *testing.T) {
 		{"token TOP { $<x>=[ ( $<lo>=a ) ] }", "a", "x.lo", scalar.Undef},
 		{"token TOP { $<x>=[ ( $<lo>=a ) ] }", "a", "0.lo", scalar.HashRef},
 		{"token TOP { $<x>=( $<lo>=a ) }", "a", "x.lo", scalar.HashRef}, // as in v0.14.0
+		{"token TOP { $<x>=[ <p> ] }; token p { $<lo>=a }", "a", "x.lo", scalar.Undef},
+		{"token TOP { $<x>=[ <p> ] }; token p { $<lo>=a }", "a", "p.lo", scalar.HashRef},
+		{"token TOP { $<x>=<p> }; token p { $<lo>=a }", "a", "x.lo", scalar.HashRef}, // as in v0.14.0
 	} {
 		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).At(c.path).Kind(); got != c.kind {
 			t.Errorf("%s on %q: %s is %v", c.rules, c.text, c.path, got)
