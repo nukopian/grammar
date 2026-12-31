@@ -52,7 +52,41 @@ Nothing.
 
 ## Medium priority
 
-Nothing.
+### 2026-0056. Railroad diagrams
+
+**Added:** 2026-12-29
+
+**Serves:** learning, handing on
+
+**Priority:** M (4)
+
+**Size:** M (3)
+
+A railroad diagram draws a rule as a track: you follow it from left to right, and each fork
+is a choice. grammar would draw its own rules this way, with no other software to install,
+only Go packages at most. Today it can print its rules as EBNF, the notation that
+specifications use, and a separate tool, RR, can draw that.
+
+It would draw text first, for a terminal or a comment, and then SVG, a picture for a web
+page, from the same layout. The hard part is wrapping a rule that's too long for one line.
+It's next after 2026-0071.
+
+**Questions:**
+
+- **D1. What does a program call?** Recommended: two methods beside `EBNF`, `Diagram` for
+  text and `DiagramSVG` for a picture, each giving a string.
+- **D2. What is drawn?** Recommended: what `EBNF` prints, so that the two never disagree,
+  with one diagram for each rule, in the same order.
+- **D3. What about the parts that EBNF can't say,** such as a lookbehind or a code
+  assertion? Recommended: a box of its own kind, holding the part as it's written in the
+  grammar, so that nothing is left out quietly.
+- **D4. How wide can a diagram be?** Recommended: 80 characters, with an option to change it.
+  A longer rule carries on along a second track below.
+- **D5. Are text and SVG done together?** Recommended: yes, as one item, text first. If the
+  SVG turns out to be large, it becomes an item of its own.
+
+**Done when:** every rule of the guide's pay grammar and of the Raku test cases can be drawn
+both ways, a long rule wraps, and the guide has a recipe with a diagram that a test checks.
 
 ## Low priority
 
@@ -86,18 +120,6 @@ planned, and there it would save next to nothing:
 
 So it's for a program that searches long texts for something rare. Take it up when
 there is one, and profile that program first.
-
-### 2026-0056. Railroad diagrams
-
-**Added:** 2026-12-29
-
-**Size:** M (3)
-
-A grammar drawn as railroad diagrams by grammar itself, with no other software
-to install: Go packages at most. It works from the tree that `FromEBNF` reads:
-as text first, for a terminal or a comment, then as SVG from the same layout.
-Wrapping a long rule is the hard part, and what EBNF can't say needs a note in
-the diagram.
 
 ### 2026-0065. `GoRe`, a regex from Go's own library
 
