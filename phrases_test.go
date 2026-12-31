@@ -84,13 +84,11 @@ func phraseStrings(p *phraseNeeds) []string {
 		return nil
 	}
 	var out []string
-	for _, ns := range p.byFirst {
-		for _, n := range ns {
-			if n.fold {
-				out = append(out, "i:"+n.s)
-			} else {
-				out = append(out, n.s)
-			}
+	for _, n := range p.set {
+		if n.fold {
+			out = append(out, "i:"+n.s)
+		} else {
+			out = append(out, n.s)
 		}
 	}
 	slices.Sort(out)
@@ -201,11 +199,7 @@ func TestPhraseTableAtRandom(t *testing.T) {
 			}
 			set = append(set, p)
 		}
-		p := &phraseNeeds{table: newPhraseTable(set)}
-		for _, q := range set {
-			b := lowerASCII(q.s[0])
-			p.byFirst[b] = append(p.byFirst[b], q)
-		}
+		p := &phraseNeeds{set, set.tables()}
 		for range 30 {
 			text := word("abAB 'xyX", 0, 12)
 			if rnd.IntN(8) == 0 {
@@ -216,54 +210,86 @@ func TestPhraseTableAtRandom(t *testing.T) {
 			if got := p.rejects(text); got != want {
 				t.Fatalf("%v rejects %q: %t, want %t", set, text, got, want)
 			}
-			said[fmt.Sprint(want, p.table.checked)]++
+			said[fmt.Sprint(want, len(p.tables) == 2)]++
 		}
 	}
 	for _, k := range []string{"true true", "true false", "false true", "false false"} {
 		if said[k] < 5000 {
-			t.Errorf("rejected, and checked: %s only %d times", k, said[k])
+			t.Errorf("rejected, and with two tables: %s only %d times", k, said[k])
 		}
 	}
 }
 
-// A set just small enough for a table has one, and one letter more leaves
-// nothing to check for: looking for each phrase by itself would take longer
-// than the search.
+// noNeeds is for phrasesOf, with nothing to share.
+func noNeeds(func(*phraseNeeds) bool) {}
+
+// randomWords is n words of from short to long letters that share little.
+func randomWords(rnd *rand.Rand, n, short, long int) phraseSet {
+	var set phraseSet
+	for range n {
+		b := make([]byte, short+rnd.IntN(long-short+1))
+		for i := range b {
+			b[i] = byte('a' + rnd.IntN(26))
+		}
+		set = append(set, phrase{string(b), false})
+	}
+	return set
+}
+
+// A set too large for a table is cut shorter until it fits, and if it never
+// does, there's nothing to check for: looking for each phrase by itself would take
+// longer than the search.
 func TestPhraseTableTooLarge(t *testing.T) {
-	long := strings.Repeat("abcdefghijklmnopqrstuvwxyz", maxTable/26/28+1)
-	most := maxTable/(26+firstClass) - 1 // a row for each letter, and the empty one
-	g := New("G").Token("TOP", Lit(long[:most]))
-	p := g.phrasesOf("TOP", nil)
-	if p == nil {
-		t.Fatalf("%d letters: want phrase needs", most)
+	rnd := rand.New(rand.NewPCG(69, 3))
+	for _, c := range []struct{ words, letters, want int }{
+		{250, 32, 32}, {250, 100, 32}, {400, 32, 16}, {1000, 100, 8}, {5000, 100, 0}, {5000, 8, 0},
+	} {
+		set := randomWords(rnd, c.words, c.letters, c.letters)
+		got := minimal(slices.Clone(set))
+		if c.want == 0 {
+			if got != nil {
+				t.Errorf("%d words of %d letters: %d phrases, want none", c.words, c.letters, len(got))
+			}
+			continue
+		}
+		if len(got) != c.words {
+			t.Fatalf("%d words of %d letters: %d phrases", c.words, c.letters, len(got))
+		}
+		for _, p := range got {
+			if len(p.s) != c.want {
+				t.Fatalf("%d words of %d letters: %q, want %d letters", c.words, c.letters, p.s, c.want)
+			}
+		}
+		if n := len(got.tables()[0].next); n > maxTable {
+			t.Errorf("%d words of %d letters: a table of %d entries", c.words, c.letters, n)
+		}
+		p := &phraseNeeds{got, got.tables()}
+		if p.rejects("x "+set[0].s) || !p.rejects(strings.Repeat("0 ", 50)) {
+			t.Errorf("%d words of %d letters aren't looked for", c.words, c.letters)
+		}
 	}
-	if n := len(p.table.next); n > maxTable || n < maxTable-28 {
-		t.Errorf("the table has %d entries, where %d are the most", n, maxTable)
-	}
-	if p.rejects("x"+long) || !p.rejects(long[1:most]) {
-		t.Error("the largest table doesn't say what the text holds")
-	}
-	g = New("G").Token("TOP", Lit(long[:most+1]))
-	if p := g.phrasesOf("TOP", nil); p != nil {
-		t.Errorf("%d letters: want no phrase needs", most+1)
-	}
-	if !g.Find("x" + long).Defined() {
-		t.Error("no match where there's no table")
-	}
-	// Where a match needs one of two sets, it's the one that fits.
-	g = New("G").Token("TOP", Seq(Lit(long[:most+1]), Lit("ab")))
-	if got := phraseStrings(g.phrasesOf("TOP", nil)); !slices.Equal(got, []string{"ab"}) {
-		t.Errorf("%d phrases, want only the one that fits in a table", len(got))
+	// A search finds what's cut, and what isn't looked for.
+	for _, n := range []int{250, 5000} {
+		set := randomWords(rnd, n, 60, 100)
+		l := NewWordList("ids")
+		for _, p := range set {
+			l.Add(p.s)
+		}
+		g := MustCompile("grammar G { token TOP { @ids } }", l)
+		if !g.Find("an "+set[7].s).Defined() || g.Find("an "+set[7].s[:59]).Defined() {
+			t.Errorf("%d ids: a long one isn't found as it's written", n)
+		}
 	}
 }
 
-// tableSize is what the table then has.
+// What a table takes is known before it's made.
 func TestTableSize(t *testing.T) {
 	rnd := rand.New(rand.NewPCG(69, 1))
 	for range 3000 {
-		set := randomPhrases(rnd, "abcABC '", 12, 1, 6)
-		if got, want := tableSize(set), len(newPhraseTable(set).next); got != want {
-			t.Fatalf("%v: tableSize is %d, and the table has %d", set, got, want)
+		for _, set := range randomPhrases(rnd, "abcABC '", 12, 1, 6).byCase() {
+			if got, want := tableSize(set), len(newPhraseTable(set).next); got != want {
+				t.Fatalf("%v: tableSize is %d, and the table has %d", set, got, want)
+			}
 		}
 	}
 }
@@ -333,7 +359,7 @@ func TestPhraseTablesShared(t *testing.T) {
 	titles := NewWordList("titles", FoldCase()).Add("nurse").Add("driver")
 	towns := NewWordList("towns", FoldCase()).Add("leeds").Add("york")
 	g := MustCompile(`grammar G { token TOP { @titles }; token a { \d @titles }; token b { @towns } }`, titles, towns)
-	table := func(rule string) *phraseTable { return g.searchFor(rule).phrases.table }
+	table := func(rule string) *phraseTable { return g.searchFor(rule).phrases.tables[0] }
 	top, b := table("TOP"), table("b")
 	if table("a") != top {
 		t.Error("two rules that need the same phrases have a table each")
@@ -356,6 +382,55 @@ func TestPhraseTablesShared(t *testing.T) {
 	titles.Add("cook")
 	if !g.Find("a cook").Defined() || !g.Find("1cook", Rule("a")).Defined() {
 		t.Error("a changed list is answered from its old table")
+	}
+}
+
+// What rules share is told apart by the phrases and whether their case matters,
+// and a rule that can't match ASCII text at all shares with no other.
+func TestPhraseTablesNotShared(t *testing.T) {
+	g := MustCompile("grammar G { token TOP { 'nurse' }; token a { :i 'nurse' }; token b { 'é' }; token c { @accents } }",
+		NewWordList("accents").Add("café"))
+	for range 2 {
+		for _, c := range []struct {
+			rule, text string
+			want       bool
+		}{{"b", "a nurse", false}, {"c", "a nurse", false}, {"TOP", "a nurse", true}, {"TOP", "a NURSE", false},
+			{"a", "a NURSE", true}, {"c", "a café", true}, {"b", "é", true}} {
+			if got := g.Find(c.text, Rule(c.rule)).Defined(); got != c.want {
+				t.Errorf("%s in %q: found is %t", c.rule, c.text, got)
+			}
+		}
+		New("Other").Token("TOP", Lit("x")) // and again, with what's kept from before
+	}
+}
+
+// Through a change, each rule keeps the needs it had until it's searched for
+// again, and no others.
+func TestPhraseTablesLetGo(t *testing.T) {
+	l := NewWordList("w").Add("start")
+	g := MustCompile("grammar G { token TOP { @w }; token a { @w x }; token b { @w y | zed } }", l)
+	kept := func() int {
+		seen := map[*phraseNeeds]bool{}
+		for _, r := range g.starts.Load().rules {
+			seen[r.phrases] = true
+		}
+		return len(seen)
+	}
+	for i := range 5 {
+		l.Add(fmt.Sprint("word", i))
+		for _, rule := range []string{"TOP", "a", "b"} {
+			g.searchFor(rule)
+		}
+		if n := kept(); n != 2 { // TOP's, which a shares, and b's
+			t.Fatalf("%d needs are kept once every rule has been searched for, want 2", n)
+		}
+	}
+	for i := range 5 {
+		l.Add(fmt.Sprint("more", i))
+		g.searchFor("TOP")
+		if n := kept(); n != 3 { // TOP's, and what a and b had
+			t.Fatalf("%d needs are kept, want 3", n)
+		}
 	}
 }
 
@@ -392,11 +467,11 @@ func TestPhraseTableForManyWords(t *testing.T) {
 		}
 		l.Add(string(word))
 	}
-	p := MustCompile("grammar G { token TOP { @words } }", l).phrasesOf("TOP", nil)
+	p := MustCompile("grammar G { token TOP { @words } }", l).phrasesOf("TOP", noNeeds)
 	if p == nil {
 		t.Fatal("1,000 words have no table")
 	}
-	if size := len(p.table.next); size < 150_000 {
+	if size := len(p.tables[0].next); size < 150_000 {
 		t.Errorf("the table has %d entries: too few to show that a large one is made", size)
 	}
 }
@@ -468,7 +543,7 @@ func TestPhrasesGiveUpEarly(t *testing.T) {
 	}
 	g := MustCompile("grammar G { token TOP { @titles } }", l)
 	start := time.Now()
-	if p := g.phrasesOf("TOP", nil); p != nil {
+	if p := g.phrasesOf("TOP", noNeeds); p != nil {
 		t.Errorf("phrasesOf has %d phrases, want nil: too many for a table", len(p.set))
 	}
 	if d := time.Since(start); d > 10*time.Second {

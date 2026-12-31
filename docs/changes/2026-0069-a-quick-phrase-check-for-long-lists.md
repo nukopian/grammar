@@ -139,49 +139,59 @@ take 10 to 65 percent less time, and some take longer today than with no check.
 
 ## What happened
 
-**Outcome:** all of it is there but one list, by a little.
+**Outcome:** all of it is there but one list, by a little. The first version of it met
+the plan and was still wrong for lists that nobody had measured; the wash-up's
+[reviews](2026-0070-wash-up-since-v0.13.1.md) found them, and what's here is what they
+led to.
 
-- **Long lists gain what was measured,** in nanoseconds a line, the best of 12, with
-  v0.13.1 run in turn. "First" is a rule's first search, in microseconds:
+- **Long lists gain what was measured,** in nanoseconds a line, with v0.13.1 run beside.
+  "First" is a rule's first search, or its first after the list changes, in microseconds:
 
   | List | Phrases | No check | v0.13.1 | Now | First, v0.13.1 | First, now |
   |---|---|---|---|---|---|---|
-  | UK titles | 4 | 931 | 249 | 251 | 7.5 | 7.5 |
-  | | 40 | 2,406 | 725 | 745 | 37.0 | 38.0 |
-  | | 450 | 2,976 | 1,977 | 2,009 | 1,110 | 351 |
-  | | 700 | 3,130 | 4,022 | 2,422 | 2,217 | 629 |
-  | | 1,000 | 3,189 | 3,179 | 2,577 | 3,099 | 886 |
-  | | 24,211 | 2,844 | 2,795 | 2,851 | 10,878 | 10,336 |
-  | US titles | 800 | 3,165 | 4,281 | 2,552 | 3,020 | 758 |
-  | | 3,000 | 3,454 | 3,387 | 3,097 | 3,051 | 2,442 |
-  | | 44,779 | 3,651 | 3,640 | 3,673 | 13,752 | 24,741 |
-  | Places | 500 | 2,822 | 3,157 | 838 | 1,400 | 507 |
-  | | 1,000 | 2,901 | 2,879 | 1,001 | 1,783 | 947 |
-  | | 3,000 | 3,027 | 3,006 | 2,814 | 2,129 | 2,757 |
-  | | 5,143 | 3,114 | 3,061 | 3,096 | 2,383 | 3,354 |
+  | UK titles | 4 | 938 | 251 | 255 | 7.5 | 8.0 |
+  | | 40 | 2,396 | 746 | 746 | 38.5 | 30.4 |
+  | | 450 | 3,001 | 1,989 | 2,015 | 1,137 | 254 |
+  | | 700 | 3,130 | 4,041 | 2,429 | 2,285 | 379 |
+  | | 1,000 | 3,211 | 3,183 | 2,598 | 3,213 | 526 |
+  | | 24,211 | 2,883 | 2,805 | 2,913 | 10,906 | 6,194 |
+  | US titles | 800 | 3,149 | 4,282 | 2,556 | 3,107 | 506 |
+  | | 3,000 | 3,460 | 3,450 | 3,103 | 3,116 | 1,532 |
+  | | 44,779 | 3,662 | 3,675 | 3,710 | 13,753 | 17,458 |
+  | Places | 500 | 2,823 | 3,144 | 843 | 1,435 | 299 |
+  | | 1,000 | 2,918 | 2,911 | 1,026 | 1,819 | 591 |
+  | | 3,000 | 3,074 | 3,017 | 2,832 | 2,161 | 1,495 |
+  | | 5,143 | 3,137 | 3,082 | 3,082 | 2,401 | 3,520 |
 
-- **None is more than 3 percent slower than with no check.** Places at 5,143 has none
-  now, as the table would have 293,322 entries: it had gained 6 percent with one.
-- **A first search takes what it did for 4 and 40 titles,** within 3 percent, and less
-  than half for hundreds. For many thousands it takes longer, up to 11 ms once, as it
-  used to give up at 512.
-- **300 rules over 250 words keep 0.3 MB,** where they kept 24. They also make 28 MB of
-  garbage and not 120.
+- **None is more than 3 percent slower than with no check.** 5,143 places have none now,
+  as they'd need a table of 293,322 entries: they had gained 6 percent with one.
+- **A first search takes what it did for 4 titles,** within half a microsecond, less for
+  40, and from a sixth to a third as long for hundreds. For thousands that don't fit it
+  takes up to twice as long, as it gave up at 512 before.
+- **300 rules over 250 titles keep 0.3 MB,** where they kept 24, and make 82 MB of garbage,
+  where they made 120.
 - **No benchmark is slower,** over eight runs of each in turn, Participle's among them.
-  The documents' figures were from the same day, and still hold: none had moved by more
-  than 2 percent. jdc-lab's sieve takes the 1.38 ms a posting that it did, as its lists
-  are short, and its pipeline gives the same output over 29,597 postings.
+  The documents' figures were from the same day, and still hold. jdc-lab's sieve takes
+  the 1.38 ms a posting that it did, as its lists are short, and its pipeline gives the
+  same output over 29,597 postings.
 - **Every search gives what it did,** over the Raku cases, and what's needed is the same
-  as by comparing each phrase with every other, over 3,000 sets made up at random. Of 13
-  planted bugs the tests caught 12. The other chose the slower of two ways to the same
-  answer, which only the time would show. `FuzzWords` and `FuzzMatch` found nothing.
+  as by comparing each phrase with every other, over 3,000 sets made up at random. Of
+  19 planted bugs the tests caught all 19. `FuzzWords` and `FuzzMatch` found nothing.
 
 **Changes from the plan:**
 
-- **A word that's already kept is seen to be at once,** as many titles share their
-  longest one. That halved what was left of the work for the longest lists.
-- **What's kept through a change is every rule's table,** and not only the first rule's
-  to be searched after it, as the first try had it.
+- **Phrases whose case matters have a table of their own,** beside that of the others,
+  and one pass over the text reads both. So nothing is looked for by itself now, and the
+  loop that D6 kept for them is gone.
+- **A long phrase is cut short,** to 32 characters, and to 16 or 8 where the table would
+  be too large. Without that, 80 sentences to choose from had no table, and D6 had been
+  measured on short words. With 100, a line takes 0.17 µs, where v0.13.1 took 0.94.
+- **What's needed is worked out with a tree of the phrases,** which gives up as soon as
+  it's too large. The first way looked up each piece of a phrase among the rest, and took
+  2 seconds for 5,000 long ids.
+- **A rule keeps what it had through a change until it's searched for again,** and no
+  longer. The first way kept a copy of everything until the next change.
 
-**What's left:** nothing planned. A list of more than about 3,000 titles has no check, and
-a table wouldn't help it.
+**What's left:** a table for each rule whose phrases differ, however little: 300 rules
+with 1,000 words in common keep about 200 MB. None is known. Phrases that need more than
+1 MB have no check, and a table would gain them little.

@@ -1488,9 +1488,9 @@ Between searches it's safe, and the next search sees the new phrases, but
 it's slow. Any change to a list, or compiling another grammar, has every
 grammar work out again where its matches can start and what they need. With a
 list of 4 job titles, that and the search took about 8 µs, where the search
-alone takes 1; with 40 it took about 40 µs, with 450, 350, and with 1,000, 900
+alone takes 1; with 40 it took about 30 µs, with 450, 250, and with 1,000, 530
 (2026-12-31; [record](changes/2026-0069-a-quick-phrase-check-for-long-lists.md)).
-A grammar whose own lists haven't changed does less of it, about a quarter.
+For a grammar whose own lists haven't changed, it takes up to a third or so less.
 
 A longer list isn't a slower one to match. Its phrases are kept as a
 tree that shares their beginnings, so matching follows the text one
