@@ -54,6 +54,10 @@ another result, and:
   was tested, not the work. **Fixed** by trying a length only if it cuts something the last
   didn't (`TestMinimalTriesOnce`).
 
+A third review, of F8's fix alone, at 5f2f314, found that it gives the same phrases, over
+1,600 sets made up at random, and changed no code. A length skipped by mistake would have
+passed the tests, and `TestMinimalTriesShorter` now catches that.
+
 ## Suspected and cleared
 
 - **A changed list could be answered from an old table.** **Checked by:** the review of

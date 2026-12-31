@@ -52,8 +52,9 @@ each form run on every release from v0.6.1. Older releases have none.
   for 6 with 20,000 ids of 36 letters, and 34 for 7 with 50,000 dictionary words. Each
   rule searched for pays it. Compile your grammars and fill your lists before you search.
 - **Slower:** a search of a text that holds the start of a long phrase and not the rest, as
-  only its first 32 letters are looked for, or 8 where there are hundreds. With one URL to
-  find, a line with another from the same site takes 0.6 µs for 0.2, and with 300 made-up
+  only its first 32 letters are looked for, or 16 or 8 where there are hundreds. With one
+  URL to find, a text with another from the same site takes two to three times as long, 0.6
+  µs for 0.2 for a line, and with 300 made-up
   sentences, a line of a job posting took 2.3 for 1.6.
 
 ## v0.13.1 (2026-12-31)

@@ -576,3 +576,25 @@ func TestMinimalTriesOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestMinimalTriesShorter checks that a set too large for a table is cut to
+// the next length that shortens it, though only by one character: skipping it
+// would lose the table.
+func TestMinimalTriesShorter(t *testing.T) {
+	for _, c := range []struct{ starts, length int }{{700, 8}, {350, 16}} {
+		var set phraseSet
+		for i := range c.starts {
+			start := fmt.Sprintf("%08x%08x", uint32(i)*2654435761, uint32(i)*2246822519)[:c.length]
+			for _, last := range "abcdefghijklmnopqrstuvwxyz0123456789" {
+				set = append(set, phrase{start + string(last), false})
+			}
+		}
+		if set.cut(32).minimal() != nil {
+			t.Fatalf("%d characters: a table fits uncut, so this checks nothing", c.length+1)
+		}
+		got := minimal(set)
+		if len(got) != c.starts || len(got[0].s) != c.length {
+			t.Errorf("%d characters: minimal gives %d phrases, want %d of %d characters", c.length+1, len(got), c.starts, c.length)
+		}
+	}
+}
