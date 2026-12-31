@@ -1,6 +1,6 @@
 # 2026-0056. Railroad diagrams
 
-**Status:** open
+**Status:** in progress
 
 **Decisions:** D1 settled: two methods, `DiagramText` and `DiagramSVG`. D2 settled: the
 rules that `EBNF` prints. D3 settled: a box of its own kind for the
@@ -9,6 +9,8 @@ it. D5 settled: text and SVG are done together, text first. D6 settled: SVG has 
 width and option as text.
 
 **Origin:** roadmap 2026-0056
+
+**Started:** 2026-12-31, on the branch `experiment/2026-0056-railroad-diagrams`
 
 ## Background
 
@@ -41,3 +43,38 @@ grammar would draw them itself, with no other software to install.
   most web pages, and the picture shrinks to fit a narrower one. The other way was a width in
   pixels for SVG alone, which would have needed a second option, and could have wrapped a rule differently
   from its text.
+
+## The plan
+
+**Serves:** learning, handing on
+
+**What:** two methods of a grammar, `DiagramText` and `DiagramSVG`, that draw each rule that
+`EBNF` prints as a railroad diagram, with an option for how wide a diagram may be.
+
+**Why:** a diagram can be read by someone who knows neither Raku nor EBNF. Drawing one today
+needs a separate tool.
+
+**Steps:**
+
+1. Have `EBNF`'s printer mark which of its comments are a part of the grammar that EBNF can't
+   say, such as `<!before \d>`, and which only explain, such as "in any case". The first kind
+   goes in a box on the track, and the second beside the rule's name. What `EBNF` prints stays
+   the same.
+2. Read the printed EBNF back into a tree. `FromEBNF` has a reader, but it doesn't keep where a
+   comment was, so this needs a small one of its own.
+3. Lay the tree out on a grid of characters, wrapping a sequence that's too wide for its line.
+   Draw the grid as text, and show Iain the look of it before going on.
+4. Draw the same grid as SVG.
+5. Test that every rule of every Raku test case can be drawn both ways, within the width unless
+   a single part is wider than that by itself, and that following a diagram's track gives
+   back the rule it was drawn from. Plant bugs to show that the tests notice.
+6. Add a recipe to the guide, and a section to the reference, and say so in the CHANGELOG, the
+   README and DESIGN.md.
+
+**Done when:**
+
+- every rule of the guide's pay grammar and of the Raku test cases can be drawn both ways;
+- a rule that's too long wraps, within the width that was asked for;
+- every part of a rule is in its diagram, those that EBNF can't say included;
+- `EBNF` prints what it did;
+- the guide has a recipe with a diagram that a test checks.
