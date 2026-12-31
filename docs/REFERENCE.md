@@ -925,8 +925,8 @@ where the rule can capture it more than once. What's inside a named
 capture is all there. Reading one you didn't name panics, saying which
 assertion it was and what it names, so a function that's changed to read
 another capture can't be misled by an undef. On a text full of figures, a
-search with a check like this one took 1.07 ms building every capture,
-and 0.70 ms naming two; [Engineering](#engineering) has more. A grammar
+search with a check like this one took 1.10 ms building every capture,
+and 0.71 ms naming two; [Engineering](#engineering) has more. A grammar
 with no assertions pays nothing for them, but for lookbehinds, which can
 be about 1% slower.
 
@@ -941,8 +941,8 @@ nothing is built for it, and it needn't name what it reads. Make it with
 `AssertionNative("pay", fn)`, whose function is
 `func(m grammar.Match) bool`, or `AssertionWithNative` for one that takes
 values, which come as the text each stands for, `""` for none. The search
-above took 0.32 ms with one, against 0.70 ms naming two captures
-(`BenchmarkAssertNative`, 2026-12-28). It works with any call, and reads
+above took 0.33 ms with one, against 0.71 ms naming two captures
+(`BenchmarkAssertNative`, 2026-12-31). It works with any call, and reads
 what actions of either form made. The guide's [Native
 checks](HOWTO.md#native-checks) has both.
 
@@ -1354,8 +1354,8 @@ as a phrase of its own. `Ambiguous` doesn't report these, so read your
 two-word phrases with this in mind before you turn the option on.
 
 Looking for joined spellings costs a little: finding a phrase in a
-sentence took 1.92 µs with the option, and 1.68 µs without
-(`BenchmarkListJoined` and `BenchmarkListExact`, 2026-12-28).
+sentence took 1.86 µs with the option, and 1.63 µs without
+(`BenchmarkListJoined` and `BenchmarkListExact`, 2026-12-31).
 
 #### Plurals
 
@@ -1486,9 +1486,10 @@ in a program that's running, make a new list and a new grammar with it.
 
 Between searches it's safe, and the next search sees the new phrases, but
 it's slow. Any change to a list has every grammar work out again where
-its matches can start and what they need. That took about 30 µs for a
-small grammar, against 2 µs for the search itself
-([record](changes/2026-0023-rejecting-a-text-that-cant-hold-a-match.md)).
+its matches can start and what they need. With a list of 4 phrases, that and
+the search took 9 µs, where the search alone takes 1; with 40 phrases it took
+25 µs, and with 400, 320 (2026-12-31;
+[record](changes/2026-0067-turn-away-a-line-sooner.md)).
 
 A longer list isn't a slower one to match. Its phrases are kept as a
 tree that shares their beginnings, so matching follows the text one
@@ -2087,9 +2088,9 @@ either: `ParseNative` and the others above, and `ParseScalar`,
   default](HOWTO.md#a-path-or-a-default) uses it.
 - **`At` makes only what the path ends at,** each time you ask, so writing to it
   changes nothing in the match, unless it's data that an action
-  [shares](#actions). A piece of text takes about 110 ns, where `Get`
+  [shares](#actions). A piece of text takes about 105 ns, where `Get`
   takes 40. Parsing pay and reading four pieces by path takes 2.4 µs, against
-  5.5 µs with `Parse` (`BenchmarkMatchAt`, 2026-12-29).
+  5.4 µs with `Parse` (`BenchmarkMatchAt`, 2026-12-31).
 - **What a scalar action writes to the match it's given** is in what `Parse`
   gives, and not in a native match, whether `At`, `To` or `ToNative` reads it or
   `Scalar` builds it. Return a value from the action instead, as `made` is the
@@ -2187,7 +2188,7 @@ under `:i` doesn't, which is also among the differences.
 **Bytes that aren't UTF-8** are read as `�`, U+FFFD, in the text and in
 phrases alike.
 
-Checking whether text is in NFC takes about 1.2 ns a byte
+Checking whether text is in NFC takes about 0.7 ns a byte
 (`BenchmarkNFC`), and plain English skips it, along with `£` and the
 accented letters of Western Europe.
 
@@ -2364,7 +2365,7 @@ time. Parsing never writes to it, and a change you make to a match's `made`
 doesn't reach it.
 
 Copying a small hash costs next to nothing, and one of 1,000 keys about
-32 µs each time. If you return a big one, make it read-only once, before
+35 µs each time. If you return a big one, make it read-only once, before
 you parse, with `table.Autovivify(false).Lock()`. It's then shared with the
 match, not copied, however big it is. Do both: what has autovivification
 off is shared, and without the lock, even reading it from several goroutines
@@ -2376,7 +2377,7 @@ what the action returned, so lock a table you share that way too.
 ### Speed
 
 Most grammars are quick enough without any thought: a pay range parses in
-about 5 µs, and a 4 KB posting is searched for pay in about 17 µs. When
+about 5 µs, and a 4 KB posting is searched for pay in about 17.5 µs. When
 one isn't, it's usually for one of the reasons here. The guide's [Runaway
 matches](HOWTO.md#runaway-matches) deals with the worst of them.
 
@@ -2385,18 +2386,18 @@ matches](HOWTO.md#runaway-matches) deals with the worst of them.
 - **Use the [native calls](#native-matches)** if you don't need scalar
   data. Building it is most of the work of parsing a short text: with
   `ParseNative`, native actions and `ToNative`, pay is parsed into a struct
-  in 2.3 µs, where `Parse` and `To` take 8.5. Finding pay in that posting
+  in 2.4 µs, where `Parse` and `To` take 8.6. Finding pay in that posting
   gains less, a little under half, as most of its time goes on the search.
 - **Start with something distinctive.** `Find` and `FindAll` work out
   which characters a match can start with, and skip every place that has
   another. A pay grammar that starts with `£` tries two places in that
-  posting. With the skipping turned off, the search took 210 µs. A
+  posting. With the skipping turned off, the search took 216 µs. A
   grammar of common words gains least.
 - **Or have something every match needs.** A pay grammar whose `£` is
   optional can start almost anywhere, but every match has a digit in it,
   so a text without one is turned down at once. The same goes for the
   phrases of a word list. Searching a posting's lines for such a grammar
-  took 274 µs, and 441 µs without this.
+  took 284 µs, and 443 µs without this.
 - **Anchor with `^`** what can only be at the start of the text, and only
   that place is tried. `^^` doesn't have the same effect.
 - **Use a `token`, not a `regex`,** wherever you can. A `regex` that
@@ -2408,7 +2409,7 @@ matches](HOWTO.md#runaway-matches) deals with the worst of them.
   `\s+` it may look much further. End it with something rare, if you can: it
   looks no further where the character just before can't be its last. At
   every place in a 4 KB text, `<?after '£'>` took 0.16 ms in all, and
-  `<?after <[.!?:]> \s+>` 2.5 ms.
+  `<?after <[.!?:]> \s+>` 2.4 ms.
 - **Start a slow lookbehind with `:r`,** if each piece of it can keep its first
   match. Otherwise it tries every way before it fails, and most lookbehinds fail
   at most places. In a posting, `<?after '(' \w+ [ \s \w+ ]* >` took four times as
@@ -2425,35 +2426,36 @@ None of the skipping changes what's found, only how soon. Tests compare
 the results with it and without.
 
 These are the benchmarks behind the figures, medians of eight runs on an
-Apple M2 with Go 1.26, on 2026-12-28:
+Apple M2 with Go 1.26, on 2026-12-31:
 
 | Benchmark | Does | Takes |
 |---|---|---|
-| `BenchmarkParse` | parses "£45,000 - £55,000 per annum" | 4.8 µs |
-| `BenchmarkFindAll` | finds the pay in a 4 KB posting | 17 µs |
-| `BenchmarkFindRe` | the same, with a grammar that's one `Re` | 21 µs |
-| `BenchmarkFindProse` | searches a posting's 120 lines for pay, `£` optional | 274 µs |
-| `BenchmarkFindLines` | searches a posting's lines for pay, hours and patterns | 0.36 ms |
-| `BenchmarkLookbehind` | tries a lookbehind throughout a 4 KB text, with a limit and without | 0.16 ms, 2.5 ms |
-| `BenchmarkActions` | parses pay with actions that return text, a scalar hash, and hashes inside one | 5.1 µs, 5.5 µs, 6.6 µs |
-| | the same, with an action that returns a table of 1,000 keys, and one that's read-only, so shared | 37 µs, 4.9 µs |
+| `BenchmarkParse` | parses "£45,000 - £55,000 per annum" | 5.0 µs |
+| `BenchmarkFindAll` | finds the pay in a 4 KB posting | 17.5 µs |
+| `BenchmarkFindRe` | the same, with a grammar that's one `Re` | 20.5 µs |
+| `BenchmarkFindProse` | searches a posting's 120 lines for pay, `£` optional | 284 µs |
+| `BenchmarkFindLines` | searches a posting's lines for pay, hours and patterns | 0.37 ms |
+| `BenchmarkFindPhrases` | searches 2,000 different lines for phrases, one in six holding any | 1.5 ms, 0.76 µs a line |
+| `BenchmarkLookbehind` | tries a lookbehind throughout a 4 KB text, with a limit and without | 0.16 ms, 2.4 ms |
+| `BenchmarkActions` | parses pay with actions that return text, a scalar hash, and hashes inside one | 5.4 µs, 5.9 µs, 6.9 µs |
+| | the same, with an action that returns a table of 1,000 keys, and one that's read-only, so shared | 41 µs, 5.2 µs |
 
 **Against a parser generator:** which is quicker depends on the job, and on
-how each is used. On 2026-12-30, with Participle v2.1.4, parsing pay into a
+how each is used. On 2026-12-31, with Participle v2.1.4, parsing pay into a
 struct, and finding it at the end of a 4 KB posting, took:
 
 | | Parsing | Allocations | Finding | Allocations |
 |---|---|---|---|---|
-| Participle, its lexer made of regexes | 5.6 µs | 91 | 11.5 µs | 141 |
+| Participle, its lexer made of regexes | 5.7 µs | 91 | 11.5 µs | 141 |
 | Participle, its lexer generated | 3.4 µs | 82 | 5.4 µs | 117 |
-| grammar, `Parse` and `To` | 8.5 µs | 142 | 21.9 µs | 281 |
-| grammar, `ParseNative` and `ToNative` | 2.3 µs | 30 | 12.1 µs | 44 |
+| grammar, `Parse` and `To` | 8.6 µs | 142 | 22.2 µs | 281 |
+| grammar, `ParseNative` and `ToNative` | 2.4 µs | 30 | 12.2 µs | 44 |
 
 Most of grammar's time in the first parse goes on building the match as
 scalar data, and then reading that into the struct, which a [native
 match](#native-matches) doesn't do. In the finding, most of what's left is
 reading the posting. On a query language, the kind of text Participle is
-for, a native match takes 18.7 µs, against Participle's 29.8 µs, or 16.6 µs
+for, a native match takes 18.9 µs, against Participle's 29.7 µs, or 16.7 µs
 with its generated lexer. That lexer comes from an experimental command,
 and the guide says what it asks of you.
 The guide's [A grammar or a parser

@@ -32,19 +32,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2026-0067. Turn away a line without its phrases sooner
-
-**Serves:** speed
-
-**Priority:** M (4)
-
-**Size:** S (2)
-
-Before a search, grammar checks whether an ASCII text holds any of the phrases that
-a match would need, and gives up if it doesn't. That check is about 10 percent of
-the time jdc-lab's sieve takes, as it tries every phrase wherever its first letter
-is. Looking for all of them at once took the sieve 8 percent less time in a trial,
-with the same results: see [the record](2026-0067-turn-away-a-line-sooner.md).
+Nothing.
 
 ## High priority
 
@@ -82,7 +70,7 @@ planned, and there it would save next to nothing:
 - **It searches a line at a time,** about 100 characters, and not a whole posting, as
   the benchmark does.
 - **Three searches in four never make any,** as the text is seen first to have nothing
-  that the grammar needs. What that check costs is 2026-0067.
+  that the grammar needs. 2026-0067 made that check quicker.
 
 So it's for a program that searches long texts for something rare. Take it up when
 there is one, and profile that program first.

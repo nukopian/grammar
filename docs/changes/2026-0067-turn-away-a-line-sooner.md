@@ -1,6 +1,6 @@
 # 2026-0067. Turn away a line without its phrases sooner
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: look for every phrase at once, with a table. D2 settled: the
 limit of 512 phrases stays. D3 settled: it's done now.
@@ -9,6 +9,8 @@ limit of 512 phrases stays. D3 settled: it's done now.
 
 **Started:** 2026-12-31, on the branch `experiment/2026-0067-turn-away-a-line-sooner`,
 from 930c4aaa48612c420b5ced1a53f36cc1a4d18fcf
+
+**Finished:** 2026-12-31
 
 ## Decisions
 
@@ -86,3 +88,76 @@ that down to about 3.
 - the table gives today's answers over phrases and texts made up at random, with
   phrases that overlap, that are one in another, and whose case matters, and a planted
   bug shows that the comparison would notice.
+
+## What happened
+
+**Outcome:** shipped, with two of the three things under Done when met, and one not.
+
+- **The sieve's saving is there.** Over 3,000 postings it takes 8.2 percent less CPU
+  time, from 1.516 to 1.392 ms a posting, by the means of five runs of each, one after
+  the other. jdc-lab's pipeline gives the same output over 29,597 postings.
+- **One benchmark is slower.** `BenchmarkFindPhrases` takes 10 percent longer on the
+  lines it had, 331 to 364 ns a line. It was the benchmark that misled: see below.
+- **The table gives the loop's answers** on 373,655 real checks, on phrases and texts
+  made up at random, and on every Raku case's phrases. Ten bugs were planted, and the
+  tests caught all ten. `FuzzMatch` and `FuzzWords` found nothing.
+
+**Why the benchmark took longer.** It searched six lines, over and over, and the
+processor learns six lines: it guesses which way each branch goes, and the old loop is
+mostly branches. The loop's check took 62 ns a line on them, and 214 on 8,000 lines
+that were all different, where the table's took 61 and 97. Real lines are different, so
+the benchmark now has both, as `repeated` and `varied`. On `varied` the whole search
+takes 8 percent less, 826 to 758 ns a line.
+
+**Changes from the plan:**
+
+- **The loop isn't kept for short lists,** as D1 had it. With one phrase it goes either
+  way, by no more than about 32 ns a line: a full stop went from 64 to 96 ns, "off" from
+  64 to 40 and "sponsor" from 212 to 239. No rule drawn from a list's length got them
+  all right. The loop is kept for phrases whose case matters beside others whose case
+  doesn't, and for a table that would have over 65,535 entries.
+- **A search after a list changes takes longer,** as the table has to be made again:
+  8.3 to 9.1 µs for 4 phrases, 22 to 25 for 40, and 308 to 324 for 400. So does a
+  grammar's first search. The searches that follow it are quicker, by 9 percent for 40
+  phrases and 24 for 400 in the same trial.
+
+**The other benchmarks don't move.** With v0.13.0 and this run in turn, eight times,
+none of the rest moved by more than about 1 percent, either way.
+
+**The documents' figures,** measured again on 2026-12-31, medians of eight. v0.12.0
+was run beside the others, as the documents' own figures are from other days, and a
+computer isn't the same every day.
+
+| Benchmark | In the documents | v0.12.0 | v0.13.0 | With the table |
+|---|---|---|---|---|
+| `BenchmarkParse` | 4.8 µs | 4.92 | 5.02 | 5.02 |
+| `BenchmarkFindAll` | 17 µs | 17.4 | 17.6 | 17.5 |
+| `BenchmarkFindRe` | 21 µs | 20.5 | 20.6 | 20.6 |
+| `BenchmarkFindProse` | 274 µs | 277 | 285 | 284 |
+| the same, without needs | 441 µs | 435 | 444 | 443 |
+| `BenchmarkFindLines` | 0.36 ms | 0.362 | 0.368 | 0.370 |
+| `BenchmarkLookbehind`, with a limit | 0.16 ms | 0.159 | 0.159 | 0.158 |
+| the same, without | 2.5 ms | 13.97 | 2.42 | 2.41 |
+| `BenchmarkActions`, text | 5.1 µs | 5.39 | 5.40 | 5.39 |
+| the same, a hash | 5.5 µs | 5.79 | 5.87 | 5.85 |
+| the same, hashes in one | 6.6 µs | 6.94 | 6.99 | 6.95 |
+| the same, a table of 1,000 keys | 37 µs | 40.3 | 40.3 | 40.3 |
+| `BenchmarkAssert` | 1.07 ms | 1.087 | 1.103 | 1.105 |
+| `BenchmarkAssertReads` | 0.70 ms | 0.705 | 0.713 | 0.711 |
+| `BenchmarkAssertNative` | 0.32 ms | 0.322 | 0.328 | 0.330 |
+| `BenchmarkListJoined` | 1.92 µs | 1.83 | 1.85 | 1.87 |
+| `BenchmarkListExact` | 1.68 µs | 1.61 | 1.62 | 1.63 |
+| `BenchmarkNFC` | 1.2 ns a byte | 0.74 | 0.74 | 0.74 |
+
+- **Quicker than documented:** checking for NFC, by about 40 percent; and word lists,
+  by 3 percent. v0.12.0 is as quick today, so these were already so, or are the day.
+- **Slower than documented:** the actions, by 5 to 9 percent, and a pay parse, by about
+  4. v0.12.0 accounts for most of it, so most of it is the day too.
+- **v0.13.0 is a little slower than v0.12.0,** by 1 to 3 percent on about half of these,
+  the most on `BenchmarkFindProse`. The wash-up before it said that they took what they
+  did. It's small, but it goes one way, and it isn't explained.
+- **v0.13.0's own gain stands:** a lookbehind without a limit takes a sixth of the time.
+- **Against Participle nothing changes hands.** Both moved by 3 percent or less.
+
+**What's left:** the limit of 512 phrases, which D2 leaves to be measured, and v0.13.0's
+1 to 3 percent, which hasn't been looked into.

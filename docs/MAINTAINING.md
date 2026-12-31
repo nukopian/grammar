@@ -252,7 +252,7 @@ change, so they don't add up to today's: those are in the reference's
 `Find` and `FindAll` work out, from the grammar, every character a match
 could start with, and skip positions where none does. A pay grammar can
 only start at a `£`, so a search for pay in a 4 KB posting skips almost
-everything, and takes about 17 µs (`BenchmarkFindAll`); trying the grammar
+everything, and takes about 17.5 µs (`BenchmarkFindAll`); trying the grammar
 at every position took 1.6 ms. The characters are kept as a table of the
 ASCII ones as well, worked out once, so most positions are a lookup
 (`starts.table`; `TestStartsTableChangesNothing` checks the table says
@@ -270,7 +270,7 @@ each line of a rota for four rules in turn (`BenchmarkFindRules`) took
 common words, which can start almost anywhere, gains less: about twice as fast. A grammar that starts
 with `Re` asks regexp2 where the pattern next matches, and skips every
 position before it: searching that posting for `Re(£\d[\d,]*(?:k\b)?)`
-takes about 21 µs (`BenchmarkFindRe`), where trying it at every position
+takes about 20.5 µs (`BenchmarkFindRe`), where trying it at every position
 took 440 µs. Where the start can't be worked out, as for a grammar that
 can match empty text, or an `Re` pattern that can, or that uses `\G`,
 nothing is skipped. The results are the same either way:
@@ -292,8 +292,8 @@ with none is rejected without trying the grammar at all. `Find` and
 is, and any other once it's in NFC, which can compose a needed character
 from others. Rejecting one allocates nothing, if the caller only asks
 whether there's a match: both are small enough to be inlined, which
-`TestRejectedSearchAllocatesNothing` would notice if they grew. A 100-character line of prose with no digit costs about 0.34 µs,
-where it cost 2.6 µs; searching each line of a posting for pay
+`TestRejectedSearchAllocatesNothing` would notice if they grew. A 100-character line of prose with no digit costs about 0.09 µs
+(2026-12-31), where it cost 2.6 µs; searching each line of a posting for pay
 (`BenchmarkFindProse`) is 38% faster, most of what's left being the
 lines that hold pay, and searching a rota's lines for clock times
 (`BenchmarkFindRules`) 7%. jdc-lab searches each line of 2,000 ads for facts,
@@ -315,14 +315,25 @@ its phrases, plurals and other forms included, the phrase's longest
 word, which every way of writing it holds, however its spacing is
 written; a sequence needs its best item's, guessed by its shortest string; an alternation
 and a pattern list all their branches'. A text that holds a needed
-character is checked for them too, in one pass, before it's read into
+character is checked for them too, before it's read into
 runes; as only ASCII text is answered for, a phrase with a character
 that isn't ASCII adds nothing, and a literal that isn't, under `:i`,
 needs nothing, as `ſ` matches "s". A rule with more than 512 phrase
 needs, as a list of that many phrases each with a word of its own has,
-has none, as checking a text for so many isn't worth it. Searching lines of prose for a list
+has none, as checking a text for so many wasn't worth it. All a rule's phrases are looked for at
+once, in one pass over the text, with a table (`phraseTable`): each of its
+rows stands for how much of a phrase has been read so far, and gives the row
+to go to for each character, so a character costs one look-up, however many
+phrases there are. This is Aho and Corasick's method. Where some phrases are
+to be found in one case only and others in any, the table finds each in any
+case, and each is then looked for by itself (`rejectsEach`), as all were
+before, and as they are if the table would have over 65,535 entries. It took
+8 percent off jdc-lab's sieve (roadmap 2026-0067; the
+[record](changes/2026-0067-turn-away-a-line-sooner.md) has where it's
+slower). `TestPhraseTableAtRandom` checks the table against the loop, and
+`phraseTables` turns it off. Before the table, searching lines of prose for a list
 of phrases and a pattern list, most lines holding neither
-(`BenchmarkFindPhrases`), takes 84% less time, with 70% fewer
+(`BenchmarkFindPhrases`), took 84% less time with phrase needs, with 70% fewer
 allocations, and jdc-lab's sieve, which asks each line about its cues
 so, 22% less, where 98% of those searches found nothing
 ([roadmap 2026-0026's record](changes/2026-0026-phrase-needs.md)).

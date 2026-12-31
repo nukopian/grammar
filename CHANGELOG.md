@@ -25,7 +25,18 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-Nothing yet.
+- **A text that can't hold a match is turned away sooner,** where a match needs one
+  of several phrases, as a word list's does. All of them are looked for at once, so it
+  takes about the same time however many there are. jdc-lab's sieve, which asks each
+  line of a job posting about 46 sets of phrases, takes 8 percent less time (roadmap
+  2026-0067; [record](docs/changes/2026-0067-turn-away-a-line-sooner.md)).
+
+### Upgrading
+
+- **Slower:** the first search with a grammar that has a word list, and the first after
+  the list changes, by 5 to 12 percent, as it makes the table that later searches use.
+  If you add to a list between searches, add all you have at once. A search for a
+  single phrase can take about 30 ns longer on each text.
 
 ## v0.13.0 (2026-12-31)
 
