@@ -448,6 +448,7 @@ each kind of record answers a different question:
 These are the wash-ups that have a record:
 
 <!-- design:washups -->
+- [2026-0068. Wash-up since v0.13.0](changes/2026-0068-wash-up-since-v0.13.0.md)
 - [2026-0066. Wash-up since v0.12.0](changes/2026-0066-wash-up-since-v0.12.0.md)
 - [2026-0064. Wash-up since v0.11.0](changes/2026-0064-wash-up-since-v0.11.0.md)
 - [2026-0058. Wash-up since v0.10.2](changes/2026-0058-wash-up-since-v0.10.2.md)

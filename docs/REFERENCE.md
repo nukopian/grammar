@@ -1485,10 +1485,10 @@ A list isn't safe to change while a search is using it, so to refresh one
 in a program that's running, make a new list and a new grammar with it.
 
 Between searches it's safe, and the next search sees the new phrases, but
-it's slow. Any change to a list has every grammar work out again where
-its matches can start and what they need. With a list of 4 phrases, that and
-the search took 9 µs, where the search alone takes 1; with 40 phrases it took
-25 µs, and with 400, 320 (2026-12-31;
+it's slow. Any change to a list, or compiling another grammar, has every
+grammar work out again where its matches can start and what they need. With a
+list of 4 job titles, that and the search took about 10 µs, where the search
+alone takes 1; with 40 it took about 40 µs, and with 400, 300 (2026-12-31;
 [record](changes/2026-0067-turn-away-a-line-sooner.md)).
 
 A longer list isn't a slower one to match. Its phrases are kept as a
@@ -2438,7 +2438,7 @@ Apple M2 with Go 1.26, on 2026-12-31:
 | `BenchmarkFindPhrases` | searches 2,000 different lines for phrases, one in six holding any | 1.5 ms, 0.76 µs a line |
 | `BenchmarkLookbehind` | tries a lookbehind throughout a 4 KB text, with a limit and without | 0.16 ms, 2.4 ms |
 | `BenchmarkActions` | parses pay with actions that return text, a scalar hash, and hashes inside one | 5.4 µs, 5.9 µs, 6.9 µs |
-| | the same, with an action that returns a table of 1,000 keys, and one that's read-only, so shared | 41 µs, 5.2 µs |
+| | the same, with an action that returns a table of 1,000 keys, and one that's read-only, so shared | 40 µs, 5.2 µs |
 
 **Against a parser generator:** which is quicker depends on the job, and on
 how each is used. On 2026-12-31, with Participle v2.1.4, parsing pay into a

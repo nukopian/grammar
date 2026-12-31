@@ -29,8 +29,8 @@ var skipPhrases = true
 // phraseTable. Tests turn it off to check that it changes no results.
 var phraseTables = true
 
-// maxPhrases is the most strings a set of phrase needs keeps: past it, a
-// text is checked for so many that it's no longer worth it.
+// maxPhrases is the most strings a set of phrase needs keeps: past it, working
+// them out compares each with too many others, and the table would be large.
 const maxPhrases = 512
 
 // phrase is a string a match may hold, in ASCII; under fold, in any case,

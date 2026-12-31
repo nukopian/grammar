@@ -56,6 +56,7 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
+- [Wash-up since v0.13.0](2026-0068-wash-up-since-v0.13.0.md), in progress
 - [Turn away a line without its phrases sooner](2026-0067-turn-away-a-line-sooner.md)
   (roadmap 2026-0067), unreleased
 - [`GoRe`, a regex from Go's own library](2026-0065-a-regex-from-gos-own-library.md)

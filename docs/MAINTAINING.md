@@ -292,7 +292,7 @@ with none is rejected without trying the grammar at all. `Find` and
 is, and any other once it's in NFC, which can compose a needed character
 from others. Rejecting one allocates nothing, if the caller only asks
 whether there's a match: both are small enough to be inlined, which
-`TestRejectedSearchAllocatesNothing` would notice if they grew. A 100-character line of prose with no digit costs about 0.09 µs
+`TestRejectedSearchAllocatesNothing` would notice if they grew. A 100-character line of prose with no digit costs about 0.1 µs
 (2026-12-31), where it cost 2.6 µs; searching each line of a posting for pay
 (`BenchmarkFindProse`) is 38% faster, most of what's left being the
 lines that hold pay, and searching a rota's lines for clock times
@@ -323,14 +323,16 @@ needs, as a list of that many phrases each with a word of its own has,
 has none, as checking a text for so many wasn't worth it. All a rule's phrases are looked for at
 once, in one pass over the text, with a table (`phraseTable`): each of its
 rows stands for how much of a phrase has been read so far, and gives the row
-to go to for each character, so a character costs one look-up, however many
-phrases there are. This is Aho and Corasick's method. Where some phrases are
+to go to for each kind of character, so a character costs two look-ups,
+however many phrases there are. A table is about 1 KB for 4 phrases and 11 for 40,
+and making it is up to half of what a rule's first search takes. This is Aho and Corasick's method. Where some phrases are
 to be found in one case only and others in any, the table finds each in any
 case, and each is then looked for by itself (`rejectsEach`), as all were
-before, and as they are if the table would have over 65,535 entries. It took
+before, and as they are if the table would have over 65,535 entries, as one for more than about 330 different words would. It took
 8 percent off jdc-lab's sieve (roadmap 2026-0067; the
 [record](changes/2026-0067-turn-away-a-line-sooner.md) has where it's
-slower). `TestPhraseTableAtRandom` checks the table against the loop, and
+slower). `TestPhraseTableAtRandom` checks the table against the loop,
+`TestPhraseTableForManyWords` that a long list has one, and
 `phraseTables` turns it off. Before the table, searching lines of prose for a list
 of phrases and a pattern list, most lines holding neither
 (`BenchmarkFindPhrases`), took 84% less time with phrase needs, with 70% fewer

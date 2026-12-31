@@ -239,6 +239,48 @@ func TestPhraseTableTooLarge(t *testing.T) {
 	}
 }
 
+// Every ASCII character counts as itself, and a letter as itself in the other
+// case under fold and only there: the made up phrases above have few letters.
+func TestPhraseTableEveryCharacter(t *testing.T) {
+	for b := range 128 {
+		for _, fold := range []bool{true, false} {
+			s := string(rune(b))
+			if fold {
+				s = strings.ToLower(s)
+			}
+			table := newPhraseTable(phraseSet{{"-" + s + "-", fold}})
+			for c := range 128 {
+				got := string(rune(c))
+				want := got == s || fold && strings.ToLower(got) == s
+				if table.mayHold("-"+got+"-") != want {
+					t.Errorf("%q, fold %t, in %q: want %t", s, fold, got, want)
+				}
+			}
+		}
+	}
+}
+
+// A list of 200 words that share little has a table: without one, the search
+// is as slow as it was before there were any, and nothing else would say so.
+func TestPhraseTableForManyWords(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(68, 1))
+	l := NewWordList("words", FoldCase())
+	for range 200 {
+		word := make([]byte, 5+rnd.IntN(8))
+		for i := range word {
+			word[i] = byte('a' + rnd.IntN(26))
+		}
+		l.Add(string(word))
+	}
+	p := MustCompile("grammar G { token TOP { @words } }", l).phrasesOf("TOP")
+	if p == nil || p.table == nil {
+		t.Fatal("200 words have no table")
+	}
+	if size := len(p.table.next); size < 30_000 {
+		t.Errorf("the table has %d entries: too few to show that a large one is made", size)
+	}
+}
+
 // BenchmarkFindPhrases searches lines of prose for a word list of phrases
 // and a pattern list, as jdc-lab's sieve asks each line about its cues,
 // most lines holding none.

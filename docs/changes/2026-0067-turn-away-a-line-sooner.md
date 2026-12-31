@@ -97,28 +97,36 @@ that down to about 3.
   time, from 1.516 to 1.392 ms a posting, by the means of five runs of each, one after
   the other. jdc-lab's pipeline gives the same output over 29,597 postings.
 - **One benchmark is slower.** `BenchmarkFindPhrases` takes 10 percent longer on the
-  lines it had, 331 to 364 ns a line. It was the benchmark that misled: see below.
+  lines it had, 331 to 364 ns a line. Only part of that is understood: see below.
 - **The table gives the loop's answers** on 373,655 real checks, on phrases and texts
   made up at random, and on every Raku case's phrases. Ten bugs were planted, and the
   tests caught all ten. `FuzzMatch` and `FuzzWords` found nothing.
 
-**Why the benchmark took longer.** It searched six lines, over and over, and the
+**Why the benchmark misled.** It searched six lines, over and over, and the
 processor learns six lines: it guesses which way each branch goes, and the old loop is
 mostly branches. The loop's check took 62 ns a line on them, and 214 on 8,000 lines
 that were all different, where the table's took 61 and 97. Real lines are different, so
 the benchmark now has both, as `repeated` and `varied`. On `varied` the whole search
 takes 8 percent less, 826 to 758 ns a line.
 
+**That doesn't explain the 10 percent.** On the six lines the check takes no longer by
+itself, 61 ns for 62, but the whole search takes 33 more. On the varied ones the check
+saves 117, and the search only 68. So 30 to 50 ns a line goes somewhere outside the
+check, and where isn't known. The review of the wash-up after this found that
+(2026-0068); this record had said that the processor's learning was all of it.
+
 **Changes from the plan:**
 
 - **The loop isn't kept for short lists,** as D1 had it. With one phrase it goes either
-  way, by no more than about 32 ns a line: a full stop went from 64 to 96 ns, "off" from
+  way, by no more than about 32 ns a line, where the trial's table had
+  taken 94 more: a full stop went from 64 to 96 ns, "off" from
   64 to 40 and "sponsor" from 212 to 239. No rule drawn from a list's length got them
   all right. The loop is kept for phrases whose case matters beside others whose case
   doesn't, and for a table that would have over 65,535 entries.
 - **A search after a list changes takes longer,** as the table has to be made again:
   8.3 to 9.1 µs for 4 phrases, 22 to 25 for 40, and 308 to 324 for 400. So does a
-  grammar's first search. The searches that follow it are quicker, by 9 percent for 40
+  grammar's first search. Those phrases were much alike. With job titles it's more: 8.0
+  to 9.9, 26 to 38 and 282 to 305, as the review found. The searches that follow it are quicker, by 9 percent for 40
   phrases and 24 for 400 in the same trial.
 
 **The other benchmarks don't move.** With v0.13.0 and this run in turn, eight times,
@@ -152,12 +160,13 @@ computer isn't the same every day.
 - **Quicker than documented:** checking for NFC, by about 40 percent; and word lists,
   by 3 percent. v0.12.0 is as quick today, so these were already so, or are the day.
 - **Slower than documented:** the actions, by 5 to 9 percent, and a pay parse, by about
-  4. v0.12.0 accounts for most of it, so most of it is the day too.
+  5. v0.12.0 accounts for most of it, so most of it is the day too.
 - **v0.13.0 is a little slower than v0.12.0,** by 1 to 3 percent on about half of these,
   the most on `BenchmarkFindProse`. The wash-up before it said that they took what they
-  did. It's small, but it goes one way, and it isn't explained.
+  did. It's small, but it goes one way. 2026-0068 has why.
 - **v0.13.0's own gain stands:** a lookbehind without a limit takes a sixth of the time.
 - **Against Participle nothing changes hands.** Both moved by 3 percent or less.
 
-**What's left:** the limit of 512 phrases, which D2 leaves to be measured, and v0.13.0's
-1 to 3 percent, which hasn't been looked into.
+**What's left:** the limit of 512 phrases, which D2 leaves to be measured, with the
+table's own, which about 330 different words reach (2026-0068); and where the
+30 to 50 ns a line outside the check go.
