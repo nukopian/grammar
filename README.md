@@ -127,7 +127,7 @@ Two more things set it apart:
 | Reading a match | ordinary `scalar` data: `At("min.amount.~")`, `Or`; `Caps` and `Chunks`; `CheckPath` to catch a misspelt path; or a native match, sooner, from `ParseNative` and `FindNative`, read as plain Go values or by the same paths; `Native()` for a grammar that always gives one | `$/`, `.caps`, `.chunks` |
 | Values from a match | `Actions`, methods named after rules, whose results are `made`; `To[T]` from either kind of match into a Go struct, `ToAll[T]` for every match `FindAll` finds, and `Values` | action classes, `make` and `.made` |
 | When text doesn't match | `ParseErr` and `SubparseErr`, saying where the parse got furthest and what it expected; `FindErr` and `FindAllErr`, saying why a search found nothing; `ParseErrNative` and the rest for a native match; `Trace` to watch each rule tried, and what it matched; `Check` for mistakes in a grammar; `StepLimit` and `DepthLimit` for runaway matches | `Grammar::Tracer` |
-| EBNF, both ways, and diagrams | `EBNF`, a grammar's rules in the notation specifications use, `DiagramText` and `DiagramSVG`, the same rules drawn as railroad diagrams, in characters or as a picture; `FromEBNF`, the source of a grammar to start from, written from rules in it | |
+| EBNF, both ways, and diagrams | `EBNF`, a grammar's rules in the notation specifications use; `DiagramText` and `DiagramSVG`, the same rules drawn as railroad diagrams, in characters or as a picture; `FromEBNF`, the source of a grammar to start from, written from rules in it | |
 
 For how each feature behaves, see the [reference](docs/REFERENCE.md); for
 recipes that use every function and method, each run as a test, see the
@@ -218,8 +218,8 @@ What's checked, and how often, so you can judge for yourself:
   `golang.org/x/text` is held at v0.41.0 or later, the oldest without
   known vulnerabilities.
 - **Code:** `go vet` and staticcheck; the tests, on Linux, macOS and
-  Windows; those that use several goroutines with the race detector as well, and every
-  test with it each Monday and before a release; and a run of each fuzz target,
+  Windows; the race detector, for the tests that use several goroutines, and every
+  Monday and before a release for all of them; and a run of each fuzz target,
   `FuzzCompile`, `FuzzEBNF`, `FuzzFromEBNF`, `FuzzLookbehind`, `FuzzMatch`,
   `FuzzWords` and `FuzzPlainNumbers`, on every push.
 - **Secrets:** gitleaks scans the whole history on every push, and

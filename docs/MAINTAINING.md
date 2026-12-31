@@ -807,8 +807,9 @@ something in a test that starts a goroutine. So it runs in two ways:
   one that starts a goroutine isn't named there.
 - **Every Monday on `main`,** for every test, in `race.yml`, and before each release, on
   `develop`. This is what would find a race in code that nobody expected to be used from
-  several goroutines. A failed run means that there is one: fix it on `develop`, as for
-  any bug, and add a test that starts goroutines and fails without the fix.
+  several goroutines. If a run fails, look for `WARNING: DATA RACE` in its log. If it's there,
+  fix the race on `develop`, as for any bug, and add a test that starts goroutines and fails
+  without the fix. If it isn't, the run failed for another reason, such as Rakudo's download.
 
 To run every test with it in CI, instead of on your own computer:
 

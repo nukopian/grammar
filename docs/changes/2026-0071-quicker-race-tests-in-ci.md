@@ -93,7 +93,8 @@ release.
 ## What happened
 
 **Outcome:** the slower of the two Linux jobs takes 3.5 minutes. In the six
-runs before, it took between 15.5 and 21.5. Everything under Done when is met.
+runs before, it took between 15.6 and 21.5. The plan's figure, 14 to 20, was from an earlier
+set of runs. Everything under Done when is met.
 
 These are from CI's run for 49035b4, the first to finish with the change, beside the last six
 runs without it:
@@ -121,7 +122,8 @@ runs without it:
 **Changes from the plan:**
 
 - **14 tests start goroutines, not 11.** The other three also run Raku. One of them starts its
-  goroutine in a function that it calls, so the check follows those calls.
+  goroutine in a function that it calls, so the check follows those calls. The
+  [wash-up](2026-0074-wash-up-since-v0.13.2.md) had it follow methods and variables too.
 - **The tests that run Raku run once in each job.** They used to run a second time, to check that
   none was skipped. Now the first run's output is checked, which saves about a minute.
 - **Installing Rakudo is a step of its own,** in `.github/actions/rakudo`, as two workflows need

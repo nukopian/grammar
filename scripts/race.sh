@@ -30,6 +30,9 @@ TestTourMatchesRaku
 TestVariablesShared
 '
 
+command -v raku > /dev/null ||
+	echo "race.sh: raku isn't installed, so the tests that compare with it will pass without doing so" >&2
+
 case "${1:-}" in
 "")
 	names=$(echo $shared | tr ' ' '|')

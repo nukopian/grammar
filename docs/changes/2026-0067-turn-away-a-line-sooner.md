@@ -126,8 +126,8 @@ to 50 ns a line is being lost somewhere outside the check, and it isn't known wh
 - **The first search after a list changes takes longer,** as the table has to be made again.
   So does a grammar's first search. The searches that follow are quicker, by 9 percent with 40
   phrases and by 24 percent with 400. The first search was measured with two sets of phrases,
-  in microseconds. The job titles are from the wash-up's review, as my own phrases were too
-  much alike:
+  in microseconds. The job titles are from the wash-up's review, as the phrases first
+  measured here were too much alike:
 
   | Phrases | How many | v0.13.0 | With the table |
   |---|---|---|---|

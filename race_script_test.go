@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	goparser "go/parser"
 	"go/token"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -67,57 +66,94 @@ func TestHelper(t *testing.T) { helper() }
 func TestPassed(t *testing.T) { each(deeper) }
 func TestAlone(t *testing.T) { alone() }
 func TestNames(t *testing.T) { helper := 1; _ = helper; x.deeper(); _ = y{deeper: 1} }
+func TestMethod(t *testing.T) { var p pool; p.fill() }
+func TestVariable(t *testing.T) { for _, c := range cases { c() } }
+func TestLater(t *testing.T) { time.AfterFunc(1, work) }
+func TestOtherPackage(t *testing.T) { same() }
+func same() {}
+func (p pool) fill() { go work() }
 func BenchmarkGo(b *testing.B) { go work() }
 func alone() {}`, `package p
 func helper() { deeper() }
-func deeper() { go work() }`}
-	want := []string{"TestGroup", "TestHelper", "TestInside", "TestParallel", "TestPassed", "TestStatement"}
+func deeper() { go work() }
+var cases = []func(){func() { go work() }}`, `package p_test
+func same() { go work() }
+func helper() {}
+func TestOutside(t *testing.T) { helper() }
+func TestOutsideToo(t *testing.T) { same() }`}
+	want := []string{"TestGroup", "TestHelper", "TestInside", "TestLater", "TestMethod",
+		"TestOutsideToo", "TestParallel", "TestPassed", "TestStatement", "TestVariable"}
 	if got := testsWithGoroutines(t, src); !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
 
 // testsWithGoroutines returns the names, sorted, of the tests in some files'
-// source that start a goroutine, or that use a function there that does.
+// source that start a goroutine, or that use a function, a method or a package's
+// variable there that does. It knows a method by its name alone, so it may name
+// a test for another type's method, and never misses one for it.
 func testsWithGoroutines(t *testing.T, src []string) []string {
 	t.Helper()
-	starts := map[string]bool{}   // whether a function starts one
-	uses := map[string][]string{} // the names a function uses
+	starts := map[string]bool{}   // whether a function starts one, by its package and name
+	uses := map[string][]string{} // the functions it uses
 	for _, s := range src {
 		f, err := goparser.ParseFile(token.NewFileSet(), "", s, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, d := range f.Decls {
-			fn, ok := d.(*ast.FuncDecl)
-			if !ok || fn.Recv != nil || fn.Body == nil {
-				continue
+		method := func(name string) string { return "." + name }
+		plain := func(name string) string { return f.Name.Name + "." + name }
+		read := func(name string, body ast.Node) {
+			if _, ok := starts[name]; !ok { // methods of one name share an entry
+				starts[name] = false
 			}
-			name := fn.Name.Name
-			starts[name] = false
 			var look func(n ast.Node) bool
 			look = func(n ast.Node) bool {
 				switch n := n.(type) {
 				case *ast.GoStmt:
 					starts[name] = true
-				case *ast.CallExpr:
-					if s, ok := n.Fun.(*ast.SelectorExpr); ok && slices.Contains([]string{"Go", "Parallel", "RunParallel"}, s.Sel.Name) {
+				case *ast.SelectorExpr: // a method or field isn't the function of that name
+					if slices.Contains([]string{"Go", "Parallel", "RunParallel", "AfterFunc"}, n.Sel.Name) {
 						starts[name] = true
 					}
-				case *ast.SelectorExpr: // a method or field isn't the function of that name
+					uses[name] = append(uses[name], method(n.Sel.Name))
 					ast.Inspect(n.X, look)
 					return false
 				case *ast.KeyValueExpr: // nor is a struct's field
 					ast.Inspect(n.Value, look)
 					return false
 				case *ast.Ident: // nor is a local variable, whose Obj says so
-					if n.Obj == nil || n.Obj.Kind == ast.Fun {
-						uses[name] = append(uses[name], n.Name)
+					if n.Obj == nil || n.Obj.Kind == ast.Fun || f.Scope.Objects[n.Name] == n.Obj {
+						uses[name] = append(uses[name], plain(n.Name))
 					}
 				}
 				return true
 			}
-			ast.Inspect(fn.Body, look)
+			ast.Inspect(body, look)
+		}
+		for _, d := range f.Decls {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				switch {
+				case d.Body == nil:
+				case d.Recv != nil:
+					read(method(d.Name.Name), d.Body)
+				default:
+					read(plain(d.Name.Name), d.Body)
+				}
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					v, ok := spec.(*ast.ValueSpec)
+					if !ok {
+						continue
+					}
+					for _, name := range v.Names {
+						for _, value := range v.Values {
+							read(plain(name.Name), value)
+						}
+					}
+				}
+			}
 		}
 	}
 	for again := true; again; {
@@ -128,8 +164,12 @@ func testsWithGoroutines(t *testing.T, src []string) []string {
 			}
 		}
 	}
-	maps.DeleteFunc(starts, func(name string, does bool) bool {
-		return !does || !strings.HasPrefix(name, "Test") || name == "TestMain"
-	})
-	return slices.Sorted(maps.Keys(starts))
+	var tests []string
+	for name, does := range starts {
+		if _, name, _ := strings.Cut(name, "."); does && strings.HasPrefix(name, "Test") && name != "TestMain" {
+			tests = append(tests, name)
+		}
+	}
+	slices.Sort(tests)
+	return tests
 }
