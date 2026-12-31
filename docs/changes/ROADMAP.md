@@ -32,7 +32,19 @@ Each item says what it serves:
 
 ## Now
 
-Nothing.
+### 2026-0069. A quick phrase check for long lists
+
+**Serves:** speed
+
+**Priority:** M (4)
+
+**Size:** M (3)
+
+A search looks for all the phrases it needs at once, with a table, but a list of more
+than about 300 different words doesn't get one, and some such lists are slower for being
+checked at all. With larger tables, a search for one of 1,000 real job titles took 20
+percent less time, and for one of 1,000 places, 65: see
+[the record](2026-0069-a-quick-phrase-check-for-long-lists.md).
 
 ## High priority
 
@@ -110,19 +122,5 @@ Go program already has. A grammar that doesn't use it wouldn't change.
 
 Its [record](2026-0065-a-regex-from-gos-own-library.md) has what's been decided. One
 question is open, D1: whether to build it before a program needs it.
-
-### 2026-0069. A quick phrase check for long lists
-
-**Added:** 2026-12-31
-
-**Size:** M (3)
-
-Since 2026-0067 a search looks for all the phrases it needs at once, with a table, but
-a long list doesn't get one. The table stops at 65,535 entries, which about 300
-different words can reach, and there's no check at all past 512 phrases. Between the two
-the check is slower than none, by up to 38 percent. With larger tables, a search for one
-of 1,000 real job titles took 20 percent less time, and for one of 1,000 places, 65. Its
-[record](2026-0069-a-quick-phrase-check-for-long-lists.md) has the figures, and the
-questions still open: D1, D2 and D4 to D6.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions
