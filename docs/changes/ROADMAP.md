@@ -91,9 +91,64 @@ Nothing.
 
 ## Ideas
 
+### 2026-0073. A command that documents a grammar
+
+**Added:** 2026-12-31
+
+**Priority:** L (7)
+
+**Size:** L (5)
+
+A command, `grammar`, for someone who has written a grammar and wants to explain it to others.
+These are its parts, the most useful first:
+
+- **Keeping a document in step with the code.** A marker in a Markdown file names a grammar, and the
+  command puts its railroad diagrams or its EBNF below. An option only checks, and fails if the
+  document is out of date, for CI to run. grammar's own guide is kept in step in much this way.
+- **A page for a whole grammar,** as HTML or Markdown: each rule's diagram, its source, the comment
+  that describes it and links to the rules it calls. Raku has a form of comment for describing a
+  rule, `#|`, which this could follow.
+- **Examples that are checked.** Sample texts for a rule, with what each one matched, which fail
+  when one stops matching.
+- **Quick looks at a terminal:** a grammar in a file drawn, printed as EBNF, checked or traced, and a
+  first grammar written from EBNF.
+
+The hard part is reaching the grammar. Most are strings in a Go program, with word lists and
+assertions that exist only in Go, so a command that reads grammar files would miss them. It could
+build a small program that imports the package and asks the grammar to draw itself, which is simple
+for an exported one and harder for others. Nothing has been tried yet, and that's what to try first.
+
+### 2026-0065. `GoRe`, a regex from Go's own library
+
+**Added:** 2026-12-30
+
+**Priority:** L (8)
+
+**Size:** M (3)
+
+A node beside `Re` for a pattern that Go's `regexp` matches: `Re` uses regexp2,
+which can do more, and can run away. In a first measurement, `(?:\w+\s?)+;` took
+regexp2 1.3 ms to fail on 22 characters, and Go's 1.1 µs. For ordinary patterns
+there was little in it, so it's for patterns you can't vouch for, and regexes a
+Go program already has. A grammar that doesn't use it wouldn't change.
+
+- **It has no lookarounds or backreferences,** and its `\w`, `\b`, `\d` and `\s`
+  are ASCII, so `\w+` stops at the "é" of "café", and `\s` misses a no-break
+  space. They'd stay as Go has them, and be documented.
+- **It would take the pattern as text,** not a `*regexp.Regexp`: grammar has to
+  compile forms of its own, and can't tell whether one was set to `Longest`.
+- **The text on either side looked like the hard part, and isn't.** Go's `regexp`
+  can't start partway through a text and see what came before, but its `\b` and `^`
+  look only one character back, so it can be started there.
+
+Its [record](2026-0065-a-regex-from-gos-own-library.md) has what's been decided. One
+question is open, D1: whether to build it before a program needs it.
+
 ### 2026-0052. A search looks for its start before making runes
 
 **Added:** 2026-12-28
+
+**Priority:** L (9)
 
 **Size:** L (5)
 
@@ -117,54 +172,5 @@ planned, and there it would save next to nothing:
 
 So it's for a program that searches long texts for something rare. Take it up when
 there is one, and profile that program first.
-
-### 2026-0065. `GoRe`, a regex from Go's own library
-
-**Added:** 2026-12-30
-
-**Size:** M (3)
-
-A node beside `Re` for a pattern that Go's `regexp` matches: `Re` uses regexp2,
-which can do more, and can run away. In a first measurement, `(?:\w+\s?)+;` took
-regexp2 1.3 ms to fail on 22 characters, and Go's 1.1 µs. For ordinary patterns
-there was little in it, so it's for patterns you can't vouch for, and regexes a
-Go program already has. A grammar that doesn't use it wouldn't change.
-
-- **It has no lookarounds or backreferences,** and its `\w`, `\b`, `\d` and `\s`
-  are ASCII, so `\w+` stops at the "é" of "café", and `\s` misses a no-break
-  space. They'd stay as Go has them, and be documented.
-- **It would take the pattern as text,** not a `*regexp.Regexp`: grammar has to
-  compile forms of its own, and can't tell whether one was set to `Longest`.
-- **The text on either side looked like the hard part, and isn't.** Go's `regexp`
-  can't start partway through a text and see what came before, but its `\b` and `^`
-  look only one character back, so it can be started there.
-
-Its [record](2026-0065-a-regex-from-gos-own-library.md) has what's been decided. One
-question is open, D1: whether to build it before a program needs it.
-
-### 2026-0073. A command that documents a grammar
-
-**Added:** 2026-12-31
-
-**Size:** L (5)
-
-A command, `grammar`, for someone who has written a grammar and wants to explain it to others.
-These are its parts, the most useful first:
-
-- **Keeping a document in step with the code.** A marker in a Markdown file names a grammar, and the
-  command puts its railroad diagrams or its EBNF below. An option only checks, and fails if the
-  document is out of date, for CI to run. grammar's own guide is kept in step in much this way.
-- **A page for a whole grammar,** as HTML or Markdown: each rule's diagram, its source, the comment
-  that describes it and links to the rules it calls. Raku has a form of comment for describing a
-  rule, `#|`, which this could follow.
-- **Examples that are checked.** Sample texts for a rule, with what each one matched, which fail
-  when one stops matching.
-- **Quick looks at a terminal:** a grammar in a file drawn, printed as EBNF, checked or traced, and a
-  first grammar written from EBNF.
-
-The hard part is reaching the grammar. Most are strings in a Go program, with word lists and
-assertions that exist only in Go, so a command that reads grammar files would miss them. It could
-build a small program that imports the package and asks the grammar to draw itself, which is simple
-for an exported one and harder for others. Nothing has been tried yet, and that's what to try first.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions
