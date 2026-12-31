@@ -99,7 +99,7 @@ Go program already has. A grammar that doesn't use it wouldn't change.
   can't start partway through a text and see what came before, but its `\b` and `^`
   look only one character back, so it can be started there.
 
-Its questions, D1 to D6, are in its
-[record](2026-0065-a-regex-from-gos-own-library.md), each with a recommendation.
+Its [record](2026-0065-a-regex-from-gos-own-library.md) has what's been decided. One
+question is open, D1: whether to build it before a program needs it.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions

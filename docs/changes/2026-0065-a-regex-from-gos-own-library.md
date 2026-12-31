@@ -2,10 +2,10 @@
 
 **Status:** open
 
-**Decisions:** D1 open: build it now, or wait for a program that needs it? D2 open: its
-name. D3 open: the pattern as text, or a `*regexp.Regexp`? D4 open: are `\w`, `\d`,
-`\s` and `\b` Go's, or grammar's? D5 open: does it find any way in a lookbehind? D6
-open: is it like `Re` in everything else?
+**Decisions:** D1 open: build it now, or wait for a program that needs it? D2 settled:
+`GoRe`. D3 settled: the pattern as text. D4 settled: `\w`, `\d`, `\s` and `\b` are
+Go's. D5 settled: it finds any way in a lookbehind. D6 settled: in everything else it's
+like `Re`.
 
 **Origin:** roadmap 2026-0065
 
@@ -17,28 +17,29 @@ open: is it like `Re` in everything else?
   repeat, beside something else in a lookbehind, can now run past `scalar.RegexTimeout`.
   `(?>…)` mends that where it's met. *Recommended:* settle the rest, and leave it an
   idea until a program needs it. It's M, and now has no hard part.
-- [ ] **D2.** What's it called? `GoRe` says whose syntax it takes, and sits beside `Re`.
-  `RE2` names the engine it comes from, which fewer people know, and `SafeRe` promises
-  too much, as a search can still be slow (see What's known). *Recommended:* `GoRe`.
-- [ ] **D3.** Does it take the pattern as text, or a `*regexp.Regexp`? grammar has to
-  compile forms of its own from it, for `:i` and for what's on either side. From a
-  `*regexp.Regexp` it can get the text back, with `String`, but not whether `Longest`
-  was called, so it would match differently without a word. *Recommended:* text, and
-  one that's not valid panics, as `Re`'s does. For a regex a program already has, write
-  `GoRe(x.String())`.
-- [ ] **D4.** Are `\w`, `\d`, `\s` and `\b` Go's, which know only ASCII, or grammar's?
-  With Go's, `\w+` stops at the "é" of "café", and `\s` misses a no-break space, which
-  postings do use. Changing them would mean rewriting the pattern, and then it
-  isn't the regex the program has. *Recommended:* Go's, as they are, with a row in the
-  reference: write `[\p{L}\p{N}_]` for a letter of any kind.
-- [ ] **D5.** In a lookbehind, does it find any way to end at the place, as everything
-  else written there does, or keep its first match? *Recommended:* any way. A
-  `<!after …>` that misses one is what v0.13.0 mended, and it's far simpler here than it
-  was for `Re` (see What's known).
-- [ ] **D6.** Is it like `Re` in everything else? That is: one match at a place, its
-  first; the length of that match for the order of a `|`; `:i` from round it; a comment
-  in its place in `EBNF`; and Go only, with nothing in the grammar's own syntax.
-  *Recommended:* yes, so that a program can put one in place of the other, and only
+- [x] **D2.** What's it called? `GoRe`, on 2026-12-31, as recommended. `GoRe` says whose
+  syntax it takes, and sits beside `Re`. `RE2` names the engine it comes from, which
+  fewer people know, and `SafeRe` promises too much, as a search can still be slow (see
+  What's known).
+- [x] **D3.** Does it take the pattern as text, or a `*regexp.Regexp`? Text, on
+  2026-12-31, as recommended. grammar has to compile forms of its own from it, for `:i`
+  and for what's on either side. From a `*regexp.Regexp` it can get the text back, with
+  `String`, but not whether `Longest` was called, so it would match differently without
+  a word. One that's not valid panics, as `Re`'s does. For a regex a program already
+  has, write `GoRe(x.String())`.
+- [x] **D4.** Are `\w`, `\d`, `\s` and `\b` Go's, which know only ASCII, or grammar's?
+  Go's, on 2026-12-31, as recommended. With Go's, `\w+` stops at the "é" of "café", and
+  `\s` misses a no-break space, which postings do use. Changing them would mean
+  rewriting the pattern, and then it isn't the regex the program has. They get a row in
+  the reference: write `[\p{L}\p{N}_]` for a letter or digit of any script.
+- [x] **D5.** In a lookbehind, does it find any way to end at the place, as everything
+  else written there does, or keep its first match? Any way, on 2026-12-31, as
+  recommended. A `<!after …>` that misses one is what v0.13.0 mended, and it's far
+  simpler here than it was for `Re` (see What's known).
+- [x] **D6.** Is it like `Re` in everything else? Yes, on 2026-12-31, as recommended.
+  That is: one match at a place, its first; the length of that match for the order of a
+  `|`; `:i` from round it; a comment in its place in `EBNF`; and Go only, with nothing
+  in the grammar's own syntax. So a program can put one in place of the other, and only
   the regex's own rules differ.
 
 ## What's known
