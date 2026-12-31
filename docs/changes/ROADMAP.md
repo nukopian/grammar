@@ -36,6 +36,31 @@ Nothing.
 
 ## High priority
 
+### 2026-0078. A second name on a call has the call's captures
+
+**Added:** 2026-12-31
+
+**Serves:** Raku
+
+**Priority:** H (1)
+
+**Size:** XS (1)
+
+`<q=p>` calls the rule `p` and names what it matched `q` as well. `$<z>=<q=p>` gives it a third name.
+In Raku, `z` then has p's captures and its made value, as `q` and `p` do. In grammar, up to v0.15.0 at
+least, `z` is the text only. The wash-up [2026-0077](2026-0077-wash-up-since-v0.14.0.md) found it. Iain
+decided on 2026-12-31 that grammar does as Raku does here, unless there's a good reason that it can't,
+which would be documented. It
+comes before 2026-0072, which moves the code it's in, and is released with it.
+
+`Named`, in `node.go`, gives a name to a call that has none, and the call then keeps its captures under
+both. For a call that has one already, it keeps only the text. The fix can change what a program gets
+without an error, as a string filled from `z` would have the made value in place of the text, so
+Upgrading needs a line for it.
+
+**Done when:** `$<z>=<q=p>`, `$<z>=<q=.p>` and `$<z>=[ <q=p> ]` are cases in `rakuCases` and give what Raku
+gives; and native matches, `CheckPath` and `Alias` in Go agree.
+
 ### 2026-0072. A first clean-up of how the code is organised
 
 **Added:** 2026-12-31
@@ -44,14 +69,21 @@ Nothing.
 
 **Priority:** H (2)
 
-**Size:** M (3)
+**Depends on:** 2026-0078
+
+**Size:** L (5)
 
 grammar's code has grown in layers, one feature at a time, and nobody has yet stood back and
 asked whether it's still arranged well. This looks at the layers, and shortlists a few changes
 that would make them more coherent: code to move, code to rework, and interfaces to improve.
 Now is the time to change an interface, as few programs use grammar.
 
-It starts once v0.15.0 is released, and nothing else is worked on beside it.
+It starts with a sweep, before any code is moved: random grammars that use all the syntax grammar
+shares with Raku, run in both, until every difference is mended or is listed in "Differences from Raku".
+Wash-ups only look at what has changed since the last release, so faults as old as v0.1.0 have been
+turning up one at a time. The sweep finds them together, and its test then guards the moves.
+
+It starts once 2026-0078 is done, and nothing else is worked on beside it. The two are released together.
 
 It's kept to a few changes on purpose. More clean-ups follow, each an item of its own, until one
 finds nothing worth doing.
@@ -61,35 +93,13 @@ all settled. It also says what a program that uses grammar has to change, in eno
 that takes it up much later. When an interface changes, an old name is deprecated only where it's
 worth it, and the seven that this replaces are removed.
 
-**Done when:** the chosen changes are made, with every search giving the same results and no
+**Done when:** a long run of the sweep finds no difference from Raku that isn't listed; the chosen changes are made, with every search giving the same results and no
 benchmark slower; the tests, DESIGN.md and the other documents describe the new arrangement; and
 jdc-lab is changed to match, with its output the same.
 
 ## Medium priority
 
-### 2026-0078. A second name on a call has the call's captures
-
-**Added:** 2026-12-31
-
-**Serves:** Raku
-
-**Priority:** M (4)
-
-**Size:** XS (1)
-
-`<q=p>` calls the rule `p` and names what it matched `q` as well. `$<z>=<q=p>` gives it a third name.
-In Raku, `z` then has p's captures and its made value, as `q` and `p` do. In grammar, up to v0.15.0 at
-least, `z` is the text only. The wash-up [2026-0077](2026-0077-wash-up-since-v0.14.0.md) found it. Iain
-decided on 2026-12-31 that grammar does as Raku does here, unless there's a good reason that it can't,
-which would be documented. It comes after 2026-0072, and doesn't need a release of its own.
-
-`Named`, in `node.go`, gives a name to a call that has none, and the call then keeps its captures under
-both. For a call that has one already, it keeps only the text. The fix can change what a program gets
-without an error, as a string filled from `z` would have the made value in place of the text, so
-Upgrading needs a line for it.
-
-**Done when:** `$<z>=<q=p>`, `$<z>=<q=.p>` and `$<z>=[ <q=p> ]` are cases in `rakuCases` and give what Raku
-gives; and native matches, `CheckPath` and `Alias` in Go agree.
+Nothing.
 
 ## Low priority
 

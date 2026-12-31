@@ -6,6 +6,7 @@
 interface's old name isn't deprecated automatically, but where it's worth it. D3 settled: all five
 proposed changes are made. D4 settled: the seven names that change 5 replaces are removed,
 unless D5's trial goes badly. D5 settled: a branch of jdc-lab tries it first.
+D6 settled: a sweep of the whole syntax against Raku comes first.
 
 **Origin:** roadmap 2026-0072
 
@@ -47,6 +48,19 @@ the best time to change an interface.
      instead of removed.
   3. **jdc-lab's `TODO.md` has a task** that names the branch, what changed, what was checked and what's
      left.
+
+- [x] **D6.** What's checked before the code is moved? Everything grammar shares with Raku, in one sweep,
+  on 2026-12-31. Iain asked why wash-ups were finding faults that had been in every release. Each wash-up
+  looks at what changed since the last tag, and most cases compared with Raku were written by hand, so
+  nobody had looked at the older syntax as a whole. He decided that the sweep is part of this clean-up,
+  and that 2026-0078 is mended before it, as the clean-up moves the code it's in.
+  1. **A test makes random grammars** from all the syntax the two share, and compares the whole match:
+     what matched, the captures and their order. It grows from `TestRandomRatchetMatchesRaku`. It counts
+     how often each piece of syntax was in a grammar that matched, and fails if one never was.
+  2. **Every difference is mended, or is a row** in "Differences from Raku", which Iain agrees to. The
+     test leaves out what the rows cover, each with why.
+  3. **It ends** when a long run finds nothing that isn't listed. A short run of it stays in the tests, and
+     is run after each of the changes below.
 
 ### 1. Split the two largest files by what they do
 
