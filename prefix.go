@@ -51,7 +51,6 @@ type edge struct {
 	kind edgeKind
 	ci   bool
 	lit  bool // the end of a literal that nothing but literals come before
-	sees bool // in a lookahead, which sees past a lookbehind's place; see follow
 	to   int32
 	r    rune
 	node Node   // eClass, eWords and eRegex: what matches
@@ -81,7 +80,6 @@ type prefixer struct {
 	states [][]edge
 	known  int  // the first state to end the prefix, which others then go to
 	litEnd bool // something other than literals came before
-	sees   bool // in a lookahead
 }
 
 // prefixOf is n's states, under ci, as g sees it.
@@ -108,7 +106,7 @@ func (p *prefixer) add(from, to int, e edge) int {
 	if from < 0 {
 		from = len(p.states) - 1
 	}
-	e.to, e.sees = int32(to), p.sees
+	e.to = int32(to)
 	p.states[from] = append(p.states[from], e)
 	return to
 }
@@ -206,14 +204,12 @@ func (p *prefixer) node(n Node, ci bool, from, to int) int {
 		if n.neg || n.behind {
 			break
 		}
-		end, was := p.addState(), p.sees
-		p.sees = true
+		end := p.addState()
 		if c, ok := n.inner.(*call); ok && n.rule {
 			p.add(from, end, edge{kind: eCall, name: c.name})
 		} else {
 			p.node(n.inner, ci, from, end)
 		}
-		p.sees = was
 		return p.fate(end)
 	case *call:
 		return p.call(n, from, to)
@@ -501,14 +497,13 @@ type ranker struct {
 type automaton struct {
 	states []rankState
 	rules  map[*rule][][]edge // the states of the rules called
-	looks  atomic.Bool        // one of them has a lookahead in it
 	marks  []int              // for each state, the last closure to reach it
 	mark   int
 
 	// What follow needs, kept for the next time.
-	stack, from, saw []int32
-	coming           []arrival
-	ends             []jumpEnd
+	stack, from []int32
+	coming      []arrival
+	ends        []jumpEnd
 }
 
 // arrival is a state that follow reaches at a place in the text, perhaps by
@@ -517,13 +512,11 @@ type arrival struct {
 	at    int
 	state int32
 	lit   bool
-	saw   bool // by way of a lookahead
 }
 
 // jumpEnd is where follow found that a list's or a regex's edge ends.
 type jumpEnd struct {
 	edge *edge
-	saw  bool
 	end  int
 }
 
@@ -714,9 +707,6 @@ func (a *automaton) embed(states [][]edge, fate, end int32, seen *callChain) int
 		edges = slices.Clone(edges)
 		for i := range edges {
 			e := &edges[i]
-			if e.sees {
-				a.looks.Store(true)
-			}
 			switch {
 			case e.to != 0:
 				e.to += base
@@ -771,7 +761,7 @@ func (a *automaton) enter(g *Grammar, s int32, e *edge) {
 		a.rules[r] = states
 	}
 	to := a.embed(states, from.fate, e.to, &callChain{e.name, from.seen})
-	*e = edge{to: to, sees: e.sees}
+	*e = edge{to: to}
 }
 
 // closure follows from, a set of states, through the edges that take no
@@ -779,18 +769,10 @@ func (a *automaton) enter(g *Grammar, s int32, e *edge) {
 // order, the branches whose prefixes end here, and those that eLast says
 // to try after them. jump is asked where an
 // edge for a list or a regex goes, and those that match no text are
-// followed too; it's nil if that's not known yet. An edge that's in a lookahead
-// isn't followed if saw isn't nil: the state it goes to is added to saw.
-func (a *automaton) closure(g *Grammar, from []int32, jump func(*edge) int, at int, saw *[]int32) (live, ended, last []int32) {
+// followed too; it's nil if that's not known yet.
+func (a *automaton) closure(g *Grammar, from []int32, jump func(*edge) int, at int) (live, ended, last []int32) {
 	a.mark++
 	stack := append(a.stack[:0], from...)
-	follow := func(e *edge) {
-		if saw != nil && e.sees {
-			*saw = append(*saw, e.to)
-		} else {
-			stack = append(stack, e.to)
-		}
-	}
 	for len(stack) > 0 {
 		s := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -810,7 +792,7 @@ func (a *automaton) closure(g *Grammar, from []int32, jump func(*edge) int, at i
 			}
 			switch e.kind {
 			case eEpsilon:
-				follow(e)
+				stack = append(stack, e.to)
 			case eFate:
 				if f := a.states[s].fate; !slices.Contains(ended, f) {
 					ended = append(ended, f)
@@ -820,7 +802,7 @@ func (a *automaton) closure(g *Grammar, from []int32, jump func(*edge) int, at i
 			case eWords, eRegex:
 				takes = true
 				if jump != nil && jump(e) == at {
-					follow(e)
+					stack = append(stack, e.to)
 				}
 			default:
 				takes = true
@@ -886,7 +868,7 @@ func (a *automaton) settled(order, live []int32) ([]int32, bool) {
 // keep is the point where following states from, with before's order and
 // lits, comes to. It's the one kept, if there is one the same.
 func (rk *ranker) keep(before *point, from []int32) *point {
-	live, ended, last := rk.closure(rk.g, from, nil, 0, nil)
+	live, ended, last := rk.closure(rk.g, from, nil, 0)
 	p := &point{lits: before.lits, live: live, dead: len(live) == 0}
 	p.order, p.done = rk.settled(rank(before.order, ended, last, p.lits), live)
 	if p.done {
@@ -1018,13 +1000,20 @@ func (rk *ranker) mayStart(st *state, i int32, pos int) bool {
 // order is the branches to try at pos, best first. Those it leaves out
 // can't match there.
 //
-// In a lookbehind, byText can leave out one that could. It works out the order
-// from the first match of a regex terminal or a list, which could go on from
-// another. So those are added, after the rest, as what keeps one match, a token,
-// say, keeps the first that matches.
+// It's worked out from the whole text, in a lookbehind too, though what takes text
+// stops there at the place it looks back from: so that what keeps one match, a
+// token, say, tries its branches in the order it does anywhere else. But byText goes
+// by the first match of a regex terminal or a list, and in a lookbehind there can be
+// others, or a shorter one that stops at the place. So a branch that it leaves out
+// for that is added, after the rest.
 func (rk *ranker) order(st *state, pos int) []int32 {
+	if st.end == len(st.in) && !st.behind {
+		return rk.byText(st, pos)
+	}
+	was := st.lookFrom(len(st.in), st.behind)
 	order := rk.byText(st, pos)
-	if len(order) == len(rk.starts) || st.end == len(st.in) && !(st.behind && rk.ways) {
+	st.lookDone(was)
+	if !rk.ways || len(order) == len(rk.starts) {
 		return order
 	}
 	order = slices.Clip(order) // so that adding to it copies it, as it may be kept for other places
@@ -1036,17 +1025,15 @@ func (rk *ranker) order(st *state, pos int) []int32 {
 	return order
 }
 
-// byText is order, as the text says: up to a lookbehind's place, but for what a
-// lookahead sees, which can be past it. The tables don't say what a lookahead led
-// to, so where that matters, it's left to follow.
+// byText is order, by the first match of each regex terminal and list.
 func (rk *ranker) byText(st *state, pos int) []int32 {
 	if !prefixTables {
 		return rk.follow(st, pos)
 	}
 	p, i := rk.start, pos
 	for !p.done {
-		if i >= st.end {
-			if p.regex || st.end < len(st.in) && rk.looks.Load() {
+		if i >= len(st.in) {
+			if p.regex {
 				return rk.follow(st, pos)
 			}
 			break
@@ -1057,10 +1044,6 @@ func (rk *ranker) byText(st *state, pos int) []int32 {
 		}
 		next := rk.reach(p, r)
 		if next == leap {
-			if st.end < len(st.in) && rk.looks.Load() {
-				// jump would keep where a list ends for a lookahead, for what isn't in one.
-				return rk.follow(st, pos)
-			}
 			j, end, branches := p.jump(st, i)
 			if branches == 0 {
 				p = p.bare
@@ -1112,7 +1095,7 @@ func (p *point) jump(st *state, i int) (found *jump, end, branches int) {
 		if found != nil && j.fate == found.fate {
 			continue
 		}
-		if to := j.edge.end(st, i, false); to >= 0 {
+		if to := j.edge.end(st, i); to >= 0 {
 			if found, end, branches = j, to, branches+1; branches == 2 {
 				break
 			}
@@ -1154,86 +1137,57 @@ func (rk *ranker) ends(s int32) bool {
 }
 
 // follow is order, worked out for this text alone, where an edge can take
-// more than one character, or a lookahead is in a lookbehind.
-//
-// What takes text stops at the lookbehind's place, and what a lookahead sees
-// doesn't. A prefix can go on from inside a lookahead, as fate says, and the same
-// states can be reached without one, so what counts is how a state was reached:
-// those reached by way of a lookahead are kept apart, in saw, and read on to the
-// end of the text.
+// more than one character.
 func (rk *ranker) follow(st *state, pos int) []int32 {
 	a := rk.walk() // not put back after a panic, but another's soon made
+	in := st.in
 	var order []int32
 	lits := make([]int32, len(rk.first))
 	coming := a.coming[:0]
-	from, saw := append(a.from[:0], rk.first...), a.saw[:0]
-	var apart *[]int32
-	if st.end < len(st.in) {
-		apart = &saw
-	}
-	at := pos
-	jump := func(e *edge, saw bool) int {
-		for _, j := range a.ends {
-			if j.edge == e && j.saw == saw {
-				return j.end
+	from := append(a.from[:0], rk.first...)
+	for at := pos; ; {
+		a.ends = a.ends[:0]
+		jump := func(e *edge) int {
+			for _, j := range a.ends {
+				if j.edge == e {
+					return j.end
+				}
+			}
+			end := e.end(st, at)
+			a.ends = append(a.ends, jumpEnd{e, end})
+			return end
+		}
+		live, ended, last := a.closure(rk.g, from, jump, at)
+		order = rank(order, ended, last, lits)
+		if len(coming) == 0 {
+			var done bool
+			if order, done = a.settled(order, live); done {
+				break
 			}
 		}
-		end := e.end(st, at, saw)
-		a.ends = append(a.ends, jumpEnd{e, saw, end})
-		return end
-	}
-	plain := func(e *edge) int { return jump(e, e.sees) }
-	seen := func(e *edge) int { return jump(e, true) }
-	// read adds where each edge of live's goes, taking text.
-	read := func(live []int32, saw bool) {
 		for _, s := range live {
 			edges := a.states[s].edges
 			for i := range edges {
 				e := &edges[i]
-				to, saw := -1, saw || e.sees
+				to := -1
 				switch e.kind {
 				case eRune, eClass:
-					if (at < st.end || saw && at < len(st.in)) && e.has(st.in[at]) {
+					if at < len(in) && e.has(in[at]) {
 						to = at + 1
 						if e.kind == eClass {
-							to = e.node.(class).raku.after(st, st.in[at], at)
+							to = e.node.(class).raku.after(st, in[at], at)
 						}
 					}
 				case eWords, eRegex:
-					if to = jump(e, saw); to == at {
+					if to = jump(e); to == at {
 						continue // the closure has followed it
 					}
 				}
 				if to >= 0 {
-					coming = append(coming, arrival{to, e.to, e.lit, saw})
+					coming = append(coming, arrival{to, e.to, e.lit})
 				}
 			}
 		}
-	}
-	for {
-		a.ends = a.ends[:0]
-		live, ended, last := a.closure(rk.g, from, plain, at, apart)
-		var sawLive []int32
-		if len(saw) > 0 {
-			var sawEnded, sawLast []int32
-			sawLive, sawEnded, sawLast = a.closure(rk.g, saw, seen, at, nil)
-			for _, f := range sawEnded {
-				if !slices.Contains(ended, f) {
-					ended = append(ended, f)
-				}
-			}
-			last = append(last, sawLast...)
-			slices.Sort(last)
-		}
-		order = rank(order, ended, last, lits)
-		if len(coming) == 0 {
-			var done bool
-			if order, done = a.settled(order, slices.Concat(live, sawLive)); done {
-				break
-			}
-		}
-		read(live, false)
-		read(sawLive, true)
 		if len(coming) == 0 {
 			break
 		}
@@ -1243,35 +1197,27 @@ func (rk *ranker) follow(st *state, pos int) []int32 {
 		}
 		st.looked(next - at)
 		at = next
-		from, saw = from[:0], saw[:0]
+		from = from[:0]
 		rest := coming[:0]
 		for _, c := range coming {
-			switch {
-			case c.at != at:
+			if c.at != at {
 				rest = append(rest, c)
 				continue
-			case c.saw && apart != nil:
-				saw = append(saw, c.state)
-			default:
-				from = append(from, c.state)
 			}
+			from = append(from, c.state)
 			if c.lit {
 				lits[a.states[c.state].fate] = int32(at - pos)
 			}
 		}
 		coming = rest
 	}
-	a.coming, a.from, a.saw = coming[:0], from[:0], saw[:0]
+	a.coming, a.from = coming[:0], from[:0]
 	rk.walks.Put(a)
 	return order
 }
 
-// end is where e, a list's or a regex's edge, ends its match at pos, or -1. saw is
-// whether it's what a lookahead sees, which a lookbehind's place doesn't stop.
-func (e *edge) end(st *state, pos int, saw bool) int {
-	if saw && st.end < len(st.in) {
-		defer st.lookDone(st.lookFrom(len(st.in), st.behind))
-	}
+// end is where e, a list's or a regex's edge, ends its match at pos, or -1.
+func (e *edge) end(st *state, pos int) int {
 	switch n := e.node.(type) {
 	case words:
 		return n.end(st, pos, st.end, e.ci)

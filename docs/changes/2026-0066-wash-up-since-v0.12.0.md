@@ -3,7 +3,7 @@
 **Status:** in progress
 
 **Decisions:** D1 settled: mend the `token` in a lookbehind that kept another branch,
-before the release.
+before the release. D2 settled: the order of its branches is the whole text's.
 
 **Origin:** a `TODO.md` task from grammar's own session, 2026-12-30 (grammar
 1d9c8596f5036a09b5ee277eebbf278ec8963427)
@@ -21,6 +21,12 @@ on it met elsewhere (F6).
   Claude had recommended releasing, as only made up cases seemed to show it. Asked
   what that would cost, it tried ordinary ones, and `\d+ <?before '%'> | \d` went
   wrong too.
+- [x] **D2.** Which text gives the order of an alternation's branches in a
+  lookbehind: the whole of it, as in v0.12.0, or only up to the place, but for what
+  a lookahead sees? The whole, on 2026-12-31, as Claude recommended. What a `token`
+  takes elsewhere then settles which branch it keeps, as the reference says. It gives
+  up `<?after ^ <t>>` being true after the "ab" of "abc", with
+  `token t { ab | a [ b c ]? }`, which v0.12.0 hadn't either.
 
 ## Findings
 
@@ -156,9 +162,19 @@ The review of that fix, at 8b31c0c, found:
   false after the "45" of "456". It could read past the place too, where a prefix
   went on from somewhere else. v0.12.0 had the first right. **Got through because:**
   the fix marked the pieces of a pattern, and one piece can be reached both by way
-  of a lookahead and without. **Fixed** by going by how it was reached
-  (`ranker.follow`), which took out the special cases of the first fix
-  (`TestLookbehindTokenOrderPastItsEnd`).
+  of a lookahead and without. **Fixed** at d632082 by going by how it was reached,
+  and then by F18 (`TestLookbehindTokenOrderPastItsEnd`).
+
+The review of that, at d632082, found the code right and the rule wrong:
+
+- **F18. A `.*?` or a `+?` was counted only to the place, though a lookahead beside it
+  was counted past it.** With `token t { '£' .*? k | '£' \d+ <?before k ' to' > }`,
+  `<?after ^ <t>>` was false after the "£40k" of "£40k to £50k", which `t` takes, and
+  v0.12.0 had it right. A `.*?` counts as far as it could go, which is further than
+  it takes. **Got through because:** the tests' account of the rule was the same as
+  the code's, so they agreed, and none of the patterns made up at random had a `.*?`.
+  **Fixed** by taking the order from the whole text (D2), which took out nearly all
+  of what F16 and F17 had added.
 
 ## Suspected and cleared
 
@@ -233,22 +249,16 @@ The review of that fix, at 8b31c0c, found:
   11 texts. Of the 17,506 places where Rakudo answered, 17,456 are the same now,
   17,217 were at 76f5ca1 and 17,188 in v0.12.0. No place that v0.12.0 had right is
   wrong now, and none that matched stopped matching where Rakudo gave no answer.
-- **The branch a `token` keeps in a lookbehind, for F16 and F17:** 60,000 grammars
+- **The branch a `token` keeps in a lookbehind, for F16 to F18:** 60,000 grammars
   made up at random, of lookaheads, repeats, lists and calls in an alternation, on
   five texts each. Where the `token` matched, 187,826 times, a lookbehind that calls
-  it ought to be true just after. It wasn't 130 times in v0.12.0, 1,468 at 640a9dc
-  and 22 now. In 10 of the 22 the order is right, and a repeat has less text to take
-  before the place, as the reference says. In 12 it isn't the order of the whole
-  text: those looked at have a prefix that goes back over itself, an accident of
-  NQP's, which MAINTAINING describes. The reviewer's own account of the rule, over
-  40,000 grammars and 1.6 million questions, finds 90 wrong, where there were 1,034
-  at 640a9dc.
+  it ought to be true just after. It wasn't 130 times in v0.12.0, 1,468 at 640a9dc,
+  22 at d632082 and 17 now, where a branch or a repeat that comes first has less text
+  to take before the place, and still matches.
 - **Outside a lookbehind, for the same:** 12,000 more grammars, on four texts each,
   with the tables on and off, give what they did at 640a9dc, byte for byte: results,
-  captures, errors and steps. So did 1,500 against Rakudo, for F16. The benchmarks
-  take the same time, and 14 bugs planted in the fix are caught. A list in a
-  lookahead, in a lookbehind, takes about twice as long as in v0.12.0: 430 to 490 ms
-  for `\d+ ' ' <?before @u> | \d+` at every place of 4,000 characters, from 228.
+  captures, errors and steps. The benchmarks take the same time. Of eight bugs
+  planted in the fix, seven are caught, and the other changes no result.
 - **Dogfooding:** at 640a9dc, jdc-lab's pipeline over 29,597 ads gives what it does
   on v0.12.0, but for the names of its folders and its timings, and its tests pass.
   So do those of another program that uses grammar. Its longest took a fifth more
@@ -272,6 +282,10 @@ The review of that fix, at 8b31c0c, found:
 - **A limit that's left on purpose needs what it costs beside it.** F16 was written
   down as one that only made up cases met, and nobody had tried an ordinary one. It
   took a minute, once somebody asked.
+- **A test that restates the rule can't say the rule is wrong.** F16's and F17's
+  fixes each passed a test at random that held the same mistake. What found it was
+  asking what the reference promises: that a `token` keeps the match it would keep
+  with no lookbehind.
 - **A fix for what was seen isn't a fix for the cause.** F6's first fix made the
   failing case pass, and agreed with Rakudo on 1,496 more, all made up by the
   session that wrote it. The second did too. Raku's own source had the answer from

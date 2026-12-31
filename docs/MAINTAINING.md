@@ -428,23 +428,19 @@ pattern can have none until a list in it gives a shorter phrase, so it's asked f
 every match even where it has no first one.
 
 An alternation tries every branch in a lookbehind (`ranker.order`). The order is
-worked out from the text up to the place, but for what a lookahead sees, which can
-be past it. So with `token t { a <?before bc> | ab }`, `t` keeps "a" at the start of
-"abc", in a lookbehind as elsewhere. A prefix can go on from inside a lookahead, by
-NQP's accident that `prefixer.fate` describes, and one state can be reached both
-with a lookahead and without. So `ranker.follow` goes by how a state was reached, and
-keeps apart those reached by way of a lookahead. The tables don't know that, so
-they're used only as far as the place, where a branch has a lookahead.
-`TestLookbehindTokenOrderAtRandom` and `TestLookbehindTokenOrderPastItsEnd` hold it.
+worked out from the whole text, as it is anywhere else, and only what a branch takes
+stops at the place. So with `token t { a <?before bc> | ab }`, `t` keeps "a" at the
+start of "abc", in a lookbehind too. A branch that's first can have less to take
+there: with `token t { ab | a [ b c ]? }`, `t` takes "abc", so `<?after ^ <t>>` isn't
+true after the "ab", but after the "a", where "bc" won't fit. Two other rules were
+tried, the text up to the place for all of a branch, and for all but its lookaheads,
+and each had a `token` keep another branch than it does elsewhere
+([record](changes/2026-0066-wash-up-since-v0.12.0.md), F16 to F18).
+`TestLookbehindTokenKeepsItsBranch` and `TestLookbehindTokenOrderAtRandom` hold it.
 
-The same accident can have a prefix go back over itself, and count text that the
-branch never takes: `[ <.ws> ] ** 1..2 <[ab]> {}` counts two letters of "bbc", and
-takes one. In a lookbehind it counts no further than the place, so such a branch can
-come later than it does elsewhere, or than it did in v0.12.0. Only patterns made up
-at random have shown it.
-
-The order also comes from the first match of a `Re` or a list, so it leaves out a
-branch that goes on only from another. Those left out come after the rest.
+The order comes from the first match of a `Re` or a list, so it can leave out a branch
+that goes on only from another, or from a shorter one that stops at the place. Those
+left out come after the rest.
 
 What keeps one match, a `token`, a `:` or `:r`, has to keep the one it does
 anywhere else, though a regex, a list or a `Re` is in it. So `once`, which commits

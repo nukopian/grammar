@@ -690,9 +690,8 @@ func TestLookbehindTriesEveryBranch(t *testing.T) {
 	}
 }
 
-// A token called from a lookbehind keeps the branch it does elsewhere, where a
-// lookahead in one sees past the place: what the lookahead sees counts for the
-// order, and what else is past the place doesn't.
+// A token called from a lookbehind keeps the branch it does elsewhere: its branches
+// are tried in the order of the whole text, whatever of it is past the place.
 func TestLookbehindTokenKeepsItsBranch(t *testing.T) {
 	unit := NewWordList("unit").Add("hours").Add("hours a week")
 	for _, tt := range []struct {
@@ -720,6 +719,13 @@ func TestLookbehindTokenKeepsItsBranch(t *testing.T) {
 		{`\d | [ '$' | <?before \d > ] {} \d \d`, ``, "456", "45"},
 		{`[ <?before \w > | b ] {} \w \w | c`, ``, "cbb", "cb"},
 		{`\d | <r> \d`, `token r { <?before <?before \d > > \d }`, "456", "45"},
+		// What a .*? or a +? counts to is further than it takes.
+		{`'£' .*? k | '£' \d+ <?before k ' to' >`, ``, "£40k to £50k", "£40k"},
+		{`'"' .*? '"' | '"' \w+ <?before .*? '"' >`, ``, `"ab" "c"`, `"ab"`},
+		{`'(' .*? ')' | '(' <?before .*? ')' >`, ``, "(a) (b)", "(a)"},
+		{`a+? | <?before \w \w \w >`, ``, "aaaa", "a"},
+		{`[ x {} | a ] <?before b> b [ c d ]? | xbc`, ``, "xbcd", "xbcd"},
+		{`ab | a [ b c ]?`, ``, "abc", "abc"},
 		{`ab | a <?before <@tail> >`, ``, "abc", "ab"}, // a pattern list has no prefix
 	} {
 		rules := `; token t { ` + tt.body + ` }; ` + tt.rules + ` }`
@@ -747,29 +753,34 @@ func TestLookbehindTokenKeepsItsBranch(t *testing.T) {
 	}
 }
 
-// What isn't in a lookahead counts only to the place, though one is beside it.
+// What stops at the place is what a branch takes, not its place in the order. One
+// that would run past it takes what there's room for, or the next is tried.
 func TestLookbehindTokenOrderStops(t *testing.T) {
 	unit := NewWordList("unit").Add("hours").Add("hours a week")
 	for _, tt := range []struct {
 		body, text string
-		at         int
+		want       []int
 	}{
-		{`ab | a [ b c ]?`, "abc", 2},
-		{`ab | a [ b c ]? | x <?before y>`, "abc", 2},
-		{`ab | [ x <?before y> | a [ b c ]? ]`, "abc", 2},
-		{`ab | [ [ x <?before y> ]? a [ b c ]? ]`, "abc", 2},
-		{`ab | [ <?before <?before x > > y | a [ b c ]? ]`, "abc", 2},
-		{`[ x {} | a ] <?before b> b [ c d ]? | xbc`, "xbcd", 3},
-		{`<?before @unit> x | @unit`, "hours a week", 5},
-		{`[ h {} | <?before h> ] @unit | h <?before 'hours '>`, "hhours a week", 6}, // a list reached both ways
-		{`@unit | <?before @unit> x`, "hours a week", 5},
-		{`@unit <?before ' a'> | <?before @unit> x`, "hours a week", 5},
+		{`ab | a [ b c ]?`, "abc", []int{1, 3}}, // the second is first, and takes "a" where "abc" won't fit
+		{`ab | a [ b c ]? | x <?before y>`, "abc", []int{1, 3}},
+		{`ab | abc`, "abc", []int{2, 3}},
+		{`<?before @unit> x | @unit`, "hours a week", []int{5, 12}},
+		{`@unit | <?before @unit> x`, "hours a week", []int{5, 12}},
+		{`@unit <?before ' a'> | <?before @unit> x`, "hours a week", []int{5}},
+		{`@unit ' a' | hour`, "hours a week", []int{4}},
+		{`@unit ' a' | x`, "hours a week", []int{7}}, // with the list's shorter phrase
 	} {
 		g := MustCompile(`grammar G { token TOP { <?after ^ <t>> }; token t { `+tt.body+` } }`, unit)
 		for _, tables := range []bool{true, false} {
 			prefixTables = tables
-			if !g.Subparse(tt.text, Pos(tt.at)).Defined() {
-				t.Errorf("%s at %d in %q, tables %t: no match", tt.body, tt.at, tt.text, tables)
+			var got []int
+			for at := range len(tt.text) + 1 {
+				if g.Subparse(tt.text, Pos(at)).Defined() {
+					got = append(got, at)
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("%s in %q, tables %t: after %v, want %v", tt.body, tt.text, tables, got, tt.want)
 			}
 		}
 		prefixTables = true
@@ -777,8 +788,8 @@ func TestLookbehindTokenOrderStops(t *testing.T) {
 }
 
 // The branch a token keeps in a lookbehind, against a plain account of the rule:
-// the longest prefix, where a lookahead reads to the end of the text and all else
-// to the place, then the longest literal, then the first written.
+// the longest prefix in the whole text, then the longest literal, then the first
+// written, and of those, the first that matches when it stops at the place.
 func TestLookbehindTokenOrderAtRandom(t *testing.T) {
 	rnd := rand.New(rand.NewPCG(66, 16))
 	type branch struct {
@@ -850,17 +861,19 @@ func TestLookbehindTokenOrderAtRandom(t *testing.T) {
 			best, end, lits := -1, -1, -1
 			for _, b := range branches {
 				short := len(b.lit) + b.class
-				if short > stop || !strings.HasPrefix(text, b.lit) {
+				if short > len(text) || !strings.HasPrefix(text, b.lit) {
 					continue
 				}
 				// The prefix is the longest either way, and the match, in a
-				// token, is with more if there's room.
+				// token, is with more if there's room before the place.
 				long, reach := short, looks(b, short)
+				if short+b.more <= len(text) {
+					reach = max(reach, looks(b, short+b.more))
+				}
 				if short+b.more <= stop {
 					long = short + b.more
-					reach = max(reach, looks(b, long))
 				}
-				if looks(b, long) < 0 {
+				if long > stop || looks(b, long) < 0 {
 					continue
 				}
 				if reach > best || reach == best && len(b.lit) > lits {
@@ -888,7 +901,7 @@ func TestLookbehindTokenOrderAtRandom(t *testing.T) {
 
 // A prefix that has ended can go on from where it first did, and that can be inside
 // a lookahead, or past one, or in a rule: what's read from there is what the
-// lookahead saw. So a lookbehind that calls the token is true where the token ends.
+// lookahead saw. A lookbehind that calls the token is true where the token ends.
 func TestLookbehindTokenOrderPastItsEnd(t *testing.T) {
 	rnd := rand.New(rand.NewPCG(66, 17))
 	pick := func(s ...string) string { return s[rnd.IntN(len(s))] }
