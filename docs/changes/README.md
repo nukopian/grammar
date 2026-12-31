@@ -56,7 +56,9 @@ Why, What's known, Steps, Done when.
 
 Newest first.
 
-- [Wash-up since v0.13.2](2026-0074-wash-up-since-v0.13.2.md), in progress
+- [A token goes back into brackets that hold `:!r`](2026-0075-a-token-goes-back-into-brackets.md)
+  (roadmap 2026-0075), open
+- [Wash-up since v0.13.2](2026-0074-wash-up-since-v0.13.2.md), unreleased
 - [A first clean-up of how the code is organised](2026-0072-a-first-clean-up.md)
   (roadmap 2026-0072), open
 - [Railroad diagrams](2026-0056-railroad-diagrams.md) (roadmap 2026-0056), unreleased

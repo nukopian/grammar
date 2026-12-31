@@ -721,7 +721,7 @@ func TestEBNFCommentMeansTheSame(t *testing.T) {
 			texts = append(texts, string(a)+string(b))
 		}
 	}
-	rules := 0
+	rules, matched := 0, 0
 	for range 5000 {
 		source := "<?before " + body(1+r.Intn(4)) + ">"
 		g, err := Compile("grammar G { token TOP { " + source + " .* } }")
@@ -735,13 +735,17 @@ func TestEBNFCommentMeansTheSame(t *testing.T) {
 			t.Fatalf("%s is printed as %s: %v", source, printed, err)
 		}
 		for _, text := range texts {
-			if a, b := g.Parse(text).Bool(), same.Parse(text).Bool(); a != b {
+			a, b := g.Parse(text).Bool(), same.Parse(text).Bool()
+			if a != b {
 				t.Fatalf("on %q, %s gives %t, and as it's printed, %s, gives %t", text, source, a, printed, b)
+			}
+			if a {
+				matched++
 			}
 		}
 	}
-	if rules < 4000 {
-		t.Errorf("only %d of the 5,000 rules compile", rules)
+	if rules < 4000 || matched < 20000 {
+		t.Errorf("only %d of the 5,000 rules compile, and they match %d times", rules, matched)
 	}
 }
 

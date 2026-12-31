@@ -110,13 +110,8 @@ The whole test suite passed. Those left are of two kinds:
 - **Grammars that change.** A text that didn't match may now match, or be split into its captures
   differently. The CHANGELOG's Upgrading needs a line for it, opening "Behaves differently".
 
-**Questions:**
-
-- **D1. Does it wait until the whole fault can be mended,** the dropped brackets and `:` included?
-  Recommended: yes, as otherwise what `:!r` does would depend on what's in the brackets, which is
-  harder to explain than either.
-- **D2. Is `a+?` inside `&` mended with it?** Recommended: yes, as it's the same function and Raku is
-  clear about it.
+Its [record](2026-0075-a-token-goes-back-into-brackets.md) has the questions, which are both settled:
+the whole fault is mended at once, and `a+?` inside `&` with it.
 
 **Done when:** every row above is a case in `rakuCases` and gives what Raku gives, as do random grammars
 with `:!r` in brackets, compared with Raku; the speed-ups change nothing for them; a grammar without

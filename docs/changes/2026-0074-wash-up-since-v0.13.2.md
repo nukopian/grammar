@@ -1,11 +1,13 @@
 # 2026-0074. Wash-up since v0.13.2
 
-**Status:** in progress
+**Status:** unreleased
 
 **Scope:** `v0.13.2..8775de3`, and the commits of this wash-up after it. The code in it is 2026-0056's, which draws railroad diagrams, and
 2026-0071's, which changed how CI runs the race detector.
 
 **Started:** 2026-12-31, from 8775de3
+
+**Finished:** 2026-12-31
 
 ## Background
 
@@ -111,7 +113,8 @@ scripts. Neither found a change in how anything matches.
     difference from Raku under Left.
 - **F14. `TestEBNFAdverbScope`, new in this wash-up, could pass without checking anything,** if no
   grammar compiled or if its reader found no text. The third round of review found this by planting
-  both. It now counts what it checks, and fails if a text is missing.
+  both. It now counts what it checks, and fails if a text is missing. The fourth round found that
+  `TestEBNFCommentMeansTheSame` could still compare almost nothing, and it now counts too.
 
 ## Suspected and cleared
 
@@ -140,3 +143,46 @@ scripts. Neither found a change in how anything matches.
   and what to do.
 - **A program that embeds `*Grammar` beside another type with a method called `DiagramText`** stops
   compiling if it calls that name. Any new method can do this, so the CHANGELOG doesn't list it.
+- **`FromEBNF` can write a grammar that `Compile` refuses,** if a name in the EBNF has `_`, then an
+  accent written as a character of its own, then a letter. v0.13.2 does this too. `Compile` gives an
+  error, so nobody is misled, and only a name made in Go code is likely to be like this.
+- **The roadmap's ideas:** Iain kept all three, 2026-0052, 2026-0065 and 2026-0073.
+
+## Checks
+
+- **CI:** passed at 6c19abc on Linux with Go 1.25 and with the newest Go, on macOS and on Windows,
+  with the fuzzing and the scans for secrets. No code but a test has changed since.
+- **Tests:** the whole suite passes on that code, with the results compared with Raku's, and
+  `go vet`, `gofmt` and staticcheck find nothing. 45 bugs were put in on purpose, one at a time,
+  and the tests caught them all.
+- **Race detector:** `scripts/race.sh all`, which runs every test with it, passed at 6c19abc.
+- **Fuzzing:** `FuzzEBNF` for 60 seconds and `FuzzFromEBNF` for 30 seconds found nothing.
+- **Against v0.13.2:** for 13,991 grammars, `EBNF` differs for 3,035, and only in brackets and
+  spacing. Nothing that matches or searches has changed since v0.13.2, so there were no benchmarks to
+  compare.
+- **Rehearsal:** at e87caec, jdc-lab's pipeline gave the same output for 29,597 postings as with
+  v0.13.2, and the tests of its 35 packages passed. So did those of the 28 packages of another program
+  that uses grammar. Only the code that prints EBNF has changed since, and neither program calls it.
+- **Design:** the reviewer of the documents reread [DESIGN.md](../DESIGN.md). Every decision still
+  stands. The one about diagrams was reworded, as it held advice for whoever changes the code, which
+  is now beside the code.
+- **Secrets and vulnerabilities:** gitleaks found nothing in the whole history, and govulncheck
+  found nothing.
+- **Reviewed by:** two sessions of Claude's that wrote none of the code, each in a copy of its own.
+  One looked at the code, at 8775de3, e87caec, 71e38b0 and 6c19abc, and found nothing to change in the
+  last. The other looked at the documents, CI and the scripts, at the first two. Only a test and the
+  documents have changed since.
+
+## Lessons
+
+- **Tests written for a fix covered what the fix was written for.** `:i` was mended in `EBNF` three
+  times, each time with cases chosen by hand, and each time a check on random grammars found a case
+  that was left. That check is now one of the project's own tests. When a fault is about how parts
+  combine, the first test should combine them at random.
+- **What's printed should be read back.** Two printed texts can look right and mean something else.
+  Reading them as grammars, and comparing what they match, found the fault in F13, and led to one in
+  how grammar matches that nobody was looking for.
+- **A test that skips what it can't use has to count what's left.** Two of this wash-up's new tests
+  could pass without checking anything.
+- **The first explanation of a fault was too narrow.** The difference from Raku looked like one of
+  `&`. Trying it without `&` took a minute, and showed that it was wider.
