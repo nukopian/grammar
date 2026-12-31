@@ -32,29 +32,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2026-0071. CI's race tests take less time
-
-**Serves:** speed
-
-**Priority:** H (1)
-
-**Size:** S (2)
-
-Every push waits 14 to 20 minutes for CI, mostly for `go test -race`, which looks for two
-goroutines using the same memory unsafely. Nearly all the tests use one goroutine, where it
-has nothing to find. So a push will run it only for the tests that use several, and the
-whole suite will run with it every Monday and before a release: see
-[the record](2026-0071-quicker-race-tests-in-ci.md).
-
-## High priority
-
-Nothing.
-
-## Medium priority
-
 ### 2026-0056. Railroad diagrams
-
-**Added:** 2026-12-29
 
 **Serves:** learning, handing on
 
@@ -69,15 +47,21 @@ specifications use, and a separate tool, RR, can draw that.
 
 It would draw text first, for a terminal or a comment, and then SVG, a picture for a web
 page, from the same layout. The hard part is wrapping a rule that's too long for one line.
-It's next after 2026-0071.
 
-Its [record](2026-0056-railroad-diagrams.md) has the questions. All its
-questions are settled: `DiagramText` and `DiagramSVG` draw the rules that `EBNF` prints, with a box of its
-own kind for each part that EBNF can't say. Both are 80 characters wide unless an option says
-otherwise, and text is done first.
+`DiagramText` and `DiagramSVG` draw the rules that `EBNF` prints, with a box of its own kind
+for each part that EBNF can't say. Both are 80 characters wide unless an option says
+otherwise. Its [record](2026-0056-railroad-diagrams.md) has the decisions and the plan.
 
 **Done when:** every rule of the guide's pay grammar and of the Raku test cases can be drawn
 both ways, a long rule wraps, and the guide has a recipe with a diagram that a test checks.
+
+## High priority
+
+Nothing.
+
+## Medium priority
+
+Nothing.
 
 ## Low priority
 

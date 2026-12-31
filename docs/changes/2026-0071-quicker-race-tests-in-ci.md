@@ -1,6 +1,6 @@
 # 2026-0071. CI's race tests take less time
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: a push uses the race detector only for the tests that use several
 goroutines. D2 settled: the whole suite runs with it every Monday, and before a release.
@@ -8,6 +8,8 @@ goroutines. D2 settled: the whole suite runs with it every Monday, and before a 
 **Origin:** roadmap 2026-0071
 
 **Started:** 2026-12-31, from e09d6ea1bf2140f46fe5942ab2199efe00e8720b
+
+**Finished:** 2026-12-31
 
 ## Background
 
@@ -87,3 +89,44 @@ release.
 - a planted race in a test that uses several goroutines fails the push's run;
 - a test that starts a goroutine and isn't in the script fails the suite;
 - the documents say what runs when.
+
+## What happened
+
+**Outcome:** the slower of the two Linux jobs takes 3.5 minutes. In the six
+runs before, it took between 15.5 and 21.5. Everything under Done when is met.
+
+These are from CI's run for 49035b4, the first to finish with the change, beside the last six
+runs without it:
+
+| Job | The six runs before | With the change |
+|---|---|---|
+| Linux, the newest Go | 13.9 to 21.5 minutes | 3.5 minutes |
+| Linux, Go 1.25 | 13.3 to 20.2 minutes | 3.1 minutes |
+| macOS | 2.3 to 3.5 minutes | 3.4 minutes |
+| Windows | 3.5 to 6.3 minutes | 6.2 minutes |
+| Fuzzing | 4.0 to 4.1 minutes | 4.1 minutes |
+
+- **A push now waits for the slowest of these, about 6 minutes.** That's the Windows job, which
+  this didn't change.
+- **In the Linux jobs,** running every test takes a little over 2 minutes, and running 14 of
+  them again with the race detector takes 14 to 25 seconds, most of it building.
+- **Every test still runs on both versions of Go,** and CI still fails if a test that compares
+  with Raku was skipped.
+- **Two mistakes were made on purpose, and both were caught.** A new test that started a
+  goroutine, and wasn't in the script, failed `TestRaceScript`. A race put into
+  `TestStartsSharedAcrossRules` failed `scripts/race.sh`.
+- **The whole suite passes with the race detector,** by `scripts/race.sh all` on an Apple M2,
+  in 11.5 minutes.
+
+**Changes from the plan:**
+
+- **14 tests start goroutines, not 11.** The other three also run Raku. One of them starts its
+  goroutine in a function that it calls, so the check follows those calls.
+- **The tests that run Raku run once in each job.** They used to run a second time, to check that
+  none was skipped. Now the first run's output is checked, which saves about a minute.
+- **Installing Rakudo is a step of its own,** in `.github/actions/rakudo`, as two workflows need
+  it.
+
+**What's left:** the run every Monday hasn't been tried in CI, as GitHub only starts a new
+workflow once it's on `main`. Start it by hand after the next release, with
+`gh workflow run race.yml --ref develop`, and see that it passes.

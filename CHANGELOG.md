@@ -25,7 +25,15 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-Nothing yet.
+- **The race detector now runs in two ways when grammar itself is tested.** On every change,
+  it runs for the tests that use several goroutines. Every Monday, and before each release,
+  it runs for all of them. Until now, all of them ran with it on every change, which took up
+  to 21 minutes. Nothing in the package has changed (roadmap 2026-0071;
+  [record](docs/changes/2026-0071-quicker-race-tests-in-ci.md)).
+
+### Upgrading
+
+Nothing to do.
 
 ## v0.13.2 (2026-12-31)
 
