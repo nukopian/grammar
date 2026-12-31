@@ -1,6 +1,6 @@
 # 2026-0056. Railroad diagrams
 
-**Status:** in progress
+**Status:** unreleased
 
 **Decisions:** D1 settled: two methods, `DiagramText` and `DiagramSVG`. D2 settled: the
 rules that `EBNF` prints. D3 settled: a box of its own kind for the
@@ -11,6 +11,8 @@ width and option as text.
 **Origin:** roadmap 2026-0056
 
 **Started:** 2026-12-31, on the branch `experiment/2026-0056-railroad-diagrams`
+
+**Finished:** 2026-12-31
 
 ## Background
 
@@ -78,3 +80,57 @@ needs a separate tool.
 - every part of a rule is in its diagram, those that EBNF can't say included;
 - `EBNF` prints what it did;
 - the guide has a recipe with a diagram that a test checks.
+
+## What happened
+
+`DiagramText`, `DiagramSVG` and the option `DiagramWidth` are in, and all of Done when is met.
+This is the pay grammar's `money` rule, as `DiagramText` draws it:
+
+```
+money
+●─"£"──num──┬─────┬──┤ <!before \d> ├─●
+            └─"k"─┘
+```
+
+**How it works.** The code that prints EBNF can now also print it for a diagram, with a mark
+round each part that EBNF can only put in a comment. `diagram.go` reads that into a tree,
+gives each part of the tree a place on a grid of characters, and writes the grid as text or as
+SVG. As both come from one grid, they can't disagree.
+
+**How it's tested.** `TestDiagramsSayWhatEBNFDoes` draws the grammar of every Raku test case at
+four widths: 80, 40, 12 and 0 characters. For each drawing it checks four things:
+
+- a reader that follows the track, and knows nothing of how it was laid out, gets back the
+  rule that was drawn, and leaves nothing unread;
+- that rule is what the tests' own reader of EBNF, which is itself a grammar, makes of what
+  `EBNF` prints;
+- the drawing is no wider than was asked for, unless one part alone is wider;
+- the SVG is well-formed XML, with the same words, and its track goes the same way.
+
+`FuzzEBNF` does the same for grammars that it makes up. Other tests hold a few whole drawings,
+which parts go in boxes, and the picture in the guide.
+
+**Bugs planted.** Twenty-one were put in, one at a time, each in a copy of the code. The first
+time, with twenty, the tests missed five. Four were parts of a grammar that had been written as
+a note beside the rule's name when they belonged in a box, such as the count in `a ** 30`. The
+fifth took any repeat for one with a separator, as in `a+ % ','`, and wasn't noticed because
+the drawing was only compared with what `diagram.go` itself had read. The second check in the
+list above, and `TestDiagramBoxes`, were added for these. All twenty-one are now caught.
+
+**Found by fuzzing.** A character that can't be seen, such as U+0001 inside `<[ ]>`, was drawn
+as a space, so the box said something the grammar didn't. It's now drawn as its number, as
+`\x[1]`. The input that found it is kept in `testdata/fuzz`.
+
+**Speed.** Drawing isn't something a program does often, so it was only checked for grammars
+that might take very long. A rule nested 60 deep, one with 3,000 alternatives and one with
+20,000 parts in a row each took less than 40 milliseconds on an M2.
+
+**Changes from the plan.**
+
+- The guide shows the SVG too, as a picture, `docs/pay.svg`, which a test keeps in step. The
+  plan had only the text.
+- The guide used to say that RR, a separate tool, could draw what `EBNF` prints. That's gone,
+  as grammar draws it now, and RR had never been tried on it.
+
+**What's left.** Whether wide characters, such as those of Japanese, line up depends on the
+reader's font. The drawing counts each as two columns, as most terminals do.

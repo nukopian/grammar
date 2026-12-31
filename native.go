@@ -6,10 +6,11 @@ import "github.com/nukopian/scalar"
 // Find and the rest give what ParseNative, FindNative and the rest do, a Match.
 // Native makes one from a grammar, once, where it's declared.
 //
-// Everything else is the ordinary grammar's, which it holds: Name, CheckPath and
-// EBNF, and the calls that say which match they give, such as ParseScalar. Other
-// grammars can extend it, given to Compile. The ones that build a grammar, such
-// as Token and Extend, give an ordinary one, so Native comes last.
+// Everything else is the ordinary grammar's, which it holds: Name, CheckPath,
+// EBNF and the diagrams, and the calls that say which match they give, such as
+// ParseScalar. Other grammars can extend it, given to Compile. The ones that
+// build a grammar, such as Token and Extend, give an ordinary one, so Native
+// comes last.
 type NativeGrammar struct{ *Grammar }
 
 // Native gives g as a grammar whose Parse, Find and the rest give native matches:

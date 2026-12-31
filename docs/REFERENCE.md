@@ -14,6 +14,7 @@ method, and Raku beside Go, see the [how-to guide](HOWTO.md).
 - [Parsing](#parsing)
 - [Errors](#errors)
 - [Rules as EBNF: `EBNF`](#rules-as-ebnf-ebnf)
+- [Railroad diagrams: `DiagramText` and `DiagramSVG`](#railroad-diagrams-diagramtext-and-diagramsvg)
 - [From EBNF: `FromEBNF`](#from-ebnf-fromebnf)
 - [Differences from Raku](#differences-from-raku)
 - [Testing against Raku](#testing-against-raku)
@@ -2891,6 +2892,49 @@ the EBNF allows, unless a comment says there's more to it:
 reads what's printed back, with a grammar of the notation, and checks that it
 allows every text the grammar matches.
 
+## Railroad diagrams: `DiagramText` and `DiagramSVG`
+
+`DiagramText` draws a grammar's rules with characters, for a terminal, a comment
+or anything else in a fixed-width font, and `DiagramSVG` draws them as one
+picture, for a web page. Raku has nothing like either. The guide's [Showing a
+grammar to others](HOWTO.md#showing-a-grammar-to-others) has one of each.
+
+They draw what [`EBNF`](#rules-as-ebnf-ebnf) prints: the same rules in the same
+order, with the same things written out or left out. So, like EBNF, a diagram
+says which texts may match, and not which way is tried first.
+
+| In the EBNF | In the diagram |
+|---|---|
+| `a b` | one after the other along the track |
+| `a \| b` | a fork, with a branch for each |
+| `a?` | a fork, with a branch that has nothing on it |
+| `a+` | a way back underneath, with an arrow |
+| `a ( "," a )*` | the same, with `","` on the way back |
+| `a*` | a fork past the whole of `a+` |
+| text, the name of a rule, or a set such as `[0-9]` | as EBNF writes it; in the SVG, each has a shape and a colour of its own |
+| a comment for a part of the rule that EBNF can't say, such as a lookaround, a code assertion or a count | a box on the track, in its place, holding the part as the grammar would write it: `┤ <!before \d> ├`. A character in it that can't be seen is given by its number, such as `\x[200B]` |
+| a comment that explains, such as "in any case", or a rule's parameters | beside the rule's name |
+
+Both take options, each a `DiagramOption`. There's one so far:
+
+- **`DiagramWidth(n)`** has a diagram take up to `n` characters across, where
+  it's 80 otherwise. A rule that needs more carries on along another line, with
+  an arrow on the way to it. A single part that's wider than that, such as a long
+  phrase, is drawn whole, and is the one thing that makes a diagram wider. The
+  SVG's lines break in the same places as the text's, and it shrinks to fit a
+  page that's narrower.
+
+A character that takes up two columns, as those of Chinese and Japanese do, is
+counted as two. Whether it lines up is up to your font.
+
+The SVG has the class `railroad`, and what's in it has classes for your page's
+own styles: `text`, `rule`, `set` and `part` for what's on the track, `name` and
+`note` for what's above it, and `track` for the track.
+
+`TestDiagramsSayWhatEBNFDoes` draws the grammars compared with Raku, at four
+widths, follows each track as a reader would, and checks that it gives back the
+rule that `EBNF` prints.
+
 ## From EBNF: `FromEBNF`
 
 `FromEBNF(name, ebnf)` goes the other way: it writes the source of a grammar
@@ -3000,7 +3044,8 @@ affected: it matches as it would without them.
   the grammar alone. See [Paths that can't
   match](HOWTO.md#paths-that-cant-match).
 - **`EBNF`:** a grammar's rules in EBNF, for people and tools that don't
-  read Raku, and `FromEBNF`, a grammar's source from such rules. See
+  read Raku, `DiagramText` and `DiagramSVG`, the same rules drawn as railroad
+  diagrams, and `FromEBNF`, a grammar's source from rules in EBNF. See
   [Showing a grammar to others](HOWTO.md#showing-a-grammar-to-others) and
   [Starting from EBNF](HOWTO.md#starting-from-ebnf).
 - **`Re`:** a Perl-style regex, rather than Raku's syntax, for patterns
@@ -3047,7 +3092,7 @@ package makes. There are seven:
 | Test | Checks |
 |---|---|
 | `FuzzCompile` | `Compile` never panics, however mangled the source |
-| `FuzzEBNF` | `EBNF` prints any grammar that compiles, in EBNF that can be read, with every name it uses defined |
+| `FuzzEBNF` | `EBNF` prints any grammar that compiles, in EBNF that can be read, with every name it uses defined, and `DiagramText` and `DiagramSVG` draw it, saying the same |
 | `FuzzFromEBNF` | `FromEBNF` never panics, and the source it writes compiles, unless a rule isn't defined or is left-recursive |
 | `FuzzLookbehind` | a lookbehind made of any pieces, with a list, a `Re` or a rule among them, is true just where its pattern matches some stretch of the text that ends there, as a `regex` with no lookbehind says |
 | `FuzzMatch` | for grammars built around a fuzzed rule, with a proto, a pattern list, a regex terminal, rules that take arguments or use variables, and code assertions to call: no panics; `Parse` and `ParseErr` agree; a parse matches all of the text; `Find` finds what `FindAll` finds first; skipping start positions changes nothing; rejecting by needs changes nothing, nor `FindErr`'s report; the matcher's fast paths change nothing; naming the assertion's reads changes nothing; `CheckPath` takes every path a match has |
@@ -3135,7 +3180,8 @@ see [Speed](#speed).
 grammar is for getting rules working quickly on messy text. Once yours
 have settled, you might want to hand them on to another tool, as `To`
 hands loose data on to typed Go. So far, only [`EBNF`](#rules-as-ebnf-ebnf)
-does that, for people and tools that read the notation.
+does that, for people and tools that read the notation, and
+[diagrams](#railroad-diagrams-diagramtext-and-diagramsvg), for people who don't.
 
 The first row works for any grammar. The other three are steps towards
 [Participle](https://github.com/alecthomas/participle), each building on
@@ -3153,7 +3199,6 @@ tokens.
 | Gap | When you'd need it | What it would take | Fixable | Effort |
 |---|---|---|---|---|
 | **`FromEBNF` reads only the W3C's EBNF.** ISO's, the RFCs' ABNF, and those of Go's specification and other parser generators each write the same few things their own way. | Starting from a specification that uses another, such as an RFC. | A reader for each. `fromebnf.go` keeps reading apart from writing, with a small tree between them that takes counts such as ABNF's `2*4`, so the writer stays as it is, and an option chooses the reader. ABNF's text ignores case, which the tree would need to say. | yes | 1 each |
-| **No railroad diagrams.** [`EBNF`](#rules-as-ebnf-ebnf) prints a grammar in a notation that tools can draw, but nothing here draws it. | Documenting or learning a grammar: a diagram of the pay grammar beside its rules shows at a glance what the rules take a while to read. | Draw them here, with nothing else to install but Go packages, from the tree that `FromEBNF` reads: a layout, then text and SVG from it. Wrapping a long rule is the hard part. It's an idea on the [roadmap](changes/ROADMAP.md), as 2026-0056. Until then, a tool can draw what `EBNF` prints: RR reads the same notation, by its documentation, but hasn't been tried on it. | yes | 3 |
 | **No phrasebook from Raku to Participle.** | Raku programmers curious about Participle, and anyone choosing between the two. It's also the specification for the dialect (next row). | A page like `scalar`'s Perl phrasebook: each construct in Raku grammar syntax, the same thing as Participle structs and tags, and what Participle can't do. That covers backreferences, lookbehind and frugal quantifiers, as Participle works on tokens rather than characters, and word lists' canonical values, as it captures only the text. Every row runs as a test, the Raku form through `grammar` and the Participle form through Participle, on the same inputs, so the page can't drift from either. There's a start: the guide has [pay](HOWTO.md#a-grammar-or-a-parser-generator) and a query language written both ways, as tested programs, but they compare whole grammars, not each construct. | yes | 2 |
 | **No Participle dialect.** There's no way to write a Participle grammar in a Raku-like syntax. | Describing a Participle grammar the Raku way: readable rules, with Participle's typed output at the end. | A restricted mode of the Raku-syntax parser that accepts exactly what the phrasebook covers. Anything else fails when the grammar compiles, saying why, such as "backreferences need the text, and Participle works on tokens". A `token` becomes a lexer rule, so in the dialect it must be a regular pattern, with no calls to rules and no captures; a `rule` becomes a grammar rule, with whitespace skipped between tokens. The same grammar still runs in `grammar` itself, which the generator (next row) relies on. | yes | 2–3 |
 | **No generator for Participle.** | Graduating a dialect grammar: when a typed syntax tree, structure checked when the code compiles, and Participle's error messages and ecosystem are worth more than Raku compatibility. | Generate Go source with `go generate`, as Participle's grammars are struct tags and must exist when the code compiles: structs with their tags, and a lexer from the tokens. Word lists become lexer tokens or literal alternatives, and their canonical values a generated lookup map. It's a starting point you own and edit, not one kept in step with the grammar. As the dialect has already refused what can't translate, the output is complete, with nothing to mark as missing. Prove it as the Raku tests prove `grammar`: run the grammar and the generated parser on the same inputs, and compare. | yes | 3 |

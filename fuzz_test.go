@@ -33,7 +33,8 @@ func FuzzCompile(f *testing.F) {
 	})
 }
 
-// Whatever grammar compiles, EBNF prints it, and what it prints can be read.
+// Whatever grammar compiles, EBNF prints it, what it prints can be read, and a
+// diagram of it says the same.
 func FuzzEBNF(f *testing.F) {
 	for _, c := range rakuCases {
 		f.Add(c.Src)
@@ -45,6 +46,9 @@ func FuzzEBNF(f *testing.F) {
 		}
 		if _, err := readEBNF(g.EBNF()); err != nil {
 			t.Errorf("%s\nprints\n%s\n%v", src, g.EBNF(), err)
+		}
+		if _, err := checkDiagrams(g, 80, 20); err != nil {
+			t.Errorf("%s\nis drawn wrong %v", src, err)
 		}
 	})
 }

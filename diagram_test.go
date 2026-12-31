@@ -1,0 +1,581 @@
+package grammar
+
+import (
+	"encoding/xml"
+	"fmt"
+	"io"
+	"math/bits"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/nukopian/scalar"
+	"golang.org/x/text/unicode/norm"
+)
+
+// Every Raku case's rules can be drawn, at several widths, and what's drawn is
+// what EBNF prints: following the track gives each rule back.
+func TestDiagramsSayWhatEBNFDoes(t *testing.T) {
+	seen := map[string]bool{}
+	drawn, wrapped := 0, 0
+	for _, c := range slices.Concat(rakuCases, exhaustiveCases) {
+		if seen[c.Src] {
+			continue
+		}
+		seen[c.Src] = true
+		g, err := Compile(c.Src, c.uses()...)
+		if err != nil {
+			t.Fatalf("%s: %v", c.Src, err)
+		}
+		w, err := checkDiagrams(g, 80, 40, 12, 0)
+		if err != nil {
+			t.Errorf("%s: %v", c.Src, err)
+		}
+		wrapped += w
+		drawn++
+	}
+	if drawn < 300 || wrapped < 500 {
+		t.Errorf("%d grammars, with %d ways back to carry on: too few to check much", drawn, wrapped)
+	}
+}
+
+// checkDiagrams draws g both ways, in each of rooms characters, and checks
+// what's there against the EBNF. It returns how many times a rule carried on
+// along another line.
+func checkDiagrams(g *Grammar, rooms ...int) (wrapped int, err error) {
+	plain, marked := g.ebnf(false).lines, g.ebnf(true).lines
+	if len(plain) != len(marked) {
+		return 0, fmt.Errorf("EBNF has %d rules, and the diagrams %d", len(plain), len(marked))
+	}
+	if err := checkTracks(g, marked); err != nil {
+		return 0, err
+	}
+	for _, room := range rooms {
+		n, err := checkDrawing(plain, marked, room)
+		if err != nil {
+			return 0, fmt.Errorf("in %d characters: %w\n%s", room, err, drawRules(marked, room).text())
+		}
+		wrapped += n
+	}
+	return wrapped, nil
+}
+
+// checkTracks checks what's read from marked against what the tests' own reader
+// of EBNF, a grammar, makes of what EBNF prints. That reads its text in NFC.
+func checkTracks(g *Grammar, marked [][2]string) error {
+	m, err := readEBNF(g.EBNF())
+	if err != nil {
+		return err
+	}
+	either := func(alts ...*track) *track { return &track{kind: trackAlt, items: alts} }
+	var choice func(c *scalar.SV) *track
+	choice = func(c *scalar.SV) *track {
+		var alts []*track
+		for _, s := range c.At("sequence").AV().All() {
+			var items []*track
+			for _, i := range s.At("item").AV().All() {
+				var item *track
+				for name, mark := range map[string]drawnAs{"name": markRule, "string": markText, "code": markSet, "set": markSet} {
+					if v := i.At(name); v.Defined() {
+						item = &track{text: v.At("~").Str(), mark: mark}
+					}
+				}
+				if item == nil {
+					item = choice(i.At("choice"))
+				}
+				switch i.At("count").At("~").Str() {
+				case "?":
+					item = either(&track{kind: trackSeq}, item)
+				case "+":
+					item = &track{kind: trackLoop, items: []*track{item}}
+				case "*":
+					item = either(&track{kind: trackSeq}, &track{kind: trackLoop, items: []*track{item}})
+				}
+				items = append(items, item)
+			}
+			alts = append(alts, trackOf(trackSeq, items))
+		}
+		return trackOf(trackAlt, alts)
+	}
+	for i, p := range m.At("production").AV().All() {
+		read, _ := readTrack(marked[i][1])
+		if got, want := norm.NFC.String(trackString(spelt(read))), trackString(choice(p.At("choice"))); got != want {
+			return fmt.Errorf("%s is read as\n%s\nand is\n%s", marked[i][0], got, want)
+		}
+	}
+	return nil
+}
+
+// spelt is t as EBNF spells it: without the parts that are only comments there,
+// and with x again and again, and a comma between, as x ( "," x )*.
+func spelt(t *track) *track {
+	if t.kind == trackText {
+		if t.mark == markPart {
+			return &track{kind: trackSeq}
+		}
+		return t
+	}
+	var items []*track
+	for _, item := range t.items {
+		items = append(items, spelt(item))
+	}
+	if t.kind == trackLoop && len(items) == 2 {
+		again := &track{kind: trackSeq, items: []*track{items[1], items[0]}}
+		return &track{kind: trackSeq, items: []*track{items[0],
+			{kind: trackAlt, items: []*track{{kind: trackSeq}, {kind: trackLoop, items: []*track{again}}}}}}
+	}
+	return &track{kind: t.kind, items: items}
+}
+
+func checkDrawing(plain, marked [][2]string, room int) (wrapped int, err error) {
+	defer func() {
+		if r := recover(); r != nil && err == nil {
+			err = fmt.Errorf("panic: %v", r)
+		}
+	}()
+	for i, l := range marked {
+		if plain[i][0] != l[0] {
+			return 0, fmt.Errorf("rule %d is %s in EBNF, and %s here", i, plain[i][0], l[0])
+		}
+		if unmarked := unmark(l[1]); unmarked != plain[i][1] {
+			return 0, fmt.Errorf("%s is\n%s\nin EBNF, and here\n%s", l[0], plain[i][1], unmarked)
+		}
+		want, _ := readTrack(l[1])
+		c := &canvas{}
+		c.track(want, room)
+		f := &follower{c: c}
+		got, x, y := f.follow(1, 0, -1)
+		wrapped += f.wrapped
+		if c.rows[y][x].text != "●" {
+			return 0, fmt.Errorf("%s doesn't end at its end, but at %d, %d", l[0], x, y)
+		}
+		if g, w := trackString(got), trackString(want); g != w {
+			return 0, fmt.Errorf("%s is drawn as\n%s\nand is\n%s", l[0], g, w)
+		}
+		if err := f.unread(); err != nil {
+			return 0, fmt.Errorf("%s: %w", l[0], err)
+		}
+		if wide := narrowest(want) + 2; room >= wide {
+			for _, row := range c.rows {
+				if len(row) > room {
+					return 0, fmt.Errorf("%s takes %d characters", l[0], len(row))
+				}
+			}
+		}
+	}
+	return wrapped, checkSVG(drawRules(marked, room))
+}
+
+// unmark is what ebnf wrote for a diagram as it writes it for EBNF.
+func unmark(s string) string {
+	var b strings.Builder
+	for i, part := range strings.Split(s, partMark) {
+		if i%2 == 1 {
+			part = note(part)
+		} else {
+			part = strings.TrimSuffix(part, "    ")
+		}
+		b.WriteString(part)
+	}
+	return b.String()
+}
+
+// narrowest is the least room t can be drawn in: as much as its widest text
+// takes, with what's round it.
+func narrowest(t *track) int {
+	switch t.kind {
+	case trackText:
+		return columns(t.boxed()) + 2
+	case trackLoop:
+		n := narrowest(t.items[0])
+		if len(t.items) > 1 {
+			n = max(n, columns(t.items[1].boxed())+4)
+		}
+		return n + 4
+	}
+	n := 1
+	for _, item := range t.items {
+		n = max(n, narrowest(item))
+	}
+	return n + 4 // for an alternative, or to turn in
+}
+
+// trackString is t written out, with brackets round everything, and a sequence
+// in a sequence as one.
+func trackString(t *track) string {
+	var out []string
+	switch t.kind {
+	case trackText:
+		return t.boxed()
+	case trackSeq:
+		var add func(items []*track)
+		add = func(items []*track) {
+			for _, item := range items {
+				if item.kind == trackSeq {
+					add(item.items)
+				} else {
+					out = append(out, trackString(item))
+				}
+			}
+		}
+		add(t.items)
+		if len(out) == 1 {
+			return out[0]
+		}
+		return "( " + strings.Join(out, " ") + " )"
+	}
+	for _, item := range t.items {
+		out = append(out, trackString(item))
+	}
+	return map[trackKind]string{trackAlt: "one of ", trackLoop: "again "}[t.kind] + "[ " + strings.Join(out, " , ") + " ]"
+}
+
+// A follower reads a diagram as a person does, by following the track, knowing
+// nothing of how it was laid out.
+type follower struct {
+	c       *canvas
+	read    map[[2]int]bool // the characters it's been along
+	wrapped int
+}
+
+func (f *follower) at(x, y int) cell {
+	if f.read == nil {
+		f.read = map[[2]int]bool{}
+	}
+	f.read[[2]int{x, y}] = true
+	if y >= len(f.c.rows) || x >= len(f.c.rows[y]) {
+		panic(fmt.Sprintf("the track runs out at %d, %d", x, y))
+	}
+	return f.c.rows[y][x]
+}
+
+func (f *follower) textAt(x, y int) *canvasText {
+	for i, t := range f.c.texts {
+		if t.x == x && t.y == y {
+			return &f.c.texts[i]
+		}
+	}
+	return nil
+}
+
+// follow goes along the track from x, y until column stop, or, if that's -1,
+// until it joins the track above it or ends. It returns what it passed, and
+// where it stopped.
+func (f *follower) follow(x, y, stop int) (*track, int, int) {
+	t := &track{kind: trackSeq}
+	for x != stop {
+		c := f.at(x, y)
+		if c.text != "" {
+			text := f.textAt(x, y)
+			if text.mark == markEnd {
+				return t, x, y
+			}
+			t.items = append(t.items, asTrack(text))
+			for i := range text.width {
+				f.at(x+i, y)
+			}
+			x += text.width
+			continue
+		}
+		switch c.ways {
+		case wayLeft | wayRight, wayUp | wayRight:
+			x++
+		case wayLeft | wayUp: // the last alternative, or the way back, joins above
+			if stop >= 0 {
+				panic("a branch ended before the others")
+			}
+			return t, x, y
+		case wayLeft | wayDown: // down, back to the left, down, and on
+			f.wrapped++
+			y = f.down(x, y)
+			for x--; f.at(x, y).ways&wayLeft != 0 || f.at(x, y).text != ""; x-- {
+			}
+			y = f.down(x, y)
+		case wayLeft | wayRight | wayDown:
+			var item *track
+			item, x, y = f.fork(x, y)
+			t.items = append(t.items, item)
+		default:
+			panic(fmt.Sprintf("the track goes nowhere at %d, %d: %04b", x, y, c.ways))
+		}
+	}
+	return t, x, y
+}
+
+func asTrack(text *canvasText) *track {
+	s := strings.TrimSuffix(strings.TrimPrefix(text.s, "┤ "), " ├")
+	if text.mark != markPart {
+		s = text.s
+	}
+	return &track{text: s, mark: text.mark}
+}
+
+// down follows column x from y to where the track turns.
+func (f *follower) down(x, y int) int {
+	for y++; f.at(x, y).ways == wayUp|wayDown; y++ {
+	}
+	return y
+}
+
+// fork reads the alternatives that leave column x, or the loop there, and
+// returns where the track goes on.
+func (f *follower) fork(x, y int) (*track, int, int) {
+	rows := []int{y}
+	for row := y + 1; ; row++ {
+		c := f.at(x, row)
+		if c.ways&wayRight != 0 {
+			rows = append(rows, row)
+		}
+		if c.ways&wayDown == 0 {
+			break
+		}
+	}
+	last := rows[len(rows)-1]
+	// The last row says where they join, and whether it's a way back.
+	under, join, _ := f.follow(x+1, last, -1)
+	if n := len(under.items); n > 0 && under.items[0].mark == markBack {
+		if len(rows) != 2 {
+			panic("a loop with branches")
+		}
+		item, _, out := f.follow(x+1, y, join)
+		return &track{kind: trackLoop, items: append([]*track{item}, under.items[1:]...)}, join + 1, out
+	}
+	t := &track{kind: trackAlt}
+	first := y
+	for i, row := range rows[:len(rows)-1] {
+		item, _, out := f.follow(x+1, row, join)
+		if i == 0 {
+			first = out
+		}
+		if f.at(join, out).ways&wayLeft == 0 {
+			panic("a branch that doesn't join")
+		}
+		t.items = append(t.items, item)
+	}
+	t.items = append(t.items, under)
+	return t, join + 1, first
+}
+
+// unread returns an error if there's something drawn that wasn't come to, but
+// for the last column of a fork, or track that leads nowhere.
+func (f *follower) unread() error {
+	for y, row := range f.c.rows {
+		for x, c := range row {
+			if c.text != "" && !f.read[[2]int{x, y}] && c.text != "●" {
+				return fmt.Errorf("nothing leads to %q at %d, %d", c.text, x, y)
+			}
+			if c.text != "" || c.over {
+				continue
+			}
+			for _, side := range []struct {
+				way, back byte
+				x, y      int
+			}{{wayRight, wayLeft, x + 1, y}, {wayDown, wayUp, x, y + 1}} {
+				if c.ways&side.way == 0 {
+					continue
+				}
+				if next := f.at(side.x, side.y); next.text == "" && next.ways&side.back == 0 {
+					return fmt.Errorf("the track is broken after %d, %d", x, y)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// checkPath checks that the picture's track goes where the canvas's does: it
+// follows each line of the SVG path, which stops a little short of a corner, and
+// notes the characters it crosses.
+func checkPath(c *canvas) error {
+	got := map[[2]int]byte{}
+	corners := map[[2]int]bool{}
+	near := func(at, margin, step int) int { return (at - margin) / step }
+	var x, y int
+	for _, m := range pathMove.FindAllStringSubmatch(c.path(), -1) {
+		a, _ := strconv.Atoi(m[2])
+		b, _ := strconv.Atoi(m[3])
+		switch m[1] {
+		case "M":
+			x, y = a, b
+		case "H":
+			row := near(y, svgMargin, svgDown)
+			for i := near(x, svgMargin, svgAcross); i < near(a, svgMargin, svgAcross); i++ {
+				got[[2]int{i, row}] |= wayRight
+				got[[2]int{i + 1, row}] |= wayLeft
+			}
+			x = a
+		case "V":
+			col := near(x, svgMargin, svgAcross)
+			for i := near(y, svgMargin, svgDown); i < near(a, svgMargin, svgDown); i++ {
+				got[[2]int{col, i}] |= wayDown
+				got[[2]int{col, i + 1}] |= wayUp
+			}
+			y = a
+		case "Q":
+			corners[[2]int{near(a, svgMargin, svgAcross), near(b, svgMargin, svgDown)}] = true
+		}
+	}
+	for y, row := range c.rows {
+		for x, cell := range row {
+			at := [2]int{x, y}
+			if got[at] != cell.ways {
+				return fmt.Errorf("the SVG's track at %d, %d leaves by %04b, and the text's by %04b", x, y, got[at], cell.ways)
+			}
+			corner := cell.ways&(wayLeft|wayRight) != 0 && cell.ways&(wayUp|wayDown) != 0 && bits.OnesCount8(cell.ways) == 2
+			if corners[at] != corner {
+				return fmt.Errorf("the SVG's corner at %d, %d is drawn: %v", x, y, corners[at])
+			}
+		}
+	}
+	return nil
+}
+
+var pathMove = regexp.MustCompile(`([MHVQ])(\d+)(?: (\d+))?`)
+
+// checkSVG checks that the picture is XML, that its track is the drawing's, and
+// that it has every text the drawing in characters has.
+func checkSVG(c *canvas) error {
+	if err := checkPath(c); err != nil {
+		return err
+	}
+	var got []string
+	d := xml.NewDecoder(strings.NewReader(c.svg("a < b & c")))
+	in := false
+	text := ""
+	for {
+		tok, err := d.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("the SVG isn't XML: %w", err)
+		}
+		switch tok := tok.(type) {
+		case xml.StartElement:
+			in, text = tok.Name.Local == "text", ""
+		case xml.CharData:
+			text += string(tok)
+		case xml.EndElement:
+			if in {
+				got = append(got, text)
+			}
+			in = false
+		}
+	}
+	var want []string
+	for _, t := range c.texts {
+		if t.mark != markEnd && t.mark != markBack {
+			want = append(want, asTrack(&t).text)
+		}
+	}
+	if !slices.Equal(got, want) {
+		return fmt.Errorf("the SVG says %q, and the text %q", got, want)
+	}
+	return nil
+}
+
+func TestDiagramText(t *testing.T) {
+	for _, c := range []struct {
+		name, src string
+		room      int
+		want      string
+	}{
+		{"a loop with a separator", `token TOP { a+ % ',' b* }`, 80, `
+TOP
+●─┬─"a"───┬──┬─────────┬─●
+  └─←─","─┘  └─┬─"b"─┬─┘
+               └──←──┘
+`},
+		{"parts that EBNF can't say", `token TOP { <!after b> a | <?{ x($/) }> $<q>=b $<q> }`, 80, `
+TOP
+●─┬─┤ <!after 'b'> ├──"a"───────────┬─●
+  └─┤ <?{ x($/) }> ├──"b"──┤ $<q> ├─┘
+`},
+		{"wide characters and accents", "token TOP { '時給' | 'e\u0301te\u0301' | 'x' }", 80, `
+TOP
+●─┬─"時給"─┬─●
+  ├─"été"──┤
+  └─"x"────┘
+`},
+		{"more than there's room for", `token TOP { 'aaaa' 'bbbb' 'cccc' 'dddd' }`, 30, `
+TOP
+●───"aaaa"──"bbbb"──"cccc"─┐
+  ┌───────────←────────────┘
+  └─"dddd"───────────────────●
+`},
+		{"nothing at all", `token TOP { '' }`, 80, `
+TOP
+●─┤ '' ├─●
+`},
+		{"a comment that takes two lines, and arguments", `token TOP($first, $second, $third) { a }; token b { <TOP(1, 2, 3)> }`, 20, `
+TOP  ($first,
+  $second, $third)
+●─"a"─●
+
+b
+●───TOP───────────┐
+  ┌───────←───────┘
+  └─┤ (1, 2, 3) ├───●
+`},
+	} {
+		g, err := Compile("grammar G { "+c.src+" }", Assertion("x", func(*scalar.SV) bool { return true }))
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if got := g.DiagramText(DiagramWidth(c.room)); "\n"+got != c.want {
+			t.Errorf("%s: got\n%s\nwant%s", c.name, got, c.want)
+		}
+	}
+}
+
+// What's in brackets in brackets takes time in proportion to how deep it goes,
+// though a sequence that doesn't fit is laid out twice.
+func TestDiagramDeep(t *testing.T) {
+	const deep = 60
+	g := MustCompile("grammar G { token TOP { " + strings.Repeat("[ a ", deep) + "b" + strings.Repeat(" c ]?", deep) + " } }")
+	if _, err := checkDiagrams(g, 80, 0); err != nil {
+		t.Error(err)
+	}
+}
+
+// Each part of a grammar that EBNF can only say in a comment is in a box, as the
+// grammar would write it, with nothing hidden in it.
+func TestDiagramBoxes(t *testing.T) {
+	none := NewWordList("none")
+	nothing, err := NewPatternList("nothing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ src, want string }{
+		{`token TOP { a ** 30 }`, "┤ ** 30 ├"},
+		{`token TOP { a ** 2..90 % ',' }`, "┤ ** 2..90 % ',' ├"},
+		{`token TOP { :i a :!i b }`, "┤ :i ├ ┤ :!i ├"},
+		{`token TOP { \w & <[a..f]> }`, "┤ & <[a..f]> ├"},
+		{`token TOP { ^ a $ <?before b> }`, "┤ ^ ├ ┤ $ ├ ┤ <?before 'b'> ├"},
+		{`token TOP { (a) $0 }`, "┤ $0 ├"},
+		{`token TOP { @none }`, "┤ @none has no phrases ├"},
+		{`token TOP { <@nothing> }`, "┤ <@nothing> has no patterns ├"},
+		{`token TOP { <x> }; proto token x {*}`, "┤ a proto with no variants ├"},
+		{"token TOP { a & <[\x01]> }", `┤ & <[\x[1]]> ├`},
+		{"token TOP { a & '\ufffd' }", "┤ & '\ufffd' ├"},
+		{"token TOP { a & <[\u200b]> }", `┤ & <[\x[200B]]> ├`},
+	} {
+		g, err := Compile("grammar G { "+c.src+" }", none, nothing)
+		if err != nil {
+			t.Errorf("%s: %v", c.src, err)
+			continue
+		}
+		var boxes []string
+		for _, text := range g.diagram(nil).texts {
+			if text.mark == markPart {
+				boxes = append(boxes, text.s)
+			}
+		}
+		if got := strings.Join(boxes, " "); got != c.want {
+			t.Errorf("%s has the boxes\n%s\nand not\n%s", c.src, got, c.want)
+		}
+	}
+}

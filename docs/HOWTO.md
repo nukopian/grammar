@@ -4827,8 +4827,7 @@ import (
 )
 
 // EBNF prints a grammar's rules in EBNF, the notation that specifications
-// use, for someone who doesn't read Raku, or for a tool that draws
-// diagrams from it.
+// use, for someone who doesn't read Raku, or for a tool that does read EBNF.
 func main() {
 	periods := grammar.NewWordList("periods", grammar.FoldCase()).
 		Add("per year", "per annum", "p.a.", "a year").
@@ -4851,9 +4850,147 @@ and `\d` among them. What EBNF has no way to say is in a comment, as the
 grammar writes it: here, that no digit may follow the pay, and that a `rule`
 allows spaces between its parts.
 
-Tools that read this notation, such as
-[RR](https://github.com/GuntherRademacher/rr), can draw it as railroad
-diagrams.
+Someone who reads neither Raku nor EBNF can still follow a picture.
+`DiagramText` draws the same rules as railroad diagrams:
+
+<!-- recipe: ExampleGrammar_DiagramText_pay -->
+```go
+periods := grammar.NewWordList("periods", grammar.FoldCase()).
+	Add("per year", "per annum", "p.a.", "a year").
+	Add("per hour", "an hour", "hourly")
+pay := grammar.MustCompile(`
+grammar Pay {
+    rule  TOP    { <min=money> [ '-' <max=money> ]? <period>? }
+    token money  { '£' <num> k? <!before \d> }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+    token period { @periods }
+}`, periods)
+fmt.Print(pay.DiagramText())
+```
+
+```
+TOP  (spaces allowed between the parts: <.ws>)
+●─money──┬────────────┬──┬────────┬─●
+         └─"-"──money─┘  └─period─┘
+
+money
+●─"£"──num──┬─────┬──┤ <!before \d> ├─●
+            └─"k"─┘
+
+period  (in any case)
+●─┬─"a year"────┬─●
+  ├─"an hour"───┤
+  ├─"hourly"────┤
+  ├─"p.a."──────┤
+  ├─"per annum"─┤
+  ├─"per hour"──┤
+  └─"per year"──┘
+
+num
+●─digit──┬───────┬──┬───────┬──┬──────────────────────────────┬─●
+         └─digit─┘  └─digit─┘  └─┬─","──digit──digit──digit─┬─┘
+                                 └────────────←─────────────┘
+
+digit  (and others beyond ASCII: \d)
+●─[0-9]─●
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// DiagramText draws a grammar's rules as railroad diagrams, for someone who
+// reads neither Raku nor EBNF. Follow the track from left to right.
+func main() {
+	periods := grammar.NewWordList("periods", grammar.FoldCase()).
+		Add("per year", "per annum", "p.a.", "a year").
+		Add("per hour", "an hour", "hourly")
+	pay := grammar.MustCompile(`
+grammar Pay {
+    rule  TOP    { <min=money> [ '-' <max=money> ]? <period>? }
+    token money  { '£' <num> k? <!before \d> }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+    token period { @periods }
+}`, periods)
+	fmt.Print(pay.DiagramText())
+}
+```
+
+</details>
+
+Start at the left and follow the track to the right. Where it forks, take any
+branch: the pay may have a second figure, or go straight past it. An arrow marks
+the way back round, so after the first few digits of a number, a comma and three
+more may come as often as you like.
+
+What was a comment in the EBNF is one of two things here. A part of the rule
+that EBNF can't say, such as `<!before \d>`, is in a box on the track, where
+it's checked. A note, such as "in any case", is beside the rule's name.
+
+A drawing is up to 80 characters wide, and a longer rule carries on along a line
+below. `DiagramWidth` changes that, which is handy for a comment in your code.
+
+For a web page, `DiagramSVG` draws the same thing as a picture:
+
+<!-- recipe: ExampleGrammar_DiagramSVG_page -->
+```go
+hours := grammar.MustCompile(`
+grammar Hours {
+    token TOP    { <num> ' ' [ hours | hrs ] ' ' <period> }
+    token num    { \d ** 1..2 }
+    token period { 'per week' | 'a week' | weekly }
+}`)
+page := "<h2>How hours are read</h2>\n" + hours.DiagramSVG(grammar.DiagramWidth(40))
+fmt.Println("rules drawn:", strings.Count(page, `<text class="name"`))
+```
+
+```
+rules drawn: 4
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nukopian/grammar"
+)
+
+// DiagramSVG draws the same diagrams as a picture, to put in a web page.
+// DiagramWidth makes them narrower, to fit beside something else.
+func main() {
+	hours := grammar.MustCompile(`
+grammar Hours {
+    token TOP    { <num> ' ' [ hours | hrs ] ' ' <period> }
+    token num    { \d ** 1..2 }
+    token period { 'per week' | 'a week' | weekly }
+}`)
+	page := "<h2>How hours are read</h2>\n" + hours.DiagramSVG(grammar.DiagramWidth(40))
+	fmt.Println("rules drawn:", strings.Count(page, `<text class="name"`))
+}
+```
+
+</details>
+
+This is the pay grammar again, from `DiagramSVG`:
+
+![The rules of the pay grammar as railroad diagrams: TOP, money, period, num and digit](pay.svg)
+
+Each kind of shape has a class, such as `rule` or `part`, so your page's own
+styles can change its colours.
 
 ### Starting from EBNF
 

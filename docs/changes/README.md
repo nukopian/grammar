@@ -58,7 +58,7 @@ Newest first.
 
 - [A first clean-up of how the code is organised](2026-0072-a-first-clean-up.md)
   (roadmap 2026-0072), open
-- [Railroad diagrams](2026-0056-railroad-diagrams.md) (roadmap 2026-0056), in progress
+- [Railroad diagrams](2026-0056-railroad-diagrams.md) (roadmap 2026-0056), unreleased
 - [CI's race tests take less time](2026-0071-quicker-race-tests-in-ci.md)
   (roadmap 2026-0071), unreleased
 - [Wash-up since v0.13.1](2026-0070-wash-up-since-v0.13.1.md),

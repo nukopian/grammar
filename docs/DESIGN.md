@@ -32,7 +32,7 @@ and new code goes where it fits or changes the table.
 | **Lists** | Words and patterns that come from data. | `words.go`, `patterns.go` |
 | **Searching** | Ruling out a text, or a place in one, without matching. | `starts.go`, `needs.go`, `phrases.go` |
 | **Results** | Reading a match, and making Go values from one. | `match.go`, `caps.go`, `values.go`, `into.go`, `checkpath.go` |
-| **EBNF** | A grammar to EBNF, and back. | `ebnf.go`, `fromebnf.go` |
+| **EBNF** | A grammar to EBNF, and back, and drawn as diagrams. | `ebnf.go`, `diagram.go`, `fromebnf.go` |
 | **Trace** | Showing a parse as it goes. | `trace.go` |
 
 ## What depends on what
@@ -83,6 +83,7 @@ The same, file by file:
 | `assert.go` | `grammar.go`, `match.go`, `node.go`, `params.go`, `syntax.go`, `vars.go` |
 | `caps.go` | `grammar.go` |
 | `checkpath.go` | `grammar.go`, `node.go`, `patterns.go` |
+| `diagram.go` | `ebnf.go`, `grammar.go` |
 | `ebnf.go` | `assert.go`, `grammar.go`, `node.go`, `params.go`, `patterns.go`, `trace.go`, `vars.go`, `words.go` |
 | `fromebnf.go` | `ebnf.go`, `grammar.go`, `nfc.go`, `node.go`, `params.go`, `syntax.go` |
 | `grammar.go` | `assert.go`, `lines.go`, `match.go`, `needs.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
@@ -310,7 +311,7 @@ These files each depend on all the others in the group, directly or through
 another, so none can be moved without the rest:
 
 <!-- design:tangled -->
-17 of the 25 files: `assert.go`, `caps.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
+17 of the 26 files: `assert.go`, `caps.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
 <!-- /design:tangled -->
 
 A file may leave the group, and none may join it. `TestDesignRules` holds the

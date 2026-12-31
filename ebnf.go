@@ -234,7 +234,7 @@ func (p *ebnf) define(key, name string, body func() string) string {
 func (p *ebnf) rule(name string) string {
 	r := p.g.lookup(name)
 	if r == nil { // only a role, or a grammar Check would refuse, calls one
-		return note("not in the grammar: " + name)
+		return p.part("not in the grammar: " + name)
 	}
 	s := p.body(func() string {
 		if r.proto {
@@ -243,7 +243,7 @@ func (p *ebnf) rule(name string) string {
 				names = append(names, p.use(v.name))
 			}
 			if len(names) == 0 {
-				return note("a proto with no variants")
+				return p.part("a proto with no variants")
 			}
 			return strings.Join(names, " | ")
 		}
@@ -291,14 +291,17 @@ func comment(s string) string {
 
 func note(s string) string { return "/* " + comment(s) + " */" }
 
-// partMark starts a comment that part wrote for a diagram, in place of a space.
-const partMark = '\x01'
+// partMark is at either end of what part writes for a diagram: a byte that no
+// text has, so that nothing in a grammar can be taken for it.
+const partMark = "\xff"
 
-// part is a comment that's a part of the grammar which EBNF can't say, as
-// <!before \d>, and not one that explains. A diagram has it on its track.
+// part is a comment that's a part of the grammar which EBNF can't say, such as
+// <!before \d>, and not one that explains. A diagram has it on its track, so
+// it's marked for one, and takes as much room as the comment would, as repeat
+// goes by the length.
 func (p *ebnf) part(s string) string {
 	if p.diagram {
-		return "/*" + string(partMark) + comment(s) + " */"
+		return "    " + partMark + strings.ReplaceAll(s, partMark, "?") + partMark
 	}
 	return note(s)
 }
@@ -307,6 +310,9 @@ func (p *ebnf) part(s string) string {
 func (p *ebnf) write(n Node) (string, int) {
 	switch n := n.(type) {
 	case lit:
+		if len(n.rs) == 0 {
+			return p.part("''"), joined
+		}
 		return quoteEBNF(n.rs)
 	case class:
 		return p.class(n)
@@ -563,7 +569,7 @@ func (p *ebnf) phrases(l *WordList) string {
 		}
 	}
 	if len(all) == 0 {
-		return note("@" + l.name + " has no phrases")
+		return p.part("@" + l.name + " has no phrases")
 	}
 	var out []string
 	for _, phrase := range all {
@@ -587,7 +593,7 @@ func (p *ebnf) patterns(l *PatternList) string {
 		out = append(out, s)
 	}
 	if len(out) == 0 {
-		return note("<@" + l.name + "> has no patterns")
+		return p.part("<@" + l.name + "> has no patterns")
 	}
 	s := strings.Join(out, " | ")
 	if more := len(l.nodes) - ebnfPhrases; more > 0 {
@@ -646,7 +652,7 @@ func (p *ebnf) class(n class) (string, int) {
 			if less {
 				return p.class(AnyChar.(class))
 			}
-			return note(n.desc + ", which matches nothing"), joined
+			return p.part(n.desc + ", which matches nothing"), joined
 		}
 		return setOf(ranges, less), single
 	}

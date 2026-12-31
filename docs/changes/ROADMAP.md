@@ -32,28 +32,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2026-0056. Railroad diagrams
-
-**Serves:** learning, handing on
-
-**Priority:** M (4)
-
-**Size:** M (3)
-
-A railroad diagram draws a rule as a track: you follow it from left to right, and each fork
-is a choice. grammar would draw its own rules this way, with no other software to install,
-only Go packages at most. Today it can print its rules as EBNF, the notation that
-specifications use, and a separate tool, RR, can draw that.
-
-It would draw text first, for a terminal or a comment, and then SVG, a picture for a web
-page, from the same layout. The hard part is wrapping a rule that's too long for one line.
-
-`DiagramText` and `DiagramSVG` draw the rules that `EBNF` prints, with a box of its own kind
-for each part that EBNF can't say. Both are 80 characters wide unless an option says
-otherwise. Its [record](2026-0056-railroad-diagrams.md) has the decisions and the plan.
-
-**Done when:** every rule of the guide's pay grammar and of the Raku test cases can be drawn
-both ways, a long rule wraps, and the guide has a recipe with a diagram that a test checks.
+Nothing.
 
 ## High priority
 

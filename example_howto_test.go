@@ -1259,8 +1259,7 @@ func ExampleGrammar_Check_mistakes() {
 }
 
 // EBNF prints a grammar's rules in EBNF, the notation that specifications
-// use, for someone who doesn't read Raku, or for a tool that draws
-// diagrams from it.
+// use, for someone who doesn't read Raku, or for a tool that does read EBNF.
 func ExampleGrammar_EBNF_pay() {
 	periods := grammar.NewWordList("periods", grammar.FoldCase()).
 		Add("per year", "per annum", "p.a.", "a year").
@@ -1281,6 +1280,62 @@ grammar Pay {
 	//          | "per year" /* in any case */
 	// num    ::= digit digit? digit? ( "," digit digit digit )*
 	// digit  ::= [0-9] /* and others beyond ASCII: \d */
+}
+
+// DiagramText draws a grammar's rules as railroad diagrams, for someone who
+// reads neither Raku nor EBNF. Follow the track from left to right.
+func ExampleGrammar_DiagramText_pay() {
+	periods := grammar.NewWordList("periods", grammar.FoldCase()).
+		Add("per year", "per annum", "p.a.", "a year").
+		Add("per hour", "an hour", "hourly")
+	pay := grammar.MustCompile(`
+grammar Pay {
+    rule  TOP    { <min=money> [ '-' <max=money> ]? <period>? }
+    token money  { '£' <num> k? <!before \d> }
+    token num    { \d ** 1..3 [ ',' \d ** 3 ]* }
+    token period { @periods }
+}`, periods)
+	fmt.Print(pay.DiagramText())
+	// Output:
+	// TOP  (spaces allowed between the parts: <.ws>)
+	// ●─money──┬────────────┬──┬────────┬─●
+	//          └─"-"──money─┘  └─period─┘
+	//
+	// money
+	// ●─"£"──num──┬─────┬──┤ <!before \d> ├─●
+	//             └─"k"─┘
+	//
+	// period  (in any case)
+	// ●─┬─"a year"────┬─●
+	//   ├─"an hour"───┤
+	//   ├─"hourly"────┤
+	//   ├─"p.a."──────┤
+	//   ├─"per annum"─┤
+	//   ├─"per hour"──┤
+	//   └─"per year"──┘
+	//
+	// num
+	// ●─digit──┬───────┬──┬───────┬──┬──────────────────────────────┬─●
+	//          └─digit─┘  └─digit─┘  └─┬─","──digit──digit──digit─┬─┘
+	//                                  └────────────←─────────────┘
+	//
+	// digit  (and others beyond ASCII: \d)
+	// ●─[0-9]─●
+}
+
+// DiagramSVG draws the same diagrams as a picture, to put in a web page.
+// DiagramWidth makes them narrower, to fit beside something else.
+func ExampleGrammar_DiagramSVG_page() {
+	hours := grammar.MustCompile(`
+grammar Hours {
+    token TOP    { <num> ' ' [ hours | hrs ] ' ' <period> }
+    token num    { \d ** 1..2 }
+    token period { 'per week' | 'a week' | weekly }
+}`)
+	page := "<h2>How hours are read</h2>\n" + hours.DiagramSVG(grammar.DiagramWidth(40))
+	fmt.Println("rules drawn:", strings.Count(page, `<text class="name"`))
+	// Output:
+	// rules drawn: 4
 }
 
 // FromEBNF writes a grammar's source from rules in EBNF, to edit. The rules

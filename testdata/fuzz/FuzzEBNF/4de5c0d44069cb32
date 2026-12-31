@@ -1,0 +1,2 @@
+go test fuzz v1
+string("grammar A{token A{[0&<[\x01]>]}}")

@@ -1,304 +1,404 @@
 package grammar
 
 import (
+	"encoding/xml"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/width"
 )
 
-// DiagramText draws the grammar's rules as railroad diagrams, in characters.
-func (g *Grammar) DiagramText(opts ...DiagramOption) string {
-	o := diagramOptions{width: 80}
-	for _, opt := range opts {
-		opt(&o)
+// DiagramText draws the grammar's rules as railroad diagrams, in characters,
+// for a terminal, a comment or a document in a fixed-width font. Follow the
+// track from left to right: a fork is a choice, and an arrow marks the way back
+// to repeat something, or to where a long rule carries on.
+//
+//	money
+//	●─"£"──digit──┬─────┬──┤ <!before \d> ├─●
+//	              └─"k"─┘
+//
+// It draws the rules that EBNF prints, in the same order. What EBNF can't say,
+// such as a lookbehind, is in a box on the track, as the grammar would write
+// it, and what only explains is beside the rule's name.
+//
+// A diagram is up to 80 characters across, unless DiagramWidth says otherwise.
+//
+// Raku has nothing like it.
+func (g *Grammar) DiagramText(opts ...DiagramOption) string { return g.diagram(opts).text() }
+
+// DiagramSVG draws the same diagrams as DiagramText does, as one SVG picture,
+// for a web page or a document. Its lines break in the same places, and it
+// shrinks to fit a page that's narrower. Its shapes have classes, for a page's
+// own styles: text, rule, set and part, for what's on the track, and name, note
+// and track.
+func (g *Grammar) DiagramSVG(opts ...DiagramOption) string {
+	what := "grammar "
+	if g.role {
+		what = "role "
 	}
-	var b strings.Builder
-	for i, l := range g.ebnf(true).lines {
-		if i > 0 {
-			b.WriteByte('\n')
-		}
-		track, notes := readTrack(l[1])
-		b.WriteString(l[0])
-		if len(notes) > 0 {
-			b.WriteString("  (" + strings.Join(notes, "; ") + ")")
-		}
-		b.WriteByte('\n')
-		b.WriteString(drawTrack(track, o.width).text())
-	}
-	return b.String()
+	return g.diagram(opts).svg(what + g.name)
 }
 
-// DiagramOption changes how DiagramText draws.
+// DiagramOption changes how DiagramText and DiagramSVG draw.
 type DiagramOption func(*diagramOptions)
 
 type diagramOptions struct{ width int }
 
-// DiagramWidth has a diagram take no more than n characters across, where it
-// can: a single part that's wider is drawn whole. It's 80 without it.
+// DiagramWidth has diagrams take up to n characters across, and not 80. A rule
+// that needs more carries on along another line. A single part that's wider
+// than that is drawn whole.
 func DiagramWidth(n int) DiagramOption { return func(o *diagramOptions) { o.width = n } }
 
-// A track is what a rule's EBNF says, to be drawn.
-type (
-	track     interface{}
-	trackText struct {
-		s    string
-		part bool // what EBNF can't say, as the grammar has it
+// diagram draws the grammar's rules.
+func (g *Grammar) diagram(opts []DiagramOption) *canvas {
+	o := diagramOptions{width: 80}
+	for _, opt := range opts {
+		opt(&o)
 	}
-	trackSeq  []track
-	trackAlt  []track
-	trackLoop struct{ item, back track } // once or more, with back, if any, between
+	return drawRules(g.ebnf(true).lines, o.width)
+}
+
+// drawRules draws rules, each its name and what ebnf defined it as for a
+// diagram, one above another, room characters across.
+func drawRules(rules [][2]string, room int) *canvas {
+	c := &canvas{}
+	for i, l := range rules {
+		if i > 0 {
+			c.at(0, len(c.rows)) // an empty line
+		}
+		t, notes := readTrack(l[1])
+		c.heading(l[0], notes, room)
+		c.track(t, room)
+	}
+	return c
+}
+
+// heading writes a rule's name, and beside it the comments that explain it.
+func (c *canvas) heading(name string, notes []string, room int) {
+	y := len(c.rows)
+	x := c.write(0, y, name, markName)
+	if len(notes) == 0 {
+		return
+	}
+	x++
+	for i, n := range notes { // a rule's parameters have brackets already
+		if strings.HasPrefix(n, "(") && strings.HasSuffix(n, ")") {
+			notes[i] = n[1 : len(n)-1]
+		}
+	}
+	for _, word := range strings.Fields("(" + strings.Join(notes, "; ") + ")") {
+		if x > 2 && x+1+columns(word) > room {
+			x, y = 1, y+1
+		}
+		x = c.write(x+1, y, word, markNote)
+	}
+}
+
+// track draws t with a mark at each end.
+func (c *canvas) track(t *track, room int) {
+	b := (&layouter{}).of(t, room-2)
+	y := len(c.rows)
+	c.write(0, y, "●", markEnd)
+	c.across(0, 1, y)
+	b.draw(c, 1, y)
+	c.across(b.width, b.width+1, y+b.out)
+	c.write(b.width+1, y+b.out, "●", markEnd)
+}
+
+// A track is what a rule's EBNF says, as it's drawn: some text, or a way
+// through items.
+type track struct {
+	kind  trackKind
+	text  string
+	mark  drawnAs
+	items []*track // of a loop, what it repeats, and what's on the way back, if anything
+}
+
+type trackKind int
+
+const (
+	trackText trackKind = iota
+	trackSeq            // each of items in turn
+	trackAlt            // one of items
+	trackLoop           // items[0] once or more
 )
 
-// readTrack reads the right side of a rule that ebnf wrote, and the comments
-// that explain it.
-func readTrack(s string) (track, []string) {
-	r := &trackReader{rs: []rune(s)}
-	t := r.alt()
+// readTrack reads what ebnf defined a rule as for a diagram, and the comments
+// in it that explain.
+func readTrack(s string) (t *track, notes []string) {
+	r := &trackReader{rest: s}
+	t = r.alt()
 	return t, r.notes
 }
 
 type trackReader struct {
-	rs    []rune
-	pos   int
+	rest  string
 	notes []string
 }
 
-func (r *trackReader) next() rune {
-	for r.pos < len(r.rs) && r.rs[r.pos] == ' ' {
-		r.pos++
-	}
-	if r.pos == len(r.rs) {
-		return 0
-	}
-	return r.rs[r.pos]
-}
-
-func (r *trackReader) alt() track {
-	alts := trackAlt{r.seq()}
-	for r.next() == '|' {
-		r.pos++
+// alt reads alternatives, up to a closing bracket or the end.
+func (r *trackReader) alt() *track {
+	alts := []*track{r.seq()}
+	for strings.HasPrefix(r.rest, "|") {
+		r.rest = r.rest[1:]
 		alts = append(alts, r.seq())
 	}
-	if len(alts) == 1 {
-		return alts[0]
-	}
-	return alts
+	return trackOf(trackAlt, alts)
 }
 
-func (r *trackReader) seq() track {
-	var items trackSeq
+// trackOf is items as a kind of track, or the only one as it is.
+func trackOf(kind trackKind, items []*track) *track {
+	if len(items) == 1 {
+		return items[0]
+	}
+	return &track{kind: kind, items: items}
+}
+
+func (r *trackReader) seq() *track {
+	var items []*track
 	for {
-		c := r.next()
-		if c == 0 || c == '|' || c == ')' {
-			break
+		r.rest = strings.TrimLeft(r.rest, " ")
+		if r.rest == "" || r.rest[0] == '|' || r.rest[0] == ')' {
+			return trackOf(trackSeq, items)
 		}
 		item := r.item()
 		if item == nil {
 			continue
 		}
-		for r.pos < len(r.rs) && strings.ContainsRune("?*+", r.rs[r.pos]) {
-			switch r.rs[r.pos] {
+		for r.rest != "" && strings.IndexByte("?*+", r.rest[0]) >= 0 {
+			switch r.rest[0] {
 			case '?':
-				item = trackAlt{trackSeq{}, item}
+				item = maybe(item)
 			case '+':
-				item = trackLoop{item: item}
+				item = &track{kind: trackLoop, items: []*track{item}}
 			case '*':
-				item = r.star(&items, item)
+				// x ( "," x )* is x again and again, with the comma on the way back.
+				if n := len(items); n > 0 && item.kind == trackSeq && len(item.items) == 2 &&
+					item.items[0].kind == trackText && sameTrack(items[n-1], item.items[1]) {
+					item = &track{kind: trackLoop, items: []*track{items[n-1], item.items[0]}}
+					items = items[:n-1]
+				} else {
+					item = maybe(&track{kind: trackLoop, items: []*track{item}})
+				}
 			}
-			r.pos++
+			r.rest = r.rest[1:]
 		}
 		items = append(items, item)
 	}
-	if len(items) == 1 {
-		return items[0]
-	}
-	return items
 }
 
-// star is item any number of times. After x, ( "," x )* is a loop of x, with
-// the comma on the way back.
-func (r *trackReader) star(before *trackSeq, item track) track {
-	if in, ok := item.(trackSeq); ok && len(in) == 2 && len(*before) > 0 {
-		last := (*before)[len(*before)-1]
-		if _, one := in[0].(trackText); one && sameTrack(last, in[1]) {
-			*before = (*before)[:len(*before)-1]
-			return trackLoop{item: last, back: in[0]}
-		}
-	}
-	return trackAlt{trackSeq{}, trackLoop{item: item}}
+// maybe is t, or straight on.
+func maybe(t *track) *track {
+	return &track{kind: trackAlt, items: []*track{{kind: trackSeq}, t}}
 }
 
-func sameTrack(a, b track) bool {
-	switch a := a.(type) {
-	case trackText:
-		return a == b
-	case trackSeq:
-		b, ok := b.(trackSeq)
-		return ok && slices.EqualFunc(a, b, sameTrack)
-	case trackAlt:
-		b, ok := b.(trackAlt)
-		return ok && slices.EqualFunc(a, b, sameTrack)
-	case trackLoop:
-		b, ok := b.(trackLoop)
-		return ok && sameTrack(a.item, b.item) && sameTrack(a.back, b.back)
-	}
-	return b == nil
+func sameTrack(a, b *track) bool {
+	return a.kind == b.kind && a.text == b.text && a.mark == b.mark && slices.EqualFunc(a.items, b.items, sameTrack)
 }
 
-func (r *trackReader) item() track {
-	start := r.pos
-	rest := string(r.rs[start:])
-	take := func(n int) string {
-		r.pos = start + n
-		return string(r.rs[start:r.pos])
+// item reads one item, or nil for a comment that explains, which it notes.
+func (r *trackReader) item() *track {
+	// to takes the rest up to and including end, after its first skip bytes.
+	to := func(skip int, end string) string {
+		n := skip + strings.Index(r.rest[skip:], end) + len(end)
+		s := r.rest[:n]
+		r.rest = r.rest[n:]
+		return s
 	}
-	to := func(end string) int {
-		return utf8.RuneCountInString(rest[:strings.Index(rest[1:], end)+1]) + utf8.RuneCountInString(end)
-	}
-	switch c := r.rs[start]; {
-	case c == '(':
-		r.pos++
+	switch r.rest[0] {
+	case '(':
+		r.rest = r.rest[1:]
 		t := r.alt()
-		r.next()
-		r.pos++
+		r.rest = r.rest[1:] // the closing bracket
 		return t
-	case c == '"' || c == '\'':
-		return trackText{s: take(to(string(c)))}
-	case c == '[':
-		return trackText{s: take(to("]"))}
-	case strings.HasPrefix(rest, "/*"):
-		s := strings.TrimSuffix(strings.TrimPrefix(take(to("*/")), "/*"), " */")
-		if s[0] == partMark {
-			return trackText{s: s[1:], part: true}
-		}
-		r.notes = append(r.notes, s[1:])
+	case '"', '\'':
+		return &track{text: to(1, r.rest[:1]), mark: markText}
+	case '[':
+		return &track{text: to(1, "]"), mark: markSet}
+	case partMark[0]:
+		part := to(1, partMark)
+		return &track{text: oneLine(part[1 : len(part)-1]), mark: markPart}
+	case '/':
+		r.notes = append(r.notes, oneLine(strings.TrimSuffix(strings.TrimPrefix(to(2, "*/"), "/* "), " */")))
 		return nil
 	}
-	n := 1
-	for start+n < len(r.rs) && !unicode.IsSpace(r.rs[start+n]) && !strings.ContainsRune("?*+()|", r.rs[start+n]) {
-		n++
+	n := strings.IndexFunc(r.rest, func(c rune) bool { return c == ' ' || strings.ContainsRune("?*+()|", c) })
+	if n < 0 {
+		n = len(r.rest)
 	}
-	return trackText{s: take(n)}
+	t := &track{text: r.rest[:n], mark: markRule}
+	if strings.HasPrefix(t.text, "#x") {
+		t.mark = markSet
+	}
+	r.rest = r.rest[n:]
+	return t
 }
 
-// The drawing. A block is a piece of track that goes in at its left, on its
-// first row, and out at its right, on the row out. Nothing is above the row
-// it goes in on.
+// oneLine is s on one line, as a regex may be on several, with any other
+// character that can't be seen as its number, as in \x[A0].
+func oneLine(s string) string {
+	var b strings.Builder
+	for _, word := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(" \t\n\v\f\r", r) }) {
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		for _, r := range word {
+			if unseen(r) && !unicode.In(r, unicode.Mn, unicode.Me) {
+				fmt.Fprintf(&b, `\x[%X]`, r)
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	return b.String()
+}
+
+// A block is a track laid out: a rectangle of characters with a way in at the
+// left, on its first row, and a way out at the right, on the row out, which is
+// lower down if the track turned to carry on.
 type block struct {
 	width, height, out int
 	draw               func(c *canvas, x, y int)
 }
 
-// layout lays t out in room characters, if it can.
-func layout(t track, room int) block {
-	switch t := t.(type) {
-	case trackText:
-		s := t.s
-		if t.part {
-			s = "┤ " + s + " ├"
-		}
-		n := utf8.RuneCountInString(s)
-		return block{n + 2, 1, 0, func(c *canvas, x, y int) {
-			c.across(x, x+1, y)
-			c.across(x+n, x+n+1, y)
-			c.write(x+1, y, s)
-		}}
-	case trackSeq:
-		return layoutSeq(t, room)
-	case trackAlt:
-		return layoutAlt(t, room)
-	}
-	return layoutLoop(t.(trackLoop), room)
+// layouter lays tracks out. It keeps each layout, as a sequence that's too long
+// is laid out twice, and so would be what's in it twice over at every level.
+type layouter struct{ done map[layoutKey]block }
+
+type layoutKey struct {
+	t    *track
+	room int
 }
 
-func layoutSeq(t trackSeq, room int) block {
-	if len(t) == 0 {
-		return block{1, 1, 0, func(c *canvas, x, y int) { c.across(x, x, y) }}
+// of lays t out in room characters, if it can.
+func (l *layouter) of(t *track, room int) block {
+	key := layoutKey{t, max(room, 0)}
+	b, ok := l.done[key]
+	if ok {
+		return b
 	}
-	var lines [][]block
-	var widths []int
-	full := func(room int) {
-		lines, widths = [][]block{nil}, []int{0}
-		for _, item := range t {
-			b := layout(item, room)
-			last := len(lines) - 1
-			if widths[last] > 0 && widths[last]+b.width > room {
-				lines, widths = append(lines, nil), append(widths, 0)
-				last++
-			}
-			lines[last] = append(lines[last], b)
-			widths[last] += b.width
-		}
+	switch t.kind {
+	case trackText:
+		b = layoutText(t)
+	case trackSeq:
+		b = l.seq(t.items, key.room)
+	case trackAlt:
+		b = l.alt(t.items, key.room)
+	case trackLoop:
+		b = l.loop(t.items, key.room)
 	}
-	if full(room); len(lines) > 1 {
-		full(room - 4) // for the track to turn in
+	if l.done == nil {
+		l.done = map[layoutKey]block{}
 	}
-	width := slices.Max(widths)
+	l.done[key] = b
+	return b
+}
+
+// boxed is t's text as it's drawn, a part's in a box.
+func (t *track) boxed() string {
+	if t.mark == markPart {
+		return "┤ " + t.text + " ├"
+	}
+	return t.text
+}
+
+func layoutText(t *track) block {
+	s := t.boxed()
+	n := columns(s)
+	return block{n + 2, 1, 0, func(c *canvas, x, y int) {
+		c.across(x, x+1, y)
+		c.across(x+n, x+n+1, y)
+		c.write(x+1, y, s, t.mark)
+	}}
+}
+
+// seq lays items out along a line, and along more lines below it if they don't
+// fit, with a way back to the left between each two.
+func (l *layouter) seq(items []*track, room int) block {
+	if len(items) == 0 {
+		return block{1, 1, 0, func(c *canvas, x, y int) { c.at(x, y) }}
+	}
+	lines, widest := l.lines(items, room)
+	turn := 0 // the room at each side for the track to turn
 	if len(lines) > 1 {
-		width += 4
+		turn = 2
+		lines, widest = l.lines(items, room-2*turn)
 	}
-	// Where each line starts, and how far down it goes.
-	rows := make([]int, len(lines))
-	ends := make([]int, len(lines)) // the row it comes out on
-	y := 0
+	wide := widest + 2*turn
+	starts := make([]int, len(lines)) // the row each line starts on
+	row, out := 0, 0
 	for i, line := range lines {
-		rows[i] = y
-		in, bottom := y, y
+		starts[i], out = row, row
+		bottom := row
 		for _, b := range line {
-			bottom = max(bottom, in+b.height-1)
-			in += b.out
+			bottom = max(bottom, out+b.height-1)
+			out += b.out
 		}
-		ends[i] = in
-		y = bottom + 2 // the row between is for the way back
+		row = bottom + 2 // leaving one for the way back
 	}
-	height := y - 1
-	return block{width, height, ends[len(ends)-1], func(c *canvas, x, y int) {
+	return block{wide, row - 1, out, func(c *canvas, x, y int) {
+		left, right := x+1, x+wide-2
 		for i, line := range lines {
-			at, in := x, y+rows[i]
-			if len(lines) > 1 {
-				c.across(x+min(i, 1), x+2, in) // a later line starts where the track turned
-				at += 2
+			at, in := x, y+starts[i]
+			if turn > 0 {
+				c.across(x+min(i, 1), x+turn, in) // a later line starts where the track turned
+				at += turn
 			}
 			for _, b := range line {
 				b.draw(c, at, in)
-				at += b.width
-				c.across(at-1, at, in+b.out)
-				in += b.out
+				at, in = at+b.width, in+b.out
+				c.across(at-1, at, in)
 			}
 			if i == len(lines)-1 {
-				c.across(at-1, x+width-1, in)
+				c.across(at-1, x+wide-1, in)
 				break
 			}
-			back := y + rows[i+1] - 1
-			right := x + width - 2
+			back := y + starts[i+1] - 1
 			c.across(at-1, right, in)
 			c.down(right, in, back)
-			c.across(x+1, right, back)
-			c.write((x+right)/2, back, "←")
-			c.down(x+1, back, y+rows[i+1])
+			c.across(left, right, back)
+			c.write((left+right)/2, back, "←", markBack)
+			c.down(left, back, back+1)
 		}
 	}}
 }
 
-func layoutAlt(t trackAlt, room int) block {
-	var branches []block
-	width, height := 0, 0
-	rows := make([]int, len(t))
-	for i, b := range t {
-		l := layout(b, room-4)
-		branches = append(branches, l)
-		width = max(width, l.width)
-		rows[i] = height
-		height += l.height
+// lines splits items into as many lines as they need, and gives the width of
+// the widest.
+func (l *layouter) lines(items []*track, room int) (lines [][]block, widest int) {
+	at := 0
+	for i, item := range items {
+		b := l.of(item, room)
+		if i == 0 || at+b.width > room {
+			lines, at = append(lines, nil), 0
+		}
+		lines[len(lines)-1] = append(lines[len(lines)-1], b)
+		at += b.width
+		widest = max(widest, at)
 	}
-	return block{width + 4, height, branches[0].out, func(c *canvas, x, y int) {
-		left, right := x+1, x+width+2
+	return lines, widest
+}
+
+// alt lays items out one below another, the first on the line.
+func (l *layouter) alt(items []*track, room int) block {
+	var branches []block
+	var starts []int
+	widest, height := 0, 0
+	for _, item := range items {
+		b := l.of(item, room-4)
+		branches, starts = append(branches, b), append(starts, height)
+		widest = max(widest, b.width)
+		height += b.height
+	}
+	return block{widest + 4, height, branches[0].out, func(c *canvas, x, y int) {
+		left, right, out := x+1, x+widest+2, y+branches[0].out
 		c.across(x, left, y)
-		out := y + branches[0].out
 		c.across(right, right+1, out)
 		for i, b := range branches {
-			row := y + rows[i]
+			row := y + starts[i]
 			c.across(left, left+1, row)
 			c.down(left, y, row)
 			b.draw(c, left+1, row)
@@ -308,37 +408,61 @@ func layoutAlt(t trackAlt, room int) block {
 	}}
 }
 
-func layoutLoop(t trackLoop, room int) block {
-	item := layout(t.item, room-4)
-	back := "←"
-	if t.back != nil {
-		b := t.back.(trackText)
-		if back = b.s; b.part {
-			back = "┤ " + back + " ├"
-		}
-		back = "← " + back
+// loop lays out items[0], with a way back below it, and items[1] on that.
+func (l *layouter) loop(items []*track, room int) block {
+	item := l.of(items[0], room-4)
+	n := 1 // the arrow
+	if len(items) > 1 {
+		n += 1 + columns(items[1].boxed())
 	}
-	n := utf8.RuneCountInString(back)
-	width := max(item.width, n+2)
-	return block{width + 4, item.height + 1, item.out, func(c *canvas, x, y int) {
-		left, right, under := x+1, x+width+2, y+item.height
+	wide := max(item.width, n+2)
+	return block{wide + 4, item.height + 1, item.out, func(c *canvas, x, y int) {
+		left, right, back := x+1, x+wide+2, y+item.height
 		c.across(x, left+1, y)
 		item.draw(c, left+1, y)
 		c.across(left+item.width, right+1, y+item.out)
-		c.down(left, y, under)
-		c.down(right, y+item.out, under)
-		c.across(left, right, under)
-		c.write(left+1+(width-n)/2, under, back)
+		c.down(left, y, back)
+		c.down(right, y+item.out, back)
+		c.across(left, right, back)
+		at := left + 1 + (wide-n)/2
+		c.write(at, back, "←", markBack)
+		if len(items) > 1 {
+			c.write(at+2, back, items[1].boxed(), items[1].mark)
+		}
 	}}
 }
 
-// A canvas is a grid of characters. Each has the ways that track leaves it,
-// or a character of a part's text.
-type canvas struct{ rows [][]cell }
+// drawnAs is what a piece of text on a canvas is.
+type drawnAs int
+
+const (
+	markText drawnAs = iota // a literal
+	markRule                // a rule's name, where it's called
+	markSet                 // characters: [0-9], or #x20
+	markPart                // what EBNF can't say
+	markBack                // the arrow on a way back
+	markEnd                 // where a rule starts or ends
+	markName                // the name of the rule that's drawn
+	markNote                // what explains it
+)
+
+// A canvas is a grid of characters, each a piece of track or of text, which is
+// written out as it is or as a picture.
+type canvas struct {
+	rows  [][]cell
+	texts []canvasText
+}
 
 type cell struct {
-	ways byte
-	text rune
+	ways byte   // which of its sides track leaves by
+	text string // or what's written on it
+	over bool   // the character before is wide, and covers this one
+}
+
+type canvasText struct {
+	x, y, width int
+	s           string
+	mark        drawnAs
 }
 
 const (
@@ -348,6 +472,7 @@ const (
 	wayDown
 )
 
+// at is the character at x, y, which it makes room for.
 func (c *canvas) at(x, y int) *cell {
 	for len(c.rows) <= y {
 		c.rows = append(c.rows, nil)
@@ -358,46 +483,92 @@ func (c *canvas) at(x, y int) *cell {
 	return &c.rows[y][x]
 }
 
-// across draws track along row y, from the middle of one character to that of
-// another.
+// across draws track along row y, from the middle of one character to the
+// middle of another.
 func (c *canvas) across(x1, x2, y int) {
 	for x := x1; x < x2; x++ {
 		c.at(x, y).ways |= wayRight
 		c.at(x+1, y).ways |= wayLeft
 	}
-	if x1 == x2 {
-		c.at(x1, y)
-	}
 }
 
 // down draws it along column x.
 func (c *canvas) down(x, y1, y2 int) {
-	for y := min(y1, y2); y < max(y1, y2); y++ {
+	for y := y1; y < y2; y++ {
 		c.at(x, y).ways |= wayDown
 		c.at(x, y+1).ways |= wayUp
 	}
 }
 
-func (c *canvas) write(x, y int, s string) {
-	for i, r := range []rune(s) {
-		c.at(x+i, y).text = r
+// write puts s at x, y, and returns the column after it.
+func (c *canvas) write(x, y int, s string, m drawnAs) int {
+	start := x
+	for _, r := range s {
+		n := runeColumns(r)
+		if n == 0 && x > start { // an accent goes with the character before
+			last := x - 1
+			for c.at(last, y).over {
+				last--
+			}
+			c.at(last, y).text += string(r)
+			continue
+		}
+		c.at(x, y).text = string(r)
+		if n == 2 {
+			c.at(x+1, y).over = true
+		}
+		x += max(n, 1)
 	}
+	c.texts = append(c.texts, canvasText{start, y, x - start, s, m})
+	return x
 }
 
+// columns is how many characters across s takes in a fixed-width font.
+func columns(s string) int {
+	n := 0
+	for i, r := range s {
+		w := runeColumns(r)
+		if i == 0 {
+			w = max(w, 1)
+		}
+		n += w
+	}
+	return n
+}
+
+func runeColumns(r rune) int {
+	if r < utf8.RuneSelf {
+		return 1
+	}
+	if unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf) {
+		return 0
+	}
+	switch width.LookupRune(r).Kind() {
+	case width.EastAsianWide, width.EastAsianFullwidth:
+		return 2
+	}
+	return 1
+}
+
+// trackRunes are the characters that draw track, by the sides it leaves by.
 var trackRunes = [16]rune{0: ' ',
-	wayLeft: '─', wayRight: '─', wayLeft | wayRight: '─', wayUp: '│', wayDown: '│', wayUp | wayDown: '│',
+	wayLeft: '─', wayRight: '─', wayLeft | wayRight: '─',
+	wayUp: '│', wayDown: '│', wayUp | wayDown: '│',
 	wayRight | wayDown: '┌', wayLeft | wayDown: '┐', wayRight | wayUp: '└', wayLeft | wayUp: '┘',
 	wayRight | wayUp | wayDown: '├', wayLeft | wayUp | wayDown: '┤',
-	wayLeft | wayRight | wayDown: '┬', wayLeft | wayRight | wayUp: '┴', wayLeft | wayRight | wayUp | wayDown: '┼'}
+	wayLeft | wayRight | wayDown: '┬', wayLeft | wayRight | wayUp: '┴', wayLeft | wayRight | wayUp | wayDown: '┼',
+}
 
 func (c *canvas) text() string {
 	var b strings.Builder
 	for _, row := range c.rows {
 		var line strings.Builder
 		for _, cell := range row {
-			if cell.text != 0 {
-				line.WriteRune(cell.text)
-			} else {
+			switch {
+			case cell.over:
+			case cell.text != "":
+				line.WriteString(cell.text)
+			default:
 				line.WriteRune(trackRunes[cell.ways])
 			}
 		}
@@ -406,14 +577,133 @@ func (c *canvas) text() string {
 	return b.String()
 }
 
-// drawTrack draws t with a mark at each end, in width characters if it can.
-func drawTrack(t track, width int) *canvas {
-	b := layout(t, width-2)
-	c := &canvas{}
-	c.write(0, 0, "●")
-	c.across(0, 1, 0)
-	b.draw(c, 1, 0)
-	c.across(b.width, b.width+1, b.out)
-	c.write(b.width+1, b.out, "●")
-	return c
+// How large a character is in a picture, and the margin around it all.
+const (
+	svgAcross = 9
+	svgDown   = 26
+	svgMargin = 12
+	svgCurve  = 4 // how far from a corner the track starts to turn
+)
+
+// svgShapes are how each kind of text on the track is drawn: its class, how
+// round its corners are, and its colours.
+var svgShapes = map[drawnAs]struct{ class, attrs string }{
+	markText: {"text", `rx="11" fill="#e6f4ea" stroke="#3c7a52"`},
+	markRule: {"rule", `fill="#e8f0fc" stroke="#3a62a8"`},
+	markSet:  {"set", `rx="4" fill="#fdf3dc" stroke="#94712a"`},
+	markPart: {"part", `fill="#f1f1f1" stroke="#666" stroke-dasharray="4 2"`},
+}
+
+func (c *canvas) svg(title string) string {
+	wide := 0
+	for _, row := range c.rows {
+		wide = max(wide, len(row))
+	}
+	w, h := wide*svgAcross+2*svgMargin, len(c.rows)*svgDown+2*svgMargin
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" class="railroad" width="%d" height="%d" viewBox="0 0 %d %d"`+
+		` style="max-width:100%%;height:auto" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="14" fill="#1a1a1a">`+"\n", w, h, w, h)
+	fmt.Fprintf(&b, "<title>%s</title>\n", escapeXML(title))
+	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="#fff"/>`+"\n", w, h)
+	fmt.Fprintf(&b, `<path class="track" fill="none" stroke="#1a1a1a" stroke-width="1.5" d="%s"/>`+"\n", c.path())
+	for _, t := range c.texts {
+		c.svgText(&b, t)
+	}
+	b.WriteString("</svg>\n")
+	return b.String()
+}
+
+// svgX and svgY are the middle of a character.
+func svgX(x int) int { return svgMargin + x*svgAcross + svgAcross/2 }
+func svgY(y int) int { return svgMargin + y*svgDown + svgDown/2 }
+
+func (c *canvas) svgText(b *strings.Builder, t canvasText) {
+	x, y, wide := svgMargin+t.x*svgAcross, svgY(t.y), t.width*svgAcross
+	switch t.mark {
+	case markEnd:
+		fmt.Fprintf(b, `<circle class="track" cx="%d" cy="%d" r="5"/>`+"\n", svgX(t.x), y)
+		return
+	case markBack:
+		fmt.Fprintf(b, `<path class="track" d="M%d %dl8 -5v10z"/>`+"\n", svgX(t.x)-4, y)
+		return
+	}
+	// The text's length is given, so that it fits whatever font is there.
+	text := func(class, attrs, s string) {
+		fmt.Fprintf(b, `<text class="%s"%s x="%d" y="%d" textLength="%d" lengthAdjust="spacingAndGlyphs" xml:space="preserve">%s</text>`+"\n",
+			class, attrs, x, y+5, columns(s)*svgAcross-1, escapeXML(s))
+	}
+	switch t.mark {
+	case markName:
+		text("name", ` font-weight="bold"`, t.s)
+		return
+	case markNote:
+		text("note", ` fill="#555"`, t.s)
+		return
+	}
+	shape := svgShapes[t.mark]
+	fmt.Fprintf(b, `<rect class="%s" x="%d" y="%d" width="%d" height="22" %s/>`+"\n", shape.class, x-4, y-11, wide+8, shape.attrs)
+	s := t.s
+	if t.mark == markPart { // its box is drawn already
+		s = strings.TrimSuffix(strings.TrimPrefix(s, "┤ "), " ├")
+		x += 2 * svgAcross
+	}
+	text(shape.class, "", s)
+}
+
+// path is all the track, as the lines of an SVG path: along each row, down each
+// column, and round each corner.
+func (c *canvas) path() string {
+	var b strings.Builder
+	ways := func(x, y int) byte {
+		if y >= len(c.rows) || x >= len(c.rows[y]) {
+			return 0
+		}
+		return c.rows[y][x].ways
+	}
+	// A corner is where track leaves by one side and by one of the ends.
+	corner := func(w byte) bool {
+		return w == wayLeft|wayUp || w == wayLeft|wayDown || w == wayRight|wayUp || w == wayRight|wayDown
+	}
+	short := func(w byte) int {
+		if corner(w) {
+			return svgCurve
+		}
+		return 0
+	}
+	for y, row := range c.rows {
+		for x := range row {
+			w := ways(x, y)
+			if w&wayRight != 0 && (w&wayLeft == 0 || x == 0) {
+				end := x + 1
+				for ways(end, y)&wayRight != 0 {
+					end++
+				}
+				fmt.Fprintf(&b, "M%d %dH%d", svgX(x)+short(w), svgY(y), svgX(end)-short(ways(end, y)))
+			}
+			if w&wayDown != 0 && w&wayUp == 0 {
+				end := y + 1
+				for ways(x, end)&wayDown != 0 {
+					end++
+				}
+				fmt.Fprintf(&b, "M%d %dV%d", svgX(x), svgY(y)+short(w), svgY(end)-short(ways(x, end)))
+			}
+			if corner(w) {
+				across, down := svgCurve, svgCurve
+				if w&wayLeft != 0 {
+					across = -across
+				}
+				if w&wayUp != 0 {
+					down = -down
+				}
+				fmt.Fprintf(&b, "M%d %dQ%d %d %d %d", svgX(x)+across, svgY(y), svgX(x), svgY(y), svgX(x), svgY(y)+down)
+			}
+		}
+	}
+	return b.String()
+}
+
+func escapeXML(s string) string {
+	var b strings.Builder
+	xml.EscapeText(&b, []byte(s)) // a Builder never fails
+	return b.String()
 }
