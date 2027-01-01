@@ -113,9 +113,14 @@ second, a third and a fourth review, each of the fixes for what the one before i
     many items. 400 a's take 74 ms.
   - **Then every combination was tried,** rather than the cases reported: 22 repeats, with and without separators, of 14 things in 19 kinds of
     brackets, in a token and a regex. That's 42,720 grammars, each on 12, 24 and 48 letters that fail, here and in v0.16.0. At 48 letters or fewer,
-    2,624 reached 400,000 steps in v0.16.0, and 1,422 do now. Only 18 do now and didn't then. All of them are a repeat of `\w+ && [ <@name> ]`
-    in a regex, where the time grows with the cube of the length: what v0.16.0 already took with `a+` in place of the pattern list, which it didn't go
-    back into. That's the cost of matching as Raku does, and the CHANGELOG says so.
+    2,624 reached 400,000 steps in v0.16.0, and 1,422 do now. (`StepLimit` is ten million, so these are fewer than a program would allow.) Only 18 do now and didn't then. All of them are a repeat of `\w+ && [ <@name> ]`
+    in a regex, where the time grows with the cube of the length. With `a+` in place of the pattern list, v0.16.0 already took at least that; the list it
+    didn't go back into. That's the cost of matching as Raku does, and the CHANGELOG says so.
+  - **The fifth review** was of that last fix, and asked for no change to the code. It found that the CHANGELOG overstated what those 18 take, which is
+    corrected. It also found that a step costs more where failures are kept by count: with a minimum of 1,500, `[ a || aa ] **! 1500..* c` takes
+    1.5 seconds to fail on 3,000 a's, and 8.6 seconds with a `:my` in the brackets, where v0.16.0 took a few milliseconds at most. With a minimum of
+    20, 9,000 a's take 3 ms, and 0.2 seconds. It's left, as a minimum in the hundreds on such a repeat is rare, and the time doesn't double
+    with each letter.
 - **F12. Two more planted bugs weren't noticed:** remembering failures for `Exhaustive`, which would lose matches, and ignoring the variables.
   `TestFailuresThatMatter` fails with either. Of 12 that the third review planted, one more wasn't noticed that matters, and is covered too.
 
@@ -125,7 +130,7 @@ second, a third and a fourth review, each of the fixes for what the one before i
   - **Checked by:** running 18,000 made-up grammars with the failures kept and not, and comparing what matched, the captures and the
     reports. The second review ran 253,000 more comparisons of its own. Once F11 was fixed, 18,000 more were run, in a third of which the
     repeat sets a variable that what follows can read, and 21,000 more once the last of the fixes was in. The third review ran 1.04 million, and
-    none differed.
+    the fifth 453,949, with every kind of minimum. None differed.
 - **An extension might read a rule wrongly in one goroutine too.** The review tried each kind of rule, and found nothing.
 - **Random grammars might crash it.** The review made 540,000, and none did. It looked at a sample of those that
   matched differently from v0.16.0, and each was a change that the CHANGELOG has.

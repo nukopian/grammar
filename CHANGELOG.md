@@ -92,7 +92,8 @@ These differences were in every release before this one, but for the empty first
   there, 20 a's take up to 0.3 seconds. Look for `+?`, `*?`, `??`, `**?` and the same with a `!`, after a `]` or a `>`,
   and for `<@`. Make the rule that's called a `token`, or write `[ <r>: ]+?`, `[ [ a || ab ]: ]+?` or `[ <@name>: ]+`, and
   it's as quick as it was, and matches as it did. With a `<@name>` beside an `&&`, as in `[ \w+ && <@name> ]+`, the time grows with
-  the cube of the length, as it already did with an `a+` there, and 48 a's can reach `StepLimit`. Such a repeat also reaches `DepthLimit` sooner on a text that
+  the cube of the length: 48 a's take 2 ms, and about 240 reach `StepLimit`, where v0.16.0 took the square. With an `a+` there,
+  it already took at least as long. Such a repeat also reaches `DepthLimit` sooner on a text that
   does match: at 83,000 items where it was 125,000.
 - **Won't compile:** in a set, a range with a `-`, one with its ends the wrong way round, and one that starts or
   ends with a class, as `<[a-z]>`, `<[z..a]>` and `<[\d..z]>`. They matched a `-`, or never
