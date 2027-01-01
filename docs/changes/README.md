@@ -63,6 +63,9 @@ several releases later. The CHANGELOG's Upgrading has the short form.
 
 Newest first.
 
+- [Wash-up since v0.16.0](2027-0004-wash-up-since-v0.16.0.md), in progress
+- [Every pair of Raku's syntax, compared with Raku](2027-0003-every-pair-of-raku-syntax.md)
+  (split from roadmap 2026-0072), unreleased
 - [Wash-up since v0.15.0](2026-0079-wash-up-since-v0.15.0.md), shipped in v0.16.0
 - [A second name on a call has the call's captures](2026-0078-a-second-name-on-a-call.md)
   (roadmap 2026-0078), shipped in v0.16.0
@@ -71,7 +74,7 @@ Newest first.
   (roadmap 2026-0075), shipped in v0.15.0
 - [Wash-up since v0.13.2](2026-0074-wash-up-since-v0.13.2.md), shipped in v0.14.0
 - [A first clean-up of how the code is organised](2026-0072-a-first-clean-up.md)
-  (roadmap 2026-0072), open
+  (roadmap 2026-0072), in progress
 - [Railroad diagrams](2026-0056-railroad-diagrams.md) (roadmap 2026-0056), shipped in v0.14.0
 - [CI's race tests take less time](2026-0071-quicker-race-tests-in-ci.md)
   (roadmap 2026-0071), shipped in v0.14.0

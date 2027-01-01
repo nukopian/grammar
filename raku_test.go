@@ -841,7 +841,7 @@ var rakuCases = []rakuCase{
 		Checks: map[string]func(*scalar.SV) bool{"big": func(m *scalar.SV) bool { return m.At("~").Int() > 80 }}},
 
 	// What the sweep of Raku's syntax found that grammar did differently before
-	// v0.17.0: see docs/changes/2026-0072-first-clean-up.md.
+	// v0.17.0: see docs/changes/2027-0003-every-pair-of-raku-syntax.md.
 	{Src: `grammar SweepCountFrom { token TOP { a ** ^3 b ** 1^..3 c ** 1..^3 d ** 1^..^3 e ** 0x2 } }`, Inputs: []string{"aabbccddee", "bbcddee", "abbbcddee", "aaabbcddee"}},
 	{Src: `grammar SweepNumberedAdverbs { token TOP { :i(0) a :0i b :1i c :i(1) d } }`, Inputs: []string{"abCD", "abcd", "Abcd", "aBcd"}},
 	{Src: `grammar SweepLeadingInside { token TOP { [ | a | b ] [ || a || b ] [ & \w & a ] [ && \w && b ] [ a || | b | c ] } }`, Inputs: []string{"abaac", "babab", "aaaba", "aaab"}},

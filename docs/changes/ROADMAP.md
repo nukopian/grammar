@@ -1,5 +1,5 @@
 ---
-last-id: 2027-0002
+last-id: 2027-0004
 ---
 
 # Roadmap
@@ -42,10 +42,10 @@ Each item says what it serves:
 
 **Size:** L (5)
 
-grammar's code has grown in layers, and nobody has yet asked whether it's still arranged well. It starts
-with a sweep: every pair of the pieces of syntax that grammar shares with Raku, and random grammars of
-more, run in both, until every difference is mended or explained, and the reference covers all of
-Raku's syntax. Then come five changes to the code. It stands alone, with a release of its own. Its
+grammar's code has grown in layers, and nobody has yet asked whether it's still arranged well. Five
+changes to the code put that right, and none of them changes what a grammar matches. It started with a
+comparison of the whole of the syntax with Raku, the [sweep](2027-0003-every-pair-of-raku-syntax.md), which did change that,
+so it's released first, as v0.17.0. The clean-up then stands alone, with a release of its own. Its
 [record](2026-0072-a-first-clean-up.md) has the plan, the decisions and how it's going.
 
 ## High priority
@@ -184,7 +184,7 @@ there is one, and profile that program first.
 A rule can be given a capture's text, as in `<close($<q>)>`, but not that of a capture made more than
 once, as in `<q>+`, nor of one from outside the `( … )` that it's used in. Each is an error when the grammar
 compiles, which says what to write. Raku joins the first's matches with spaces, and passes the second as it
-is. The sweep of 2026-0072 left this, as nobody is given a wrong answer, there are easy ways round, and
+is. The sweep, [2027-0003](2027-0003-every-pair-of-raku-syntax.md), left this, as nobody is given a wrong answer, there are easy ways round, and
 taking them later would break nothing.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions

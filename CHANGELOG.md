@@ -30,7 +30,7 @@ each form run on every release from v0.6.1. Older releases have none.
   Each is matched here and in Rakudo 2025.11, on texts made from it. What differed is mended, as the entries
   below say, or, where we think Raku is wrong, is a row in
   [Differences from Raku](docs/REFERENCE.md#differences-from-raku) that says why (roadmap 2026-0072;
-  [record](docs/changes/2026-0072-a-first-clean-up.md)).
+  [record](docs/changes/2027-0003-every-pair-of-raku-syntax.md)).
 - **`x+!`, `x*!`, `x?!` and `x **! 2..5` give back,** as in Raku, even in a `token`. They take as many as they
   can, and then fewer if what follows needs some. In v0.16.0 and before, the `!` was accepted and did nothing
   in a `token`. The guide has [a recipe](docs/HOWTO.md#giving-back-in-one-place).
@@ -54,7 +54,7 @@ each form run on every release from v0.6.1. Older releases have none.
   Rakudo what its syntax is, so none can be missed.
 
 All of these differences were in every release before this one. The record's
-[Taking it up](docs/changes/2026-0072-a-first-clean-up.md#taking-it-up) says how to find each in a program.
+[Taking it up](docs/changes/2027-0003-every-pair-of-raku-syntax.md#taking-it-up) says how to find each in a program.
 
 ### Upgrading
 
