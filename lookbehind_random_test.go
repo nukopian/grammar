@@ -6,8 +6,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/nukopian/scalar"
 )
 
 // lookPattern is a pattern made up for a lookbehind, and the same one for a
@@ -251,11 +254,13 @@ func checkLookPattern(t *testing.T, next func(int) int, texts ...string) (found 
 }
 
 // lookSteps lowers StepLimit for patterns made up at random, some of which are
-// slow by design, until the test is done.
+// slow by design, until the test is done. It raises scalar.RegexTimeout, which
+// goes by the clock: on a busy computer, a regex that takes less than a
+// millisecond can be left waiting for longer than the usual 100.
 func lookSteps(t testing.TB) {
-	was := StepLimit
-	StepLimit = 200_000
-	t.Cleanup(func() { StepLimit = was })
+	steps, timeout := StepLimit, scalar.RegexTimeout
+	StepLimit, scalar.RegexTimeout = 200_000, 10*time.Second
+	t.Cleanup(func() { StepLimit, scalar.RegexTimeout = steps, timeout })
 }
 
 // A lookbehind finds what its pattern matches, however its pieces are put
