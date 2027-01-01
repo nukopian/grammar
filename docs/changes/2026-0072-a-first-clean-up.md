@@ -1,6 +1,6 @@
 # 2026-0072. A first clean-up of how the code is organised
 
-**Status:** open
+**Status:** in progress
 
 **Decisions:** D1 settled: Claude proposes three to five changes, and Iain chooses. D2 settled: an
 interface's old name isn't deprecated automatically, but where it's worth it. D3 settled: all five
@@ -15,6 +15,8 @@ reference covers all of Raku's syntax.
 
 **Origin:** roadmap 2026-0072
 
+**Started:** 2027-01-01, in f4eb571e014f75172ca103ed76606cc105056c67
+
 ## Background
 
 grammar's code has grown in layers, one feature at a time. [DESIGN.md](../DESIGN.md) says what its
@@ -24,6 +26,12 @@ arranged well.
 This is the first of several clean-ups, each kept to a few changes. They go on until one finds
 nothing worth doing. Few programs use grammar today, so it's
 the best time to change an interface.
+
+**Done when:** a long run of the sweep finds no difference from Raku that isn't listed; the chosen
+changes are made, with every search giving the same results and no benchmark slower; no test is weaker;
+the tests, DESIGN.md and the other documents describe the new arrangement; and programs that use
+grammar work on it, with their output the same. Everything that a change affects is made good before
+the next one starts, or the change is undone.
 
 ## Decisions
 
