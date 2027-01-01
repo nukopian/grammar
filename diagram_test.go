@@ -509,8 +509,44 @@ func checkPath(c *canvas, bends map[[2]int]byte) error {
 
 var pathMove = regexp.MustCompile(`([MHVQ])(\d+)(?: (\d+))?(?: (\d+) (\d+))?`)
 
+// checkMarks checks that the picture has each disc and arrow in the middle of the
+// character where the canvas has it, and that an arrow points the way that the track
+// is followed, with a repeat's the smaller.
+func checkMarks(c *canvas) error {
+	marks := svgMark.FindAllStringSubmatch(c.svg(""), -1)
+	num := func(s string) int { n, _ := strconv.Atoi(s); return n }
+	for _, t := range c.texts {
+		if t.mark != markEnd && t.mark != markBack && t.mark != markOn {
+			continue
+		}
+		if len(marks) == 0 {
+			return fmt.Errorf("the SVG has no mark for the %s at %d, %d", t.s, t.x, t.y)
+		}
+		m := marks[0]
+		marks = marks[1:]
+		x, y, back := num(m[1]), num(m[2]), 0 // a disc's middle
+		if m[3] != "" {
+			back = num(m[5]) // from an arrow's tip to its other end: it points left if that's to the right
+			x, y = num(m[3])+back/2, num(m[4])
+		}
+		right := map[drawnAs]bool{markEnd: back == 0, markBack: 0 < back && back < 8, markOn: back == -8}[t.mark]
+		if !right || x < svgX(t.x)-1 || x > svgX(t.x)+1 || y != svgY(t.y) {
+			return fmt.Errorf("the SVG's mark for the %s at %d, %d is %s", t.s, t.x, t.y, m[0])
+		}
+	}
+	if len(marks) > 0 {
+		return fmt.Errorf("the SVG has a mark too many: %s", marks[0][0])
+	}
+	return nil
+}
+
+var svgMark = regexp.MustCompile(`class="railroad-mark" (?:cx="(\d+)" cy="(\d+)"|d="M(\d+) (\d+)l(-?\d+) )`)
+
 // checkSVG checks that the picture is XML, and that it has every text the drawing in characters has.
 func checkSVG(c *canvas) error {
+	if err := checkMarks(c); err != nil {
+		return err
+	}
 	var got []string
 	d := xml.NewDecoder(strings.NewReader(c.svg("a < b & c")))
 	in := false

@@ -63,6 +63,7 @@ several releases later. The CHANGELOG's Upgrading has the short form.
 
 Newest first.
 
+- [Wash-up since v0.17.0](2027-0005-wash-up-since-v0.17.0.md), in progress
 - [Wash-up since v0.16.0](2027-0004-wash-up-since-v0.16.0.md), shipped in v0.17.0
 - [Every pair of Raku's syntax, compared with Raku](2027-0003-every-pair-of-raku-syntax.md)
   (split from roadmap 2026-0072), shipped in v0.17.0

@@ -5001,7 +5001,7 @@ that EBNF can't say, such as `<!before \d>`, is in a box on the track, where
 it's checked. A note, such as "in any case", is beside the rule's name.
 
 A drawing is up to 80 characters wide, and a longer rule carries on along a line
-below, with an arrow on the way to it. `DiagramWidth` changes the width, which is
+below: a `→` ends the one, and another starts the next. `DiagramWidth` changes the width, which is
 handy for a comment in your code. A long phrase is drawn whole, and brackets inside
 brackets each need room for their track, so either can still make a drawing wider.
 

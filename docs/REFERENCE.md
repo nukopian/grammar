@@ -3036,7 +3036,7 @@ Each mark means one thing, in the text and in the SVG:
 | a filled disc, `●` | where a rule starts or ends, and nothing else |
 | plain track | follow it from left to right |
 | `←`, a small arrow in the SVG | the way back of a repeat, the only track that goes from right to left |
-| `→` at the end of a row, and another at the start of one below | the rule is too long for the row, and carries on along the second. Nothing is drawn between the two. In a fork or a repeat, both are inside it |
+| `→` at the end of a row, and another at the start of one below | the rule is too long for the row, and carries on along the second. Nothing is drawn between the two. In a fork or a repeat, both are inside it, and after one, the second is below all of it |
 | a curve, in the SVG | where a branch or a way back leaves the track or joins it. It bends the way you're going |
 
 This rule has a repeat, and is too long for its row:
