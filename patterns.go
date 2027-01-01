@@ -23,20 +23,28 @@ type PatternList struct {
 	patterns []string
 	nodes    []Node
 	scopes   []*scope
+	tests    []string // the built-in rules its classes test for; see rule.tests
 }
 
 // NewPatternList compiles patterns into a list called name, which is how
 // Raku syntax refers to it: <@name>. It reports the first pattern that
 // doesn't compile, where Raku would fail only when matching it.
 func NewPatternList(name string, patterns ...string) (*PatternList, error) {
+	return newPatternList(name, patterns, nil)
+}
+
+// newPatternList is NewPatternList, with the built-in rules in own called, where a
+// class would test for them.
+func newPatternList(name string, patterns []string, own map[string]bool) (*PatternList, error) {
 	l := &PatternList{name: name, patterns: patterns}
 	for _, pat := range patterns {
-		n, err := compilePattern(pat)
+		n, tests, err := compilePattern(pat, own)
 		if err != nil {
 			return nil, fmt.Errorf("pattern list %s: pattern %q: %w", name, pat, err)
 		}
 		l.nodes = append(l.nodes, n)
 		l.scopes = append(l.scopes, newScope(n))
+		l.tests = append(l.tests, tests...)
 	}
 	return l, nil
 }
@@ -55,9 +63,10 @@ func (l *PatternList) Name() string { return l.name }
 
 func (l *PatternList) useName() string { return l.name }
 
-// compilePattern reads one pattern as the body of a regex.
-func compilePattern(pat string) (n Node, err error) {
-	p := &parser{src: []rune(nfc(pat)), grammars: map[string]*Grammar{}, lists: map[string]*WordList{}, pattern: true}
+// compilePattern reads one pattern as the body of a regex, and gives the built-in rules
+// its classes test for, but for those in own, which they call.
+func compilePattern(pat string, own map[string]bool) (n Node, tests []string, err error) {
+	p := &parser{src: []rune(nfc(pat)), grammars: map[string]*Grammar{}, lists: map[string]*WordList{}, pattern: true, own: own}
 	defer func() {
 		if r := recover(); r != nil {
 			pe, ok := r.(parseError)
@@ -77,7 +86,7 @@ func compilePattern(pat string) (n Node, err error) {
 			p.fail("<sym> is only for a rule named name:sym<…>")
 		}
 	})
-	return n, nil
+	return n, p.tests, nil
 }
 
 type patterns struct{ l *PatternList }
@@ -86,12 +95,12 @@ func (n patterns) match(st *state, pos int, c *capList, e env, k cont) bool {
 	st.tick()
 	st.deeper()
 	defer st.shallower()
-	end := -1
+	end, longest := -1, -1
 	for i, pat := range n.l.nodes {
 		// Each pattern is a regex, backtracking within itself; its first
 		// match is its match.
 		if p, _, ok := once(pat, st, pos, nil, env{ci: e.ci, sc: n.l.scopes[i]}); ok && p > end {
-			end = p
+			end, longest = p, i
 		}
 	}
 	if st.behind && e.ratchet != ratchetOn {
@@ -101,7 +110,18 @@ func (n patterns) match(st *state, pos int, c *capList, e env, k cont) bool {
 		st.fail(pos, n, e)
 		return false
 	}
+	if e.ratchet == ratchetOff {
+		return n.matchOn(st, pos, longest, c, e, k)
+	}
 	return k(end, c) // keeping none of the pattern's captures
+}
+
+// matchOn is match in a regex: the pattern whose first match is longest, at i,
+// can give some of it back, as a regex it calls can. As in Raku, no other is tried.
+func (n patterns) matchOn(st *state, pos, i int, c *capList, e env, k cont) bool {
+	return n.l.nodes[i].match(st, pos, nil, env{ci: e.ci, sc: n.l.scopes[i]}, func(p int, _ *capList) bool {
+		return k(p, c)
+	})
 }
 
 // matchEach is match in a lookbehind, where any match of any pattern will do.

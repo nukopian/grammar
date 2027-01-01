@@ -710,10 +710,13 @@ func (p *parser) dollar() val {
 			p.i = start
 			p.fail("%s", strings.TrimPrefix(undeclared(name), "grammar: "))
 		}
+		p.notAName("$" + name)
 		return varVal{name}
 	case next == '*' && isAlpha(at(2)):
 		p.eat("$*")
-		return varVal{"*" + p.ident()}
+		name := p.ident()
+		p.notAName("$*" + name)
+		return varVal{"*" + name}
 	case next == '<' && isAlpha(at(2)):
 		p.eat("$<")
 		name := p.ident()
@@ -721,7 +724,7 @@ func (p *parser) dollar() val {
 		return capVal{name}
 	case isASCIIDigit(next):
 		p.eat("$")
-		return capVal{strconv.Itoa(p.number())}
+		return capVal{p.digits()}
 	}
 	return nil
 }

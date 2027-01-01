@@ -149,6 +149,18 @@ go test -v -run 'Raku' . | grep -E -- '--- (PASS|FAIL|SKIP)'
 That pipe only lists the results: judge pass or fail by the plain
 `go test ./...` above.
 
+`TestSweepMatchesRaku` compares a sample of a sweep of Raku's whole syntax: every pair of
+its pieces, in nearly forty arrangements, and grammars made at random. After a change to
+how matching or the syntax behaves, run all of it, which takes about 40 minutes the first time, and
+about three after that, as it keeps Rakudo's answers in the folder it's given:
+
+```
+cd ~/Git/github.com/nukopian/grammar && scripts/sweep.sh ~/.cache/grammar-sweep
+```
+
+What it leaves out is in `swKnown`, each for a row in the reference's "Differences from
+Raku". A new difference is mended, or gets a row, a case in `rakuDifferences` and an entry there.
+
 When a fuzz target finds a failure, it writes the input to
 `testdata/fuzz`. Commit it with the fix, so it's checked from then on.
 

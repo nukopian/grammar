@@ -301,14 +301,98 @@ say (G, H, L, M, R, S, A, B).map({ so .parse('abc') }).join(' ')`,
 		prints: "true false true false true false true false",
 	},
 	{
-		row:        "`{ … }` in double quotes is text,",
-		raku:       `grammar G { token TOP { "{1 + 1}" } }; say so(G.parse('2')), ' ', so(G.parse('{1 + 1}'))`,
-		rakuPrints: "True False",
+		row:        "A `$` in double quotes that starts no variable is text,",
+		raku:       `say (try EVAL 'my token t { "a$" }; 1').defined, ' ', so 'a$' ~~ /^ "a\$" $/`,
+		rakuPrints: "False True",
 		grammar: func() string {
-			g := grammar.MustCompile(`grammar G { token TOP { "{1 + 1}" } }`)
-			return fmt.Sprint(g.Parse("2").Defined(), " ", g.Parse("{1 + 1}").Defined())
+			return matches(`grammar G { token TOP { "a$" } }`, "a$") + " " + matches(`grammar G { token TOP { "a\$" } }`, "a$")
 		},
-		prints: "false true",
+		prints: "True True",
+	},
+	{
+		row: "A lookaround with a name in front is still a lookaround,",
+		// $<z>=<!before b> isn't run there, as it never ends.
+		raku: `grammar G { token TOP { $<z>=<?u> a }; token u { a } }; grammar H { token TOP { $<z>=[ <?u> ] a }; token u { a } };
+			grammar I { token TOP { $<z>=<?before a> a } }; say so(G.parse('a')), ' ', so(H.parse('a')), ' ', I.parse('a').hash.keys.sort.join(',')`,
+		rakuPrints: "False True before,z",
+		grammar: func() string {
+			keys := grammar.MustCompile(`grammar G { token TOP { $<z>=<?before a> a } }`).Parse("a")
+			return matches(`grammar G { token TOP { $<z>=<?u> a }; token u { a } }`, "a") + " " +
+				matches(`grammar G { token TOP { $<z>=[ <?u> ] a }; token u { a } }`, "a") + " " +
+				matches(`grammar G { token TOP { $<z>=<!before b> a } }`, "a") + " " +
+				fmt.Sprint(keys.At("z").Defined(), keys.At("before").Defined())
+		},
+		prints: "True True True true false",
+	},
+	{
+		row:        "A `$` is the end of the text whatever comes after it.",
+		raku:       `say so("a" ~~ /^ a[$]b? $/), ' ', so("a" ~~ /^ a[$] b? $/), ' ', so("a" ~~ /^ a[$|x]b? $/), ' ', so("a" ~~ /^ a[$ |x] b? $/)`,
+		rakuPrints: "False True False True",
+		grammar: func() string {
+			var out []string
+			for _, body := range []string{`a[$]b?`, `a[$] b?`, `a[$|x]b?`, `a[$ |x] b?`} {
+				out = append(out, matches("grammar G { token TOP { "+body+" } }", "a"))
+			}
+			return strings.Join(out, " ")
+		},
+		prints: "True True True True",
+	},
+	{
+		row:        "`<-[]>` is any character,",
+		raku:       `say so("a" ~~ /^ <-[]> $/), ' ', so("a" ~~ /^ <[]> $/)`,
+		rakuPrints: "False False",
+		grammar: func() string {
+			return matches("grammar G { token TOP { <-[]> } }", "a") + " " + matches("grammar G { token TOP { <[]> } }", "a")
+		},
+		prints: "True False",
+	},
+	{
+		row: "A pattern list ignores case where the grammar says to.",
+		raku: `my @p = 'a+'; my @q = 'b+'; my @r = ':!i c+';
+			say (so("A" ~~ /:i ^ <@p> $/), so("A" ~~ /^ <@p> $/), so("B" ~~ /^ <@q> $/), so("B" ~~ /:i ^ <@q> $/), so("C" ~~ /:i ^ <@r> $/)).join(' ')`,
+		rakuPrints: "True True False False False",
+		grammar: func() string {
+			p := grammar.MustPatternList("p", "a+")
+			r := grammar.MustPatternList("r", ":!i c+")
+			both := grammar.MustCompile(`grammar G { token TOP { [ :i <@p> ] }; token exact { <@p> } }`, p)
+			return fmt.Sprint(both.Parse("A").Defined(), " ", both.Parse("A", grammar.Rule("exact")).Defined(), " ",
+				grammar.MustCompile(`grammar G { token TOP { :i <@r> } }`, r).Parse("C").Defined())
+		},
+		prints: "true false false",
+	},
+	{
+		row:        "A `regex` can go back into every pattern list in it.",
+		raku:       `my @p = 'a+', '1b'; say so("aaa1b" ~~ /^ <@p> <@p> 1b $/), ' ', so("aaa1b" ~~ /^ [ a+ | 1b ] [ a+ | 1b ] 1b $/)`,
+		rakuPrints: "False True",
+		grammar: func() string {
+			p := grammar.MustPatternList("p", "a+", "1b")
+			return fmt.Sprint(grammar.MustCompile(`grammar G { regex TOP { <@p> <@p> 1b } }`, p).Parse("aaa1b").Defined())
+		},
+		prints: "true",
+	},
+	{
+		row: "A few things are taken here that Raku won't compile,",
+		raku: `use MONKEY-SEE-NO-EVAL; say ('(a)>>', '<?before (a)>a', '(a) ** 0 b', '[ b? % [ (a) ] ]').map({ (try EVAL "my token t \{ $_ \}; 1").defined }).join(' '),
+			' ', so("a" ~~ /^ (a) >> $/), ' ', so("a" ~~ /^ <?before (a) > a $/)`,
+		rakuPrints: "False False False False True True",
+		grammar: func() string {
+			return matches(`grammar G { token TOP { (a)>> } }`, "a") + " " + matches(`grammar G { token TOP { <?before (a)>a } }`, "a") + " " +
+				matches(`grammar G { token TOP { (a) ** 0 b } }`, "b") + " " + matches(`grammar G { token TOP { [ b? % [ (a) ] ] } }`, "b")
+		},
+		prints: "True True True True",
+	},
+	{
+		row: "A `\\` before a space is always an error,",
+		raku: `use MONKEY-SEE-NO-EVAL; say so("ab" ~~ /^ a \ b $/), ' ', (try EVAL '/a\ b/').defined, ' ', (try EVAL 'token { \# }').defined, ' ',
+			so("a#" ~~ /^ a\# $/), ' ', so("a" ~~ /^ a<[\ ]>? $/)`,
+		rakuPrints: "True False False True True",
+		grammar: func() string {
+			_, spaced := grammar.Compile(`grammar G { token TOP { a \ b } }`)
+			_, straight := grammar.Compile(`grammar G { token TOP { a\ b } }`)
+			return fmt.Sprint(spaced == nil, " ", straight == nil, " ") + matches(`grammar G { token TOP { \# } }`, "#") + " " +
+				matches(`grammar G { token TOP { a\# } }`, "a#") + " " + matches(`grammar G { token TOP { a<[\ ]>? } }`, "a")
+		},
+		prints: "false false True True True",
 	},
 	{
 		row:    "A repeat of something that matches no text stops repeating,",
@@ -336,18 +420,6 @@ say (G, H, L, M, R, S, A, B).map({ so .parse('abc') }).join(' ')`,
 			return fmt.Sprint(g.Find("a\r\nb").Defined(), " ", g.Find("a\r\nb", grammar.Rule("b")).At("from"))
 		},
 		prints: "false 3",
-	},
-	{
-		row: "A built-in name in a character class keeps its meaning in an extension",
-		raku: `grammar A { token TOP { <+alpha>+ } }; grammar B is A { token alpha { x } }
-say so(B.parse('ab')), ' ', so(B.parse('xx'))`,
-		rakuPrints: "False True",
-		grammar: func() string {
-			a := grammar.MustCompile(`grammar A { token TOP { <+alpha>+ } }`)
-			b := grammar.MustCompile(`grammar B is A { token alpha { x } }`, a)
-			return fmt.Sprint(b.Parse("ab").Defined(), " ", b.Parse("xx").Defined())
-		},
-		prints: "true true",
 	},
 	{
 		row: "A capture can't be called `from`, `to` or `made`,",

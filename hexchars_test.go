@@ -29,7 +29,7 @@ func init() {
 	)
 }
 
-var hexMistakes = strings.Fields(`\x \xG \x[] \x[4G] \x[110000] \x[D800] \X[41,42] <[\x]> <[a..\x[41,42]]> <[\x[41]..`)
+var hexMistakes = strings.Fields(`\x \xG \x[] \x[4G] \x[110000] \x[D800] \X[41,42] <[a..\x[41,42]]> <[\x[41]..`)
 
 func TestHexMistakes(t *testing.T) {
 	for _, body := range hexMistakes {

@@ -839,6 +839,34 @@ var rakuCases = []rakuCase{
 	{Src: `grammar RefNoBoundary { regex TOP { .*? <n> .* } ; token n { \d+ <!{ big($/) }> ' hours' } }`,
 		Inputs: []string{"up to 224 hours"}, Raku: `sub big($/) { +$/ > 80 }`,
 		Checks: map[string]func(*scalar.SV) bool{"big": func(m *scalar.SV) bool { return m.At("~").Int() > 80 }}},
+
+	// What the sweep of Raku's syntax found that grammar did differently before
+	// v0.17.0: see docs/changes/2026-0072-first-clean-up.md.
+	{Src: `grammar SweepCountFrom { token TOP { a ** ^3 b ** 1^..3 c ** 1..^3 d ** 1^..^3 e ** 0x2 } }`, Inputs: []string{"aabbccddee", "bbcddee", "abbbcddee", "aaabbcddee"}},
+	{Src: `grammar SweepNumberedAdverbs { token TOP { :i(0) a :0i b :1i c :i(1) d } }`, Inputs: []string{"abCD", "abcd", "Abcd", "aBcd"}},
+	{Src: `grammar SweepLeadingInside { token TOP { [ | a | b ] [ || a || b ] [ & \w & a ] [ && \w && b ] [ a || | b | c ] } }`, Inputs: []string{"abaac", "babab", "aaaba", "aaab"}},
+	{Src: `grammar SweepBlockSpace { rule TOP { a {} b } }`, Inputs: []string{"ab", "a b"}},
+	{Src: `grammar SweepBlockSpaceSep { rule TOP { a+ % {} b } }`, Inputs: []string{"a", "ab"}},
+	{Src: "grammar SweepEmbeddedComment { token TOP { a #`( not [ here ) b #`[[ nor ] here ]] c } }", Inputs: []string{"abc"}},
+	{Src: `grammar SweepRangeFromHyphen { token TOP { <[\-..a]>+ } }`, Inputs: []string{"-a", "-", "A", "b"}},
+	{Src: `grammar SweepEscapedSpaceInSet { token TOP { up <[\-\ ]> to <[\ ..\-]> date } }`, Inputs: []string{"up-to date", "up to-date", "upxto date"}},
+	{Src: `grammar SweepEscapedRangeEnds { token TOP { <[\t..\r]> <[\x00..\e]> <[a..\g]> <[\k..z \q]> } }`, Inputs: []string{"\t\x1bgk", "\r\tam", "\t\x1bhk", "\t\x1bgj"}},
+	{Src: `grammar SweepGoalLetter { token TOP { a ~ bc d } }`, Inputs: []string{"acbd", "abcd", "adbc", "acb"}},
+	{Src: `grammar SweepSpacedColon { rule TOP { a+ b [ c | cd ] : d } }`, Inputs: []string{"aa b cd d", "a b cd", "a b cdd"}},
+	{Src: `grammar SweepGreedyGives { token TOP { a+! ab } }`, Inputs: []string{"aaab", "ab", "b"}},
+	{Src: `grammar SweepGreedyGivesCount { token TOP { [ a | b ] **! 1..3 b } }`, Inputs: []string{"aab", "ab", "b"}},
+	{Src: `grammar SweepGreedyGivesCall { token TOP { <r>+! ab }; regex r { a+ } }`, Inputs: []string{"aaab", "ab"}},
+	{Src: `grammar SweepGreedyKeepsBrackets { token TOP { [ <r> ]+! ab }; regex r { a+ } }`, Inputs: []string{"aaab", "ab", "aab"}},
+	{Src: `grammar SweepFrugalGivesCall { token TOP { <r>?? ab }; regex r { a+ } }`, Inputs: []string{"aaab", "ab"}},
+	{Src: `grammar SweepFrugalGivesChoice { token TOP { [ a || ab ]?? c } }`, Inputs: []string{"abc", "ac", "c"}},
+	{Src: `grammar SweepGivesKeepsCapture { token TOP { ( a+? )?! b } }`, Inputs: []string{"aab", "ab", "b"}},
+	{Src: `grammar SweepPatternsGive { regex TOP { <@ab> ab } }`, Inputs: []string{"aaab", "1bab", "ab"}, Patterns: map[string][]string{"ab": {"a+", `\d b`}}},
+	{Src: `grammar SweepPatternsKept { token TOP { <@ab> ab } }`, Inputs: []string{"aaab", "1bab", "ab"}, Patterns: map[string][]string{"ab": {"a+", `\d b`}}},
+	{Src: `grammar SweepListInOrder { token TOP { [ x || @ab ] .* } }`, Inputs: []string{"ab", "b c", "a"}, Lists: map[string][]string{"ab": {"a", "ab", "b c"}}},
+	{Src: `grammar SweepListFirstInOrder { token TOP { [ || $<l>=@ab .* ] } }`, Inputs: []string{"ab", "b c"}, Lists: map[string][]string{"ab": {"a", "ab", "b c"}}},
+	{Src: `grammar SweepListLongest { token TOP { [ x || [ $<l>=@ab ] ] .* } }`, Inputs: []string{"ab", "b c"}, Lists: map[string][]string{"ab": {"a", "ab", "b c"}}},
+	{Src: `grammar SweepListLongestOr { token TOP { [ x || d | $<l>=@ab ] .* } }`, Inputs: []string{"ab", "d"}, Lists: map[string][]string{"ab": {"a", "ab", "b c"}}},
+	{Src: `grammar SweepListCounts { token TOP { [ <u>+ % <v> ] d <u>? %% <v> e <u>? % <v> }; token u { \d }; token v { "," } }`, Inputs: []string{"1,2d1,e1", "1de", "1d1e1", "1,2d,e"}},
 }
 
 var units = map[string][]string{"units": {"year", "yr", "years", "wk", "a.b"}}

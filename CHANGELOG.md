@@ -25,7 +25,64 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-Nothing yet.
+- **Every pair of the pieces of Raku's syntax has been compared with Raku.** A new test makes grammars from
+  them, in nearly forty arrangements, and from three or more at random: nearly a million and a half grammars.
+  Each is matched here and in Rakudo 2025.11, on texts made from it. What differed is mended, as the entries
+  below say, or, where we think Raku is wrong, is a row in
+  [Differences from Raku](docs/REFERENCE.md#differences-from-raku) that says why (roadmap 2026-0072;
+  [record](docs/changes/2026-0072-a-first-clean-up.md)).
+- **`x+!`, `x*!`, `x?!` and `x **! 2..5` give back,** as in Raku, even in a `token`. They take as many as they
+  can, and then fewer if what follows needs some. In v0.16.0 and before, the `!` was accepted and did nothing
+  in a `token`. The guide has [a recipe](docs/HOWTO.md#giving-back-in-one-place).
+- **A word list straight after a `||` goes in its own order,** as in Raku: the first of its phrases that the
+  text has is the match, and not the longest.
+- **A `<@name>` in a `regex` can give back,** as in Raku. The pattern that was chosen can match less, if what
+  follows needs it to.
+- **A frugal repeat doesn't keep what's in it,** as in Raku, so in a `token`, `[ a || ab ]+? c` matches "abc".
+- **A class calls an extension's own version of a built-in rule,** as in Raku, even if the extension is compiled
+  later. With `token alpha` in the extension, `<+alpha>` in its parent is that one. It was the built-in one.
+- **Counts can leave out an end,** as in `x ** ^4` and `x ** 1^..4`, and can be in hexadecimal. **`:0i`, `:1i`,
+  `:i(0)` and `:i(1)`** work, as do **comments inside a line,** ``#`( … )``, and an operator before the first
+  branch at any level, as in `[ & a & b ]`.
+- **Spaces and letters are read as Raku reads them** in three places: after `{}`, before a `:`, and in
+  `'(' ~ ab c`. Upgrading, below, has each.
+- **What Raku refuses is an error here too,** where it's likely to be a slip: `<[a-z]>`, an empty branch or
+  `[ ]`, a space inside a call's `<` and `>`, `"{ code }"` in a string, and a few more.
+- **The reference covers all of Raku's syntax.** A new section,
+  [Raku syntax that isn't here](docs/REFERENCE.md#raku-syntax-that-isnt-here), names each piece that grammar
+  doesn't support, with what to write instead, and each now has an error that says the same. A test asks
+  Rakudo what its syntax is, so none can be missed.
+
+All of these differences were in every release before this one. The record's
+[Taking it up](docs/changes/2026-0072-a-first-clean-up.md#taking-it-up) says how to find each in a program.
+
+### Upgrading
+
+- **Behaves differently:** a word list straight after a `||`, as in `[ x || @units ]`, takes the phrase that was
+  added first, where it took the longest. Look for `|| @`. For the longest, write `[ x || [ @units ] ]`.
+- **Behaves differently:** `<@name>` in a `regex` can match less than the longest it could, so a `regex` may
+  match where it didn't. To keep the longest, write `<@name>:`.
+- **Behaves differently:** in a `token` or a `rule`, a repeat with a `!`, and what's in one with a `?`, can give
+  back, so it may match where it didn't. Look for `+!`, `*!`, `?!` and `**!`, and take the `!` out to keep what
+  they take. For a repeat with a `?`, put a `:` after what's in it, as in `[ [ a || ab ]: ]+?`.
+- **Behaves differently:** in a `rule`, a space after `{}` no longer matches spaces in the text, so `a {} b`
+  still does, for the space before the `{}`, and `a{} b` doesn't. And with a name in front, a space before a
+  `:`, as in `$<z>=<u> : x`, is now part of what `z` matches. Write `$<z>=<u>: x`.
+- **Behaves differently:** after `<u>? %% <v>`, `v` is always a list, and is there even when it's empty. It was
+  one match, or nothing. Read it as `v.0`.
+- **Behaves differently:** where an extension has its own `alpha`, `digit`, `alnum`, `upper`, `lower`, `space` or
+  `punct`, a class in the grammar it extends, such as `<+alpha>`, calls it. To keep the built-in one, give the
+  extension's rule another name.
+- **Behaves differently:** in `a ~ bc d`, the closer is only the `b`, and was "bc". Write `a ~ 'bc' d`.
+- **Won't compile:** in a set, a range with a `-`, one with its ends the wrong way round, and one that starts or
+  ends with a class, as `<[a-z]>`, `<[z..a]>` and `<[\d..z]>`. They matched a `-`, or never
+  matched. Write `<[a..z]>`, or `<[a \- z]>` for the three characters.
+- **Won't compile:** an empty `[ ]`, or a branch with nothing in it, as `a | `. Write `<?>` for no text.
+- **Won't compile:** a space inside a call or a name, as `<x = name>`, `<name >` and `$<x >=`. Take it out.
+- **Won't compile:** in double quotes, a `{`, and a name with a subscript, as `"@a[0]"`. They were text, and are
+  code in Raku. Put a `\` before the `{` or the `@`, or use single quotes.
+- **Won't compile:** `\` before a space, outside a set, which was a space: write `' '`. In a set, as in `<[\-\ ]>`, it still is. `&b`, which was `& b`. `a ** 1 .. 2`,
+  which never matched: write `1..2`. And `@list:<name>` and `$var:<name>`: put a space after the `:`.
 
 ## v0.16.0 (2027-01-01)
 

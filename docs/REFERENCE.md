@@ -159,7 +159,14 @@ Letters, digits and `_` in it match themselves, and any other character
 that's to match itself is quoted or escaped: `a-b` is an error, and
 `a '-' b` matches "a-b". Outside a `rule`, spaces between the pieces mean
 nothing, and nor does a `#` comment, so lay a body out however it reads
-best.
+best. A comment can also end before its line does: ``#`( … )`` is one, with
+any kind of bracket, and two or more of it if you like, as in ``#`[[ … ]]``.
+
+Everything that Raku's own grammar of a rule takes is either below or under
+[Raku syntax that isn't here](#raku-syntax-that-isnt-here), which says what to
+write instead. A mistake is an error when the grammar compiles, as it is in
+Raku: an empty `[ ]`, say, or a branch with nothing in it. For no text at all,
+write `<?>` or `''`.
 
 In the tables, `x` and `y` stand for any piece. The guide's [Every piece
 of the syntax in Go](HOWTO.md#every-piece-of-the-syntax-in-go) runs much
@@ -173,7 +180,7 @@ finds prices with them.
 
 | In Raku's syntax | In Go | Matches |
 |---|---|---|
-| `'£'`, `"a\tb"`, `abc` | `Lit("£")` | that text. In double quotes, `\n`, `\t` and `\r` are a new line, a tab and a carriage return, `\x41` or `\x[41, 42]` is the characters with those numbers, `\0`, `\a`, `\b`, `\e` and `\f` are as in Raku, and `$name` is a [variable](#rule-parameters): write `\$` for a dollar sign |
+| `'£'`, `"a\tb"`, `abc` | `Lit("£")` | that text. In double quotes, `\n`, `\t` and `\r` are a new line, a tab and a carriage return, `\x41` or `\x[41, 42]` is the characters with those numbers, `\0`, `\a`, `\b`, `\e` and `\f` are as in Raku, and `$name` is a [variable](#rule-parameters): write `\$` for a dollar sign, and `\{` for a `{`, which starts code in Raku |
 | `\-`, `\[` | `Lit("-")` | that punctuation character |
 | `\x41`, `\x[41, 42]` | `Lit("A")` | the characters with those numbers, in hexadecimal, for one that's hard to read or to type. A set takes them too, as in `<[\x[2010]..\x[2015]]>`, and `\X41` is any character but that one. Each is read in NFC, as the text is, so `\x[212A]`, the Kelvin sign, is a K, but for the ends of a range. `:i` makes no difference to one, unless it's an end of a range, as in Raku |
 | `.` | `AnyChar` | any character, a new line included |
@@ -240,6 +247,16 @@ grammar Postcode {
 What the rule matches is what counts, so one that matches several
 characters takes them all after a `+`. After a `-`, it rules out a
 character where it would start.
+
+**A rule's name in a class is looked up as a call is.** So where a grammar has its own `alpha`,
+`<+alpha>` is that one, and where an extension has, so it is in the rules the extension
+inherits, whichever was compiled first. It's as in Raku.
+
+**A set is written much as Raku has it.** A range has `..` in it, so `<[a-z]>` is
+an error, as it's likely to be a slip from a regex. A `-` of its own is escaped, or
+comes first or last. A range starts and ends at one character, the lower first.
+`<-[]>`, a set with nothing left out, is any character. We think that's what it
+says, though Rakudo 2025.11 has it match nothing: write `.`, which is the same in both.
 
 #### Unicode properties
 
@@ -337,8 +354,10 @@ A branch that matches no text, such as a lookahead, can never agree with
 one that matches some, so `<w> & <!stop>` never matches. To match a word
 that isn't a stopword, look ahead first: `<!stop> <w>`.
 
-`&` binds more tightly than `|`, and `&&` than `||`: `a | b & c` is
-`a | [ b & c ]`. Raku may try the branches of `&` in any order, and `&&`
+`&` binds more tightly than `|`, then comes `&&`, and then `||`: `a | b & c` is
+`a | [ b & c ]`, and `a && b | c` is `a && [ b | c ]`. Any of them can come before
+the first branch too, where it does nothing, so that branches can be laid out one
+to a line. Put a space after an `&`, as Raku reads `&b` as a function's name. Raku may try the branches of `&` in any order, and `&&`
 goes left to right. It makes no difference here, so both go left to
 right.
 
@@ -358,14 +377,31 @@ possible](HOWTO.md#as-few-as-possible).
 | `x ** 3` | `Repeat(x, 3, 3)` | exactly three. A capture in a count is always a list, so `<a> ** 0..1` gives a list where `<a>?` doesn't |
 | `x ** 2..5` | `Repeat(x, 2, 5)` | from two to five |
 | `x ** 2..*` | `Repeat(x, 2, -1)` | two or more |
+| `x ** ^4`, `x ** 1^..4`, `x ** 1..^4` | `Repeat(x, 0, 3)`, `Repeat(x, 2, 4)`, `Repeat(x, 1, 3)` | a count with a `^` leaves out the number beside it, and `^4` is `0..^4` |
 | `x+ % ','` | `Plus(x).Sep(Lit(","))` | x, with a comma between each and the next |
 | `x+ %% ','` | `Plus(x).SepTrailing(Lit(","))` | the same, and a comma at the end if there is one. With `x* %% ','`, where there may be no x, it can be a comma alone |
 | `x*?`, `x+?`, `x **? 2..5` | `Star(x).Frugal()` | as few as will do. A count has its `?` before the numbers, and its `:` too |
+| `x+!`, `x **! 2..5` | | as many as it can, and then fewer if what follows needs some back, even in a `token` |
 | `x+:`, `x:` | `Ratchet(Plus(x), true)` | the same as without the `:`, but never giving any back |
 
 `:` matters only in a `regex`, as a token never gives anything back:
 `[ a | ab ]: b` can't match "ab", since `[ a | ab ]` takes both letters
 and keeps them.
+
+`!` matters only in a `token` or a `rule`, and is for the one repeat there that has
+to give something back: `[ \w+ ' ' ]+! manager` can stop before the last word. The
+guide's [Giving back in one place](HOWTO.md#giving-back-in-one-place) uses it. A
+repeat with a `!`, or a `?`, doesn't keep what's in it either, as in Raku. So
+in `<name>+!`, where `name` is a `regex`, what follows can go back into a `name`
+too, and where it's a choice, `[ a || ab ]+!`, another branch can be tried. In brackets,
+as in `[ <name> ]+!`, each call is kept. A `:`, as in `[ [ a || ab ]: ]+!`, keeps a choice.
+
+**In a `token`, a repeat without a `!` keeps all it takes, and a `rule` is no
+different.** Rakudo 2025.11 forgets that in two places: where a space follows the
+repeat in a `rule`, and where it has a `%%`. We think it's wrong there. A `rule`
+is a `token` with `<.ws>` where its spaces are, and there `rule { .* 'x' }` matches "a x",
+and `token { .* <.ws> 'x' }` doesn't. [Differences from Raku](#differences-from-raku) has how to
+write one that's the same in both.
 
 #### Places in the text
 
@@ -384,6 +420,14 @@ behind](HOWTO.md#looking-ahead-and-behind) use both.
 | `<?after x>`, `<!after x>` | `After(x)`, `NotAfter(x)` | a place with x before it, or without |
 | `<?name>`, `<!name>` | `Before(Silent("name"))`, `NotBefore(Silent("name"))` | a place where the rule `name` would match, or wouldn't |
 | `<?>`, `<!>` | | any place, and no place: `$<none>=[ <?> ]` is an empty capture |
+
+To name a lookaround, put it in brackets: `$<z>=[ <!before x> ]`. Without them, as in
+`$<z>=<!before x>`, it's the same here, but Rakudo 2025.11 never stops, which is plainly
+a fault, and `$<z>=<?name>` never matches there.
+
+Rakudo also takes a `$` with another mark and then a letter straight after it, as in `[$]b` or
+`[$|x]`, for a variable, and it never matches. It's the end of the text here. A space after
+the `$` makes it so in both.
 
 ##### Looking behind
 
@@ -416,6 +460,11 @@ the place. In a `token` each piece still keeps what it takes, only from the othe
 end, so the last two fail, though their patterns match those texts. grammar
 differs there on purpose, and only by finding more: what it misses that Raku
 finds is in what a pattern calls, or is told to keep.
+
+Turning things round also trips Raku up in two smaller ways, and we think it's wrong in
+both. A set with another taken from it loses the second part, so `<?after <[a..c] - [b]> >` is true
+after "b". And `^^` and `$$` are true just after the text's last line ending, where neither
+matches anywhere else.
 
 What the pattern calls is as it is anywhere else. A `token` keeps its first match,
 so with `token w { a+ }`, `<?after <w> ab>` isn't true after "aaab". It still
@@ -463,7 +512,7 @@ regexes](HOWTO.md#giving-back-tokens-and-regexes) uses `:r`.
 
 | In Raku's syntax | In Go | From there on |
 |---|---|---|
-| `:i` | `IgnoreCase(x)` | case is ignored |
+| `:i`, `:!i` | `IgnoreCase(x)` | case is ignored, or isn't. `:1i` and `:i(1)` are `:i`, and `:0i` and `:i(0)` are `:!i`; the others can be written like that too |
 | `:r`, `:!r` | `Ratchet(x, true)`, `Ratchet(x, false)` | nothing is given back, as in a token, or things are, as in a regex |
 | `:s`, `:!s` | `Silent("ws")` where the spaces go | spaces match spaces in the text, as in a `rule`, or don't |
 
@@ -475,10 +524,10 @@ is in it. So these don't match: `[ :!r ab | a ] b` on "ab", as the brackets are 
 `[ :!r a+ ]? a`, `[ :!r a+ ] ** 2` and `( :!r a+ ) a` on "aa". Put the choice in brackets of its own,
 as in `[ :!r [ ab | a ] ] b`, and it's under the `:!r`, so it can give way.
 
-Two things aren't kept, as in Raku. One is the last branch of `||`: `[ b || a+? ] c`
+Three things aren't kept, as in Raku. One is the last branch of `||`: `[ b || a+? ] c`
 matches "aac", and `[ a+? || b ] c` doesn't. What's in that branch may still be kept, as
-a `|` or a `( … )` is. The other is an item of a repeat that takes
-as few as it can: `[ :!r a+ ]+? a` matches "aa".
+a `|` or a `( … )` is. Another is an item of a repeat that takes
+as few as it can: `[ :!r a+ ]+? a` matches "aa". The last is a repeat with a `!`; see [Repeats](#repeats).
 
 #### Brackets, lists, regexes and code
 
@@ -492,7 +541,8 @@ lists](HOWTO.md#word-lists), [pattern lists](HOWTO.md#pattern-lists),
 | In Raku's syntax | In Go | Matches |
 |---|---|---|
 | `'(' ~ ')' x` | `Goal(Lit("("), Lit(")"), x)` | `'(' x ')'`, with the brackets written together. When the `)` is missing, `ParseErr` says which `(` it was for |
-| `@name` | `Words(list)` | the longest phrase in a [word list](#word-lists), or, in a [lookbehind](#looking-behind), any of them |
+| `@name` | `Words(list)` | the longest phrase in a [word list](#word-lists), or, straight after a `\|\|`, the first in the list that matches, or, in a [lookbehind](#looking-behind), any of them |
+| `{}` | | nothing, and a space after it means nothing either, even in a `rule`. It ends a branch's prefix, and has what's been captured ready to [pass on](#rule-parameters) |
 | `<@name>` | | the longest match of any pattern in a [pattern list](#pattern-lists), or, in a [lookbehind](#looking-behind), any match |
 | | `Re(pattern)` | a regex in Perl's syntax, as one piece, which keeps its first match but in a [lookbehind](#looking-behind) |
 | `<?{ name($/) }>`, `<!{ name($/) }>` | `Assert(name, fn, reads...)`, `AssertNot(name, fn, reads...)` | no text, going on only if a Go function says yes, or no; see [Code assertions](#code-assertions) |
@@ -570,6 +620,8 @@ count is as in Raku, but for one case, below the table:
 | `<skill>+ % ','` | the space after a separator is part of it, so "x, y" matches and "x , y" doesn't; write `<skill> + % ','` for both. The space before the `%` comes after the whole list, so "x, y " matches too |
 | `'a b'` | "a b", with exactly one space, as quoted text is matched as it's written |
 | `^ a` | `^ <.ws> a`, so the text may start with spaces |
+| `a : b` | `[ a <.ws> ]: <.ws> b`: a space before a `:` is kept with what's before it |
+| `a {} b` | `a <.ws> {} b`: a space after `{}` doesn't count |
 
 **A name makes no difference to any of these.** In
 `$<skills>=<skill>+ % ',' <years>`, the space before the `%` still allows one
@@ -611,6 +663,9 @@ them.
 | `$<k>=[ ( … ) ]` | `Named("k", Seq(Capture(x), Seq()))` | both `k`, the text only, and `0` |
 | `$<k>=[ <name> ]` | `Named("k", Seq(Call("name"), Seq()))` | both `k`, the text only, and `name`, with the captures inside it |
 
+There are no spaces inside the `<` and `>` of a call or a name, as Raku reads what
+follows one as something else. `<x = name>` and `<name >` are errors.
+
 A call that's given the same name twice, as in `<name=name>` or
 `$<name>=<name>`, makes one match of it, and not a list of two. Where the name is a
 list anyway, as in `<name=name>+`, the list has each match twice. Both are as in Raku.
@@ -639,6 +694,11 @@ brackets:
 | `$<k>=( … )*`, `$<k>=<name>+`, `$<k>=<alias=name>+`, `$<k>=@list ** 2`, `$<k>=$<q>+` | A list of `k`, one for each match, as the quantifier repeats the capture. In Go, that's `Star(Named("k", Capture(x)))` and the like. |
 | `$<k>=( … )?`, `$<k>=<name>?` | One `k`, or none. |
 | any of these with `%%`, as `$<k>=<name>+ %% ','`, or, in a `rule`, with a space before the quantifier, as `$<k>=<name> +` | One `k`, of all the text, always there. `name` still has a list of its matches, and `( … )` has one under its number. For a list of `k`, put it in brackets: `[ $<k>=<name> ]+ %% ','`. |
+
+**A capture is a list when what it's in can match more than once.** That's any repeat but
+`?`, and a count, whatever its numbers. What's in a separator goes by the same rule, so in
+`<x>? % <s>` neither is a list. After `%%`, `s` always is, even in `<x>? %% <s>`, where it's
+an empty one if there was no separator. All of this is as in Raku.
 
 The guide's [A capture that's always
 there](HOWTO.md#a-capture-thats-always-there) uses the first.
@@ -1051,6 +1111,14 @@ A list matches the longest of its phrases that the text has at that
 point, and keeps it: it never gives part of it back, even in a `regex`. The
 one exception is a list written in a [lookbehind](#looking-behind), where any
 of its phrases will do.
+
+**Straight after a `||`, a list goes in the order you added its phrases,** and the
+first that the text has is the match. So with "per" added before "per annum",
+`[ <amount> || @units ]` takes "per" from "per annum". It's how Raku has it: a `||` says to
+try things in order, and that includes what's in the list. For the longest, as anywhere
+else, put the list in brackets, `[ <amount> || [ @units ] ]`, or write `|`. In a grammar
+built in Go, `Words(list)` is the longest wherever it is.
+
 It doesn't look at where words end, so "Java" matches the start of
 "JavaScript", unless you give the list [`WholeWords`](#options). Raku's
 arrays, which it writes `@titles` too, match in the same way, and
@@ -1548,9 +1616,16 @@ which suits a list written in your program. Pass the list to `Compile`,
 as you would a word list. `PatternList.Name()` gives its name back.
 
 `<@name>` tries every pattern and takes the longest match, or the first
-in the list of any that match as much. Then it keeps it, as in Raku: if
-what follows fails, no other pattern is tried, even in a `regex`. Written in
+in the list of any that match as much. If what follows then fails, no other
+pattern is tried. In a `token`, that's the end of it. In a `regex`, the pattern that
+was chosen can give back some of what it took, as anything else can there: with the
+pattern `\d+`, `regex { <@numbers> 0 }` matches "450". Both are as in Raku. Written in
 a [lookbehind](#looking-behind), it finds any match of any pattern instead.
+
+Rakudo 2025.11 gets two things wrong with these, and grammar doesn't copy them. In a
+`regex`, once a second `<@name>` has been tried, it doesn't go back to the first, so `<@p> <@p> 1b`,
+with the patterns `a+` and `1b`, doesn't match "aaa1b". And it keeps each pattern's first compiled form, so one
+that was first used under `:i` ignores case from then on, wherever it's used.
 
 **What a pattern can use.** A pattern can call the grammar's rules, such
 as `<amount>`, and Raku's, such as `<alpha>`. If the grammar doesn't have
@@ -3024,6 +3099,10 @@ Each row is tested. `rakuDifferences`, in
 it, which `TestDifferencesFromRaku` runs in both languages, or which says
 why it can't be run in Raku.
 
+Rakudo 2025.11 is taken to be right unless there's a reason to think it isn't, and
+then the row says so, and why. Most of the rest are of one kind: something that fails in Raku as
+the text is matched, or never matches, is an error here when the grammar compiles.
+
 | Difference | When it matters | What it would take | Fixable | Effort |
 |---|---|---|---|---|
 | **A grammar that calls a rule it doesn't have is an error,** even if an extension would supply it. Raku allows it, and fails only if the rule is called. | Only for grammars meant to be completed by extensions: write those as roles, which may call rules they don't have. | — | by design | — |
@@ -3034,9 +3113,9 @@ why it can't be run in Raku.
 | **A branch that Raku loses sight of is still tried,** after the rest. Rakudo 2025.11 never tries a branch whose prefix the text doesn't show, and it doesn't always see what a prefix could match: past the first branch of a `\|\|`, past `x* % y`, or where a grammar has an `ident` or `alpha` of its own. So `[ [ x \|\| y ] a \| bc ]` doesn't match "ya" there. And where a repeat with a maximum has a lookahead, a `{}` or a rule's space in it, it can stop with "Invalid to edge 0 in NFA statelist", as on `[ [ a {} ] ** 0..2 b \| c ]`. | A grammar that matches here, and not in Raku. Put a `{}` before such a part, which ends the prefix, and the grammar runs in both. | — | by design | — |
 | **A `\|` in a `token` or a `rule` keeps its branch, with or without brackets of its own.** Rakudo 2025.11 keeps it only when the `\|` has brackets to itself, or is all that's in them. Written without them on a side of `&&`, or in the last branch of `\|\|`, it isn't kept: what follows can go back and have another branch tried, or have the branch take more. So `token { [ b \|\| ab \| a ] b }` matches "ab" there, by giving up `ab` for `a`, as does `token { [ \w+? && ab \| a ] b }`. With brackets, as in `[ b \|\| [ ab \| a ] ] b`, it doesn't match there either. To see it, `raku -e 'my token t { [ b \|\| ab \| a ] b }; my token u { [ b \|\| [ ab \| a ] ] b }; say so "ab" ~~ /^ <t> $/; say so "ab" ~~ /^ <u> $/'` prints True, then False. It looks unintended, as brackets that only group are said to change nothing, but we know of no ruling on it. | A grammar that mixes `\|` with `\|\|` or `&&` in the same brackets, where one branch of the `\|` starts as another does, or has a `+?` in it. Raku then matches a text that this doesn't, or takes a different branch of something further out. Give the `\|` brackets of its own, and the grammar does as it does here in both. To have it give way in both, put `:!r` in front as well: `[ b \|\| [ :!r [ ab \| a ] ] ] b`. | Have the parser remember that a `\|` had no brackets, and let the matcher go back into those. Brackets that only group would then change what matches. | by design | 1 |
 | **A literal counts only towards a prefix it's in.** Of two prefixes as long, the one that starts with the longer literal is tried first. Rakudo 2025.11 also counts a literal the text matches beyond where the prefix ends, but only when it happens to look at the literal first: in `[ a \| a [ b \d \| {} ] ]` on "abx" it tries the second branch first, for its `b`, and with the inner branches swapped, the first. | Which of two branches as long as each other is tried first, and only where a longer way through one of them starts to match and then fails. | — | by design | — |
-| **A word list is part of a branch's prefix,** as long as the phrase it matches, so `[ @short \| @long ]` takes the longer phrase whichever list it's in. In Raku, an array ends the prefix, so the first list that matches wins. | Two lists that share a start, in one alternation, with the shorter phrase's first. Put the longer's first, and the grammar runs in both. | — | by design | — |
+| **A word list is part of a branch's prefix,** as long as the phrase it matches, so `[ @short \| @long ]` takes the longer phrase whichever list it's in. In Rakudo 2025.11, an array ends the prefix, so the first list that matches wins, and a branch can be lost: with "a" and "ab" in the list, `[ @l x \| ab ]` doesn't match "abx" in a grammar. Raku's design, [Synopsis 5](https://github.com/Raku/old-design-docs/blob/master/S05-regex.pod), has an array match as if its items were written out with `\|` between them, which is what this does. | Two lists that share a start, in one alternation, with the shorter phrase's first. Put the longer's first, and the grammar runs in both. | — | by design | — |
 | **An alternation straight after `~` picks by longest prefix too,** as any other does. Rakudo 2025.11 takes the first branch that matches there, as if it were `\|\|`, so `'(' ~ ')' [ a \| ab ]` doesn't match "(ab)". It does the same in a separator, so `a+ % [ a \| aa ]` doesn't match "aaaa". | An alternation between brackets, as in `'(' ~ ')' [ … ]`, or in a separator, with a shorter branch before a longer. Give it a rule of its own, and the grammar runs in both. | — | by design | — |
-| **A quantifier in a `rule` or a `token` never gives anything back.** Rakudo 2025.11 lets one that has a space after it in a `rule` backtrack, so `rule { .* x }` matches "a x", and one with `%%` in either, so `token { [ a ]+ %% b a }` matches "aba". With no space or `%%`, it gives nothing back there either. A choice in brackets with a space after it in a `rule` backtracks there too, so `rule { [ a | "" ] a}` matches "a". | A `rule` with a repeat that can match what comes after it, as in `rule { [ <word> ]+ manager }`: Raku matches "senior sales manager", and this doesn't. Say what the repeat must stop at, `[ <!before manager> <word> ]+ manager`, and the grammar runs in both; or use a `regex`, with `:s` for its spaces. | Match such a quantifier as a `regex` would. Every `rule` would pay for it, and one that fails could take far longer to. | by design | 2 |
+| **A quantifier in a `rule` or a `token` never gives anything back.** That's what either kind of rule is for, and Raku's documents say so. Rakudo 2025.11 forgets it in two places: where a space follows the repeat in a `rule`, so that `rule { .* x }` matches "a x", and where the repeat has a `%%`, so that `token { [ a ]+ %% b a }` matches "aba". A choice in brackets with a space after it in a `rule` can give way there too, so `rule { [ a \| "" ] a}` matches "a". We think that Rakudo is wrong, as it disagrees with itself. A `rule` is a `token` with `<.ws>` where its spaces are, and written that way the first doesn't match; nor does the second with `%`. Its compiler puts the mark that says to keep what's matched on the outermost thing it has made, which in these places isn't the repeat, and takes no notice of it there. To see it, `raku -e 'my rule r { .* "x" }; my token t { .* <.ws> "x" }; say so "a x" ~~ /^ <r> $/; say so "a x" ~~ /^ <t> $/'` prints True, then False. | A `rule` with a repeat that can match what comes after it, as in `rule { [ <word> ]+ manager }`: Raku matches "senior sales manager", and this doesn't. Write `+!`, as in `[ <word> ]+! manager`, and it matches in both; or `+:`, and it matches in neither. Or say what the repeat must stop at, `[ <!before manager> <word> ]+ manager`. | — | by design | — |
 | **A name in front of a list doesn't change which spaces count in a `rule`.** `rule { <day>+ % ',' <hours> }` matches "Mon, Tue 9-5" in both, as the space before the `%` allows one after the list. Name the list, as `$<days>=<day>+ % ',' <hours>`, and Rakudo 2025.11 ignores that space: it refuses "Mon, Tue 9-5", and wants the hours straight after the last day. We think that Raku is wrong here, and that this is right: a name says what to call the text, not what the text may be, and Raku agrees when the same name is written `<days=day>+ % ',' <hours>`, which does match. To see it, `raku -e 'my token u { \d }; for rx:s/^ <u>+ % "," <u> $/, rx:s/^ $<z>=<u>+ % "," <u> $/, rx:s/^ <z=u>+ % "," <u> $/ { say so "1,2 3" ~~ $_ }'` prints True, False and True. | A `rule`, or `:s`, with `$<name>=` in front of anything repeated with `%` or `%%`, and a space before the `%`. Raku's grammar then accepts a space after the list here, and refuses an item that runs straight on, as in "1,23". For a grammar that runs the same in both, put the list in brackets, `[ $<days>=<day>+ % ',' ] <hours>`, which allows the space, or write `+% ','`, with no space before the `%`, which doesn't. | Copy Raku. An ordinary list with something after it would stop matching, and nothing would say so. | by design | 1 |
 | **A frugal list that may be empty matches its first item,** so `a*? % ','` matches "a" and "a,a" whole. Rakudo 2025.11 wants a separator before the first item, so it refuses both, and matches ",a". To see it, `raku -e 'say so ",a" ~~ /^ a*? % "," $/'` prints True. It looks unintended, as `a+? % ','`, which must have an item, doesn't do it. | A repeat with a separator that's frugal and may have no items: `*?`, `??` or `**? 0..3`. Write `[ a+? % ',' ]??`, and the grammar runs in both. | — | by design | — |
 | **Actions run after the whole match succeeds,** innermost first, but for the matches a code assertion reads, whose actions run when it reads them, which may be on a path the parse then abandons. Raku runs each as its rule matches, including for every match it later backtracks out of. | Only for actions with side effects, such as counting or logging. | Run actions in `call`'s `finish`, keeping their values on the `mnode`. Running after is easier to reason about, so keep it unless something needs the other. | by design | 2 |
@@ -3048,21 +3127,94 @@ why it can't be run in Raku.
 | **A `:` after a bracket always keeps what the bracket matched,** so `[ a+ ]: ab` doesn't match "aab". Raku means it to: its design, [Synopsis 5](https://github.com/Raku/old-design-docs/blob/master/S05-regex.pod), says a `:` stops "the preceding atom" from backtracking, and a bracket is one atom. Rakudo 2025.11 matches "aab", which is a fault: it marks the bracket as one not to go back into, but takes no notice of the mark on a plain sequence, only on a repeat, as in `a+:`, on a capture, as in `( a+ ):`, or on alternatives straight inside the bracket. | A `regex` with a `:` after a bracket whose end can vary, and something after it that needs some of it back. Leave the `:` out, and the grammar matches in both; put it on the repeat itself, `[ a+: ]`, and it matches in neither. | Copying the fault would leave a `:` that does nothing, without a word, where someone wrote it to stop a runaway match. | by design | — |
 | **A check inside `( … )` sees the group as it is now,** each time `Exhaustive` tries another way. Rakudo 2025.11's `:ex` loses the group's `$/` once it has given a match, and passes the check nothing, so `( \d+ <?{ even($/) }> )` finds "1" in "1234". | A code assertion in a group, with `Exhaustive`. Put it after the group, and have it read `$0`, and Raku finds the same. | — | by design | — |
 | **A variable set on a path the match gave up goes back to what it was.** Raku leaves it as the failed path set it, so a later rule can match with a value that no part of the match set. | A `:my` in an alternative, a repeat or a negative lookahead that fails, with the variable read afterwards and not set again. Raku then matches text that this doesn't, or the other way round. [Variables](#variables) has an example, and how to write it to run the same in both. | Change the variable in place, and never put it back. | by design | — |
-| **A variable, a word list, a rule or a lookahead in a lookbehind is read forwards.** Rakudo 2025.11 reads a lookbehind by turning round the text before the place and the pattern, but not these, which then match backwards: `<?after <ab>>`, where `token ab { ab }`, isn't true after "ab", and is after "ba". | A lookbehind that holds more than its own characters. Here each matches what it matches anywhere else. | — | by design | — |
+| **A lookaround with a name in front is still a lookaround,** so `$<z>=<!before b>` is an empty capture where there's no "b". Rakudo 2025.11 never stops on that one, `$<z>=<?name>` never matches there, and `$<z>=<?before a>` makes a capture called `before` as well. It's plainly a fault, as each works with brackets round it. | A name straight in front of a lookaround. Put the lookaround in brackets, `$<z>=[ <!before b> ]`, and the grammar runs in both. | — | by design | — |
+| **A `$` is the end of the text whatever comes after it.** Rakudo 2025.11 takes one with another mark and then a letter straight after it, as in `[$]b` or `[$\|x]`, for a variable, which never matches, and says nothing. To see it, `raku -e 'say so "a" ~~ /^ a[$]b? $/; say so "a" ~~ /^ a[$] b? $/'` prints False, then True. | A `$` in brackets with a letter after them, or before a `\|`. Put a space after the `$`, or after the bracket, and the grammar runs in both. | — | by design | — |
+| **`<-[]>` is any character,** as it's any but none. In Rakudo 2025.11, it matches nothing, as `<[]>` does, and the two can't both be right. | Hardly ever: write `.`. | — | by design | — |
+| **A pattern list ignores case where the grammar says to.** Rakudo 2025.11 keeps what it made of a pattern when it was first used, so one that was first used under `:i` ignores case everywhere, and one that wasn't never does. To see it, `raku -e 'my @p = "a+"; say so "A" ~~ /:i ^ <@p> $/; say so "A" ~~ /^ <@p> $/'` prints True twice. | The same pattern used both with `:i` and without. Write `:i` or `:!i` in the pattern itself, and the grammar runs in both. | — | by design | — |
+| **A `regex` can go back into every pattern list in it.** Rakudo 2025.11 goes back into the last one only, so with the patterns `a+` and `1b`, `regex { <@p> <@p> 1b }` doesn't match "aaa1b". With the same written out, as `[ a+ \| 1b ] [ a+ \| 1b ] 1b`, it does. | A `regex` with two pattern lists, or one that's repeated, where an earlier match has to be shorter. | — | by design | — |
+| **A few things are taken here that Raku won't compile,** as they can only mean one thing. A `)` needs a space before a `>` or a `>>` in Raku, so it refuses `(a)>>` and `<?before (a)>`. And Rakudo 2025.11's compiler fails, with "QAST::Block with cuid 1 has not appeared", on a `( … )` that's repeated no times, as in `(a) ** 0`, and on one in the separator of a `?`. | Only for a grammar that's to run in Raku too: add the space. | — | by design | — |
+| **A `\` before a space is always an error,** outside a set, and a `\#` is always a `#`. Raku refuses `a\ b` too, but reads past the `\` and the space in `a \ b`, as it does in the rest of a program, and so takes the `#` of `a \# b` for the start of a comment. It's hard to see which of the two was meant, so there's an error, which says what to write. In a set, as in `<[\-\ ]>`, it's a space in both. | A `\` left over from another language's regex. Write `' '` for a space, and `'#'`, and the grammar runs in both. | — | by design | — |
+| **A variable, a word list, a rule or a lookahead in a lookbehind is read forwards.** Rakudo 2025.11 reads a lookbehind by turning round the text before the place and the pattern, but not these, which then match backwards: `<?after <ab>>`, where `token ab { ab }`, isn't true after "ab", and is after "ba". Two smaller things go wrong there for the same reason. A set with another taken from it loses the second part, so `<?after <[a..c] - [b]> >` is true after "b"; and `^^` and `$$` are true after the text's last line ending, where neither matches otherwise. | A lookbehind that holds more than its own characters. Here each matches what it matches anywhere else. | — | by design | — |
 | **A lookbehind finds any way its pattern can end there,** as if it were in a `regex`, whatever rule it's in. Rakudo 2025.11 reads it back from the place, and in a `token` each piece keeps what it takes, so `<?after a a+>` isn't true after "aa", which `a a+` matches: the `a+` takes both. A word list or a pattern list written there finds any of its matches too, not only its longest, and a `Re` any of its own. What's called keeps to its own kind here: with `token w { a+ }`, `<?after <w> ab>` isn't true after "aaab", and is in Raku. | A quantifier, a `\|\|` or an optional piece in a `token`'s lookbehind, beside something it could take too. [Looking behind](#looking-behind) has why, and how to have a piece keep its match. | — | by design | — |
-| **`{ … }` in double quotes is text,** where Raku runs it as code and matches what it gives, as it does `$( … )`. A `$` that starts no variable is text too, where Raku won't compile it. | Only for a grammar with code in a string. | Running Raku code would need a Raku interpreter. | by design | — |
+| **A `$` in double quotes that starts no variable is text,** as in `"a$"`. Raku won't compile it. | Only for a grammar that's to run in Raku too: write `\$`, which is the same in both. | — | by design | — |
 | **A frugal count keeps to its maximum,** so with `d` as `a??`, `<d> **? 0..3 b` doesn't match "aaaab". Rakudo 2025.11 loses count when it goes back into an item. Where the item matched no text, it takes four items, or six, and with `d` as `a?` it can loop for ever. Where it matched some, it can take one item for two, so `regex { [ a+ ] **? 2 }` doesn't match "aa". To see it, `raku -e 'my regex d { a?? }; say so "aaaab" ~~ /^ <d> **? 0..3 b $/'` prints True. It looks unintended, as `** 0..3` keeps count, but we know of no ruling on it. | A frugal count, `**? 0..3`, of something that can match in more than one way. Have the item match in one way only, as `a` or `\d` does, and the grammar runs the same in both. | — | by design | — |
 | **A negated escape can be added to a character class,** so `<[b] + [\W]>` matches "b" and "!". Rakudo 2025.11 matches neither: an added `[\W]`, `[\D]`, `[\S]` or `[\X41]` takes nothing, and what's before it is lost too, but for `\X41`. To see it, `raku -e 'say so "b" ~~ /^ <[b] + [\W]> $/'` prints False. It looks unintended, as `<[b \W]>` matches both, but we know of no ruling on it. | A class with `+ [\W]` or the like. Put it all in one set, as in `<[b \W]>`, which is the same in both. | — | by design | — |
 | **A set under `:i` has its own characters in it,** so `:i <[ß]>` matches "ß". Rakudo 2025.11 doesn't match it, nor any other character that folds to more than one, such as ŉ or ﬁ, though `:i ß` does. To see it, `raku -e 'say so "ß" ~~ /:i ^ <[ß]> $/'` prints False. That may be intended, as a set matches one character and ß folds to two. | A set with ß in it, under `:i`: German text, mostly. | — | by design | — |
 | **A repeat of something that matches no text stops repeating,** so `<?before a>* a`, `<?alpha>+` and `[ ^ ]*` match. Raku loops for ever on each, never returning, though it takes `?` and `** 2` of them. The forms Raku won't compile, a quantifier straight after an anchor, `<?>`, `<!>` or a code assertion, are errors here too. | Never for a grammar that runs in Raku: one that loops there won't have been written. | — | by design | — |
 | **Text is read as UTF-8, a rune at a time.** A byte that isn't valid UTF-8 becomes U+FFFD (`�`), as Go's `[]rune(text)` does, so a match's `~` holds `�` where the text held the bad byte. Raku can't hold such text at all: it fails to decode it. | Scraped text with bad bytes in it, when the exact bytes matter. | Clean or decode the text first, or match byte strings as `scalar` does (each byte a character from 0 to 255). | by design | 2 |
-| **`\r\n` is two characters,** where Raku reads it as one, so `.`, `\s` and `\v` match half of it, and `from` and `to` count both. A search can find an empty match between the two. `\n`, `\N`, `^^` and `$$` do as Raku's do: each knows it as one line ending. | Text with Windows line endings, when a pattern counts characters across a line's end: `a . b` doesn't match "a\r\nb". | Match `\n` rather than `.` or `\s`, or replace `\r\n` with `\n` in the text first. To match as Raku does, the text would be read with `\r\n` as one character, as graphemes would need (below), and positions would no longer count the text's own. | yes | 2 |
-| **A built-in name in a character class keeps its meaning in an extension** compiled later. `<+alpha>` uses a grammar's own `alpha` if it has one, or its parent has, but if you compile an extension separately and give it an `alpha`, the parent's classes don't use it. In Raku, they do. A pattern list's classes keep the built-in one too, whatever grammar uses the list. Rules by other names are always looked up. | Only when an extension redefines one of `alpha`, `digit`, `alnum`, `upper`, `lower`, `space` and `punct`. | Write `<alpha>` in the parent rather than `<+alpha>`, or compile the two together. To close it, a class would look its names up as it matches. | yes | 1 |
+| **`\r\n` is two characters,** where Raku reads it as one, so `.`, `\s` and `\v` match half of it, and `from` and `to` count both. A search can find an empty match between the two. `\n`, `\N`, `^^` and `$$` do as Raku's do: each knows it as one line ending. Raku is right by its own lights, as its strings count that way, and Go's don't. Here `from` and `to` count the text's own characters, so that a Go program can cut the text by them, and that's worth more. | Text with Windows line endings, when a pattern counts characters across a line's end: `a . b` doesn't match "a\r\nb". | Match `\n` rather than `.` or `\s`, or replace `\r\n` with `\n` in the text first. | by design | — |
 | **A capture can't be called `from`, `to` or `made`,** as a match keeps its own values under those names: it's an error when the grammar compiles. In Raku, they're methods, apart from the captures, so any name will do. | When a rule has one of those names, as `<from> - <to>` might for a range. | Capture under another name: `<start=.from>`. | by design | — |
-| **Positions count runes, not graphemes,** in NFC. Text is read in NFC, so an accented letter that has a composed form is one character, as in Raku. One that doesn't, such as q with a combining tilde (q̃), is two here, and one grapheme in Raku, so `.` can match half of it. So can a set with such a character in it, typed or by its number: `<[\x[958]]>`, which is two characters in NFC, matches either one alone, and never both. | Rare in job postings: languages whose letters have no composed form, and emoji sequences. In place of a set, write the character as text: `[ "\x[958]" \| … ]`. | Segment the input with `rivo/uniseg` and match on graphemes. | yes | 3 |
+| **Positions count runes, not graphemes,** in NFC. Text is read in NFC, so an accented letter that has a composed form is one character, as in Raku. One that doesn't, such as q with a combining tilde (q̃), is two here, and one grapheme in Raku, so `.` can match half of it. So can a set with such a character in it, typed or by its number: `<[\x[958]]>`, which is two characters in NFC, matches either one alone, and never both. As with `\r\n`, above, Raku is right for its own strings, and positions here have to be ones that Go can use. It would also take another module, and more work on every text, for letters few texts have. | Rare in job postings: languages whose letters have no composed form, and emoji sequences. In place of a set, write the character as text: `[ "\x[958]" \| … ]`. | — | by design | — |
 | **A literal under `:i` folds case a character at a time,** so `:i 'ẙ'` doesn't match `Y̊`, a capital with no composed form. Word lists compare such letters decomposed, so they match (see [Accented letters](#accented-letters-text-is-read-in-nfc)). Rakudo 2025.11 agrees that the two are equal under `fc`, but matches only one way round with a literal, and neither way with an array. | Almost never: a handful of letters, such as Y and W with a ring above, J with a caron, and some Greek capitals with accents, none of them in English or most European languages. | Fold literals as word lists do, a decomposed character at a time. | yes | 1 |
 | **`Subparse` returns undef when nothing matches,** as `Parse` does. Raku's `.subparse` returns a failed `Match`, which is defined but false: reading it gives `Nil`, and its text is `""`. | Only for Raku code that tests a subparse result with `.defined` rather than by its truth, which grammar's undef agrees with. In Go, one check, `Defined()`, works for every way of finding nothing. | Return a locked `""`, which is defined, false and reads through to undef, but then `Subparse` callers would have to check `Bool()` where every other method's callers check `Defined()`, and `To`, `Values` and `SubparseErr` would need special cases. | by design | — |
 | **`Trace` shows what `grammar` tries, not what Raku's `Grammar::Tracer` would.** Both print the rules called in the same form, but `Grammar::Tracer` changes what Raku matches: wrapping a rule stops it being declarative, so `<h> \| <hours>` on "hours" matches "hour" traced and "hours" not. Here, tracing changes nothing. | Only when comparing a trace with Raku's, line for line: the rules a branch calls are the same. | — | by design | — |
+
+### Raku syntax that isn't here
+
+This is what Raku has in a rule and grammar doesn't, with what to write instead. Each is an
+error when the grammar compiles, and the message says the same. The list is made from
+`rakuSyntax`, in [sweep_syntax_test.go](../sweep_syntax_test.go), which a test compares with the
+names in Rakudo's own grammar. What's in the last column is run beside what it replaces.
+
+<!-- unsupported -->
+
+| In Raku | Is | Write instead |
+|---|---|---|
+| `‘x’` | text in other quotes: also `‚x’`, `“x”`, `„x”` and `｢x｣` | `'x'` or `"x"`; in `'x'`, a backslash is written twice, as it isn't in `｢x｣` |
+| `< x y >` | any of some words, the longest first | `[ x \| y ]`, or a [word list](#word-lists) |
+| `<( x )>` | where the match is to begin and end, with the rest of the rule looked at and left out | a name for that part, `$<it>=[ x ]`, which you read with `At("it", "~")`; or `<?after …>` and `<?before …>` round it |
+| `\c[EM DASH]` | a character by its name, or its number in decimal, and `\C[…]`, any but that one | the character, or its number in hexadecimal, `\x[2014]` or `\X[2014]` |
+| `\o101` | a character by its number in octal, and `\O101`, any but that one | its number in hexadecimal, `\x41` or `\X41` |
+| `\f` | a form feed, and `\F`, anything else | `\x0C` or `\X0C` |
+| `\0` | the character whose number is 0 | `\x00` |
+| `<[\b]>` | a backspace in a set | `<[\x08]>` |
+| `{ code }` | Raku code, run as the text is matched | [actions](#actions), which run once the whole text has; or `<?{ name($/) }>`, a [code assertion](#code-assertions), which calls a Go function |
+| `:our $v = …;` | other declarations: also `:state`, `:constant`, `:let` and `:temp`, and a `:my` of a list, or of several variables | `:my $v = …;` for each |
+| `:m` | ignore accents: also `:ignoremark` | each letter it could be, as `<[eé]>` |
+| `:dba('a letter')` | what to call this part in an error message: in Rakudo 2025.11, a rule with one never matches | a rule whose name says what it is, as an [error](#when-text-doesnt-match) gives that |
+| `x ** { code }` | a count that code works out | the numbers, `x ** 2..5`, with a `<?{ name($/) }>` after it if they depend on the text |
+| `x+ % y+` | a separator with a repeat or a name of its own, `x+ % $<s>=y` | brackets, `x+ % [ y+ ]` |
+| `x+:?` | another way to write `x+?`, and `x+:!` to write `x+!` | `x+?` or `x+!` |
+| `$0=x` | a capture with a number chosen for it | `( x )`, or a name, `$<name>=x` |
+| `@<name>=x` | a capture that's a list, however many there are | `$<name>=x ** 1`, as a count gives a list |
+| `$v=x` | a variable set to what's matched: in Rakudo 2025.11, a rule with one never matches | a name, `$<v>=x`, which `$<v>` then matches again |
+| `<before x>` | a lookaround that's captured too, as an empty text | `<?before x>` |
+| `<name=[…]>` | a name for something other than a rule: also `<name=:Lu>`, `<name=@list>` and a second name, `<a=b=rule>` | `$<name>=<[…]>`, and `$<a>=<b=rule>` |
+| `<blank>` | a horizontal space | `\h` |
+| `<cntrl>` | a control character | `<:Cc>` |
+| `<graph>` | a letter, a digit, `_` or punctuation | `<+alnum +punct>` |
+| `<print>` | a character that can be seen, or a space | `<-:C>` |
+| `<xdigit>` | a hexadecimal digit | `<[0..9 a..f A..F]>` |
+| `<ident>` | a name, as programming languages have them | `<alpha> \w*` |
+| `<wb>` | the edge of a word, and `<!wb>`, anywhere else: also `<\|w>` and `<!\|w>` | `[ << \| >> ]`, and `<!before <<> <!before >>>` |
+| `<\|c>` | the edge of a character, which everywhere is | nothing |
+| `<ww>` | between two letters of a word | `<?after \w> <?before \w>` |
+| `<same>` | between two characters that are the same | `(.) $0` for the two |
+| `<at(3)>` | a place, by its number | `^ . ** 3` |
+| `<?[…]>` | a set looked for ahead, and `<![…]>`: also a property, as `<?:Lu>` | `<?before <[…]> >` and `<!before <[…]> >` |
+| `<?.name>` | another way to write `<?name>`: also `<!!name>`, and `<!.name>` and `<?!name>` for `<!name>` | `<?name>` or `<!name>` |
+| `<{ code }>` | a pattern that code makes as the text is matched | a [pattern list](#pattern-lists), if it's known before then |
+| `<$v>` | a pattern in a variable | a [pattern list](#pattern-lists), if it's known before then; `$v` alone is its text |
+| `<::($name)>` | a rule whose name is in a variable | `[ <a> \| <b> ]`, with the rules it could be |
+| `<~~>` | the whole of this pattern again | the rule's own name, `<.name>` |
+| `"{ code }"` | code in a string: also `"@list[]"` and `"$x.method()"` | a variable, `"$x"` |
+
+<!-- /unsupported -->
+
+Around the rules, a source holds grammars and roles, and those hold rules. These aren't here:
+
+| In Raku | Is | Write instead |
+|---|---|---|
+| `method`, `submethod`, `has` | a grammar's own methods and attributes | [actions](#actions), or Go functions beside the grammar |
+| `multi token x(1) { … }` | rules of one name, chosen by what they're given | one rule, with a [code assertion](#code-assertions) in each branch |
+| `my token`, `our token` | where a rule can be seen from | `token`: a grammar's rules are its own |
+| `my grammar`, `unit grammar`, `class`, `module`, `use` | the rest of a Raku program | the grammar alone, in braces |
+| `grammar G:ver<1>`, `grammar G[…]`, `role R[$x]` | versions and parameters of a whole grammar | the name alone, and a rule's [parameters](#rule-parameters) |
+| `is export`, `returns Str` and other traits | instructions to Raku's compiler | nothing |
+| `token x($a, :$b, *@c)`, `Int $n` | named, list and typed [parameters](#rule-parameters) | `$b`, in its place: `$b?` if it can be left out, or `$b = 1` |
+| `token x:name`, `token x:sym['y']` | other ways to name a variant of a [proto](#protos) | `token x:sym<y>` |
+| `my`, `constant` and `sub` beside the rules | variables and code | a `:my` in the rule that `TOP` is, or a Go function |
+| `=begin pod`, `=head1` | documentation in the source | `#` comments |
 
 ### Additions to Raku
 
@@ -3094,6 +3246,8 @@ affected: it matches as it would without them.
   diagrams, and `FromEBNF`, a grammar's source from rules in EBNF. See
   [Showing a grammar to others](HOWTO.md#showing-a-grammar-to-others) and
   [Starting from EBNF](HOWTO.md#starting-from-ebnf).
+- **A few forms that Raku won't compile,** such as `<?before (a)>`, with no space before the `>`.
+  [Differences from Raku](#differences-from-raku) has them.
 - **`Re`:** a Perl-style regex, rather than Raku's syntax, for patterns
   you already have. See [Regexes you already
   have](HOWTO.md#regexes-you-already-have).
@@ -3107,6 +3261,9 @@ listed](#differences-from-raku).
 
 | Test | What it runs in both |
 |---|---|
+| `TestSweepMatchesRaku` | grammars made from every pair of the pieces of Raku's syntax, in nearly forty arrangements, and from three or more at random. CI runs a sample of a few thousand, and `-sweep all` runs nearly a million and a half |
+| `TestRakuSyntaxMatchesRaku` | each piece of syntax that Raku has, and what this page says to write instead of those that aren't here |
+| `TestRakuSyntaxIsAllHere` | whether that list is complete, by asking Rakudo what its own grammar of a regex has in it |
 | `TestMatchesRaku` | each grammar in `rakuCases` on each of its texts, comparing the whole match: its text, positions, captures and shape |
 | `TestCapsMatchRaku` | the same, comparing the captures in order |
 | `TestReferenceMatchesRaku` | the examples on this page |

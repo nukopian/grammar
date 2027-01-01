@@ -263,7 +263,7 @@ flowchart TD
   c0 -->|"rules"| c1
   c1 -->|"body"| c2
   c1 -->|"words"| c4
-  c1 -->|"variants"| c1
+  c1 -->|"variants, again"| c1
   c3 -.->|"is a"| c2
   c5 -->|"nodes"| c2
   c6 -->|"native, withNative"| c10
@@ -350,8 +350,9 @@ A few speed-ups have no switch, and are compared in another way, as
 ### Raku decides how a pattern matches, unless it's wrong
 
 **Decided:** 2026-10-19, and that Raku can be wrong on 2026-12-29.
-**Held by:** `TestMatchesRaku`, `TestCapsMatchRaku` and
-`TestExhaustiveMatchesRaku`; and for the exceptions,
+**Held by:** `TestMatchesRaku`, `TestCapsMatchRaku`,
+`TestExhaustiveMatchesRaku`, and `TestSweepMatchesRaku`, which compares every pair of the
+pieces of Raku's syntax; and for the exceptions,
 `TestDifferencesFromRaku`.
 
 Where Raku has a feature, grammar matches as Raku does, so that anyone who
@@ -373,6 +374,7 @@ table is what grammar hasn't got, or does in its own way.
 - A branch that Raku loses sight of is still tried.
 - A `\|` in a `token` or a `rule` keeps its branch, with or without brackets of its own.
 - A literal counts only towards a prefix it's in.
+- A word list is part of a branch's prefix.
 - An alternation straight after `~` picks by longest prefix too.
 - A quantifier in a `rule` or a `token` never gives anything back.
 - A name in front of a list doesn't change which spaces count in a `rule`.
@@ -380,6 +382,12 @@ table is what grammar hasn't got, or does in its own way.
 - A `regex` that takes arguments, or declares variables, can be backtracked into.
 - A `:` after a bracket always keeps what the bracket matched.
 - A check inside `( … )` sees the group as it is now.
+- A lookaround with a name in front is still a lookaround.
+- A `$` is the end of the text whatever comes after it.
+- `<-[]>` is any character.
+- A pattern list ignores case where the grammar says to.
+- A `regex` can go back into every pattern list in it.
+- A few things are taken here that Raku won't compile.
 - A variable, a word list, a rule or a lookahead in a lookbehind is read forwards.
 - A lookbehind finds any way its pattern can end there.
 - A frugal count keeps to its maximum.

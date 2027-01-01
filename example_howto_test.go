@@ -362,6 +362,22 @@ func ExampleGrammar_Parse_trailingSeparator() {
 	// Loose: true ["go" "raku" "sql"]
 }
 
+// A ! after a repeat lets it give back what it took, if what follows needs it, even
+// in a token.
+func ExampleGrammar_Parse_givingBack() {
+	for _, src := range []string{
+		`grammar Keeps { token TOP { <title> }; token title { [ \w+ ' ' ]* $<role>=[ \w+ ] ' '? manager } }`,
+		`grammar Gives { token TOP { <title> }; token title { [ \w+ ' ' ]*! $<role>=[ \w+ ] ' '? manager } }`,
+	} {
+		g := grammar.MustCompile(src)
+		m := g.Parse("senior regional sales manager")
+		fmt.Printf("%s: %v %q\n", g.Name(), m.Defined(), m.At("title.role.~").Str())
+	}
+	// Output:
+	// Keeps: false ""
+	// Gives: true "sales"
+}
+
 // .* matches as much as it can, and gives back only what it must; .*?
 // matches as little as it can, so it stops at the first </b>, not the
 // last.

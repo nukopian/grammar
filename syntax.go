@@ -125,6 +125,11 @@ type parser struct {
 	// builtinClass has looked.
 	declares map[string]bool
 
+	// tests are the built-in rules that classes in the rule being read test for, and
+	// own those they're to call, for a rule that's read again; see rule.tests.
+	tests []string
+	own   map[string]bool
+
 	// newline is set by a \n or \N in a character class; see crlf.
 	newline bool
 
@@ -137,6 +142,14 @@ type parser struct {
 	// pattern is whether a pattern list's pattern is being read, which has
 	// no rule for a :my to be in.
 	pattern bool
+
+	// adverb is whether an adverb such as :i was just read, which may have
+	// nothing after it. An empty pattern is otherwise an error.
+	adverb bool
+
+	// inOrder is whether what's being read is a branch straight after a ||, whose
+	// word lists are then tried in order. Brackets, and the tighter operators, end it.
+	inOrder bool
 
 	// nothing is the atom just read, as written, if it matches no text and
 	// isn't in brackets, so can't be quantified; see quantifier.
@@ -192,12 +205,47 @@ func (p *parser) ws() {
 		switch r := p.src[p.i]; {
 		case unicode.IsSpace(r):
 			p.i++
+		case r == '#' && p.embedded():
 		case r == '#':
 			for !p.eof() && !isVSpace(p.src[p.i]) { // as in Raku, not only at \n
 				p.i++
 			}
 		default:
 			return
+		}
+	}
+}
+
+// embedded skips a comment in brackets, #`( … ), which ends at the bracket that
+// closes it, and reports whether there was one.
+func (p *parser) embedded() bool {
+	if !p.peek("#`") || p.i+2 >= len(p.src) {
+		return false
+	}
+	open := p.src[p.i+2]
+	closer, ok := map[rune]rune{'(': ')', '[': ']', '{': '}', '<': '>', '«': '»', '｢': '｣'}[open]
+	if !ok {
+		return false
+	}
+	n := 1 // brackets to start it, as it can have several: #`(( … ))
+	for p.i+2+n < len(p.src) && p.src[p.i+2+n] == open {
+		n++
+	}
+	opener, end := strings.Repeat(string(open), n), strings.Repeat(string(closer), n)
+	depth := 0
+	for i := p.i; ; {
+		switch rest := p.src[min(p.i, len(p.src)):]; {
+		case len(rest) < n:
+			p.i = i
+			p.fail("a comment that starts #`%s needs a %s to end it", opener, end)
+		case p.eat(opener):
+			depth++
+		case p.eat(end):
+			if depth--; depth == 0 {
+				return true
+			}
+		default:
+			p.i++
 		}
 	}
 }
@@ -368,22 +416,18 @@ func (p *parser) rules(g *Grammar) {
 		if _, dup := g.rules[rname]; dup {
 			p.fail("%s is declared twice", rname)
 		}
-		p.ws()
-		p.params, p.mys = nil, nil
-		if p.eat("(") {
-			p.signature()
+		start := p.i
+		p.add(g, rname, p.ruleBody(rname, sig), ratchet)
+		if p.tests != nil {
+			again := *p // as it is now, for what the source can name
+			r := g.rules[rname]
+			r.tests = p.tests
+			r.again = func(own map[string]bool) *rule {
+				p := again
+				p.i, p.own, p.tests = start, own, nil
+				return g.newRule(rname, p.ruleBody(rname, sig), ratchet)
+			}
 		}
-		p.expect("{")
-		p.sig = sig
-		body := p.regex()
-		p.sig = false
-		p.expect("}")
-		p.protect(rname, func() { checkValues(body, p.params, true) })
-		if p.params != nil {
-			body = &paramsOf{body, p.params}
-			p.params = nil
-		}
-		p.add(g, rname, body, ratchet)
 		p.statementEnd("rule " + rname)
 		p.ws()
 		p.eat(";")
@@ -395,6 +439,27 @@ func (p *parser) rules(g *Grammar) {
 	p.statementEnd(kind + " " + g.name)
 	p.ws()
 	p.eat(";")
+}
+
+// ruleBody reads the rest of a rule, after its name: its parameters, and what's between
+// its braces.
+func (p *parser) ruleBody(name string, sig bool) Node {
+	p.ws()
+	p.params, p.mys, p.tests = nil, nil, nil
+	if p.eat("(") {
+		p.signature()
+	}
+	p.expect("{")
+	p.sig = sig
+	body := p.regex()
+	p.sig = false
+	p.expect("}")
+	p.protect(name, func() { checkValues(body, p.params, true) })
+	if p.params != nil {
+		body = &paramsOf{body, p.params}
+		p.params = nil
+	}
+	return body
 }
 
 // statementEnd checks what follows the } that ends a rule, a proto or a
@@ -475,17 +540,18 @@ func (p *parser) symSuffix() string {
 func (p *parser) regex() Node {
 	p.adv = append(p.adv, nil)
 	p.sigs = append(p.sigs, p.sig)
-	outer := p.sig
+	outer, inOrder := p.sig, p.inOrder
+	p.inOrder = false
 	defer func() {
+		p.inOrder = inOrder
 		p.adv = p.adv[:len(p.adv)-1]
 		p.sigs = p.sigs[:len(p.sigs)-1]
 		p.sig = outer
 	}()
-	p.ws()
-	// As in Raku, any of the operators may come first, with nothing before.
-	_ = p.eat("||") || p.eat("&&") || p.eat("|") || p.eat("&")
+	p.lead("||")
 	branches := []Node{p.conjs()}
 	for p.ws(); p.eat("||"); p.ws() {
+		p.inOrder = true
 		branches = append(branches, p.conjs())
 	}
 	if len(branches) == 1 {
@@ -497,10 +563,35 @@ func (p *parser) regex() Node {
 // The operators between branches, loosest first, as in Raku: ||, &&, |,
 // then &.
 
+// lead skips an operator before the first of the branches it joins, as Raku
+// does, with nothing before it: [ | a | b ].
+func (p *parser) lead(op string) {
+	p.ws()
+	if p.eat(op) {
+		p.afterAnd(op)
+		p.inOrder = op == "||" || op == "|" && p.inOrder || op == "&" && p.inOrder
+	}
+}
+
+// afterAnd checks what comes after an operator. Raku reads &b as the name of a
+// function, and &'b' and the like as nothing that matches, so an & needs a space there.
+func (p *parser) afterAnd(op string) {
+	if !strings.HasPrefix(op, "&") || p.eof() {
+		return
+	}
+	next := p.src[p.i]
+	if isAlpha(next) || strings.ContainsRune(`(['"\\@`, next) {
+		p.fail("put a space after %s: Raku reads &%c as the start of a function's name", op, next)
+	}
+}
+
 // conjs reads branches joined by &&.
 func (p *parser) conjs() Node {
+	p.lead("&&")
 	branches := []Node{p.alts()}
 	for p.ws(); p.eat("&&"); p.ws() {
+		p.afterAnd("&&")
+		p.inOrder = false
 		branches = append(branches, p.alts())
 	}
 	if len(branches) == 1 {
@@ -511,9 +602,14 @@ func (p *parser) conjs() Node {
 
 // alts reads branches joined by |.
 func (p *parser) alts() Node {
+	p.ws()
+	if !p.peek("||") {
+		p.lead("|")
+	}
 	branches := []Node{p.tightConjs()}
 	for p.ws(); p.peek("|") && !p.peek("||"); p.ws() {
 		p.i++
+		p.inOrder = false
 		branches = append(branches, p.tightConjs())
 	}
 	if len(branches) == 1 {
@@ -524,9 +620,15 @@ func (p *parser) alts() Node {
 
 // tightConjs reads branches joined by &.
 func (p *parser) tightConjs() Node {
+	p.ws()
+	if !p.peek("&&") {
+		p.lead("&")
+	}
 	branches := []Node{p.branch()}
 	for p.ws(); p.peek("&") && !p.peek("&&"); p.ws() {
 		p.i++
+		p.afterAnd("&")
+		p.inOrder = false
 		branches = append(branches, p.branch())
 	}
 	if len(branches) == 1 {
@@ -555,6 +657,10 @@ func (p *parser) sequence() Node {
 	var items []Node
 	bracketed := false // the last item was in brackets
 	p.ws()
+	if p.atSequenceEnd() && !p.adverb {
+		p.fail("there's nothing here to match, which Raku refuses: write <?> or '' for no text")
+	}
+	p.adverb = false
 	for {
 		if p.atSequenceEnd() {
 			break
@@ -586,6 +692,7 @@ func (p *parser) sequence() Node {
 				merged.ratchet = m.ratchet
 			}
 			*top = merged
+			p.adverb = true
 			m.inner = p.sequence()
 			if m.ci == nil && m.ratchet == nil {
 				items = append(items, m.inner) // only :s, which is done with
@@ -605,11 +712,14 @@ func (p *parser) sequence() Node {
 			if p.atSequenceEnd() {
 				p.fail("~ needs a closer and something to go between, as in '(' ~ ')' <inner>")
 			}
+			p.single = true // of letters in a row, each part is one, as in Raku
 			close := p.spacedTerm()
 			if p.atSequenceEnd() || p.peek("~") {
 				p.fail("~ needs something to go between the brackets, as in '(' ~ ')' <inner>")
 			}
+			p.single = true
 			term = Goal(term, close, p.spacedTerm())
+			p.single = false
 		}
 		if len(items) > 0 {
 			// Literals in a row are one to Raku, but not one in brackets of
@@ -642,8 +752,10 @@ func (p *parser) atSequenceEnd() bool {
 // spacedTerm reads a quantified term and, in a rule, the space after it.
 func (p *parser) spacedTerm() Node {
 	sig := p.sig // as it is where the whitespace after the term is
+	p.ws()
+	block := p.peek("{")
 	term, spaced := p.quantified()
-	if spaced && sig {
+	if spaced && sig && !block { // a space after {} means nothing, as in Raku
 		return Seq(term, Silent("ws"))
 	}
 	return term
@@ -655,8 +767,17 @@ func (p *parser) adverbs() (*mode, *bool) {
 	m := &mode{}
 	var sig *bool
 	for p.ws(); !p.atMy() && p.eat(":"); p.ws() {
-		on := !p.eat("!")
-		switch name := p.ident(); name {
+		on, number := !p.eat("!"), false
+		if on && !p.eof() && isASCIIDigit(p.src[p.i]) {
+			on, number = p.number() > 0, true // :0i is :!i, and :1i is :i
+		}
+		name := p.ident()
+		if on && !number && p.peek("(") {
+			if n, ok := p.adverbNumber(); ok {
+				on = n > 0 // and so are :i(0) and :i(1)
+			}
+		}
+		switch name {
 		case "i", "ignorecase":
 			m.ci = &on
 		case "r", "ratchet":
@@ -665,11 +786,29 @@ func (p *parser) adverbs() (*mode, *bool) {
 			sig = &on
 		case "our", "let", "temp", "state", "constant":
 			p.fail(":%s isn't supported: declare a variable with :my", name)
+		case "m", "ignoremark":
+			p.fail(":%s, to ignore accents, isn't supported: write each letter it could be, as in <[eé]>", name)
+		case "dba":
+			p.fail(":dba isn't supported, and only names a rule in Raku's errors: leave it out")
 		default:
 			p.fail("unknown adverb :%s", name)
 		}
 	}
 	return m, sig
+}
+
+// adverbNumber reads the number after an adverb, as the 0 of :i(0), if there's
+// one there. Anything else in brackets is a group, as in Raku.
+func (p *parser) adverbNumber() (n int, ok bool) {
+	at := p.i
+	p.eat("(")
+	if !p.eof() && isASCIIDigit(p.src[p.i]) {
+		if n = p.number(); p.eat(")") {
+			return n, true
+		}
+	}
+	p.i = at
+	return 0, false
 }
 
 // quantified reads a term: an atom, perhaps named or quantified. It
@@ -678,8 +817,7 @@ func (p *parser) adverbs() (*mode, *bool) {
 func (p *parser) quantified() (Node, bool) {
 	var capName string
 	if p.eat("$<") {
-		name := p.ident()
-		p.expect(">")
+		name := p.captureName()
 		// $<name> = …, with or without spaces, is a capture; on its own, a
 		// backreference, whose spaces are left for quantifier to read, as
 		// they matter in a rule.
@@ -687,7 +825,7 @@ func (p *parser) quantified() (Node, bool) {
 		p.ws()
 		if !p.eat("=") {
 			p.i = after
-			n, spaced, _ := p.quantifier(Backref(name))
+			n, spaced, _ := p.quantifier(Backref(name), false)
 			return n, spaced
 		}
 		capName = name
@@ -699,8 +837,7 @@ func (p *parser) quantified() (Node, bool) {
 	if capName != "" && p.peek("$<") {
 		// $<r>=$<q>: a backreference, captured.
 		p.eat("$<")
-		atom = Backref(p.ident())
-		p.expect(">")
+		atom = Backref(p.captureName())
 		p.single = false
 	} else {
 		at := p.i
@@ -709,7 +846,7 @@ func (p *parser) quantified() (Node, bool) {
 			p.nothing = strings.TrimSpace(string(p.src[at:p.i]))
 		}
 	}
-	n, spaced, straight := p.quantifier(atom)
+	n, spaced, straight := p.quantifier(atom, bracket)
 	switch {
 	case capName == "":
 	case !bracket && straight && namesEach(atom):
@@ -730,6 +867,23 @@ func (p *parser) quantified() (Node, bool) {
 		n = Named(capName, n)
 	}
 	return n, spaced
+}
+
+// captureName reads the name in $<name>, and the > after it. Raku takes a space
+// there as part of the name, so it's an error here.
+func (p *parser) captureName() string {
+	p.tight("$<")
+	name := p.ident()
+	p.tight("$<" + name)
+	p.expect(">")
+	return name
+}
+
+// tight checks that no space comes next, where Raku gives one another meaning.
+func (p *parser) tight(after string) {
+	if !p.eof() && (unicode.IsSpace(p.src[p.i]) || p.src[p.i] == '#') {
+		p.fail("a space can't come after %s", after)
+	}
 }
 
 // matchesNothing reports whether n is an atom Raku won't quantify, as it
@@ -783,7 +937,7 @@ func namesEach(atom Node) bool {
 // matched is the repeat. That isn't so after such whitespace, or with %%, which can
 // match a separator after the last. A name before the atom is then for the whole
 // text, as in Raku.
-func (p *parser) quantifier(atom Node) (n Node, spaced, straight bool) {
+func (p *parser) quantifier(atom Node, bracket bool) (n Node, spaced, straight bool) {
 	sig := p.sig
 	nothing := p.nothing
 	p.nothing = ""
@@ -794,7 +948,11 @@ func (p *parser) quantifier(atom Node) (n Node, spaced, straight bool) {
 	if p.commitColon() {
 		// atom: never gives back what it first matched, as in a token.
 		p.eat(":")
-		return commit{atom}, p.space(), true
+		p.colonMode()
+		if spaced && sig {
+			atom, straight = Seq(atom, Silent("ws")), false
+		}
+		return commit{atom}, p.space(), straight
 	}
 	if !p.peek("**") && !p.peek("?") && !p.peek("*") && !p.peek("+") {
 		return atom, spaced, true
@@ -807,7 +965,7 @@ func (p *parser) quantifier(atom Node) (n Node, spaced, straight bool) {
 		atom, straight = Seq(atom, Silent("ws")), false
 	}
 	var q *Quant
-	var mode rune // of a count: ? for frugal, : for possessive, ! for greedy, as it is anyway
+	var mode rune // of a count: ? for frugal, : for possessive, ! for greedy, which can give back
 	switch {
 	case p.eat("**"):
 		p.ws()
@@ -820,18 +978,10 @@ func (p *parser) quantifier(atom Node) (n Node, spaced, straight bool) {
 			mode = ':'
 		}
 		p.ws()
-		lo := p.number()
-		hi := lo
-		if p.eat("..") {
-			if p.eat("*") {
-				hi = -1
-			} else {
-				hi = p.number()
-			}
+		if p.peek("{") {
+			p.fail("a count from code, ** { … }, isn't supported: write the numbers")
 		}
-		if hi >= 0 && hi < lo {
-			p.fail("empty range %d..%d can't be a quantifier", lo, hi)
-		}
+		lo, hi := p.count()
 		for _, late := range []string{"?", "!", ":"} {
 			if p.peek(late) {
 				p.fail("%s goes before a count, as in **%s 0..2", late, late)
@@ -847,14 +997,36 @@ func (p *parser) quantifier(atom Node) (n Node, spaced, straight bool) {
 	}
 	frugal := mode == '?' || !q.counted && p.eat("?")
 	possessive := mode == ':' || !frugal && !q.counted && p.eat(":")
-	if !frugal && !possessive && !q.counted {
-		p.eat("!") // explicitly greedy, as it is anyway
+	if possessive {
+		p.colonMode()
+	}
+	// +! takes all it can, and may then give some back, even in a token.
+	q.gives = mode == '!' || !frugal && !possessive && !q.counted && p.eat("!")
+	if bracket && (frugal || q.gives) {
+		switch atom.(type) {
+		case *call, patterns, *group, *named:
+			q.item = seq{atom} // what's in brackets is kept, where the same without isn't; see stepLoose
+		}
 	}
 	spaced = p.space()
 	if trailing := p.eat("%%"); trailing || p.eat("%") {
 		p.single = true
+		p.ws()
+		block := p.peek("{")
+		if at := p.i; p.peek("$<") {
+			p.eat("$<")
+			name := p.captureName()
+			if p.ws(); p.peek("=") {
+				p.fail("a separator with a name isn't supported here: put it in brackets, as in %% [ $<%s>=… ]", name)
+			}
+			p.i = at
+		}
 		sep := p.atom()
-		if p.space() && sig {
+		if p.quantifierAt(p.i) || p.commitColon() {
+			p.ws()
+			p.fail("a separator that's repeated isn't supported here: put it in brackets, as in %% [ b+ ]")
+		}
+		if p.space() && sig && !block {
 			sep = Seq(sep, Silent("ws"))
 		}
 		if trailing {
@@ -872,6 +1044,23 @@ func (p *parser) quantifier(atom Node) (n Node, spaced, straight bool) {
 	return q, spaced, straight
 }
 
+// colonMode fails at the ? or ! that Raku allows after a :.
+func (p *parser) colonMode() {
+	if p.peek("?") || p.peek("!") {
+		p.fail(":%c isn't supported: write +%c or *%c for a repeat, and nothing after an atom", p.src[p.i], p.src[p.i], p.src[p.i])
+	}
+}
+
+// notAName checks that what follows a variable isn't what Raku takes for more of its
+// name, as it does :<…> and :[…].
+func (p *parser) notAName(name string) {
+	for _, more := range []string{":<", ":[", ":«"} {
+		if p.peek(more) {
+			p.fail("put a space after %s:, as Raku reads %s%s as part of the variable's name", name, name, more)
+		}
+	}
+}
+
 // commitColon reports whether a : comes next on its own, as in [ a | ab ]:
 // or <w> : x, which stops backtracking into the atom before it, rather
 // than starting an adverb such as :i or :!r, which has its name straight
@@ -884,7 +1073,7 @@ func (p *parser) commitColon() bool {
 		return true
 	}
 	next := p.src[p.i+1]
-	return !unicode.IsLetter(next) && next != '_' && next != '!'
+	return !unicode.IsLetter(next) && !isASCIIDigit(next) && next != '_' && next != '!'
 }
 
 // quantifierAt reports whether a quantifier follows position at, after any
@@ -897,19 +1086,134 @@ func (p *parser) quantifierAt(at int) bool {
 	return p.peek("**") || p.peek("?") || p.peek("*") || p.peek("+")
 }
 
+// count reads how many a ** is for: 2, 1..3, 1..*, ^3 for up to 2, or 1^..^4 for
+// more than 1 and less than 4.
+func (p *parser) count() (lo, hi int) {
+	switch {
+	case p.eat("^"):
+		if p.peek("*") {
+			p.fail("** ^* is any number, which Raku wants written as *")
+		}
+		hi = p.number() - 1
+	default:
+		lo = p.number()
+		spaced := p.i
+		for spaced < len(p.src) && unicode.IsSpace(p.src[spaced]) {
+			spaced++
+		}
+		if spaced > p.i && spaced+1 < len(p.src) && p.src[spaced] == '.' && p.src[spaced+1] == '.' {
+			p.fail("a count can't have spaces in it, as Raku says: write %d..3", lo)
+		}
+		above := p.eat("^")
+		if !p.eat("..") {
+			if above {
+				p.fail("%d^ needs a .. after it, as in ** %d^..4", lo, lo)
+			}
+			return lo, lo
+		}
+		if above {
+			lo++
+		}
+		if p.eat("*") {
+			return lo, -1
+		}
+		p.tight("..")
+		below := p.eat("^")
+		if hi = p.number(); below {
+			hi--
+		}
+	}
+	if hi < lo {
+		p.fail("empty range %d..%d can't be a quantifier", lo, hi)
+	}
+	return lo, hi
+}
+
+// digits reads the number of a capture, as the 0 of $0.
+func (p *parser) digits() string {
+	start := p.i
+	for !p.eof() && isASCIIDigit(p.src[p.i]) {
+		p.i++
+	}
+	n, err := strconv.Atoi(string(p.src[start:p.i]))
+	if err != nil {
+		p.fail("%s is too large a number", string(p.src[start:p.i]))
+	}
+	return strconv.Itoa(n)
+}
+
+// number reads a whole number, written as Raku lets one be: 12, 1_000, 0xC,
+// 0o14 or 0b1100.
 func (p *parser) number() int {
 	start := p.i
-	for !p.eof() && p.src[p.i] >= '0' && p.src[p.i] <= '9' {
+	base, digits := 10, "0123456789"
+	for prefix, b := range map[string]int{"0x": 16, "0o": 8, "0b": 2, "0d": 10} {
+		if p.peek(prefix) && p.i+2 < len(p.src) && strings.ContainsRune("0123456789abcdefABCDEF"[:min(b, 16)+6*(b/16)], p.src[p.i+2]) {
+			base, digits = b, "0123456789abcdefABCDEF"[:b+6*(b/16)]
+			p.i += 2
+			break
+		}
+	}
+	for !p.eof() && (strings.ContainsRune(digits, p.src[p.i]) || p.src[p.i] == '_' && p.i > start &&
+		p.i+1 < len(p.src) && p.src[p.i-1] != '_' && strings.ContainsRune(digits, p.src[p.i+1])) {
 		p.i++
 	}
 	if start == p.i {
 		p.fail("expected a number")
 	}
-	n, err := strconv.Atoi(string(p.src[start:p.i]))
-	if err != nil {
-		p.fail("%s is too large a count", string(p.src[start:p.i]))
+	written := string(p.src[start:p.i])
+	plain := strings.ReplaceAll(written, "_", "")
+	if base != 10 || strings.HasPrefix(plain, "0d") {
+		plain = plain[2:]
 	}
-	return n
+	n, err := strconv.ParseInt(plain, base, 32)
+	if err != nil {
+		p.fail("%s is too large a number", written)
+	}
+	return int(n)
+}
+
+// A rakuForm is Raku syntax that isn't supported, by how it starts, and what to
+// write instead. The reference's table of it has them all.
+type rakuForm struct{ start, instead string }
+
+// rakuAtoms are those that start an atom.
+var rakuAtoms = []rakuForm{
+	{"‘", "‘ … ’ isn't supported: write ' … '"},
+	{"‚", "‚ … ’ isn't supported: write ' … '"},
+	{"“", "“ … ” isn't supported: write \" … \""},
+	{"„", "„ … ” isn't supported: write \" … \""},
+	{"｢", "｢ … ｣ isn't supported: write ' … ', with \\\\ for a backslash"},
+	{"<(", "<( … )>, which marks what counts as the match, isn't supported: name that part, as in $<it>=[ … ]"},
+	{")>", "<( … )>, which marks what counts as the match, isn't supported: name that part, as in $<it>=[ … ]"},
+	{"@<", "@<name>=, for a list however many there are, isn't supported: write $<name>= and a count, as in $<name>=( … ) ** 1"},
+	{"%<", "%<name>= isn't supported, and nor is it in Raku: write $<name>="},
+	{`\c`, "\\c isn't supported: write the character, or its number, as in \\x[2014]"},
+	{`\C`, "\\C isn't supported: write <-[…]>, or \\X and the character's number"},
+	{`\o`, "\\o isn't supported: write the number in hexadecimal, as in \\x41"},
+	{`\O`, "\\O isn't supported: write the number in hexadecimal, as in \\X41"},
+	{`\f`, "\\f isn't supported: write \\x0C"},
+	{`\F`, "\\F isn't supported: write \\X0C"},
+	{`\0`, "\\0 isn't supported: write \\x00"},
+}
+
+// rakuAssertions are those that start after a <.
+var rakuAssertions = []rakuForm{
+	{"|", "<|w>, the edge of a word, isn't supported: write << or >>"},
+	{"!|", "<!|w>, anywhere but the edge of a word, isn't supported: write <!before <<> <!before >>>"},
+	{"~~", "<~~>, the whole rule again, isn't supported: call the rule by its name"},
+	{"&", "<&name>, a regex from outside the grammar, isn't supported: make it a rule, and write <name>"},
+	{"::", "<::(…)>, a rule chosen as the text is matched, isn't supported: write | between calls to each"},
+	{".@", "<.@name> isn't supported: write <@name>, which captures nothing"},
+}
+
+// unsupported fails if one of forms comes next.
+func (p *parser) unsupported(forms []rakuForm) {
+	for _, f := range forms {
+		if p.peek(f.start) {
+			p.fail("%s", f.instead)
+		}
+	}
 }
 
 func (p *parser) atom() Node {
@@ -919,6 +1223,7 @@ func (p *parser) atom() Node {
 	if p.eof() {
 		p.fail("unexpected end of grammar")
 	}
+	p.unsupported(rakuAtoms)
 	switch r := p.src[p.i]; {
 	case r == '\'' || r == '"':
 		v := p.quoted()
@@ -954,7 +1259,13 @@ func (p *parser) atom() Node {
 		return Start
 	case p.peek("$") && p.i+1 < len(p.src) && unicode.IsDigit(p.src[p.i+1]):
 		p.eat("$")
-		return Backref(strconv.Itoa(p.number()))
+		n := p.digits()
+		after := p.i
+		if p.ws(); p.peek("=") {
+			p.fail("$%s=, which gives a capture its number, isn't supported: write ( … ), or a name, as in $<name>=[ … ]", n)
+		}
+		p.i = after
+		return Backref(n)
 	case p.eat("$$"):
 		return LineEnd
 	case p.peek("$") && !p.peek("$<"):
@@ -977,7 +1288,8 @@ func (p *parser) atom() Node {
 		if !ok {
 			p.fail("no word list @%s: pass it to Compile", name)
 		}
-		return Words(l)
+		p.notAName("@" + name)
+		return words{l: l, inOrder: p.inOrder}
 	case isWord(r):
 		// A run of letters is one literal, so a failure report names the
 		// whole word. Raku matches it a letter at a time, which matches the
@@ -1022,6 +1334,12 @@ func (p *parser) quoted() val {
 			p.fail("unterminated string")
 		}
 		r := p.src[p.i]
+		if q == '"' && p.subscripted() {
+			p.fail(`Raku reads %c as the start of a variable or a function here: put a \ before it`, r)
+		}
+		if q == '"' && r == '{' {
+			p.fail(`code in a string, "{ … }", isn't supported: put a \ before a { that's to match itself`)
+		}
 		if q == '"' && r == '$' {
 			if v := p.interpolated(); v != nil {
 				if b.Len() > 0 {
@@ -1064,12 +1382,33 @@ func (p *parser) quoted() val {
 	}
 }
 
+// subscripted reports whether what comes next in a string is what Raku puts a
+// value in for: a list with a subscript, as in "@a[0]", or a function's call, as
+// in "&f(1)". With neither, a name after one of those marks is text there.
+func (p *parser) subscripted() bool {
+	mark := p.src[p.i]
+	if mark != '@' && mark != '%' && mark != '&' || p.i+1 >= len(p.src) || !isAlpha(p.src[p.i+1]) {
+		return false
+	}
+	at := p.i
+	defer func() { p.i = at }()
+	p.i++
+	p.ident()
+	if p.methodCall() {
+		return true
+	}
+	return !p.eof() && strings.ContainsRune("[<{(«", p.src[p.i])
+}
+
 // stringEscape writes what \ and then e, a word character, mean in double
 // quotes, as in Raku. One that Raku doesn't have is an error there too.
 func (p *parser) stringEscape(e rune, b *strings.Builder) {
 	if i := strings.IndexRune("r0eabf", e); i >= 0 {
 		b.WriteByte("\r\x00\x1b\a\b\f"[i])
 		return
+	}
+	if e == 'c' || e == 'o' {
+		p.fail(`\%c isn't supported: write the character, or its number in hexadecimal, as in \x[2014]`, e)
 	}
 	if e != 'x' {
 		p.fail(`\%c isn't an escape in double quotes: write \\%c for a backslash, or use single quotes`, e, e)
@@ -1165,6 +1504,9 @@ func (p *parser) escape() func(rune) bool {
 		p.fail("unterminated escape")
 	}
 	r := p.src[p.i]
+	if unicode.IsSpace(r) {
+		p.fail(`\ before a space isn't a space, as Raku says: write ' ' for one, or \s`)
+	}
 	p.i++
 	classes := map[rune]func(rune) bool{
 		'd': isDigit, 'w': isWord, 's': isSpace, 'h': isHSpace, 'v': isVSpace,
@@ -1203,6 +1545,10 @@ func (p *parser) crlf(in func(rune) bool) bool {
 
 // assertion reads what follows a <.
 func (p *parser) assertion() Node {
+	if !p.eof() && unicode.IsSpace(p.src[p.i]) {
+		p.fail("< a b >, a list of words to match, isn't supported: write [ a | b ], or pass a grammar.WordList to Compile")
+	}
+	p.unsupported(rakuAssertions)
 	switch {
 	case p.peek("[") || p.peek("-") || p.peek("+") || p.peek(":"):
 		n := p.classExpr()
@@ -1225,19 +1571,30 @@ func (p *parser) assertion() Node {
 	case p.peek("?") || p.peek("!"):
 		neg := p.eat("!")
 		p.eat("?")
+		p.tight(string(p.src[p.i-1]))
 		if p.eat(">") {
 			// <?> always matches, and <!> never does.
 			return &look{inner: seq(nil), neg: neg}
 		}
+		if p.peek("before") || p.peek("after") || p.peek("?") || p.peek("!") || !p.eof() && !isAlpha(p.src[p.i]) {
+			p.fail("only a rule's name can come after <? or <! here: for anything else, write <?before …> or <!before …>, as in <?before <[a..z]> >")
+		}
 		name := p.ident()
+		if p.peek("=") {
+			p.fail("a name in a lookahead isn't supported: write the rule's name alone, or $<%s>=[ … ] inside <?before …>", name)
+		}
 		args := p.args()
-		p.expect(">")
+		p.endCall(name)
 		return &look{inner: &call{name: name, id: ruleID(name), args: args}, neg: neg, rule: true}
 	}
 	if p.eat("@") {
 		name := p.ident()
 		p.expect(">")
 		if l, ok := p.patterns[name]; ok {
+			p.tests = append(p.tests, l.tests...)
+			if p.own != nil {
+				l, _ = newPatternList(l.name, l.patterns, p.own) // it compiled before
+			}
 			return patterns{l}
 		}
 		if _, ok := p.lists[name]; ok {
@@ -1250,6 +1607,9 @@ func (p *parser) assertion() Node {
 			"and a grammar.PatternList has patterns that are data", p.src[p.i])
 	}
 	silent := p.eat(".")
+	if silent {
+		p.tight("<.")
+	}
 	name := p.ident()
 	if name == "sym" && !silent && p.peek(">") {
 		p.expect(">")
@@ -1260,17 +1620,34 @@ func (p *parser) assertion() Node {
 		// which is never what it looks like.
 		p.fail("<%s> calls the proto, not the variant, in Raku: write <%s>, or call the variant's rules by names of their own", variant, name)
 	}
-	p.ws()
+	if silent && p.peek("=") {
+		p.fail("<.%s=…>, a name that isn't kept, isn't supported: write <.…> without it", name)
+	}
 	c := &call{name: name, capture: !silent}
 	if !silent && p.eat("=") {
-		p.ws()
 		c.aliases, c.capture = []string{name}, !p.eat(".")
+		p.tight("<" + name + "=")
+		if !p.eof() && !isAlpha(p.src[p.i]) {
+			p.fail("<%s=…> takes only a rule's name here: for anything else, write $<%s>=<…>", name, name)
+		}
 		c.name = p.ident()
+		if p.peek("=") {
+			p.fail("<%s=%s=…>, a second name, isn't supported: write $<%s>=<%s=…>", name, c.name, name, c.name)
+		}
 	}
 	c.id = ruleID(c.name)
 	c.args = p.args()
-	p.expect(">")
+	p.endCall(c.name)
 	return c
+}
+
+// endCall reads the > that ends a call of a rule. Raku reads what follows a space
+// there as a regex to pass to the rule.
+func (p *parser) endCall(name string) {
+	if p.src[p.i-1] != '>' && !p.eof() && unicode.IsSpace(p.src[p.i]) {
+		p.fail("a space can't come after <%s: Raku passes what follows it to %s as a regex, which isn't supported", name, name)
+	}
+	p.expect(">")
 }
 
 // code reads a code assertion, <?{ name($/) }> or <!{ name($/) }>, after
@@ -1334,7 +1711,7 @@ var builtinClasses = map[string]func(rune) bool{
 // grammar passed to Compile, has its own version of.
 func (p *parser) builtinClass(name string) func(rune) bool {
 	f := builtinClasses[name]
-	if f == nil {
+	if f == nil || p.own[name] {
 		return nil
 	}
 	for _, g := range p.grammars {
@@ -1351,6 +1728,7 @@ func (p *parser) builtinClass(name string) func(rune) bool {
 	if p.declares[name] {
 		return nil
 	}
+	p.tests = append(p.tests, name)
 	return f
 }
 
@@ -1493,6 +1871,7 @@ func folded(f func(rune) bool) func(rune) bool {
 // Letter, Latin, or Script<Latin>.
 func (p *parser) property() func(rune) bool {
 	neg := p.eat("!")
+	p.tight("<:")
 	name := p.ident()
 	var f func(rune) bool
 	var ok bool
@@ -1522,7 +1901,7 @@ func (p *parser) set() (in, inCI func(rune) bool, kind setKind) {
 	var parts, partsCI []func(rune) bool
 	add := func(f, ci func(rune) bool) { parts, partsCI = append(parts, f), append(partsCI, ci) }
 	tests, chars := 0, 0
-	for {
+	for first := true; ; first = false {
 		p.spaces()
 		if p.eof() {
 			p.fail("unterminated character class")
@@ -1530,13 +1909,27 @@ func (p *parser) set() (in, inCI func(rune) bool, kind setKind) {
 		if p.eat("]") {
 			break
 		}
+		if p.peek("-") && !first {
+			at := p.i
+			p.i++
+			if p.spaces(); !p.peek("]") {
+				p.i = at
+				p.fail(`a range is written with .., as in <[a..z]>: for a - of its own, write \-, or put it first or last`)
+			}
+			p.i = at
+		}
 		var lo rune
 		numbered := false
-		if p.eat(`\x`) {
+		if c, ok := p.escapedInSet(); ok {
+			lo = c
+		} else if p.eat(`\x`) {
 			rs := p.numbered()
 			// The last may start a range, whose ends are as written.
 			p.spaces()
-			if last := len(rs) - 1; p.peek("..") {
+			if last := len(rs) - 1; p.atRange() {
+				if last > 0 {
+					p.fail(`a range starts at one character, as \x[41]..\x[5A]`)
+				}
 				rs = append(composed(rs[:last]), rs[last])
 			} else {
 				rs = composed(rs)
@@ -1565,28 +1958,42 @@ func (p *parser) set() (in, inCI func(rune) bool, kind setKind) {
 			}
 			f := p.escape()
 			add(f, ci(f))
+			if p.spaces(); p.atRange() {
+				p.fail("a range starts and ends at one character, which an escape such as \\d isn't")
+			}
 			continue
 		} else {
 			lo = p.src[p.i]
 			p.i++
 		}
 		p.spaces()
-		if p.eat("..") {
+		if p.atRange() {
+			p.eat("..")
 			p.spaces()
 			var hi rune
-			if p.eat(`\x`) {
+			if c, ok := p.escapedInSet(); ok {
+				hi = c
+			} else if p.eat(`\x`) {
 				rs := p.numbered()
 				if len(rs) > 1 {
 					p.fail(`a range ends at one character, as \x[41]..\x[5A]`)
 				}
 				hi = rs[0]
 			} else {
-				p.eat(`\`)
+				if p.eat(`\`) && !p.eof() {
+					if e := p.src[p.i]; strings.ContainsRune("bBcCoOfF0", e) {
+						p.fail(`\%c isn't supported`, e)
+					}
+					p.fail("a range starts and ends at one character, which an escape such as \\d isn't")
+				}
 				if p.eof() {
 					p.fail("unterminated character class")
 				}
 				hi = p.src[p.i]
 				p.i++
+			}
+			if hi < lo {
+				p.fail("the range %c..%c is the wrong way round", lo, hi)
 			}
 			f := func(r rune) bool { return r >= lo && r <= hi }
 			add(f, folded(f))
@@ -1610,6 +2017,45 @@ func (p *parser) set() (in, inCI func(rune) bool, kind setKind) {
 		}
 	}
 	return anyOf(parts), anyOf(partsCI), kind
+}
+
+// escapedInSet reads a \ and what follows it in a set, if that's one character: one
+// that isn't a letter, even a space; \t, \r or \e; or a letter that means nothing after
+// a \, which is itself in a set, though outside one it's an error, as in Raku.
+func (p *parser) escapedInSet() (r rune, ok bool) {
+	if !p.peek(`\`) || p.i+1 >= len(p.src) {
+		return 0, false
+	}
+	r = p.src[p.i+1]
+	var next rune
+	if p.i+2 < len(p.src) {
+		next = p.src[p.i+2]
+	}
+	switch {
+	case strings.ContainsRune("xX", r) && (next == '[' || isHexDigit(next)), strings.ContainsRune("dDwWsShHvVnNTREbBfFoOcC0", r):
+		return 0, false
+	case r == 't':
+		r = '\t'
+	case r == 'r':
+		r = '\r'
+	case r == 'e':
+		r = 0x1b
+	}
+	p.i += 2
+	return r, true
+}
+
+// atRange reports whether a .. that makes a range comes next in a set. With only
+// the ] after it, it's two full stops, as in Raku.
+func (p *parser) atRange() bool {
+	if !p.peek("..") {
+		return false
+	}
+	at := p.i
+	defer func() { p.i = at }()
+	p.i += 2
+	p.spaces()
+	return !p.peek("]")
 }
 
 // setKind is what Raku makes of a set, [ ... ], in a character class: a test

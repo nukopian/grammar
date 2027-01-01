@@ -15,7 +15,9 @@ cd "$(dirname "$0")/.."
 # line. TestRaceScript fails if one is missing or needn't be here.
 shared='
 TestActionsKeepTheirData
+TestClassesCallAnExtensionsRules
 TestDifferencesFromRaku
+TestEveryCharacterMatchesRaku
 TestJoinedSpacingLongRuns
 TestKnownPathsBounded
 TestMadeDataShared
@@ -24,8 +26,10 @@ TestNativeAtKeepsTheirData
 TestParamsBacktrackAndShare
 TestPrefixesTogether
 TestRakuParallels
+TestRakuSyntaxMatchesRaku
 TestStartsSharedAcrossRules
 TestStatesShared
+TestSweepMatchesRaku
 TestTourMatchesRaku
 TestVariablesShared
 '

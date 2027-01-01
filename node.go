@@ -490,7 +490,7 @@ func oneWay(n Node) bool {
 // no separator, of an item that commits to its first match under ratchet,
 // which so takes as many items as it can and never gives one back.
 func (q *Quant) loopable() bool {
-	if q.sep != nil || q.frugal || q.vars {
+	if q.sep != nil || q.frugal || q.gives || q.vars {
 		return false
 	}
 	if lit, isLit := q.item.(lit); isLit {
@@ -630,8 +630,8 @@ func firstAt(n Node, st *state, pos int, c *capList, e env) (int, *capList, bool
 }
 
 // extendable reports whether n holds something that can be matched another way
-// under ratchet: a frugal quantifier, which can take more, or anything under :!r,
-// which can give something back. As in Raku, a token commits to an alternation, a
+// under ratchet: a frugal quantifier, which can take more, or one with a !, or anything
+// under :!r, which can give something back. As in Raku, a token commits to an alternation, a
 // quantifier, a capture ( ... ) and a call, and never to brackets as such, so what
 // follows can go back through [ ... ], $<name>=[ ... ], &, ~ and an adverb to
 // something in them that isn't one of those. It can go back to the last branch of
@@ -639,7 +639,7 @@ func firstAt(n Node, st *state, pos int, c *capList, e env) (int, *capList, bool
 func extendable(n Node) bool {
 	switch n := n.(type) {
 	case *Quant:
-		return n.frugal
+		return n.frugal || n.gives
 	case seq:
 		return slices.ContainsFunc(n, extendable)
 	case conj:
@@ -1452,6 +1452,33 @@ func (n *alt) matchAll(st *state, pos int, c *capList, e env, k cont) bool {
 	return false
 }
 
+// matchLoose is match under ratchet where the branch taken isn't kept: if what
+// follows fails, the next is tried. Each branch keeps what's in it. See stepLoose.
+func (n *alt) matchLoose(st *state, pos int, c *capList, e env, k cont) bool {
+	st.tick()
+	before := st.vars
+	rk := st.ranks(n, e.ci)
+	order := rk.order(st, pos)
+	for at, i := range order {
+		if st.tr == nil && !rk.mayStart(st, i, pos) {
+			continue
+		}
+		if step(n.branches[i], st, pos, c, e, k) {
+			if st.tr != nil { // for what the others expected, as in matchAll
+				after := st.vars
+				for _, rest := range order[at+1:] {
+					st.vars = before
+					once(n.branches[rest], st, pos, c, e)
+				}
+				st.vars = after
+			}
+			return true
+		}
+		st.vars = before
+	}
+	return false
+}
+
 type goal struct{ open, inner, close Node }
 
 // Goal is Raku's goal matching, open ~ close inner: open, then inner, then
@@ -1619,6 +1646,7 @@ type Quant struct {
 	trailing bool // %%: a separator may follow the last item, or come alone if there are none
 	counted  bool // written as a count, whose captures are lists however few, as in Raku
 	frugal   bool
+	gives    bool // written with a !, as in +!: it can give items back, even under ratchet
 	vars     bool // a :my is in it; see guarded
 }
 
@@ -1660,7 +1688,7 @@ func (q *Quant) Frugal() *Quant {
 }
 
 func (q *Quant) match(st *state, pos int, c *capList, e env, k cont) bool {
-	if fastPaths && e.ratchet != ratchetOn && st.tr == nil && q.atomItem() {
+	if fastPaths && (e.ratchet != ratchetOn || q.gives) && st.tr == nil && q.atomItem() {
 		return q.backtrack(st, pos, c, e, k)
 	}
 	if e.ratchet == ratchetOn && q.keeps() {
@@ -1687,7 +1715,7 @@ func (q *Quant) match(st *state, pos int, c *capList, e env, k cont) bool {
 // does one with %%, whose items can give something back for it to have enough
 // of them.
 func (q *Quant) keeps() bool {
-	return !q.frugal && !q.trailing && (extendable(q.item) || q.sep != nil && extendable(q.sep))
+	return !q.frugal && !q.gives && !q.trailing && (extendable(q.item) || q.sep != nil && extendable(q.sep))
 }
 
 // keep is iter for a repeat that keeps each item, with the separator before
@@ -1734,7 +1762,7 @@ func (q *Quant) next(st *state, pos int, c *capList, e env, count int) (end int,
 		if optional {
 			t.opt = append(t.opt, p0)
 		}
-		ok := step(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
+		ok := q.how()(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
 			if p == pos && count >= q.min && q.endless(count) {
 				return false // an empty item would repeat forever
 			}
@@ -1771,7 +1799,7 @@ func (q *Quant) iter(st *state, pos int, c *capList, e env, count int, k cont) b
 			if optional {
 				t.opt = append(t.opt, p0)
 			}
-			ok := step(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
+			ok := q.how()(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
 				if p == pos && count >= q.min && q.endless(count) {
 					return false // an empty item would repeat forever
 				}
@@ -1838,7 +1866,7 @@ func (q *Quant) counting(st *state, pos int, c *capList, e env, count int, k con
 			if optional {
 				t.opt = append(t.opt, p0)
 			}
-			ok := step(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
+			ok := q.how()(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
 				if p == pos && count >= q.min && q.endless(count) {
 					return false // an empty item would repeat forever
 				}
@@ -1902,16 +1930,58 @@ func (q *Quant) end(st *state, pos int, c *capList, e env, k cont) bool {
 	return q.trailing && step(q.sep, st, pos, c, e, k) || k(pos, c)
 }
 
+// how is the way to match one of q's items: step, or stepLoose for a repeat that's
+// frugal or has a !. It's chosen here, and not in a function that calls one of them,
+// as that took BenchmarkAlternation 6% longer.
+func (q *Quant) how() func(Node, *state, int, *capList, env, cont) bool {
+	if q.frugal || q.gives {
+		return stepLoose
+	}
+	return step
+}
+
+// stepLoose is step for the item of a repeat that's frugal or has a !. Raku doesn't
+// have a token keep what one of those repeats, so what follows can go back into it:
+// another branch, if it's a choice, or another match of a regex it calls. What's in the
+// item's own brackets, or a capture's, is kept as ever.
+func stepLoose(n Node, st *state, pos int, c *capList, e env, k cont) bool {
+	le, ok := looseIn(n, e)
+	if !ok || e.ratchet != ratchetOn {
+		return step(n, st, pos, c, e, k)
+	}
+	st.deeper()
+	defer st.shallower()
+	if a, isAlt := n.(*alt); isAlt {
+		return a.matchLoose(st, pos, c, le, k)
+	}
+	return n.match(st, pos, c, le, k)
+}
+
+// looseIn reports whether n, the item of a repeat that doesn't keep it, could
+// match in more ways than one under ratchet, and gives what to match it with.
+func looseIn(n Node, e env) (env, bool) {
+	switch n := n.(type) {
+	case *alt, first:
+		return e, true
+	case *call, patterns:
+		e.ratchet = ratchetOff
+		return e, true
+	case *named:
+		return looseIn(n.inner, e)
+	}
+	return e, false
+}
+
 // one matches one more of q's items at pos, with a separator before it, as
 // iter does for those past the minimum.
 func (q *Quant) one(st *state, pos int, c *capList, e env, k cont) bool {
 	item := func(p0 int, c0 *capList) bool {
 		t := st.tr
 		if t == nil {
-			return step(q.item, st, p0, c0, e, k)
+			return q.how()(q.item, st, p0, c0, e, k)
 		}
 		t.opt = append(t.opt, p0)
-		ok := step(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
+		ok := q.how()(q.item, st, p0, c0, e, func(p int, cc *capList) bool {
 			t.opt = t.opt[:len(t.opt)-1]
 			res := k(p, cc)
 			t.opt = append(t.opt, p0)
@@ -2143,6 +2213,7 @@ func (g *Grammar) unreadQuants() *unreadEntry {
 	var seen []string // the rules an assertion can see into
 	for _, gg := range g.mro {
 		for name, r := range gg.rules {
+			r = g.asHere(r)
 			bodies[name] = append(bodies[name], r.body)
 			if r.base != "" {
 				calls[r.base] = append(calls[r.base], name)

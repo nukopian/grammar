@@ -158,6 +158,13 @@ func TestUpgradingAdvice(t *testing.T) {
 		matches     bool
 	}{
 		{`token TOP { [ \w? ]? }`, "a", true},
+		{`token TOP { a+ a }`, "aa", false},
+		{`token TOP { [ [ a || ab ]: ]?? c }`, "abc", false},
+		{`token TOP { a ~ 'bc' d }`, "adbc", true},
+		{`token TOP { <[a \- z]>+ }`, "a-z", true},
+		{`token TOP { a [ b | <?> ] }`, "a", true},
+		{`token TOP { "\{a\} \@a[0]" }`, "{a} @a[0]", true},
+		{`token TOP { a' 'b ** 1..2 }`, "a bb", true},
 		{"rule TOP { <s>+% ',' }; " + s, "Go, Raku ", false},
 		{"rule TOP { <s>+% ',' }; " + s, "Go, Raku", true},
 		{"token TOP { [ a+ %% ',' ]? }", ",", false},

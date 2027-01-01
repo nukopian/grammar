@@ -857,6 +857,8 @@ func rakuCount(n *Quant) string {
 	var s, frugal string
 	if n.frugal {
 		frugal = "?"
+	} else if n.gives {
+		frugal = "!"
 	}
 	switch {
 	case n.counted && n.max < 0:

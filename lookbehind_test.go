@@ -201,11 +201,11 @@ func TestLookbehindKeepsNoListMatch(t *testing.T) {
 	}
 	for _, body := range []string{
 		`per <?after [ @u | x ]> ' annum'`,
-		`[ x || per <!after [ @u | x ]> || @u ]`,
+		`[ x || per <!after [ @u | x ]> || [ @u ] ]`,
 		// The list's branch is found, and the other tried, so that nothing
 		// takes what was kept: here inside, for @u after it to find, and in
 		// the next outside, for the innermost @u to.
-		`[ per <?after [ per | @u z? ]> x || @u ]`,
+		`[ per <?after [ per | @u z? ]> x || [ @u ] ]`,
 		`[ p @er x? | 'per annum' <?after <?after p @er> ' annum'> ]`,
 	} {
 		if !MustCompile(`grammar G { token TOP { `+body+` } }`, u, er).Parse("per annum").Defined() {
@@ -658,7 +658,7 @@ func TestLookbehindFailsSoonBesideReaders(t *testing.T) {
 	for _, body := range []string{
 		`<?{ yes($/) }> <!after [ \w+ ' '? ]+ x '!'>`,
 		`<?before <?{ yes($/) }> > <!after [ \w+ ' '? ]+ x '!'>`,
-		`$<x>=[] <!after [ $<x>=[\w+] ' '? ]+ x '!'> $<x>`,
+		`$<x>=[ <?> ] <!after [ $<x>=[\w+] ' '? ]+ x '!'> $<x>`,
 		`<?{ yes($/) }> <!after <words> x '!'>`,
 	} {
 		g := MustCompile(`grammar G { token TOP { `+body+` }; regex words { [ \w+ ' '? ]+ } }`, yes)

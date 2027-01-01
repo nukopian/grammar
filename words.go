@@ -23,6 +23,8 @@ import (
 // a parse is using it. To refresh a list, build a new one and a grammar
 // that uses it.
 type WordList struct {
+	added int // how many phrases have been, to know which came first
+
 	name   string
 	fold   bool
 	loose  bool
@@ -53,6 +55,7 @@ type WordList struct {
 type trie struct {
 	next map[rune]*trie
 	end  bool
+	at   int    // at an end, when its phrase was added, counting from 1; see inOrder
 	key  string // at an end, the phrase as stored, to find its values
 
 	// spacing are the nodes after a space, hyphen, dash or underscore, the
@@ -237,6 +240,7 @@ func tidy(phrase string) string { return strings.Join(strings.Fields(nfc(phrase)
 // list before, as a search's starts are, is worked out again.
 func (l *WordList) addKey(key, canonical string, made bool) {
 	defer generation.Add(1)
+	l.added++
 	add := func(root *trie, values map[string][]string, madeKeys map[string]bool, key string) {
 		_, exists := values[key]
 		switch {
@@ -248,7 +252,7 @@ func (l *WordList) addKey(key, canonical string, made bool) {
 			delete(values, key)
 			delete(madeKeys, key)
 		}
-		insert(root, values, key, canonical, root == l.rootFold)
+		insert(root, values, key, canonical, root == l.rootFold, l.added)
 	}
 	add(l.root, l.values, l.made, key)
 	add(l.rootFold, l.valuesFold, l.madeFold, l.folded(key))
@@ -370,7 +374,7 @@ func pluralOf(phrase string) string {
 	return phrase + "s"
 }
 
-func insert(root *trie, values map[string][]string, key, canonical string, fold bool) {
+func insert(root *trie, values map[string][]string, key, canonical string, fold bool, at int) {
 	if !slices.Contains(values[key], canonical) {
 		values[key] = append(values[key], canonical)
 	}
@@ -392,6 +396,9 @@ func insert(root *trie, values map[string][]string, key, canonical string, fold 
 		t = t.next[r]
 	}
 	t.end, t.key = true, key
+	if t.at == 0 {
+		t.at = at
+	}
 }
 
 // AddRule adds one synonym rule in the format Elasticsearch and Solr use:
@@ -615,6 +622,10 @@ type words struct {
 	l    *WordList
 	span bool // it keeps where it matched, under listSpan; see wordsIn
 	last bool // the last thing in a lookbehind; see markLast
+
+	// inOrder is whether it's written straight after a ||, where Raku takes the
+	// first phrase that matches, in the order the list has them, and not the longest.
+	inOrder bool
 }
 
 // Words matches the longest phrase in l, as @name does. Like Raku's, it's
@@ -649,7 +660,9 @@ func (n words) match(st *state, pos int, c *capList, e env, k cont) bool {
 		}
 	}
 	var end int
-	if f := &st.listed; f.list == n.l && f.pos == pos && f.ci == e.ci {
+	if n.inOrder {
+		end = n.firstEnd(st, pos, e.ci)
+	} else if f := &st.listed; f.list == n.l && f.pos == pos && f.ci == e.ci {
 		end, f.list = f.end, nil // found while putting the branches in order
 	} else {
 		end = n.end(st, pos, st.end, e.ci)
@@ -676,6 +689,26 @@ func (n words) match(st *state, pos int, c *capList, e env, k cont) bool {
 			return false
 		}
 	}
+}
+
+// firstEnd is where the phrase that was added to the list first ends, of those
+// that match at pos, or -1.
+func (n words) firstEnd(st *state, pos int, ci bool) int {
+	best, at := -1, 0
+	if n.l.whole && midWord(st.in, pos) {
+		return -1
+	}
+	for stop := st.end; stop >= pos; {
+		end, t := n.l.longest(st.in, pos, stop, n.l.fold || ci, st)
+		if end < 0 {
+			break
+		}
+		if best < 0 || t.at < at {
+			best, at = end, t.at
+		}
+		stop = end - 1
+	}
+	return best
 }
 
 // end is where the longest phrase starting at pos, and going no further than
@@ -846,7 +879,7 @@ func wordsIn(n Node) (*WordList, Node) {
 				return nil
 			}
 			l = n.l
-			return words{l: n.l, span: true}
+			return words{l: n.l, span: true, inOrder: n.inOrder}
 		case *look, anchor, *code, *myVar:
 			return n
 		case *call:

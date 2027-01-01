@@ -68,7 +68,12 @@ make it honest for everyone else.
   reference's examples, and `TestAssumptionsMatchRaku` each row of its
   "What you might assume", and `TestDifferencesFromRaku` each row of its
   "Differences from Raku", in both languages: a new difference needs a
-  row and a case in `rakuDifferences`. CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
+  row and a case in `rakuDifferences`. `TestSweepMatchesRaku` makes grammars from every pair of
+  the pieces of Raku's syntax, and compares a sample: run all of it
+  (`scripts/sweep.sh`) after a change to how matching or the syntax behaves, and
+  before a release. `TestRakuSyntaxMatchesRaku` has every piece of Raku's
+  syntax, in `rakuSyntax`, with what to write instead of each that isn't
+  supported, from which the reference's table is made (`-update`). CI fails if any of them skipped or Raku wasn't compared. They skip without `raku` on the
   PATH; say so when you're relying on one that skipped. Any change to how
   matching behaves starts with a case there, and Raku saying what's right.
 - Fuzz targets: `FuzzCompile`, `FuzzEBNF`, `FuzzFromEBNF`, `FuzzLookbehind`,

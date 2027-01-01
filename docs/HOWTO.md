@@ -53,6 +53,7 @@ guide says a grammar prints something, it does.
   - [Naming a capture once](#naming-a-capture-once)
   - [A capture that's always there](#a-capture-thats-always-there)
   - [Giving back: tokens and regexes](#giving-back-tokens-and-regexes)
+  - [Giving back in one place](#giving-back-in-one-place)
   - [As few as possible](#as-few-as-possible)
   - [Spaces that matter](#spaces-that-matter)
   - [Two conditions at once](#two-conditions-at-once)
@@ -2122,6 +2123,58 @@ func main() {
 
 </details>
 
+### Giving back in one place
+
+Often it's only one repeat that has to give something back. Put a `!` after it, and it
+still takes as many as it can, but lets go of the last few if what follows can't match
+without them. Here, the title is any words, and then "manager", which is a word too. With a plain
+`*`, the words take "manager" along with the rest.
+
+<!-- recipe: ExampleGrammar_Parse_givingBack -->
+```go
+for _, src := range []string{
+	`grammar Keeps { token TOP { <title> }; token title { [ \w+ ' ' ]* $<role>=[ \w+ ] ' '? manager } }`,
+	`grammar Gives { token TOP { <title> }; token title { [ \w+ ' ' ]*! $<role>=[ \w+ ] ' '? manager } }`,
+} {
+	g := grammar.MustCompile(src)
+	m := g.Parse("senior regional sales manager")
+	fmt.Printf("%s: %v %q\n", g.Name(), m.Defined(), m.At("title.role.~").Str())
+}
+```
+
+```
+Keeps: false ""
+Gives: true "sales"
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A ! after a repeat lets it give back what it took, if what follows needs it, even
+// in a token.
+func main() {
+	for _, src := range []string{
+		`grammar Keeps { token TOP { <title> }; token title { [ \w+ ' ' ]* $<role>=[ \w+ ] ' '? manager } }`,
+		`grammar Gives { token TOP { <title> }; token title { [ \w+ ' ' ]*! $<role>=[ \w+ ] ' '? manager } }`,
+	} {
+		g := grammar.MustCompile(src)
+		m := g.Parse("senior regional sales manager")
+		fmt.Printf("%s: %v %q\n", g.Name(), m.Defined(), m.At("title.role.~").Str())
+	}
+}
+```
+
+</details>
+
 ### As few as possible
 
 `.` matches any character at all. `.*` matches as many as it can, and
@@ -2465,7 +2518,9 @@ is a phrase too, and how it goes with the other options.
 A pattern list is a list of patterns, each written as you'd write a
 rule's body, and `<@hours>` matches the longest match of any of them.
 The patterns can live outside the grammar, in a file or a table, and
-change without the grammar changing.
+change without the grammar changing. If you use one list both with `:i` and without, put
+the `:i` or `:!i` in its patterns, as these have: Rakudo gets that wrong otherwise, as the
+[reference says](REFERENCE.md#pattern-lists).
 
 <!-- recipe: ExampleMustPatternList_hours -->
 ```go
@@ -7011,11 +7066,15 @@ if you're moving one from Raku, or keeping one that runs in both:
   it a rule of its own.
 - **A repeat before a space in a `rule`,** as in `rule { [ <word> ]+ manager }`.
   Rakudo gives back words until "manager" can match, though a `rule` isn't
-  meant to backtrack. Here it never does, so say what the repeat must stop
-  at: `[ <!before manager> <word> ]+ manager`.
+  meant to backtrack. We think that's a mistake in Rakudo, as the same rule written
+  as a `token`, with `<.ws>` for its spaces, doesn't do it. Here it never does. Write
+  `[ <word> ]+! manager`, as in [Giving back in one place](#giving-back-in-one-place),
+  and both do.
 
 The reference lists every difference, with when it matters:
-[Differences from Raku](REFERENCE.md#differences-from-raku).
+[Differences from Raku](REFERENCE.md#differences-from-raku). It lists the syntax that
+Raku has and grammar doesn't too, with what to write instead:
+[Raku syntax that isn't here](REFERENCE.md#raku-syntax-that-isnt-here).
 
 What grammar doesn't do at all is run Raku code. A code assertion calls
 a Go function by name, `<?{ ordered($/) }>`, and a block of code in a

@@ -1,5 +1,5 @@
 ---
-last-id: 2026-0079
+last-id: 2027-0001
 ---
 
 # Roadmap
@@ -143,5 +143,17 @@ planned, and there it would save next to nothing:
 
 So it's for a program that searches long texts for something rare. Take it up when
 there is one, and profile that program first.
+
+### 2027-0001. Passing on any capture
+
+**Added:** 2027-01-01
+
+**Size:** S (2)
+
+A rule can be given a capture's text, as in `<close($<q>)>`, but not that of a capture made more than
+once, as in `<q>+`, nor of one from outside the `( … )` that it's used in. Each is an error when the grammar
+compiles, which says what to write. Raku joins the first's matches with spaces, and passes the second as it
+is. The sweep of 2026-0072 left this, as nobody is given a wrong answer, there are easy ways round, and
+taking them later would break nothing.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions

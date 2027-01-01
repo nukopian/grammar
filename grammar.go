@@ -48,7 +48,8 @@ type Grammar struct {
 	checked  atomic.Uint64               // the generation at which Check last passed
 	asks     atomic.Bool                 // whether a native code assertion is in a rule, as of checked
 	starts   atomic.Pointer[startsEntry]
-	protos   sync.Map  // proto name → *protoEntry
+	protos   sync.Map  // proto name → *ruleEntry
+	reread   sync.Map  // *rule → *ruleEntry; see asHere
 	afters   sync.Map  // lookKey → *lookInfo, for lookbehinds; see lookbehind.go
 	states   sync.Pool // finished states, to search with again; see done
 }
@@ -79,6 +80,12 @@ type rule struct {
 	base     string
 	sym      string
 	seq      uint64 // the order rules were declared in, for ties between variants
+
+	// tests are the built-in rules, such as alpha, that a class in the body tests for
+	// without a call, as <+alpha> does, and again reads the rule afresh with those in
+	// own called instead. Both are nil if there are none; see asHere.
+	tests []string
+	again func(own map[string]bool) *rule
 }
 
 // ruleSeq numbers rules as they're declared.
@@ -252,6 +259,14 @@ func (g *Grammar) Proto(name string) *Grammar {
 func (g *Grammar) Regex(name string, body Node) *Grammar { return g.add(name, body, false) }
 
 func (g *Grammar) add(name string, body Node, ratchet bool) *Grammar {
+	g.rules[name] = g.newRule(name, body, ratchet)
+	delete(g.fromRole, name)
+	generation.Add(1)
+	return g
+}
+
+// newRule makes a rule for g, without adding it.
+func (g *Grammar) newRule(name string, body Node, ratchet bool) *rule {
 	base, sym, variant := splitSym(name)
 	if old, ok := g.rules[name]; ok && old.proto && g.fromRole[name] == "" {
 		panic(fmt.Sprintf("grammar %s: %s is a proto: its variants are named %s:sym<…>", g.name, name, name))
@@ -278,11 +293,8 @@ func (g *Grammar) add(name string, body Node, ratchet bool) *Grammar {
 	}
 	body = guarded(body)
 	list, body := wordsIn(body)
-	g.rules[name] = &rule{name: name, body: body, ratchet: ratchet, sc: newScope(body), words: list,
+	return &rule{name: name, body: body, ratchet: ratchet, sc: newScope(body), words: list,
 		code: hasCode(body), params: params, vars: varNames(params, body), base: base, sym: sym, seq: ruleSeq.Add(1)}
-	delete(g.fromRole, name)
-	generation.Add(1)
-	return g
 }
 
 func (g *Grammar) lookup(name string) *rule {
@@ -291,15 +303,55 @@ func (g *Grammar) lookup(name string) *rule {
 			if r.proto {
 				return g.protoRule(name)
 			}
-			return r
+			return g.asHere(r)
 		}
 	}
 	return nil
 }
 
-type protoEntry struct {
+// ruleEntry is a rule made for a grammar from others', and the generation it was
+// made at, as it stands until a grammar changes.
+type ruleEntry struct {
 	gen uint64
 	r   *rule
+}
+
+// asHere is r, a rule that g has or inherits, as it is when g is what's being parsed
+// with. It's r itself, unless a class in it tests for a built-in rule, as <+alpha>
+// does, that g has its own version of, which r's own grammar hadn't. As in Raku, the
+// class then calls that one.
+func (g *Grammar) asHere(r *rule) *rule {
+	if r.tests == nil {
+		return r
+	}
+	gen := generation.Load()
+	if e, ok := g.reread.Load(r); ok && e.(*ruleEntry).gen == gen {
+		return e.(*ruleEntry).r
+	}
+	here := r
+	own := map[string]bool{}
+	for _, name := range r.tests {
+		if g.overrides(name) {
+			own[name] = true
+		}
+	}
+	if len(own) > 0 {
+		here = r.again(own)
+		here.seq = r.seq
+	}
+	g.reread.Store(r, &ruleEntry{gen, here})
+	return here
+}
+
+// overrides reports whether g has a rule of its own, or a parent's, in place of the
+// built-in one called name.
+func (g *Grammar) overrides(name string) bool {
+	for _, gg := range g.mro {
+		if _, ok := gg.rules[name]; ok {
+			return gg != builtins
+		}
+	}
+	return false
 }
 
 // protoRule returns the proto name as g sees it: with every variant in g,
@@ -308,8 +360,8 @@ type protoEntry struct {
 // changes.
 func (g *Grammar) protoRule(name string) *rule {
 	gen := generation.Load()
-	if e, ok := g.protos.Load(name); ok && e.(*protoEntry).gen == gen {
-		return e.(*protoEntry).r
+	if e, ok := g.protos.Load(name); ok && e.(*ruleEntry).gen == gen {
+		return e.(*ruleEntry).r
 	}
 	var vs []*rule
 	seen := map[string]bool{}
@@ -317,7 +369,7 @@ func (g *Grammar) protoRule(name string) *rule {
 		for _, r := range gg.rules {
 			if r.base == name && !seen[r.name] {
 				seen[r.name] = true
-				vs = append(vs, r)
+				vs = append(vs, g.asHere(r))
 			}
 		}
 	}
@@ -328,8 +380,28 @@ func (g *Grammar) protoRule(name string) *rule {
 	}
 	calls := newAlt(variants)
 	r := &rule{name: name, proto: true, variants: vs, ratchet: true, body: calls, sc: newScope(calls)}
-	g.protos.Store(name, &protoEntry{gen, r})
+	g.protos.Store(name, &ruleEntry{gen, r})
 	return r
+}
+
+// rakuBuiltIns are the rules that every grammar has in Raku, and doesn't here, each
+// with what to write instead.
+var rakuBuiltIns = map[string]string{
+	"ident": `<alpha> \w*`, "xdigit": "<[0..9 a..f A..F]>", "blank": `\h`, "cntrl": "<:Cc>",
+	"graph": "<+alnum +punct>", "print": "<-:C>", "wb": "[ << | >> ]", "ww": `<?after \w> <?before \w>`,
+	"same": `<?after (.)> $0`, "at": "", "before": "<?before …>", "after": "<?after …>",
+}
+
+// rakuBuiltIn is what to say of a call to name, if Raku has a rule of that name.
+func rakuBuiltIn(name string) string {
+	instead, ok := rakuBuiltIns[name]
+	switch {
+	case !ok:
+		return ""
+	case instead == "":
+		return " here, as it does in Raku"
+	}
+	return " here, as it does in Raku: write " + instead
 }
 
 // Check reports the first call to a rule that doesn't exist, or with more
@@ -350,7 +422,7 @@ func (g *Grammar) Check() error {
 				return
 			}
 			if r := g.lookup(c.name); r == nil {
-				err = fmt.Errorf("grammar %s: rule %s calls <%s>, which doesn't exist", g.name, name, c.name)
+				err = fmt.Errorf("grammar %s: rule %s calls <%s>, which doesn't exist%s", g.name, name, c.name, rakuBuiltIn(c.name))
 			} else if wrong := r.wrongArgs(len(c.args)); wrong != "" {
 				err = fmt.Errorf("grammar %s: rule %s calls %s", g.name, name, wrong)
 			}
@@ -1587,14 +1659,17 @@ func (sc *scope) count(n Node, next int) (map[string]int, int) {
 		}
 		next = end
 	case *Quant:
-		for _, c := range children(n) {
+		// What's repeated is a list, and so is its separator's. With ?, neither is,
+		// though with %% the separator's is, as Raku has it twice: between the items,
+		// and after them.
+		for i, c := range children(n) {
 			var m map[string]int
 			m, next = sc.count(c, next)
-			add(m)
-		}
-		if n.max != 1 || n.counted {
-			for k := range out {
-				out[k] = 2
+			for k, v := range m {
+				if n.max != 1 || n.counted || i == 1 && n.trailing {
+					v = 2
+				}
+				out[k] = v
 			}
 		}
 	case *group:

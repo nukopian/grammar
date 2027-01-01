@@ -86,6 +86,7 @@ var recipeTexts = map[string]recipeRaku{
 		"Offices: EC1A 1BB (Old Street) and SW1A 2AA.", "EC1A 1BB", "EC1A 1BB (Old Street)",
 	}},
 	"ExampleGrammar_Parse_trailingSeparator": {texts: []string{"go, raku, sql,"}},
+	"ExampleGrammar_Parse_givingBack":        {texts: []string{"senior regional sales manager"}},
 	"ExampleGrammar_FindAll_frugal":          {texts: []string{"<b>Salary</b>: £40k. <b>Hours</b>: 37.5"}},
 	"ExampleGrammar_FindAll_conjunction":     {texts: []string{"Quote ref JR104523 when you apply, ASAP, before 2027."}},
 	"ExampleGrammar_FindAll_emptyCapture":    {texts: []string{"£18 per hour, £150 a shift, £400 per day"}},
