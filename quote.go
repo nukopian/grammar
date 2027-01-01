@@ -140,20 +140,24 @@ func oneLine(s string) string {
 // character past U+FFFF, which regexp2 has no number for.
 func regexText(pattern string) string {
 	var b strings.Builder
-	escaped := false
+	escaped := false // after a backslash, which is written with what follows it
 	for _, r := range pattern {
-		if unseen(r) && (r >= 0x80 || !unicode.IsSpace(r)) && r <= 0xFFFF {
-			if escaped {
-				s := strings.TrimSuffix(b.String(), `\`)
-				b.Reset()
-				b.WriteString(s)
-			}
-			fmt.Fprintf(&b, `\u%04X`, r)
+		switch {
+		case unseen(r) && (r >= 0x80 || !unicode.IsSpace(r)) && r <= 0xFFFF:
+			fmt.Fprintf(&b, `\u%04X`, r) // which has a backslash of its own
 			escaped = false
-			continue
+		case escaped:
+			b.WriteByte('\\')
+			b.WriteRune(r)
+			escaped = false
+		case r == '\\':
+			escaped = true
+		default:
+			b.WriteRune(r)
 		}
-		b.WriteRune(r)
-		escaped = r == '\\' && !escaped
+	}
+	if escaped {
+		b.WriteByte('\\')
 	}
 	return b.String()
 }

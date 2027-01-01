@@ -230,13 +230,13 @@ func (w rakuWriter) repeat(n *Quant, possessive bool) string {
 	if strings.HasPrefix(count, "**") {
 		count = " " + count
 	}
-	item := w.atom(n.item)
 	inner := unguarded(n.item)
 	if one, ok := inner.(seq); ok && len(one) == 1 || matchesNothing(inner) {
 		// One in brackets is kept, where without them it may not be; see stepLoose.
 		// And Raku won't repeat an anchor but in brackets.
 		return "[ " + rakuText(n.item) + " ]" + count
 	}
+	item := w.atom(n.item) // not before, or each level of brackets is written twice
 	switch c := inner.(type) {
 	case *call, *group:
 		named := strings.HasPrefix(item, "$<")

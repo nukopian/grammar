@@ -51,8 +51,9 @@ each form run on every release from v0.6.1. Older releases have none.
   `AssertNot` now take a function that's given a `Match` as well as one given a `*scalar.SV`, and so do `AssertWith`
   and `AssertNotWith`. `Assertion` takes one that's given values too. Which kind it is comes from the function itself,
   so there's one name to learn where there were up to four. Each is also checked when it's made: a nil function, and
-  the names of captures given with a function that has no use for them, now panic there and say what's wrong (roadmap
-  2026-0072).
+  the names of captures given with a function that has no use for them, now panic there and say what's wrong. So the
+  error for an assertion that's given values, when its function takes only the match, now says to give
+  `grammar.Assertion` a function that takes them (roadmap 2026-0072).
 
 ### Upgrading
 
@@ -73,6 +74,10 @@ each form run on every release from v0.6.1. Older releases have none.
   it with the canonical value, "permanent", where v0.17.1 gave the text, "perm". Look for a list written `@titles:`,
   `@titles?` or `[ @titles … ]?`, in a `rule` or with a lookaround or an anchor beside it. To have the text, as
   before, read `~`, or put an empty string beside the list, as in `@titles? '' <!before ':'>`.
+- **Slower:** the same rules take a little longer, as they now note where the list matched. `rule title { @titles? }`
+  takes about 0.2 microseconds more for each title than it did in v0.17.1. That's what `@titles <!before ':'>`, which
+  always had the value, has always taken. If you don't need the value, an empty string beside the list saves the time
+  too.
 - **Behaves differently:** an error's message, and `Expected` in a `ParseError`, write some text differently, as
   above. If a test or a program compares a whole message that has a quote, a backslash, a new line, an unseen
   character or a combining mark by itself in what was expected, or a character class written with extra space or a
