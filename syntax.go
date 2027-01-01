@@ -1718,12 +1718,12 @@ func (p *parser) code() Node {
 		p.i = start
 		p.fail("there's no function %s for %s: pass grammar.Assertion(%q, fn) to Compile", name, written, name)
 	}
-	if len(args) > 0 && a.with == nil && a.withNative == nil {
+	if len(args) > 0 && !a.takesValues() {
 		p.i = start
-		p.fail("%s takes only the match: pass it to Compile as grammar.AssertionWith(%q, fn) to give it values too", name, name)
+		p.fail("%s takes only the match: to give it values too, pass Compile grammar.Assertion(%q, fn) with a func(*scalar.SV, ...*scalar.SV) bool, "+
+			"or a func(grammar.Match, ...string) bool", name, name)
 	}
-	return &code{name: name, fn: a.fn, with: a.with, args: args, neg: neg, reads: a.reads,
-		native: a.native, withNative: a.withNative}
+	return &code{name: name, asked: a.asked, args: args, neg: neg}
 }
 
 // anyPart is any character, after a lookahead.

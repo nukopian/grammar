@@ -67,7 +67,7 @@ func TestParamErrors(t *testing.T) {
 		{`token TOP { <q>+ {} "$<q>" }; token q { \W }`, "$<q> is captured more than once"},
 		{`token TOP { <q> {} ( "$<q>" ) }; token q { \W }`, "$<q> is captured outside the ( … )"},
 		// Assertions.
-		{`token TOP { \d <?{ atMost($/, 3) }> }`, "atMost takes only the match: pass it to Compile as grammar.AssertionWith(\"atMost\", fn)"},
+		{`token TOP { \d <?{ atMost($/, 3) }> }`, "atMost takes only the match: to give it values too, pass Compile grammar.Assertion(\"atMost\", fn)"},
 		// Blocks.
 		{`token TOP { { say 1 } x }`, "code blocks aren't supported, but for an empty one, {}"},
 		{`token TOP { x {}+ }`, "{} matches no text, so it can't be repeated"},
@@ -102,7 +102,7 @@ func TestCapturesReady(t *testing.T) {
 // is, and a state used again doesn't keep them.
 func TestArgs(t *testing.T) {
 	g := MustCompile(`grammar G { token TOP($cur, $n = 2) { $cur $<num>=[\d+] <?{ digits($/, $n) }> } }`,
-		AssertionWith("digits", func(m *scalar.SV, args ...*scalar.SV) bool {
+		Assertion("digits", func(m *scalar.SV, args ...*scalar.SV) bool {
 			return scalar.NumCmp(scalar.Value(len(m.At("num.~").Str())), args[0]) >= 0
 		}))
 	const text = "$5 or $75 or £45 or £8"
@@ -160,7 +160,7 @@ func TestParamsInGo(t *testing.T) {
 		token field($label, $sep = ':') { $label $sep ' ' (\d+) <?{ atMost($/, $label, 99) }> <!{ atMost($/, $label, 9) }> }
 		token q { \W }
 		token wrap($a, $b) { $a \w $b }
-	}`, AssertionWith("atMost", atMostNumber))
+	}`, Assertion("atMost", atMostNumber))
 	atMost := func(args ...any) Node { return AssertWith("atMost", atMostNumber, args...) }
 	built := New("G").
 		Token("TOP", Seq(CallWith("field", "Salary"), Lit(", "), SilentWith("field", "Hours", "="), Lit(", "),
@@ -274,7 +274,7 @@ func TestOnlyTextIsPassed(t *testing.T) {
 			"With":       func() { With("X", x) },
 			"My":         func() { My("x", x) },
 			"CallWith":   func() { CallWith("f", x) },
-			"AssertWith": func() { AssertWith("f", nil, x) },
+			"AssertWith": func() { AssertWith("f", func(Match, ...string) bool { return true }, x) },
 		} {
 			func() {
 				defer func() {

@@ -687,11 +687,11 @@ grammar Line {
 
 // Checks given a Match: pay needs a currency or a period, and hours are
 // at most the limit passed for each, which comes as text.
-func ExampleAssertionNative_checks() {
-	pay := grammar.AssertionNative("pay", func(m grammar.Match) bool {
+func ExampleAssertion_native() {
+	pay := grammar.Assertion("pay", func(m grammar.Match) bool {
 		return m.Get("cur").Defined() || m.Get("per").Defined()
 	})
-	atMost := grammar.AssertionWithNative("atMost", func(m grammar.Match, args ...string) bool {
+	atMost := grammar.Assertion("atMost", func(m grammar.Match, args ...string) bool {
 		n, _ := strconv.Atoi(m.Get("num").Text())
 		limit, _ := strconv.Atoi(args[0])
 		return n <= limit
@@ -715,7 +715,7 @@ grammar Facts {
 }
 
 // The same kind of check in a grammar built in Go, where each is a node.
-func ExampleAssertNative_builder() {
+func ExampleAssert_native() {
 	ordered := func(m grammar.Match) bool { return len(m.Get("min").Text()) <= len(m.Get("max").Text()) }
 	same := func(m grammar.Match) bool { return m.Get("min").Text() == m.Get("max").Text() }
 	longer := func(m grammar.Match, args ...string) bool {
@@ -725,10 +725,10 @@ func ExampleAssertNative_builder() {
 	g := grammar.New("Range").
 		Token("TOP", grammar.Seq(
 			grammar.Alias("min", "num"), grammar.Lit("-"), grammar.Alias("max", "num"),
-			grammar.AssertNative("ordered", ordered),
-			grammar.AssertNotNative("same", same),
-			grammar.AssertWithNative("longer", longer, 1),
-			grammar.AssertNotWithNative("longer", longer, 6))).
+			grammar.Assert("ordered", ordered),
+			grammar.AssertNot("same", same),
+			grammar.AssertWith("longer", longer, 1),
+			grammar.AssertNotWith("longer", longer, 6))).
 		Token("num", grammar.Plus(grammar.Digit))
 	for _, text := range []string{"30000-40000", "40-40", "300-40", "1-5", "30000-4000000"} {
 		fmt.Println(text, g.ParseNative(text).Defined())
@@ -2107,8 +2107,8 @@ grammar Pay {
 
 // A check given values as well as the match: each call of number sets its
 // own limit, and atMost is told it.
-func ExampleAssertionWith() {
-	atMost := grammar.AssertionWith("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
+func ExampleAssertion_values() {
+	atMost := grammar.Assertion("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
 		return scalar.NumCmp(m.At("~"), args[0]) <= 0
 	})
 	g := grammar.MustCompile(`

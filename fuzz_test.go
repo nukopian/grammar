@@ -86,8 +86,8 @@ var fuzzAssertion = Assertion("f", func(m *scalar.SV) bool {
 	return n%2 == 0
 }, "c")
 
-// fuzzAssertionWith is one given values, <?{ g($/, $0, 'x') }>.
-var fuzzAssertionWith = AssertionWith("g", func(m *scalar.SV, args ...*scalar.SV) bool {
+// fuzzWithValues is one given values, <?{ g($/, $0, 'x') }>.
+var fuzzWithValues = Assertion("g", func(m *scalar.SV, args ...*scalar.SV) bool {
 	n := utf8.RuneCountInString(m.At("~").Str())
 	for _, a := range args {
 		n += utf8.RuneCountInString(a.Str())
@@ -169,7 +169,7 @@ func fuzzGrammar(body string) (*Grammar, error) {
 		"regex r { <a> <c> || <a> <?{ f($/) }> }; regex s { <r> <c> }; token e { x }; "+
 		"token v($c, $d = 'b') { $c <w($d, $c)>? $d }; token w($c, $e) { \"$e$c\" | $e }; "+
 		"regex t($c) { <u($c)> \\w? $c }; regex u($d) { <[a..c]>+ $d? }; "+
-		"token d { $*D }; regex m { :my $*D = 'c'; <d>? \\w <d>? } }", fuzzList(), fuzzPatterns, fuzzAssertion, fuzzAssertionWith)
+		"token d { $*D }; regex m { :my $*D = 'c'; <d>? \\w <d>? } }", fuzzList(), fuzzPatterns, fuzzAssertion, fuzzWithValues)
 	if err != nil {
 		return nil, err
 	}

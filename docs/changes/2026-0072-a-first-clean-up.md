@@ -494,6 +494,40 @@ that F21 is about. It found:
 - **`@titles? % ' '` had a value by itself, and none with a lookaround beside it.** A separator can't match when
   there's at most one of a thing, so it now has one with both.
 
+### Change 5: five functions for code assertions
+
+**What was done:** `Assertion`, `Assert`, `AssertNot`, `AssertWith` and `AssertNotWith` each take every kind of
+function that fits, and the other seven names are gone. The kinds are listed once, in the types of those five, so a
+function of any other kind doesn't compile. A program's own type of function, such as `type check func(grammar.Match)
+bool`, is taken as the kind it's made from. In a grammar, one struct holds the function whichever it is, where the
+same four fields had been written out twice.
+
+**Changes from the plan:**
+
+- **A nil function is refused when the assertion is made,** with its name. In v0.17.1 it was accepted, and the program
+  stopped at the first match that asked it.
+- **Naming captures for a function that has no use for them is refused too.** `Assertion` can be given the names of
+  the captures its function reads, so that only those are built for it. Nothing is built for a function that takes a
+  `Match`, and one that takes values had nowhere to name any. As one name now takes all four kinds, a program could
+  give names where they'd do nothing, and it's told so.
+- **The test that draws the design page reads a struct that's inside another.** Without that, two arrows from a code
+  assertion would have gone from the page, though what they show is still true.
+
+**How it's tested:** `TestAssertionKinds` has each of the five with each kind it takes, a program's own types among
+them, and the two things that are refused. The tests and recipes that used the seven names use the five, and expect
+what they did before.
+
+**The trial on jdc-lab, as D5 asks:** a copy of it was changed by following Taking it up and nothing else. The
+compiler named both of its calls to `AssertionNative`, and so did the search. Each lost the `Native`, and nothing else
+changed. Its output for 29,597 adverts was the same as with v0.16.0, which it's on, and its tests passed.
+
+**What the review found:** one program, written with the old names and with the new, printed the same 2,804 lines but
+for one message that had been reworded. No code had to change. Taking it up and the CHANGELOG had left out two things
+that worked in v0.17.1, a nil function that's never asked and a bare `nil`, and both have them now.
+
+**All five changes together are as quick as v0.17.1.** Every benchmark was run on both, with nothing else running. None
+was slower, once F27 was mended, and each uses as much memory as it did.
+
 ## Taking it up
 
 What a program that uses grammar has to change, for someone who has only this page. It's a draft until
@@ -530,8 +564,13 @@ missed. To find them first, search for `Assert` and `Native`, or `AssertionWith`
 | `AssertWithNative(name, fn, args...)` | `AssertWith(name, fn, args...)` |
 | `AssertNotWithNative(name, fn, args...)` | `AssertNotWith(name, fn, args...)` |
 
-- **A program that keeps one of the functions in a variable,** without calling it, has to say which kind of
-  function it wants, as Go can no longer tell. No program we know of does this.
+- **A program that keeps one of the five in a variable without its type,** as in `mk := grammar.Assertion`, has
+  to say which kind of function it takes, as Go can no longer tell: the compiler says "without instantiation".
+  So does one that gives a generic function without its type, where it says "cannot infer F". Write the kind, as
+  in `grammar.Assertion[func(*scalar.SV) bool]`. A bare `nil` is refused too, and needs a function in its place.
+- **A nil function panics when the assertion is made,** and not when a match first asks it. If the assertion is a
+  package's variable, the program stops as it starts. Look for a function that's given by a variable, and set it
+  first.
 - **The new names don't take a native function in any release before this one,** so the version and these names
   change in the same commit.
 - **To check it:** the program's tests pass, and its output is the same as before.

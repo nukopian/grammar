@@ -248,10 +248,10 @@ func TestNativeAssertionsAgree(t *testing.T) {
 		scalars, natives := caseUses(c.Lists, c.Patterns), caseUses(c.Lists, c.Patterns)
 		for name, fn := range c.Checks {
 			scalars = append(scalars, Assertion(name, func(m *scalar.SV) bool { see(m.Dump()); return fn(m) }))
-			natives = append(natives, AssertionNative(name, func(m Match) bool { see(nativeDump(m)); return fn(m.Scalar()) }))
+			natives = append(natives, Assertion(name, func(m Match) bool { see(nativeDump(m)); return fn(m.Scalar()) }))
 		}
 		for name, fn := range c.With {
-			scalars = append(scalars, AssertionWith(name, func(m *scalar.SV, args ...*scalar.SV) bool {
+			scalars = append(scalars, Assertion(name, func(m *scalar.SV, args ...*scalar.SV) bool {
 				var texts []string
 				for _, a := range args {
 					texts = append(texts, a.Str())
@@ -259,7 +259,7 @@ func TestNativeAssertionsAgree(t *testing.T) {
 				see(m.Dump(), texts...)
 				return fn(m, args...)
 			}))
-			natives = append(natives, AssertionWithNative(name, func(m Match, args ...string) bool {
+			natives = append(natives, Assertion(name, func(m Match, args ...string) bool {
 				see(nativeDump(m), args...)
 				var svs []*scalar.SV
 				for _, a := range args {
@@ -336,10 +336,10 @@ func TestAssertNativeBuilder(t *testing.T) {
 		in    string
 		want  bool
 	}{
-		{AssertNative("ordered", ordered), "5-7", true}, {AssertNative("ordered", ordered), "7-5", false},
-		{AssertNotNative("ordered", ordered), "5-7", false}, {AssertNotNative("ordered", ordered), "7-5", true},
-		{AssertWithNative("under", under, 6), "7-5", true}, {AssertWithNative("under", under, 6), "5-7", false},
-		{AssertNotWithNative("under", under, "6"), "7-5", false}, {AssertNotWithNative("under", under, "6"), "5-7", true},
+		{Assert("ordered", ordered), "5-7", true}, {Assert("ordered", ordered), "7-5", false},
+		{AssertNot("ordered", ordered), "5-7", false}, {AssertNot("ordered", ordered), "7-5", true},
+		{AssertWith("under", under, 6), "7-5", true}, {AssertWith("under", under, 6), "5-7", false},
+		{AssertNotWith("under", under, "6"), "7-5", false}, {AssertNotWith("under", under, "6"), "5-7", true},
 	} {
 		g := New("Range").
 			Token("TOP", Seq(Alias("min", "num"), Lit("-"), Alias("max", "num"), c.check)).
@@ -355,11 +355,11 @@ func TestAssertNativeBuilder(t *testing.T) {
 func TestAssertNativeValues(t *testing.T) {
 	var got []string
 	g := MustCompile(`grammar G { token TOP { <n('x', 24)> }; token n($a, $b, $c?) { (\w) <k>? <?{ see($/, $a, $b, $c, $0, $<k>) }> }; token k { '!' } }`,
-		AssertionWithNative("see", func(_ Match, args ...string) bool { got = args; return true }))
+		Assertion("see", func(_ Match, args ...string) bool { got = args; return true }))
 	if g.Parse("q"); !slices.Equal(got, []string{"x", "24", "", "q", ""}) {
 		t.Errorf("args %q", got)
 	}
-	_, err := Compile(`grammar G { token TOP { a <?{ f($/, 1) }> } }`, AssertionNative("f", func(Match) bool { return true }))
+	_, err := Compile(`grammar G { token TOP { a <?{ f($/, 1) }> } }`, Assertion("f", func(Match) bool { return true }))
 	if err == nil || !strings.Contains(err.Error(), "f takes only the match") {
 		t.Errorf("error %v", err)
 	}
@@ -387,9 +387,88 @@ func BenchmarkAssert(b *testing.B) { benchmarkAssert(b, payAssertion()) }
 // captures it reads.
 func BenchmarkAssertReads(b *testing.B) { benchmarkAssert(b, payAssertion("cur", "period")) }
 
+// ownCheck and ownValues are a program's own types of function.
+type (
+	ownCheck  func(Match) bool
+	ownValues func(*scalar.SV, ...*scalar.SV) bool
+)
+
+// TestAssertionKinds: Assertion and the four for a grammar built in Go take each kind
+// of function that fits, a program's own types of it included, and what they refuse
+// is refused as they're called, saying why.
+func TestAssertionKinds(t *testing.T) {
+	scalars := func(m *scalar.SV) bool { return m.At("d.~").Str() == "5" }
+	natives := func(m Match) bool { return m.Get("d").Text() == "5" }
+	scalarValues := func(m *scalar.SV, args ...*scalar.SV) bool {
+		return m.At("d.~").Str() == "5" && (len(args) == 0 || args[0].Str() == "x")
+	}
+	nativeValues := func(m Match, args ...string) bool {
+		return m.Get("d").Text() == "5" && (len(args) == 0 || args[0] == "x")
+	}
+	d := Alias("d", "digit")
+	for what, c := range map[string]struct {
+		use      Use
+		yes, not Node
+		values   bool
+	}{
+		"scalar":            {Assertion("f", scalars), Assert("f", scalars), AssertNot("f", scalars), false},
+		"scalar, reads":     {Assertion("f", scalars, "d"), Assert("f", scalars, "d"), AssertNot("f", scalars, "d"), false},
+		"native":            {Assertion("f", natives), Assert("f", natives), AssertNot("f", natives), false},
+		"native, its own":   {Assertion("f", ownCheck(natives)), Assert("f", ownCheck(natives)), AssertNot("f", ownCheck(natives)), false},
+		"values":            {Assertion("f", scalarValues), AssertWith("f", scalarValues, "x"), AssertNotWith("f", scalarValues, "x"), true},
+		"values, its own":   {Assertion("f", ownValues(scalarValues)), AssertWith("f", ownValues(scalarValues), "x"), AssertNotWith("f", ownValues(scalarValues), "x"), true},
+		"native and values": {Assertion("f", nativeValues), AssertWith("f", nativeValues, "x"), AssertNotWith("f", nativeValues, "x"), true},
+	} {
+		grammars := map[string]bool{"<?{ f($/) }>": true, "<!{ f($/) }>": false}
+		if c.values {
+			grammars["<?{ f($/, 'x') }>"], grammars["<!{ f($/, 'x') }>"], grammars["<?{ f($/, 'y') }>"] = true, false, false
+		}
+		for body, want := range grammars {
+			g := MustCompile("grammar G { token TOP { <d=digit> "+body+" } }", c.use)
+			if got := g.Parse("5").Bool(); got != want {
+				t.Errorf("%s: %s gives %t", what, body, got)
+			}
+			if got := g.ParseNative("5").Defined(); got != want {
+				t.Errorf("%s: %s gives %t, natively", what, body, got)
+			}
+		}
+		for node, want := range map[*Node]bool{&c.yes: true, &c.not: false} {
+			if got := New("G").Token("TOP", Seq(d, *node)).Parse("5").Bool(); got != want {
+				t.Errorf("%s: %s gives %t", what, describe(*node, false), got)
+			}
+		}
+	}
+	// Naming no captures, and not leaving the names out, is to say that it reads none.
+	func() {
+		defer func() {
+			if r := fmt.Sprint(recover()); !strings.Contains(r, "reads a capture it doesn't name") {
+				t.Errorf("reading a capture when none is named: %q", r)
+			}
+		}()
+		New("G").Token("TOP", Seq(d, Assert("f", scalars, []string{}...))).Parse("5")
+	}()
+	for want, call := range map[string]func(){
+		`Assertion("f", …) names the captures`:        func() { Assertion("f", natives, "d") },
+		`Assertion("g", …) names the captures`:        func() { Assertion("g", scalarValues, "d") },
+		`Assert("f", …) names the captures`:           func() { Assert("f", natives, "d") },
+		`AssertNot("f", …) names the captures`:        func() { AssertNot("f", natives, "d") },
+		`Assertion("f", …) was given a nil function`:  func() { Assertion[func(Match) bool]("f", nil) },
+		`AssertWith("f", …) was given a nil function`: func() { AssertWith[ownValues]("f", nil) },
+	} {
+		func() {
+			defer func() {
+				if r := fmt.Sprint(recover()); !strings.Contains(r, want) {
+					t.Errorf("panic %q, not %s", r, want)
+				}
+			}()
+			call()
+		}()
+	}
+}
+
 // BenchmarkAssertNative is BenchmarkAssert with a native assertion.
 func BenchmarkAssertNative(b *testing.B) {
-	benchmarkAssert(b, AssertionNative("pay", func(m Match) bool {
+	benchmarkAssert(b, Assertion("pay", func(m Match) bool {
 		return m.Get("cur").Defined() || m.Get("period").Defined()
 	}))
 }

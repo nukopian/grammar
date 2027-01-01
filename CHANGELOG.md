@@ -47,9 +47,26 @@ each form run on every release from v0.6.1. Older releases have none.
   ':'>` had the phrase's canonical value as its `made` value, and `@titles: <!before ':'>` and `@titles? <!before
   ':'>` matched the same text and had none, with nothing to say so. All three have it now. So does `rule title {
   @titles? }`, where what's beside the list is the spaces that a `rule` matches (roadmap 2026-0072).
+- **Seven names for code assertions are gone, as the ones that are left do their work.** `Assertion`, `Assert` and
+  `AssertNot` now take a function that's given a `Match` as well as one given a `*scalar.SV`, and so do `AssertWith`
+  and `AssertNotWith`. `Assertion` takes one that's given values too. Which kind it is comes from the function itself,
+  so there's one name to learn where there were up to four. Each is also checked when it's made: a nil function, and
+  the names of captures given with a function that has no use for them, now panic there and say what's wrong (roadmap
+  2026-0072).
 
 ### Upgrading
 
+- **Won't compile:** `AssertionWith`, `AssertionNative` and `AssertionWithNative` are now `Assertion`. `AssertNative`,
+  `AssertNotNative`, `AssertWithNative` and `AssertNotWithNative` lose the `Native` from their names. The arguments
+  stay as they are, and the compiler finds every call. There's no old name to keep, so change them in the commit that
+  changes the version. [The record](docs/changes/2026-0072-a-first-clean-up.md#taking-it-up) has a table of the names.
+- **Won't compile:** the five that are left need to know which kind of function they're given. One that's kept in a
+  variable without its type, as in `mk := grammar.Assertion`, is refused with "without instantiation", and one that's
+  given a generic function without its type with "cannot infer F". Say the kind, as in
+  `grammar.Assertion[func(*scalar.SV) bool]`. A bare `nil` is refused too, and needs a function in its place.
+- **Behaves differently:** a nil function, such as a variable that's not been set, now panics as the assertion is
+  made, and not when a match first asks it. If the assertion is itself a package's variable, the program stops as it
+  starts. Look for a function that's given by a variable, and set it first.
 - **Behaves differently:** a rule or a named capture that's a word list with a `:`, a `?` or a count such as `** 1`
   after it or its brackets, and something beside it that matches no text of its own, now has a `made` value. That's a
   lookaround, an anchor, or the spaces of a `rule`, so `rule title { @titles? }` is one. So `To` fills a string from

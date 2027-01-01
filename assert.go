@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -34,113 +35,103 @@ import (
 // Assertion("pay", pay, "cur", "period"). A named capture the match
 // hasn't got reads as undef, or an empty array where it can capture more
 // than once, and reading a capture that isn't named panics, saying which.
-func Assertion(name string, fn func(m *scalar.SV) bool, reads ...string) Use {
-	return &assertion{name: name, fn: fn, reads: reads}
-}
-
-type assertion struct {
-	name  string
-	fn    func(*scalar.SV) bool
-	with  func(*scalar.SV, ...*scalar.SV) bool // AssertionWith's, in place of fn
-	reads []string
-
-	// AssertionNative's and AssertionWithNative's, in place of fn and with.
-	native     func(Match) bool
-	withNative func(Match, ...string) bool
-}
-
-// AssertionNative is Assertion for a function that's given a Match, plain
-// Go values, rather than scalar data. Nothing is built for it, so it's much
-// quicker, and needn't be told which captures are read. It's called
-// whichever way the parse is made, by Parse or ParseNative.
+//
+// fn can be any of four kinds of function, and the kind says what it's given:
+//
+//   - func(m *scalar.SV) bool: the match so far, as scalar data.
+//   - func(m grammar.Match) bool: the match so far as plain Go values. Nothing is
+//     built for it, so it's much quicker, and there's no need to name the
+//     captures it reads. It's called whichever way the parse is made,
+//     by Parse or ParseNative.
+//   - func(m *scalar.SV, args ...*scalar.SV) bool: values as well, as
+//     <?{ atMost($/, $max) }> passes the value of $max. They're as they would
+//     be passed to a rule: strings and numbers, variables, and captures, as the
+//     text they matched. One with no value is undef.
+//   - func(m grammar.Match, args ...string) bool: both. The values come as the
+//     text each stands for, and one with no value is "".
 //
 // The match so far has no made value of its own, as its rule hasn't
 // finished; its captures have theirs, from actions of either form.
-func AssertionNative(name string, fn func(m Match) bool) Use {
-	return &assertion{name: name, native: fn}
+func Assertion[F ~func(*scalar.SV) bool | ~func(Match) bool | ~func(*scalar.SV, ...*scalar.SV) bool | ~func(Match, ...string) bool](name string, fn F, reads ...string) Use {
+	return &assertion{name, askedOf("Assertion", name, fn, reads)}
 }
 
-// AssertionWithNative is AssertionWith for a function that's given a Match,
-// and the values after it as the text each stands for, as only text and
-// numbers can be passed. One with no value is "".
-func AssertionWithNative(name string, fn func(m Match, args ...string) bool) Use {
-	return &assertion{name: name, withNative: fn}
-}
-
-// AssertionWith is Assertion for a function that takes values as well as
-// the match: <?{ atMost($/, $max) }> calls the function passed as
-// AssertionWith("atMost", fn) with the match so far and the value of $max.
-// They're as they would be passed to a rule: strings and numbers,
-// variables, and captures, as the text they matched. One with no value is
-// undef.
-func AssertionWith(name string, fn func(m *scalar.SV, args ...*scalar.SV) bool) Use {
-	return &assertion{name: name, with: fn}
+type assertion struct {
+	name string
+	asked
 }
 
 func (a *assertion) useName() string { return a.name }
 
 // Assert is <?{ name($/) }>: it matches no text, and goes on only if fn,
 // given the match so far, returns true. The name is how failure reports
-// show it, and reads names the captures fn reads. See Assertion.
-func Assert(name string, fn func(m *scalar.SV) bool, reads ...string) Node {
-	return &code{name: name, fn: fn, reads: reads}
+// show it, and reads names the captures fn reads, which one that's given a
+// Match needn't. See Assertion.
+func Assert[F ~func(*scalar.SV) bool | ~func(Match) bool](name string, fn F, reads ...string) Node {
+	return &code{name: name, asked: askedOf("Assert", name, fn, reads)}
 }
 
 // AssertNot is <!{ name($/) }>: it goes on only if fn returns false.
-func AssertNot(name string, fn func(m *scalar.SV) bool, reads ...string) Node {
-	return &code{name: name, fn: fn, neg: true, reads: reads}
+func AssertNot[F ~func(*scalar.SV) bool | ~func(Match) bool](name string, fn F, reads ...string) Node {
+	return &code{name: name, asked: askedOf("AssertNot", name, fn, reads), neg: true}
 }
 
 // AssertWith is <?{ name($/, …) }>, and AssertNotWith <!{ name($/, …) }>:
 // Assert and AssertNot for a function that takes values too, which are
 // given as CallWith's are.
-func AssertWith(name string, fn func(m *scalar.SV, args ...*scalar.SV) bool, args ...any) Node {
-	return &code{name: name, with: fn, args: valuesOf(args)}
+func AssertWith[F ~func(*scalar.SV, ...*scalar.SV) bool | ~func(Match, ...string) bool](name string, fn F, args ...any) Node {
+	return &code{name: name, asked: askedOf("AssertWith", name, fn, nil), args: valuesOf(args)}
 }
 
 // AssertNotWith is <!{ name($/, …) }>; see AssertWith.
-func AssertNotWith(name string, fn func(m *scalar.SV, args ...*scalar.SV) bool, args ...any) Node {
-	return &code{name: name, with: fn, args: valuesOf(args), neg: true}
+func AssertNotWith[F ~func(*scalar.SV, ...*scalar.SV) bool | ~func(Match, ...string) bool](name string, fn F, args ...any) Node {
+	return &code{name: name, asked: askedOf("AssertNotWith", name, fn, nil), args: valuesOf(args), neg: true}
 }
 
-// AssertNative is Assert for a function that's given a Match; see
-// AssertionNative.
-func AssertNative(name string, fn func(m Match) bool) Node {
-	return &code{name: name, native: fn}
-}
-
-// AssertNotNative is AssertNot for a function that's given a Match.
-func AssertNotNative(name string, fn func(m Match) bool) Node {
-	return &code{name: name, native: fn, neg: true}
-}
-
-// AssertWithNative is AssertWith for a function that's given a Match, and
-// values as text; see AssertionWithNative.
-func AssertWithNative(name string, fn func(m Match, args ...string) bool, args ...any) Node {
-	return &code{name: name, withNative: fn, args: valuesOf(args)}
-}
-
-// AssertNotWithNative is AssertNotWith for a function that's given a Match.
-func AssertNotWithNative(name string, fn func(m Match, args ...string) bool, args ...any) Node {
-	return &code{name: name, withNative: fn, args: valuesOf(args), neg: true}
-}
-
-// code is a node that asks a Go function whether the match can go on. The
-// function is one of fn, with, native and withNative.
-type code struct {
-	name  string
-	fn    func(*scalar.SV) bool
-	with  func(*scalar.SV, ...*scalar.SV) bool // given args
-	args  []val
-	neg   bool
-	reads []string // nil: every capture
-
+// asked is the function that an assertion asks: one of the first four.
+type asked struct {
+	fn         func(*scalar.SV) bool
+	with       func(*scalar.SV, ...*scalar.SV) bool
 	native     func(Match) bool
-	withNative func(Match, ...string) bool // given args
+	withNative func(Match, ...string) bool
+
+	reads []string // the captures fn reads; nil: every capture
+}
+
+// askedOf is fn, given to the function called maker for the assertion name, as the
+// kind it is. A program's own type of function, such as type check func(Match) bool,
+// is taken as the kind it's made from.
+func askedOf(maker, name string, fn any, reads []string) asked {
+	a := asked{reads: reads}
+	v := reflect.ValueOf(fn)
+	for _, kind := range []any{&a.fn, &a.with, &a.native, &a.withNative} {
+		if field := reflect.ValueOf(kind).Elem(); v.CanConvert(field.Type()) {
+			field.Set(v.Convert(field.Type()))
+		}
+	}
+	if v.IsNil() {
+		panic(fmt.Sprintf("grammar: %s(%q, …) was given a nil function", maker, name))
+	}
+	if len(reads) > 0 && a.fn == nil {
+		panic(fmt.Sprintf("grammar: %s(%q, …) names the captures its function reads, which is only for a func(*scalar.SV) bool: "+
+			"leave them out, as this one can read any", maker, name))
+	}
+	return a
 }
 
 // isNative reports whether the function is given a Match.
-func (n *code) isNative() bool { return n.native != nil || n.withNative != nil }
+func (a asked) isNative() bool { return a.native != nil || a.withNative != nil }
+
+// takesValues reports whether the function is given values after the match.
+func (a asked) takesValues() bool { return a.with != nil || a.withNative != nil }
+
+// code is a node that asks a Go function whether the match can go on.
+type code struct {
+	name string
+	asked
+	args []val
+	neg  bool
+}
 
 // argList is what the assertion passes its function, as it's written.
 func (n *code) argList() string {

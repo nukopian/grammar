@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/types"
+	"iter"
 	"maps"
 	"os"
 	"os/exec"
@@ -355,6 +356,24 @@ func mentions(pkg *types.Package, t types.Type, found map[string]bool) {
 	}
 }
 
+// allFields gives the fields of st, with those of a struct that's embedded in it in
+// that one's place.
+func allFields(st *types.Struct) iter.Seq[*types.Var] {
+	return func(yield func(*types.Var) bool) {
+		for f := range st.Fields() {
+			if in, ok := f.Type().Underlying().(*types.Struct); ok && f.Embedded() {
+				for f := range allFields(in) {
+					if !yield(f) {
+						return
+					}
+				}
+			} else if !yield(f) {
+				return
+			}
+		}
+	}
+}
+
 // conceptArrows works out how the concepts relate: each field of one that
 // mentions another, each that's a kind of another, and each of makers, once
 // it's been checked that the function takes and gives what's said.
@@ -375,7 +394,7 @@ func conceptArrows(src packageSource, concepts []concept, makers []struct{ name,
 		}
 		if st, ok := obj.Type().Underlying().(*types.Struct); ok {
 			fields := map[string][]string{}
-			for f := range st.Fields() {
+			for f := range allFields(st) {
 				found := map[string]bool{}
 				mentions(src.pkg, f.Type(), found)
 				for to := range found {

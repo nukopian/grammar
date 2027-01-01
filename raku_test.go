@@ -36,7 +36,7 @@ type rakuCase struct {
 func (c rakuCase) uses() []Use {
 	uses := caseUses(c.Lists, c.Patterns)
 	for name, fn := range c.With {
-		uses = append(uses, AssertionWith(name, fn))
+		uses = append(uses, Assertion(name, fn))
 	}
 	for name, fn := range c.Checks {
 		uses = append(uses, Assertion(name, fn, c.Reads[name]...))

@@ -47,14 +47,14 @@ var recipeTexts = map[string]recipeRaku{
 	"ExampleGrammar_Native_declared":    {texts: []string{"Days are 37.5 hours per week, and nights 12 hours.", "8 hours per day", "8 hours per shift"}},
 	"ExampleGrammar_ParseScalar_either": {texts: []string{"Go (3), SQL (5)", "Go"}},
 	"ExampleGrammar_ParseErrNative_why": {texts: []string{"£45,000 per year", "£450 per shift", "Nights £21 per hour, days £18 per hour.", "Nights £21 or more"}},
-	"ExampleAssertionNative_checks": {
+	"ExampleAssertion_native": {
 		texts: []string{"Ref 20417: £450, or 60 per hour. 8 hours a day, not 48 hours a day."},
 		raku:  `sub pay($/) { $<cur>.defined || $<per>.defined }; sub atMost($/, $max) { +$<num> <= $max }`,
 		checks: []grammar.Use{
-			grammar.AssertionNative("pay", func(m grammar.Match) bool {
+			grammar.Assertion("pay", func(m grammar.Match) bool {
 				return m.Get("cur").Defined() || m.Get("per").Defined()
 			}),
-			grammar.AssertionWithNative("atMost", func(m grammar.Match, args ...string) bool {
+			grammar.Assertion("atMost", func(m grammar.Match, args ...string) bool {
 				n, _ := strconv.Atoi(m.Get("num").Text())
 				limit, _ := strconv.Atoi(args[0])
 				return n <= limit
@@ -160,10 +160,10 @@ var recipeTexts = map[string]recipeRaku{
 	"ExampleCompile_dynamicVariable": {texts: []string{"£30k to £40k", "€30k to 40k", "£30k to €40k"}},
 	"ExampleWith":                    {skip: "nothing in it declares its variable, which only With gives; TestWithMatchesRaku runs it"},
 	"ExampleArgs":                    {skip: "its TOP takes an argument, which only Args gives; TestArgsMatchRaku runs it"},
-	"ExampleAssertionWith": {
+	"ExampleAssertion_values": {
 		texts: []string{"12 hours, 4 days", "48 hours, 4 days", "8 hours, 9 days"},
 		raku:  `sub atMost($/, $max) { $/ <= $max }`,
-		checks: []grammar.Use{grammar.AssertionWith("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
+		checks: []grammar.Use{grammar.Assertion("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
 			return scalar.NumCmp(m.At("~"), args[0]) <= 0
 		})},
 	},

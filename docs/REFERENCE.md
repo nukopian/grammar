@@ -1026,16 +1026,16 @@ with no assertions pays nothing for them, but for lookbehinds, which can
 be about 1% slower.
 
 **Values** can be passed after the match: `<?{ atMost($/, $max) }>`, with
-a function made by `AssertionWith("atMost", fn)`, which takes them as
-`args`. They're as they would be for [a rule](#rule-parameters), but a
+a function that takes them: `Assertion("atMost", fn)`, whose `fn` is a
+`func(m *scalar.SV, args ...*scalar.SV) bool`. They're as they would be for [a rule](#rule-parameters), but a
 capture needs no `{}` first. A variable or a capture with no value is
 undef.
 
 **A native assertion** is given a [native match](#native-matches), so
-nothing is built for it, and it needn't name what it reads. Make it with
-`AssertionNative("pay", fn)`, whose function is
-`func(m grammar.Match) bool`, or `AssertionWithNative` for one that takes
-values, which come as the text each stands for, `""` for none. The search
+nothing is built for it, and it needn't name what it reads. It's made by
+`Assertion("pay", fn)` too: the `fn` is a `func(m grammar.Match) bool`, or a
+`func(m grammar.Match, args ...string) bool` for one that takes values,
+which come as the text each stands for, `""` for none. The search
 above took 0.33 ms with one, against 0.71 ms naming two captures
 (`BenchmarkAssertNative`, 2026-12-31). It works with any call, and reads
 what actions of either form made. The guide's [Native
@@ -1066,9 +1066,9 @@ error when the grammar compiles, and so is a name you didn't pass an
 
 In a grammar built in Go, `Assert(name, fn, reads...)` and
 `AssertNot(name, fn, reads...)` take the function itself. The name is for
-failure reports, which show the assertion as `<?{ name($/) }>`. The native
-ones are `AssertNative`, `AssertNotNative`, `AssertWithNative` and
-`AssertNotWithNative`.
+failure reports, which show the assertion as `<?{ name($/) }>`. `AssertWith`
+and `AssertNotWith` are for a function that takes values, which go after it. All
+four take a native function too.
 
 ### Grammars built in Go
 
@@ -3184,7 +3184,7 @@ the text is matched, or never matches, is an error here when the grammar compile
 | **A name in front of a list doesn't change which spaces count in a `rule`.** `rule { <day>+ % ',' <hours> }` matches "Mon, Tue 9-5" in both, as the space before the `%` allows one after the list. Name the list, as `$<days>=<day>+ % ',' <hours>`, and Rakudo 2025.11 ignores that space: it refuses "Mon, Tue 9-5", and wants the hours straight after the last day. We think that Raku is wrong here, and that this is right: a name says what to call the text, not what the text may be, and Raku agrees when the same name is written `<days=day>+ % ',' <hours>`, which does match. To see it, `raku -e 'my token u { \d }; for rx:s/^ <u>+ % "," <u> $/, rx:s/^ $<z>=<u>+ % "," <u> $/, rx:s/^ <z=u>+ % "," <u> $/ { say so "1,2 3" ~~ $_ }'` prints True, False and True. | A `rule`, or `:s`, with `$<name>=` in front of anything repeated with `%` or `%%`, and a space before the `%`. Raku's grammar then accepts a space after the list here, and refuses an item that runs straight on, as in "1,23". For a grammar that runs the same in both, put the list in brackets, `[ $<days>=<day>+ % ',' ] <hours>`, which allows the space, or write `+% ','`, with no space before the `%`, which doesn't. | Copy Raku. An ordinary list with something after it would stop matching, and nothing would say so. | by design | 1 |
 | **A frugal list that may be empty matches its first item,** so `a*? % ','` matches "a" and "a,a" whole. Rakudo 2025.11 wants a separator before the first item, so it refuses both, and matches ",a". To see it, `raku -e 'say so ",a" ~~ /^ a*? % "," $/'` prints True. It looks unintended, as `a+? % ','`, which must have an item, doesn't do it. | A repeat with a separator that's frugal and may have no items: `*?`, `??` or `**? 0..3`. Write `[ a+? % ',' ]??`, and the grammar runs in both. | — | by design | — |
 | **Actions run after the whole match succeeds,** innermost first, but for the matches a code assertion reads, whose actions run when it reads them, which may be on a path the parse then abandons. Raku runs each as its rule matches, including for every match it later backtracks out of. | Only for actions with side effects, such as counting or logging. | Run actions in `call`'s `finish`, keeping their values on the `mnode`. Running after is easier to reason about, so keep it unless something needs the other. | by design | 2 |
-| **A code assertion calls a Go function by name,** `<?{ name($/) }>` or, with values, `<?{ name($/, $max) }>`, passed to `Compile` as an `Assertion` or an `AssertionWith`, or as an `AssertionNative` or an `AssertionWithNative`, which read plain Go values and are quicker; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
+| **A code assertion calls a Go function by name,** `<?{ name($/) }>` or, with values, `<?{ name($/, $max) }>`, passed to `Compile` as an `Assertion`, which is quicker if its function takes a `Match`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A call with too few arguments, or too many, is an error,** when the grammar compiles. Raku fails only if the rule is called. | Never for calls that suit the rule. | — | by design | — |
 | **A capture passed on before it's ready is an error.** Raku passes nothing, and the match fails without a word. | When `{}` is missing before `<close($<q>)>`. | — | by design | — |
 | **Some captures can't be passed on, or put in a string:** one made more than once, as in `<q>+`, and one from outside the `( … )` it's used in. Each is an error when the grammar compiles. Raku joins the first's matches with spaces, and passes the second as it is. | For the first, rarely: the spaces are seldom in the text. For the second, group with `[ … ]`, or give the text its own capture inside the `( … )`. | Join a list's matches as Raku does, and keep the captures of the rule around a `( … )` within reach of what's in it. It's [roadmap](changes/ROADMAP.md) idea 2027-0001. | yes | 2 |

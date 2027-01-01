@@ -2648,12 +2648,12 @@ check written as a Raku sub.
 
 If a rule takes arguments (see [A rule that takes
 arguments](#a-rule-that-takes-arguments)), its check can be given them.
-Make the function with `grammar.AssertionWith`, and pass them after the
+Give `grammar.Assertion` a function that takes them, and pass them after the
 match:
 
-<!-- recipe: ExampleAssertionWith -->
+<!-- recipe: ExampleAssertion_values -->
 ```go
-atMost := grammar.AssertionWith("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
+atMost := grammar.Assertion("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
 	return scalar.NumCmp(m.At("~"), args[0]) <= 0
 })
 g := grammar.MustCompile(`
@@ -2688,7 +2688,7 @@ import (
 // A check given values as well as the match: each call of number sets its
 // own limit, and atMost is told it.
 func main() {
-	atMost := grammar.AssertionWith("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
+	atMost := grammar.Assertion("atMost", func(m *scalar.SV, args ...*scalar.SV) bool {
 		return scalar.NumCmp(m.At("~"), args[0]) <= 0
 	})
 	g := grammar.MustCompile(`
@@ -3596,16 +3596,16 @@ action as well, the type reads what the action made.
 
 The checks in [Checks only code can make](#checks-only-code-can-make) have
 the match so far built for them as scalar data every time they're asked,
-which can be at every figure in a posting. Make one with `AssertionNative`,
-and its function takes a `grammar.Match` instead, with nothing built. The
-grammar's text doesn't change:
+which can be at every figure in a posting. Give `Assertion` a function that
+takes a `grammar.Match` instead, and nothing is built. The grammar's text
+doesn't change:
 
-<!-- recipe: ExampleAssertionNative_checks -->
+<!-- recipe: ExampleAssertion_native -->
 ```go
-pay := grammar.AssertionNative("pay", func(m grammar.Match) bool {
+pay := grammar.Assertion("pay", func(m grammar.Match) bool {
 	return m.Get("cur").Defined() || m.Get("per").Defined()
 })
-atMost := grammar.AssertionWithNative("atMost", func(m grammar.Match, args ...string) bool {
+atMost := grammar.Assertion("atMost", func(m grammar.Match, args ...string) bool {
 	n, _ := strconv.Atoi(m.Get("num").Text())
 	limit, _ := strconv.Atoi(args[0])
 	return n <= limit
@@ -3646,10 +3646,10 @@ import (
 // Checks given a Match: pay needs a currency or a period, and hours are
 // at most the limit passed for each, which comes as text.
 func main() {
-	pay := grammar.AssertionNative("pay", func(m grammar.Match) bool {
+	pay := grammar.Assertion("pay", func(m grammar.Match) bool {
 		return m.Get("cur").Defined() || m.Get("per").Defined()
 	})
-	atMost := grammar.AssertionWithNative("atMost", func(m grammar.Match, args ...string) bool {
+	atMost := grammar.Assertion("atMost", func(m grammar.Match, args ...string) bool {
 		n, _ := strconv.Atoi(m.Get("num").Text())
 		limit, _ := strconv.Atoi(args[0])
 		return n <= limit
@@ -3671,15 +3671,15 @@ grammar Facts {
 
 </details>
 
-`AssertionWithNative` is for a check that takes values too, and they come
-as strings, so `atMost` reads its limit with `strconv.Atoi`. Native checks
+A check can take values too, and here they come as strings, so `atMost`
+reads its limit with `strconv.Atoi`. Native checks
 work whichever way you parse, so you can swap one in without touching the
 code that reads the matches.
 
 In a grammar built in Go, each check is a node, and its name is only for
 error messages:
 
-<!-- recipe: ExampleAssertNative_builder -->
+<!-- recipe: ExampleAssert_native -->
 ```go
 ordered := func(m grammar.Match) bool { return len(m.Get("min").Text()) <= len(m.Get("max").Text()) }
 same := func(m grammar.Match) bool { return m.Get("min").Text() == m.Get("max").Text() }
@@ -3690,10 +3690,10 @@ longer := func(m grammar.Match, args ...string) bool {
 g := grammar.New("Range").
 	Token("TOP", grammar.Seq(
 		grammar.Alias("min", "num"), grammar.Lit("-"), grammar.Alias("max", "num"),
-		grammar.AssertNative("ordered", ordered),
-		grammar.AssertNotNative("same", same),
-		grammar.AssertWithNative("longer", longer, 1),
-		grammar.AssertNotWithNative("longer", longer, 6))).
+		grammar.Assert("ordered", ordered),
+		grammar.AssertNot("same", same),
+		grammar.AssertWith("longer", longer, 1),
+		grammar.AssertNotWith("longer", longer, 6))).
 	Token("num", grammar.Plus(grammar.Digit))
 for _, text := range []string{"30000-40000", "40-40", "300-40", "1-5", "30000-4000000"} {
 	fmt.Println(text, g.ParseNative(text).Defined())
@@ -3732,10 +3732,10 @@ func main() {
 	g := grammar.New("Range").
 		Token("TOP", grammar.Seq(
 			grammar.Alias("min", "num"), grammar.Lit("-"), grammar.Alias("max", "num"),
-			grammar.AssertNative("ordered", ordered),
-			grammar.AssertNotNative("same", same),
-			grammar.AssertWithNative("longer", longer, 1),
-			grammar.AssertNotWithNative("longer", longer, 6))).
+			grammar.Assert("ordered", ordered),
+			grammar.AssertNot("same", same),
+			grammar.AssertWith("longer", longer, 1),
+			grammar.AssertNotWith("longer", longer, 6))).
 		Token("num", grammar.Plus(grammar.Digit))
 	for _, text := range []string{"30000-40000", "40-40", "300-40", "1-5", "30000-4000000"} {
 		fmt.Println(text, g.ParseNative(text).Defined())

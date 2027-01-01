@@ -237,7 +237,7 @@ func TestVariableError(t *testing.T) {
 	}
 	// It can be passed on, and is missed when it's used: as text, in a
 	// string, or by an assertion.
-	yes := AssertionWith("yes", func(*scalar.SV, ...*scalar.SV) bool { return true })
+	yes := Assertion("yes", func(*scalar.SV, ...*scalar.SV) bool { return true })
 	for _, rules := range []string{
 		`token TOP { a <b($*C)> }; token b($d) { $d }`, `token TOP { a :my $d = $*C; "$d" }`, `token TOP { a <?{ yes($/, $*C) }> }`,
 		`token TOP { a :my $d = ~$*C; }`, `token TOP { a <?before $*C> }`,
