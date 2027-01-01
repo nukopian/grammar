@@ -5,6 +5,8 @@ package grammar
 // grammar keeps it as two, so that positions count the text's own, and \n,
 // ^^ and $$ mind it instead.
 
+func isVSpace(r rune) bool { return r >= '\n' && r <= '\r' || r == 0x85 || r == 0x2028 || r == 0x2029 }
+
 // midCRLF reports whether pos is between the \r and the \n of a \r\n, where
 // no line starts or ends.
 func midCRLF(in []rune, pos int) bool {

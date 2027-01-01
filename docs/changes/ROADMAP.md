@@ -32,10 +32,6 @@ Each item says what it serves:
 
 ## Now
 
-Nothing.
-
-## High priority
-
 ### 2026-0072. A first clean-up of how the code is organised
 
 **Added:** 2026-12-31
@@ -51,6 +47,10 @@ changes to the code put that right, and none of them changes what a grammar matc
 comparison of the whole of the syntax with Raku, the [sweep](2027-0003-every-pair-of-raku-syntax.md), which did change that,
 so it was released first, as v0.17.0. The clean-up now stands alone, with a release of its own. Its
 [record](2026-0072-a-first-clean-up.md) has the plan, the decisions and how it's going.
+
+## High priority
+
+Nothing.
 
 ## Medium priority
 

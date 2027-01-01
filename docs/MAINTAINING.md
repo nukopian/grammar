@@ -224,10 +224,17 @@ what it depends on, see [Design](DESIGN.md#the-parts):
   happens: it commits to a node's first match, except where `extendable`
   says that something inside may match another way: a frugal quantifier,
   which can take more, or what's under `:!r`, which can give something back.
+- **[quant.go](../quant.go)** has repeats, and the ways of matching one, from a
+  plain loop to one that remembers each place it failed from.
+- **[call.go](../call.go)** has calls to rules, and how a call's match is captured.
+- **[re.go](../re.go)** has `Re`, a regex that regexp2 matches.
 - **[grammar.go](../grammar.go)** has grammars, roles, rule lookup (by name,
-  when called, so overriding works), the capture scopes worked out from
-  each rule (`newScope`: which captures are arrays), turning matches into
-  scalar data (`build`), and actions.
+  when called, so overriding works), and the capture scopes worked out from
+  each rule (`newScope`: which captures are arrays).
+- **[calls.go](../calls.go)** has the calls that parse and search, and their options:
+  those that give scalar data, those that give native matches, and `NativeGrammar`.
+- **[errors.go](../errors.go)** has the limits on a match's work, and the errors.
+- **[build.go](../build.go)** turns matches into scalar data (`build`), and has actions.
 - **[params.go](../params.go)** has rules that take arguments: the values
   a call passes, the variables that match them, and how both are read. A
   call to such a rule (`matchWith`) puts its variables on the state, and
@@ -551,7 +558,7 @@ to 5.0 µs, with 86 allocations rather than 126.
 
 A repeat with a maximum keeps its items that match no text, as Raku does, up
 to that maximum, but counts them rather than trying what follows after each
-(`emptied`, in `node.go`), and tries what follows once from each place, however
+(`emptied`, in `quant.go`), and tries what follows once from each place, however
 many ways lead there (`failures`): `[ a? ] ** 0..30 b` on twelve a's would otherwise
 reach `StepLimit`, as Raku takes for ever over it. It steps aside where the
 number could matter: for `Exhaustive`, and where the items capture and

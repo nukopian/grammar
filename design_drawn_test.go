@@ -485,14 +485,14 @@ func checkDrawingsNotice(t *testing.T, src packageSource) {
 
 	// Parse reads the text before its options.
 	parse := "Parse(text string, opts ...Option) *scalar.SV {\n\to, in := g.prepare(opts), []rune(nfc(text))"
-	swapped, instead := planted("grammar.go", parse, strings.Replace(parse, "o, in := g.prepare(opts), []rune(nfc(text))", "in := []rune(nfc(text))\n\to := g.prepare(opts)", 1))
+	swapped, instead := planted("calls.go", parse, strings.Replace(parse, "o, in := g.prepare(opts), []rune(nfc(text))", "in := []rune(nfc(text))\n\to := g.prepare(opts)", 1))
 	if w, _, err := watchParses(t, swapped, instead); err != nil {
 		t.Error(err)
 	} else if d := parseDiagram(parts, swapped, w); strings.Contains(string(doc), d) || !strings.Contains(d, "sequenceDiagram") {
 		t.Error("a parse whose steps are in another order draws the same")
 	}
 	// A step that's still declared, but that nothing takes now.
-	gone, instead := planted("grammar.go", "defer g.done(st)\n\treturn st.result(g.runState(st, o.pos, true, o))", "return st.result(g.runState(st, o.pos, true, o))")
+	gone, instead := planted("calls.go", "defer g.done(st)\n\treturn st.result(g.runState(st, o.pos, true, o))", "return st.result(g.runState(st, o.pos, true, o))")
 	if w, _, err := watchParses(t, gone, instead); err != nil {
 		t.Error(err)
 	} else if strings.Contains(string(doc), parseDiagram(parts, gone, w)) {

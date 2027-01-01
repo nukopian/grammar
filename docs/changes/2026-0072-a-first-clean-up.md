@@ -13,6 +13,7 @@ D7 settled: nothing is left worse, and everything a change affects is made good.
 D9 settled: where the sweep finds a difference, grammar copies Raku, unless Raku is wrong, and the
 reference covers all of Raku's syntax. D10 settled: three
 places where copying Raku costs more than it gives: one is mended, one is an idea, and one stays as it is.
+D11 settled: each change has an independent review and a wash-up of its own, before the next one starts.
 
 **Origin:** roadmap 2026-0072
 
@@ -154,6 +155,11 @@ the next one starts, or the change is undone.
   same way. Where Rakudo turns out to be right and copying it would be costly, such as making every `rule`
   slower, Iain is asked. Syntax that grammar doesn't support is documented by the sweep, and not built.
 
+- [x] **D11.** When is the work reviewed? After each of the five changes, and not only at the end. Iain asked for this
+  on 2027-01-01. Each change is made alone. Then the suite, the whole sweep, the benchmarks and the programs that use
+  grammar are run, and a session of Claude's that didn't write the change reviews it, until a review asks for nothing.
+  What's found is mended and written up under What happened, and only then does the next change start.
+
 ### 1. Split the two largest files by what they do
 
 **Size:** S (2)
@@ -249,6 +255,53 @@ match, and the five changes to the code are to change nothing. Released together
 had moved a program's output. Apart, each of the five can be compared with v0.17.0, and has to give the same. The
 sweep is [2027-0003](2027-0003-every-pair-of-raku-syntax.md), with what it found and how to take it up. Its
 decisions, D6, D8, D9 and D10, are here, where they were made.
+
+### Change 1: the two largest files
+
+**What was done:** `node.go` had 3,272 lines in v0.17.1, and has about 1,550. Repeats are in `quant.go`, calls to
+rules in `call.go`, and `Re` in `re.go`. `grammar.go` had 1,807 lines, and has about 710. The calls that parse and
+search are in `calls.go`, the limits and errors in `errors.go`, and the code that builds a result in `build.go`.
+`native.go` is gone, as all that it had is in `calls.go`.
+
+**How it's known that nothing else changed:** a script moved the code, and another compared each of the package's 982
+declarations, with the comment above it, before and after. All are the same, word for word.
+
+**Changes from the plan:**
+
+- **What works out which captures are lists stayed in `grammar.go`.** It was to go to `build.go`, with the code that
+  builds a result. But `patterns.go`, which has the lists of patterns, and the nodes use it too, so the Lists part
+  would have come to depend on Results, which it didn't before.
+- **The list of tangled files got longer.** `design_test.go` lists the files that each depend, directly or not, on all
+  the others in the list, and its rule is that the list only gets shorter. It had 17 files, and has 21: `lines.go`
+  left it, and five new files joined. Splitting a file that's in it gives files that are in it too, as the code is the
+  same. The comment there and DESIGN.md's rule say so. Claude decided this while Iain was away, for him to confirm.
+
+**What uses what:** between the parts, two arrows changed. Results no longer uses Searching, and EBNF now uses
+Results, as `FromEBNF` looks at the names that a match keeps for itself.
+
+**What the review found:** a second session, which hadn't made the change, compared the code with v0.17.1 by a script
+of its own, and found no difference in what the package does. It found five faults in the comments, the documents and
+where things were put, all mended:
+
+- **F1. Two headings were over the wrong code.** "Capture scopes" was above the actions, and "Actions" above the
+  built-in rules. The script that moved the code took a heading to belong to what came before it. The comparison
+  couldn't see this, as it looks at each declaration and its own comment, and a heading belongs to neither.
+- **F2. The new comment that describes the ways to match a repeat was wrong.** It left one out, `backtrack`, and said
+  that `counting` is for fewer repeats than it is. It was written from the names of the functions, and not from the
+  code that chooses between them. No test reads a comment.
+- **F3. `VariableError` was left in `vars.go`.** It's an error that the calls give, so it's now in `errors.go` with
+  the others.
+- **F4. The list of tangled files grew by more than it had to,** to 23. `errors.go` and `lines.go` needed the rest
+  only for `VariableError` and `isVSpace`, which says whether a character ends a line. With `isVSpace` in `lines.go`,
+  neither file is in the list, which has 21.
+- **F5. DESIGN.md still said that no file may join the list,** when some had. Its rule
+  now says when one may.
+
+The same session then checked these mends, and asked for three changes of wording, which were made.
+
+**Checks:** the whole suite, the whole sweep of Raku's syntax, and every case of three pieces passed. Two programs
+that use grammar passed their tests, and gave the same output as with v0.17.1. The benchmarks take the same time as in
+v0.17.1, within the noise, with the same memory and the same number of steps.
 
 ## Taking it up
 

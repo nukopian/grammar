@@ -10,8 +10,8 @@ This page says only what something keeps true:
 - **A fact is written from the code.** The diagrams and the tables below aren't
   drawn by hand, and `TestDesign` fails when the code no longer gives them.
 - **A rule is held by a test,** which fails when the code breaks it. Where the
-  code doesn't keep to one yet, the exceptions are listed, and the list only
-  shrinks.
+  code doesn't keep to one yet, the exceptions are listed, and a new
+  one is added only where the rule says that it may be.
 - **A decision says when it was made, and why.** A test can hold the code to
   one, but can't show that it was the right one. That's for us to argue, and
   changing our minds means changing this page.
@@ -27,11 +27,11 @@ and new code goes where it fits or changes the table.
 | Part | What belongs in it | Files |
 |---|---|---|
 | **Syntax** | Reading a grammar written in Raku's syntax, and making its nodes. | `syntax.go`, `uniprops.go` |
-| **Grammar** | A grammar and its rules, the calls that parse and search with one, and turning a match into scalar data, with its actions. | `grammar.go`, `native.go` |
-| **Matcher** | The nodes, how each one matches, and what a match in progress knows. | `node.go`, `params.go`, `vars.go`, `assert.go`, `lookbehind.go`, `prefix.go`, `nfc.go`, `lines.go` |
+| **Grammar** | A grammar and its rules, the calls that parse and search with one, and the errors they give. | `grammar.go`, `calls.go`, `errors.go` |
+| **Matcher** | The nodes, how each one matches, and what a match in progress knows. | `node.go`, `quant.go`, `call.go`, `re.go`, `params.go`, `vars.go`, `assert.go`, `lookbehind.go`, `prefix.go`, `nfc.go`, `lines.go` |
 | **Lists** | Words and patterns that come from data. | `words.go`, `patterns.go` |
 | **Searching** | Ruling out a text, or a place in one, without matching. | `starts.go`, `needs.go`, `phrases.go` |
-| **Results** | Reading a match, and making Go values from one. | `match.go`, `caps.go`, `values.go`, `into.go`, `checkpath.go` |
+| **Results** | Turning a match into scalar data, with its actions, reading one, and making Go values from it. | `build.go`, `match.go`, `caps.go`, `values.go`, `into.go`, `checkpath.go` |
 | **EBNF** | A grammar to EBNF, and back, and drawn as diagrams. | `ebnf.go`, `diagram.go`, `fromebnf.go` |
 | **Trace** | Showing a parse as it goes. | `trace.go` |
 
@@ -66,11 +66,11 @@ flowchart TD
   p2 <--> p7
   p4 --> p3
   p5 --> p3
-  p5 --> p4
   p6 --> p0
   p6 --> p1
   p6 --> p2
   p6 --> p3
+  p6 --> p5
   p6 --> p7
 ```
 <!-- /design:parts -->
@@ -80,32 +80,37 @@ The same, file by file:
 <!-- design:files -->
 | File | Uses |
 |---|---|
-| `assert.go` | `grammar.go`, `match.go`, `node.go`, `params.go`, `syntax.go`, `vars.go` |
-| `caps.go` | `grammar.go` |
-| `checkpath.go` | `grammar.go`, `node.go`, `patterns.go` |
+| `assert.go` | `build.go`, `grammar.go`, `match.go`, `node.go`, `params.go`, `syntax.go`, `vars.go` |
+| `build.go` | `grammar.go`, `match.go`, `node.go`, `words.go` |
+| `call.go` | `grammar.go`, `node.go`, `params.go`, `prefix.go`, `trace.go`, `vars.go` |
+| `calls.go` | `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `match.go`, `needs.go`, `nfc.go`, `node.go`, `params.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
+| `caps.go` | `build.go` |
+| `checkpath.go` | `build.go`, `call.go`, `calls.go`, `grammar.go`, `node.go`, `patterns.go` |
 | `diagram.go` | `ebnf.go`, `grammar.go` |
-| `ebnf.go` | `assert.go`, `grammar.go`, `node.go`, `params.go`, `patterns.go`, `trace.go`, `vars.go`, `words.go` |
-| `fromebnf.go` | `ebnf.go`, `grammar.go`, `nfc.go`, `node.go`, `params.go`, `syntax.go` |
-| `grammar.go` | `assert.go`, `lines.go`, `match.go`, `needs.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
-| `into.go` | `grammar.go`, `match.go`, `node.go`, `values.go`, `words.go` |
-| `lines.go` | `node.go` |
-| `lookbehind.go` | `assert.go`, `grammar.go`, `node.go`, `patterns.go`, `starts.go`, `vars.go`, `words.go` |
-| `match.go` | `caps.go`, `grammar.go`, `needs.go`, `nfc.go`, `node.go`, `words.go` |
-| `native.go` | `grammar.go`, `match.go` |
-| `needs.go` | `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `phrases.go`, `starts.go`, `words.go` |
+| `ebnf.go` | `assert.go`, `call.go`, `grammar.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `re.go`, `trace.go`, `vars.go`, `words.go` |
+| `errors.go` | `lines.go` |
+| `fromebnf.go` | `build.go`, `calls.go`, `ebnf.go`, `grammar.go`, `lines.go`, `nfc.go`, `params.go`, `syntax.go` |
+| `grammar.go` | `assert.go`, `build.go`, `call.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `re.go`, `starts.go`, `vars.go`, `words.go` |
+| `into.go` | `build.go`, `grammar.go`, `match.go`, `node.go`, `values.go`, `words.go` |
+| `lines.go` | nothing |
+| `lookbehind.go` | `assert.go`, `call.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `re.go`, `starts.go`, `vars.go`, `words.go` |
+| `match.go` | `build.go`, `caps.go`, `grammar.go`, `node.go`, `words.go` |
+| `needs.go` | `call.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `starts.go`, `words.go` |
 | `nfc.go` | nothing |
-| `node.go` | `assert.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `nfc.go`, `params.go`, `patterns.go`, `prefix.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
-| `params.go` | `assert.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `syntax.go`, `trace.go`, `vars.go` |
-| `patterns.go` | `grammar.go`, `nfc.go`, `node.go`, `syntax.go`, `words.go` |
-| `phrases.go` | `grammar.go`, `node.go`, `patterns.go`, `words.go` |
-| `prefix.go` | `assert.go`, `grammar.go`, `lookbehind.go`, `node.go`, `params.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
-| `starts.go` | `assert.go`, `grammar.go`, `needs.go`, `node.go`, `patterns.go`, `phrases.go`, `vars.go`, `words.go` |
-| `syntax.go` | `assert.go`, `grammar.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `prefix.go`, `trace.go`, `uniprops.go`, `vars.go`, `words.go` |
-| `trace.go` | `grammar.go`, `node.go` |
+| `node.go` | `assert.go`, `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `nfc.go`, `params.go`, `patterns.go`, `prefix.go`, `quant.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
+| `params.go` | `assert.go`, `call.go`, `calls.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `quant.go`, `syntax.go`, `trace.go`, `vars.go` |
+| `patterns.go` | `call.go`, `grammar.go`, `nfc.go`, `node.go`, `syntax.go`, `words.go` |
+| `phrases.go` | `call.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `words.go` |
+| `prefix.go` | `assert.go`, `call.go`, `grammar.go`, `lookbehind.go`, `node.go`, `params.go`, `quant.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
+| `quant.go` | `assert.go`, `call.go`, `grammar.go`, `node.go`, `params.go`, `patterns.go`, `vars.go` |
+| `re.go` | `nfc.go`, `node.go` |
+| `starts.go` | `assert.go`, `call.go`, `grammar.go`, `needs.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `re.go`, `vars.go`, `words.go` |
+| `syntax.go` | `assert.go`, `call.go`, `grammar.go`, `lines.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `prefix.go`, `quant.go`, `trace.go`, `uniprops.go`, `vars.go`, `words.go` |
+| `trace.go` | `call.go`, `calls.go`, `grammar.go`, `node.go` |
 | `uniprops.go` | nothing |
-| `values.go` | `grammar.go` |
-| `vars.go` | `grammar.go`, `node.go`, `params.go`, `syntax.go` |
-| `words.go` | `assert.go`, `grammar.go`, `nfc.go`, `node.go`, `prefix.go`, `syntax.go`, `vars.go` |
+| `values.go` | `build.go` |
+| `vars.go` | `calls.go`, `errors.go`, `grammar.go`, `node.go`, `params.go`, `quant.go`, `syntax.go` |
+| `words.go` | `assert.go`, `call.go`, `grammar.go`, `nfc.go`, `node.go`, `prefix.go`, `quant.go`, `syntax.go`, `vars.go` |
 <!-- /design:files -->
 
 Go lets the files of one package use each other freely, so nothing but this
@@ -163,6 +168,7 @@ sequenceDiagram
   participant you as Your program
   participant p1 as Grammar
   participant p2 as Matcher
+  participant p5 as Results
   you->>p1: Grammar.Parse
   p1->>p1: Grammar.prepare
   p1->>p2: nfc
@@ -174,11 +180,11 @@ sequenceDiagram
   p2->>p2: call.match amount
   p2->>p2: call.captured amount
   p2->>p2: call.captured TOP
-  p1->>p1: state.result
-  p1->>p1: builder.build
-  p1->>p1: actions.call amount
-  p1->>p1: actions.call amount
-  p1->>p1: actions.call TOP
+  p1->>p5: state.result
+  p5->>p5: builder.build
+  p5->>p5: actions.call amount
+  p5->>p5: actions.call amount
+  p5->>p5: actions.call TOP
   p1->>p1: Grammar.done
 ```
 <!-- /design:parse -->
@@ -199,26 +205,26 @@ The steps drawn, and the ones that the other calls take:
 <!-- design:steps -->
 | Step | In | What the code says of it |
 |---|---|---|
-| `Grammar.Parse` | `grammar.go` | matches the whole of text, as Raku's .parse does, and returns the match, or undef if text doesn't match |
-| `Grammar.ParseNative` | `match.go` | is Parse, giving a Match |
-| `Grammar.Find` | `grammar.go` | returns the first match anywhere in text, or undef |
-| `Grammar.FindNative` | `match.go` | is Find, giving a Match, as ParseNative does |
-| `Grammar.ParseErr` | `grammar.go` | is Parse, but when the text doesn't match it also returns a \*ParseError, saying where the parse got furthest and what it expected there |
-| `Grammar.prepare` | `grammar.go` | applies opts, and panics if Check finds a problem, as a bad regex panics in scalar |
+| `Grammar.Parse` | `calls.go` | matches the whole of text, as Raku's .parse does, and returns the match, or undef if text doesn't match |
+| `Grammar.ParseNative` | `calls.go` | is Parse, giving a Match |
+| `Grammar.Find` | `calls.go` | returns the first match anywhere in text, or undef |
+| `Grammar.FindNative` | `calls.go` | is Find, giving a Match, as ParseNative does |
+| `Grammar.ParseErr` | `calls.go` | is Parse, but when the text doesn't match it also returns a \*ParseError, saying where the parse got furthest and what it expected there |
+| `Grammar.prepare` | `calls.go` | applies opts, and panics if Check finds a problem, as a bad regex panics in scalar |
 | `nfc` | `nfc.go` | returns s in NFC, and s itself if it's valid UTF-8 in NFC already, which it checks without copying |
 | `Grammar.read` | `needs.go` | returns text in NFC, as runes, for a search for rule, or false if it can't hold a match, by the rule's needs |
-| `Grammar.newState` | `grammar.go` | starts a match over in, with the step and depth limits in force now |
+| `Grammar.newState` | `calls.go` | starts a match over in, with the step and depth limits in force now |
 | `Grammar.scanner` | `starts.go` | starts a scan of in for a match of rule |
-| `Grammar.runState` | `grammar.go` | matches the rule asked for at one place in the text, and gives its match, or nil if it doesn't match there |
-| `call.match` | `node.go` | finds the rule that n names, and matches it |
-| `call.captured` | `node.go` | is c with the match of r added, as the call captures it |
-| `state.result` | `grammar.go` | is m as scalar data, or undef if there's no match |
-| `builder.build` | `grammar.go` | is m as scalar data, and the matches in it |
-| `actions.call` | `grammar.go` | calls rule's action with m, and reports whether it has one |
-| `state.native` | `match.go` | is m as a Match, once its actions have run |
-| `builder.runActions` | `match.go` | runs the actions for m and the matches in it, innermost first, and keeps what they make on the matches |
-| `newParseError` | `grammar.go` | says where a parse got furthest, and what it expected there |
-| `Grammar.done` | `grammar.go` | is finished with st, a state from newState, and keeps it for the grammar's next search |
+| `Grammar.runState` | `calls.go` | matches the rule asked for at one place in the text, and gives its match, or nil if it doesn't match there |
+| `call.match` | `call.go` | finds the rule that n names, and matches it |
+| `call.captured` | `call.go` | is c with the match of r added, as the call captures it |
+| `state.result` | `build.go` | is m as scalar data, or undef if there's no match |
+| `builder.build` | `build.go` | is m as scalar data, and the matches in it |
+| `actions.call` | `build.go` | calls rule's action with m, and reports whether it has one |
+| `state.native` | `build.go` | is m as a Match, once its actions have run |
+| `builder.runActions` | `build.go` | runs the actions for m and the matches in it, innermost first, and keeps what they make on the matches |
+| `newParseError` | `errors.go` | says where a parse got furthest, and what it expected there |
+| `Grammar.done` | `calls.go` | is finished with st, a state from newState, and keeps it for the grammar's next search |
 <!-- /design:steps -->
 
 The other ways in share most of the steps, and differ at the ends. These were
@@ -291,16 +297,16 @@ flowchart TD
 | grammar | `Grammar` | `grammar.go` | is a set of named rules, and the grammars it extends, if any |
 | rule | `rule` | `grammar.go` | is a node with a name, and how it's to be matched |
 | node | `Node` | `node.go` | is one piece of a grammar |
-| call to a rule | `call` | `node.go` | is a node that matches another rule, by its name |
+| call to a rule | `call` | `call.go` | is a node that matches another rule, by its name |
 | word list | `WordList` | `words.go` | is a list of words and phrases, each with a canonical value |
 | pattern list | `PatternList` | `patterns.go` | is a list of patterns, each a regex in Raku syntax, for \<@name> to match, as Raku's \<@array> does |
 | code assertion | `code` | `assert.go` | is a node that asks a Go function whether the match can go on |
 | capture | `capList` | `node.go` | is the captures made so far in one scope, newest first |
 | match | `mnode` | `node.go` | is a finished match of a rule or a capture group |
-| actions | `actions` | `grammar.go` | are a set of action functions, keyed by rule name (from a map) or by method name (from a value's methods), looked up once |
+| actions | `actions` | `build.go` | are a set of action functions, keyed by rule name (from a map) or by method name (from a value's methods), looked up once |
 | native match | `Match` | `match.go` | is a match as plain Go values, as ParseNative and the other calls ending in Native give it, and as a native action is given it (see Actions) |
 | scalar data | `scalar.SV` | [scalar](https://github.com/nukopian/scalar) | another module's, so its own documentation has it |
-| native grammar | `NativeGrammar` | `native.go` | is a grammar whose own calls give native matches |
+| native grammar | `NativeGrammar` | `calls.go` | is a grammar whose own calls give native matches |
 <!-- /design:types -->
 
 ## The rules
@@ -311,13 +317,14 @@ These files each depend on all the others in the group, directly or through
 another, so none can be moved without the rest:
 
 <!-- design:tangled -->
-17 of the 26 files: `assert.go`, `caps.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
+21 of the 31 files: `assert.go`, `build.go`, `call.go`, `calls.go`, `caps.go`, `grammar.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `quant.go`, `re.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
 <!-- /design:tangled -->
 
-A file may leave the group, and none may join it. `TestDesignRules` holds the
-list. Some of it is as it should be: a rule calls a node, and a node calls a
-rule. The rule doesn't say that the tangle should go, only that it doesn't
-grow.
+A file may leave the group, and none may join it, but for the pieces of one that
+was in it and has been split, as the code is no more tangled than it was.
+`TestDesignRules` holds the list. Some of it is as it should be: a rule calls a
+node, and a node calls a rule. The rule doesn't say that the tangle should go,
+only that it doesn't grow.
 
 ### A speed switch is one that a test turns off
 
@@ -330,14 +337,14 @@ all of them:
 | Switch | In | What it does |
 |---|---|---|
 | `namedReads` | `assert.go` | has an assertion that names the captures it reads build only those |
-| `trackLate` | `grammar.go` | has ParseErr and SubparseErr match without tracking failures first, as most texts match and tracking makes a parse take half as long again |
+| `trackLate` | `calls.go` | has ParseErr and SubparseErr match without tracking failures first, as most texts match and tracking makes a parse take half as long again |
 | `boundLookbehind` | `lookbehind.go` | has a lookbehind try only the places its pattern could start |
 | `skipNeeds` | `needs.go` | has a search reject a text without a character that every match needs |
 | `fastPaths` | `node.go` | has the matcher skip machinery that can't change the result |
-| `countEmpties` | `node.go` | has a limited repeat count its empty items rather than try each |
 | `skipPhrases` | `phrases.go` | has a search reject a text without any phrase of a word list that every match needs |
 | `phraseTables` | `phrases.go` | has a text checked for all of a search's phrases at once, by a phraseTable |
 | `prefixTables` | `prefix.go` | has an alternation keep the order it works out for some text, to use again, as a table of the automaton's states |
+| `countEmpties` | `quant.go` | has a limited repeat count its empty items rather than try each |
 | `skipStarts` | `starts.go` | has a search pass over places where no match can start |
 <!-- /design:switches -->
 

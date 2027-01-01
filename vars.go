@@ -94,30 +94,6 @@ func (st *state) there(a arg) arg {
 	return a
 }
 
-// VariableError says a rule used a dynamic variable, such as $*CUR, that
-// no rule being matched declares, and that With didn't give. As with
-// StepLimitError, Parse, Subparse, Find, FindAll and Split panic with it,
-// and ParseErr, SubparseErr, FindErr and FindAllErr return it. It can't be
-// found when the grammar compiles, as the rules that call one that uses a
-// variable may differ, and so may the options.
-type VariableError struct {
-	Grammar string
-	Name    string // such as $*CUR
-
-	// Rule is the rule that used it, and where in the text its match
-	// started. It's empty, and the place 0, in a panic, unless the match was
-	// traced.
-	Rule   string
-	Offset int // characters (runes) from the start of the text
-	Line   int // from 1
-	Column int // from 1, in characters
-}
-
-func (e *VariableError) Error() string {
-	return fmt.Sprintf("grammar %s: %s isn't there%s: declare it with :my in a rule that calls the one using it, or give it with With",
-		e.Grammar, e.Name, limitWhere(e.Rule, e.Line, e.Column))
-}
-
 // myVar is :my $name = v; or, with v nil, :my $name;.
 type myVar struct {
 	name string
