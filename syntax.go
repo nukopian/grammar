@@ -66,15 +66,6 @@ func Compile(src string, uses ...Use) (g *Grammar, err error) {
 	}
 }
 
-// Use is what a grammar's source can refer to by name: a *Grammar or a
-// *NativeGrammar, to extend or compose, a *WordList or *PatternList, to match, or an
-// Assertion, to call.
-type Use interface{ useName() string }
-
-func (g *Grammar) useName() string    { return g.name }
-func (g *Grammar) ordinary() *Grammar { return g } // a NativeGrammar has it too, from the grammar it holds
-func (l *WordList) useName() string   { return l.name }
-
 // MustCompile is Compile, panicking if src doesn't compile. Use it for
 // grammars in the program, in package-level variables, so that a bad one
 // fails as soon as the program starts.

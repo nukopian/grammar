@@ -52,6 +52,8 @@ type WordList struct {
 	isCanonical map[string]bool
 }
 
+func (l *WordList) useName() string { return l.name }
+
 type trie struct {
 	next map[rune]*trie
 	end  bool

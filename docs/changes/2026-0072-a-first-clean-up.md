@@ -303,6 +303,44 @@ The same session then checked these mends, and asked for three changes of wordin
 that use grammar passed their tests, and gave the same output as with v0.17.1. The benchmarks take the same time as in
 v0.17.1, within the noise, with the same memory and the same number of steps.
 
+### Change 2: reading Raku's syntax
+
+**What was done:** a new file, `readvars.go`, has the code that reads a rule's parameters, a call's arguments and
+`:my` from a grammar's source. It was in `params.go` and `vars.go`, which keep the rest: making these from Go,
+checking them as a rule is added, and what they do as it matches. The `Use` interface, which is what a grammar's source can refer to by name, is in `grammar.go`.
+
+**What it gives:** the Syntax part uses the Matcher part, and the Matcher part no longer uses it. DESIGN.md has this
+as a new rule, "Nothing that matches needs Raku's syntax", and `TestDesignRules` fails if a part other than Lists or
+EBNF uses the Syntax part. `TestDesignChecksNotice` plants such a use, and shows that the test notices it.
+
+**How it's known that nothing else changed:** as for change 1, each of the 982 declarations was compared with the one
+in change 1, and all are the same.
+
+**Changes from the plan:**
+
+- **`Params` moved too.** It's the function that gives a rule built in Go its parameters, and it takes them as Raku
+  writes them, such as `"$label, $sep = ':'"`. So it reads Raku's syntax, and the plan didn't mention it.
+- **The test holds more than was asked.** The plan was for the Matcher part alone. None of the Grammar, Searching,
+  Results and Trace parts used the Syntax part either, so the rule covers them as well.
+- **The list of tangled files has 22,** one more than after change 1, as `readvars.go` is a piece of two that were in
+  it.
+
+**What the review found:** a second session compared the declarations by a script of its own, and planted eight kinds of
+use of the Syntax part in the files of other parts. The code was right, and the test noticed every one. It found three
+sentences that weren't true, all mended:
+
+- **F6. DESIGN.md said that EBNF uses the Syntax part because it writes a grammar and compiles it.** It never compiles
+  what it writes. It uses the Syntax part for a grammar of its own, which reads the EBNF.
+- **F7. DESIGN.md said that the Syntax part has no more to do once the nodes are made.** A character class keeps a
+  function that the Syntax part made, and calls it for each character.
+- **F8. This record said that `params.go` and `vars.go` were left with only what happens as a rule matches.** They also
+  make these nodes from Go, and check them.
+
+No test reads a sentence. All three were written from what the change was for, without looking at each use.
+
+**Checks:** the same as for change 1, all passed: the whole suite, the whole sweep, every case of three
+pieces, two programs that use grammar, and the benchmarks.
+
 ## Taking it up
 
 What a program that uses grammar has to change, for someone who has only this page. It's a draft until

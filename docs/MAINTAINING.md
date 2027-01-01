@@ -236,9 +236,9 @@ what it depends on, see [Design](DESIGN.md#the-parts):
 - **[errors.go](../errors.go)** has the limits on a match's work, and the errors.
 - **[build.go](../build.go)** turns matches into scalar data (`build`), and has actions.
 - **[params.go](../params.go)** has rules that take arguments: the values
-  a call passes, the variables that match them, and how both are read. A
-  call to such a rule (`matchWith`) puts its variables on the state, and
-  the caller's back for what follows. `checkValues` checks, as a rule is
+  a call passes, and the variables that match them. A call to such a rule
+  (`matchWith`) puts its variables on the state, and the caller's back for
+  what follows. `checkValues` checks, as a rule is
   added, that what each value reads is there, and that a capture has had
   the `{}` Raku needs. A call checks only whether its rule has parameters:
   one more function call there cost `Parse` 4%.
@@ -261,6 +261,8 @@ what it depends on, see [Design](DESIGN.md#the-parts):
   which `namedReads` switches off for tests to compare.
 - **[syntax.go](../syntax.go)** is the Raku-syntax parser: hand-written
   recursive descent that produces the same nodes as the Go builder.
+- **[readvars.go](../readvars.go)** is the part of that parser that reads a rule's
+  parameters, a call's arguments, and `:my`.
 - **[words.go](../words.go)** has word lists: a trie for exact phrases and one
   for case-folded phrases.
 - **[raku_test.go](../raku_test.go)** compares match trees with Raku's. Any

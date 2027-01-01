@@ -26,7 +26,7 @@ and new code goes where it fits or changes the table.
 
 | Part | What belongs in it | Files |
 |---|---|---|
-| **Syntax** | Reading a grammar written in Raku's syntax, and making its nodes. | `syntax.go`, `uniprops.go` |
+| **Syntax** | Reading a grammar written in Raku's syntax, and making its nodes. | `syntax.go`, `readvars.go`, `uniprops.go` |
 | **Grammar** | A grammar and its rules, the calls that parse and search with one, and the errors they give. | `grammar.go`, `calls.go`, `errors.go` |
 | **Matcher** | The nodes, how each one matches, and what a match in progress knows. | `node.go`, `quant.go`, `call.go`, `re.go`, `params.go`, `vars.go`, `assert.go`, `lookbehind.go`, `prefix.go`, `nfc.go`, `lines.go` |
 | **Lists** | Words and patterns that come from data. | `words.go`, `patterns.go` |
@@ -52,7 +52,7 @@ flowchart TD
   p6["EBNF"]
   p7["Trace"]
   p0 --> p1
-  p0 <--> p2
+  p0 --> p2
   p0 <--> p3
   p0 --> p7
   p1 <--> p2
@@ -80,16 +80,16 @@ The same, file by file:
 <!-- design:files -->
 | File | Uses |
 |---|---|
-| `assert.go` | `build.go`, `grammar.go`, `match.go`, `node.go`, `params.go`, `syntax.go`, `vars.go` |
+| `assert.go` | `build.go`, `grammar.go`, `match.go`, `node.go`, `params.go`, `vars.go` |
 | `build.go` | `grammar.go`, `match.go`, `node.go`, `words.go` |
 | `call.go` | `grammar.go`, `node.go`, `params.go`, `prefix.go`, `trace.go`, `vars.go` |
 | `calls.go` | `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `match.go`, `needs.go`, `nfc.go`, `node.go`, `params.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
 | `caps.go` | `build.go` |
 | `checkpath.go` | `build.go`, `call.go`, `calls.go`, `grammar.go`, `node.go`, `patterns.go` |
 | `diagram.go` | `ebnf.go`, `grammar.go` |
-| `ebnf.go` | `assert.go`, `call.go`, `grammar.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `re.go`, `trace.go`, `vars.go`, `words.go` |
+| `ebnf.go` | `assert.go`, `call.go`, `grammar.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `re.go`, `readvars.go`, `trace.go`, `vars.go`, `words.go` |
 | `errors.go` | `lines.go` |
-| `fromebnf.go` | `build.go`, `calls.go`, `ebnf.go`, `grammar.go`, `lines.go`, `nfc.go`, `params.go`, `syntax.go` |
+| `fromebnf.go` | `build.go`, `calls.go`, `ebnf.go`, `grammar.go`, `lines.go`, `nfc.go`, `readvars.go`, `syntax.go` |
 | `grammar.go` | `assert.go`, `build.go`, `call.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `re.go`, `starts.go`, `vars.go`, `words.go` |
 | `into.go` | `build.go`, `grammar.go`, `match.go`, `node.go`, `values.go`, `words.go` |
 | `lines.go` | nothing |
@@ -98,19 +98,20 @@ The same, file by file:
 | `needs.go` | `call.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `starts.go`, `words.go` |
 | `nfc.go` | nothing |
 | `node.go` | `assert.go`, `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `nfc.go`, `params.go`, `patterns.go`, `prefix.go`, `quant.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
-| `params.go` | `assert.go`, `call.go`, `calls.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `quant.go`, `syntax.go`, `trace.go`, `vars.go` |
+| `params.go` | `assert.go`, `call.go`, `calls.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `quant.go`, `trace.go`, `vars.go` |
 | `patterns.go` | `call.go`, `grammar.go`, `nfc.go`, `node.go`, `syntax.go`, `words.go` |
 | `phrases.go` | `call.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `words.go` |
 | `prefix.go` | `assert.go`, `call.go`, `grammar.go`, `lookbehind.go`, `node.go`, `params.go`, `quant.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
 | `quant.go` | `assert.go`, `call.go`, `grammar.go`, `node.go`, `params.go`, `patterns.go`, `vars.go` |
 | `re.go` | `nfc.go`, `node.go` |
+| `readvars.go` | `nfc.go`, `node.go`, `params.go`, `syntax.go`, `vars.go` |
 | `starts.go` | `assert.go`, `call.go`, `grammar.go`, `needs.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `re.go`, `vars.go`, `words.go` |
-| `syntax.go` | `assert.go`, `call.go`, `grammar.go`, `lines.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `prefix.go`, `quant.go`, `trace.go`, `uniprops.go`, `vars.go`, `words.go` |
+| `syntax.go` | `assert.go`, `call.go`, `grammar.go`, `lines.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `prefix.go`, `quant.go`, `readvars.go`, `trace.go`, `uniprops.go`, `words.go` |
 | `trace.go` | `call.go`, `calls.go`, `grammar.go`, `node.go` |
 | `uniprops.go` | nothing |
 | `values.go` | `build.go` |
-| `vars.go` | `calls.go`, `errors.go`, `grammar.go`, `node.go`, `params.go`, `quant.go`, `syntax.go` |
-| `words.go` | `assert.go`, `call.go`, `grammar.go`, `nfc.go`, `node.go`, `prefix.go`, `quant.go`, `syntax.go`, `vars.go` |
+| `vars.go` | `calls.go`, `errors.go`, `grammar.go`, `node.go`, `params.go`, `quant.go` |
+| `words.go` | `assert.go`, `call.go`, `grammar.go`, `nfc.go`, `node.go`, `prefix.go`, `quant.go`, `vars.go` |
 <!-- /design:files -->
 
 Go lets the files of one package use each other freely, so nothing but this
@@ -317,7 +318,7 @@ These files each depend on all the others in the group, directly or through
 another, so none can be moved without the rest:
 
 <!-- design:tangled -->
-21 of the 31 files: `assert.go`, `build.go`, `call.go`, `calls.go`, `caps.go`, `grammar.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `quant.go`, `re.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
+22 of the 32 files: `assert.go`, `build.go`, `call.go`, `calls.go`, `caps.go`, `grammar.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `quant.go`, `re.go`, `readvars.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
 <!-- /design:tangled -->
 
 A file may leave the group, and none may join it, but for the pieces of one that
@@ -325,6 +326,16 @@ was in it and has been split, as the code is no more tangled than it was.
 `TestDesignRules` holds the list. Some of it is as it should be: a rule calls a
 node, and a node calls a rule. The rule doesn't say that the tangle should go,
 only that it doesn't grow.
+
+### Nothing that matches needs Raku's syntax
+
+The Syntax part reads a grammar's source and makes its nodes. Once they're made,
+there's nothing more to read, so the code of the parts that match a text, search
+one or give the result names nothing in it. (A character class does keep a
+function that the Syntax part made for it, and calls it.) Lists uses it, as each
+pattern in a list is written in Raku's syntax, and so does EBNF, as `FromEBNF`
+reads the EBNF it's given with a grammar of its own, which is written in that
+syntax. `TestDesignRules` fails if any other part does.
 
 ### A speed switch is one that a test turns off
 

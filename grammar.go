@@ -103,6 +103,14 @@ func splitSym(name string) (base, sym string, ok bool) {
 	return "", "", false
 }
 
+// Use is what a grammar's source can refer to by name: a *Grammar or a
+// *NativeGrammar, to extend or compose, a *WordList or *PatternList, to match, or an
+// Assertion, to call.
+type Use interface{ useName() string }
+
+func (g *Grammar) useName() string    { return g.name }
+func (g *Grammar) ordinary() *Grammar { return g } // a NativeGrammar has it too, from the grammar it holds
+
 // New returns an empty grammar called name. Raku's built-in rules, such as
 // <ws>, <alpha> and <digit>, are already there.
 func New(name string) *Grammar {

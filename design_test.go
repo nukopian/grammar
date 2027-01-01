@@ -29,11 +29,11 @@ const designPath = "docs/DESIGN.md"
 // not. The list only shrinks: a file that leaves it comes off, and none is
 // added. Give the new code a place that doesn't need the rest instead. Splitting
 // one of them gives files as tangled as it was: node.go was split into it,
-// quant.go, call.go and re.go, and grammar.go into it, calls.go and build.go
-// (roadmap 2026-0072).
+// quant.go, call.go and re.go, and grammar.go into it, calls.go and build.go,
+// and readvars.go is from params.go and vars.go (roadmap 2026-0072).
 var tangled = []string{
 	"assert.go", "build.go", "call.go", "calls.go", "caps.go", "grammar.go", "lookbehind.go", "match.go",
-	"needs.go", "node.go", "params.go", "patterns.go", "phrases.go", "prefix.go", "quant.go", "re.go", "starts.go", "syntax.go", "trace.go", "vars.go", "words.go",
+	"needs.go", "node.go", "params.go", "patterns.go", "phrases.go", "prefix.go", "quant.go", "re.go", "readvars.go", "starts.go", "syntax.go", "trace.go", "vars.go", "words.go",
 }
 
 // packageSource is the package without its tests: what each file uses that another
@@ -460,6 +460,19 @@ func TestDesignRules(t *testing.T) {
 	if err := checkSwitches(src.switches, switchedOff(t)); err != nil {
 		t.Error(err)
 	}
+	if err := checkSyntaxUses(readParts(t), src, readSyntax); err != nil {
+		t.Error(err)
+	}
+}
+
+// readParts are the parts in the page's table.
+func readParts(t *testing.T) []part {
+	t.Helper()
+	doc, err := os.ReadFile(designPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return designParts(string(doc))
 }
 
 // checkTangled says how the files that depend on each other differ from those
@@ -477,6 +490,39 @@ func checkTangled(src packageSource, listed []string) error {
 	for _, f := range listed {
 		if !slices.Contains(now, f) {
 			return fmt.Errorf("%s is no longer tangled with the rest: take it off the list, so that it stays so", f)
+		}
+	}
+	return nil
+}
+
+// readSyntax are the parts that may use the Syntax part: a pattern in a list is
+// written in Raku's syntax, and FromEBNF reads EBNF with a grammar written in it.
+var readSyntax = []string{"Lists", "EBNF"}
+
+// checkSyntaxUses says which part uses the Syntax part that isn't one of those
+// allowed, and by which files.
+func checkSyntaxUses(parts []part, src packageSource, allowed []string) error {
+	i := slices.IndexFunc(parts, func(p part) bool { return p.name == "Syntax" })
+	if i < 0 {
+		return fmt.Errorf("%s has no Syntax part", designPath)
+	}
+	for _, p := range parts {
+		if p.name == "Syntax" {
+			continue
+		}
+		used := ""
+		for _, from := range p.files {
+			for _, to := range parts[i].files {
+				if src.uses[from][to] {
+					used = from + " uses " + to
+				}
+			}
+		}
+		switch may := slices.Contains(allowed, p.name); {
+		case used != "" && !may:
+			return fmt.Errorf("%s, so %s needs Raku's syntax: move what reads it to the Syntax part", used, p.name)
+		case used == "" && may:
+			return fmt.Errorf("%s no longer uses the Syntax part: take it off the list, so that it stays so", p.name)
 		}
 	}
 	return nil
@@ -541,6 +587,14 @@ func TestDesignChecksNotice(t *testing.T) {
 	}
 	if checkTangled(src, append([]string{"nfc.go"}, tangled...)) == nil {
 		t.Error("a file that has left the tangle isn't noticed")
+	}
+	// lines.go is the matcher's, and nothing that matches may read Raku's syntax.
+	reads := readSource(t, map[string]string{"lines.go": string(lines) + "\nvar _ = (*parser).eof\n"})
+	if checkSyntaxUses(readParts(t), reads, readSyntax) == nil {
+		t.Error("a matcher that reads Raku's syntax isn't noticed")
+	}
+	if checkSyntaxUses(readParts(t), src, append([]string{"Trace"}, readSyntax...)) == nil {
+		t.Error("a part that no longer reads Raku's syntax isn't noticed")
 	}
 	checkDrawingsNotice(t, src)
 	added := readSource(t, map[string]string{"lines.go": string(lines) + "\n// planted is a switch.\nvar planted = true\n"})
