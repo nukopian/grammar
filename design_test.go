@@ -44,6 +44,7 @@ type packageSource struct {
 	switches []speedSwitch
 	pkg      *types.Package
 	declared map[string]declaration // by name: Compile, or call.match for a method
+	asks     map[string][]string    // the kinds of node that each place leaves out; see kinds_test.go
 }
 
 // declaration is a function or a type: the file it's in, the first sentence
@@ -92,13 +93,14 @@ func readSource(t *testing.T, instead map[string]string) packageSource {
 		src.uses[path] = map[string]bool{}
 		parsed = append(parsed, f)
 	}
-	info := &types.Info{Uses: map[*ast.Ident]types.Object{}}
+	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Types: map[ast.Expr]types.TypeAndValue{}}
 	conf := types.Config{Importer: importer.ForCompiler(fset, "source", nil)}
 	pkg, err := conf.Check("grammar", fset, parsed, info)
 	if err != nil {
 		t.Fatal(err) // without every type, a use could be missed
 	}
 	src.pkg = pkg
+	src.asks = kindsLeftOut(pkg, info, parsed)
 	for id, obj := range info.Uses {
 		if obj.Pkg() != pkg {
 			continue

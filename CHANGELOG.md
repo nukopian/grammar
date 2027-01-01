@@ -43,9 +43,19 @@ each form run on every release from v0.6.1. Older releases have none.
 - **`FromEBNF` writes a tab or a new line inside longer text as `\t` or `\n`,** where v0.17.1 wrote its number, and a
   combining mark on a letter as it is. With no letter before it, it's the mark that's written by its number. The
   grammar it writes means the same (roadmap 2026-0072).
+- **A word list with a `:` or a `?` after it keeps its canonical value with something beside it.** `@titles <!before
+  ':'>` had the phrase's canonical value as its `made` value, and `@titles: <!before ':'>` and `@titles? <!before
+  ':'>` matched the same text and had none, with nothing to say so. All three have it now. So does `rule title {
+  @titles? }`, where what's beside the list is the spaces that a `rule` matches (roadmap 2026-0072).
 
 ### Upgrading
 
+- **Behaves differently:** a rule or a named capture that's a word list with a `:`, a `?` or a count such as `** 1`
+  after it or its brackets, and something beside it that matches no text of its own, now has a `made` value. That's a
+  lookaround, an anchor, or the spaces of a `rule`, so `rule title { @titles? }` is one. So `To` fills a string from
+  it with the canonical value, "permanent", where v0.17.1 gave the text, "perm". Look for a list written `@titles:`,
+  `@titles?` or `[ @titles … ]?`, in a `rule` or with a lookaround or an anchor beside it. To have the text, as
+  before, read `~`, or put an empty string beside the list, as in `@titles? '' <!before ':'>`.
 - **Behaves differently:** an error's message, and `Expected` in a `ParseError`, write some text differently, as
   above. If a test or a program compares a whole message that has a quote, a backslash, a new line, an unseen
   character or a combining mark by itself in what was expected, or a character class written with extra space or a

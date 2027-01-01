@@ -1136,7 +1136,9 @@ list needn't have a rule of its own.
 
 "Only a list" means that nothing else there matches text. Anchors,
 lookarounds and the spaces a `rule` matches can be beside it, but not
-`\s*`, nor a second list:
+`\s*`, nor a second list. A list that can match more than once, as in
+`@titles+`, has a value only with nothing beside it, and only when all that it
+matched is one phrase:
 
 <!-- recipe: ExampleNewWordList_madeValues -->
 ```go

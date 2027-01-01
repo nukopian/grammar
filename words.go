@@ -851,12 +851,12 @@ func midWord(in []rune, at int) bool {
 // beside lookarounds, anchors and the <.ws> of :sigspace, as in
 // @patterns <!before ':'>; but there what the rest matched isn't the
 // list's, so the list is marked to keep where it matched, under listSpan,
-// and only that is looked up.
-func wordsIn(n Node) (*WordList, Node) {
+// and only that is looked up. If it isn't there, the list was left out, as
+// @patterns? can be, and there's no value.
+func wordsIn(n Node) (l *WordList, body Node, marked bool) {
 	if l := wordsBody(n); l != nil {
-		return l, n
+		return l, n, false
 	}
-	var l *WordList
 	var mark func(Node) Node // nil: n isn't such a body
 	mark = func(n Node) Node {
 		switch n := n.(type) {
@@ -876,6 +876,20 @@ func wordsIn(n Node) (*WordList, Node) {
 			m := *n
 			m.inner = inner
 			return &m
+		case commit:
+			if inner := mark(n.inner); inner != nil {
+				return commit{inner}
+			}
+			return nil
+		case *Quant:
+			if n.max != 1 || n.trailing {
+				return nil // what it matched isn't one phrase, or not only that
+			}
+			q := *n
+			if q.item = mark(n.item); q.item == nil {
+				return nil
+			}
+			return &q
 		case words:
 			if l != nil {
 				return nil
@@ -892,14 +906,24 @@ func wordsIn(n Node) (*WordList, Node) {
 		return nil
 	}
 	if body := mark(n); body != nil && l != nil {
-		return l, body
+		return l, body, true
 	}
-	return nil, n
+	return nil, n, false
 }
 
 // listSpan keys where a list marked by wordsIn matched, kept with the
 // captures but never shown as one. Raku syntax can't name a capture so.
 const listSpan = "\x00list"
+
+// hasSpan reports whether a list marked by wordsIn matched, by the captures there.
+func hasSpan(c *capList) bool {
+	for ; c != nil; c = c.next {
+		if c.key == listSpan {
+			return true
+		}
+	}
+	return false
+}
 
 // wordsBody returns the list a rule body or named capture is, if it's
 // nothing else: the list itself, under an adverb, or quantified, as in

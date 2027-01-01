@@ -147,6 +147,9 @@ func (n *call) run(st *state, pos int, c *capList, e env, k cont, r *rule) bool 
 // its captures.
 func (n *call) captured(c *capList, r *rule, pos, p int, inner *capList) *capList {
 	m := mnode{rule: r.name, from: pos, to: p, caps: inner, sc: r.sc, words: r.words}
+	if r.marked && !hasSpan(inner) {
+		m.words = nil // the list was left out, as in @list? <!before ':'>
+	}
 	rest := n.aliases
 	switch {
 	case n.capture && len(rest) > 0:

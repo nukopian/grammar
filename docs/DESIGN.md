@@ -82,7 +82,7 @@ The same, file by file:
 |---|---|
 | `assert.go` | `build.go`, `grammar.go`, `match.go`, `node.go`, `params.go`, `vars.go` |
 | `build.go` | `grammar.go`, `match.go`, `node.go`, `words.go` |
-| `call.go` | `grammar.go`, `node.go`, `params.go`, `prefix.go`, `trace.go`, `vars.go` |
+| `call.go` | `grammar.go`, `node.go`, `params.go`, `prefix.go`, `trace.go`, `vars.go`, `words.go` |
 | `calls.go` | `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `match.go`, `needs.go`, `nfc.go`, `node.go`, `params.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
 | `caps.go` | `build.go` |
 | `checkpath.go` | `build.go`, `call.go`, `calls.go`, `grammar.go`, `node.go`, `patterns.go` |
@@ -338,6 +338,15 @@ function that the Syntax part made for it, and calls it.) Lists uses it, as each
 pattern in a list is written in Raku's syntax, and so does EBNF, as `FromEBNF`
 reads the EBNF it's given with a grammar of its own, which is written in that
 syntax. `TestDesignRules` fails if any other part does.
+
+### Every kind of node is considered everywhere
+
+A grammar is made of nodes, of two dozen kinds, and some of the code does one thing
+for some kinds and another for the rest, such as what works out the characters a
+match can start with. Go doesn't say when a kind is missing there. So
+`TestEveryKindIsConsidered` fails for a switch on the kind of a node that leaves
+one out, unless a row in `kinds_test.go` names the kind and says why that's right.
+Adding a kind means looking at each of them.
 
 ### A speed switch is one that a test turns off
 

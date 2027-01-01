@@ -990,8 +990,6 @@ func captures(n Node, keys map[string]bool) bool {
 			for key := range keys {
 				found = found || n.name == key || key[0] >= '0' && key[0] <= '9'
 			}
-		case symText:
-			found = found || keys["sym"]
 		}
 	})
 	return found

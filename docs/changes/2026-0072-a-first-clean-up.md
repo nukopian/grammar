@@ -447,20 +447,74 @@ value inside another was written with quotes inside quotes, and the tests didn't
 left, as nothing that can be written in Raku's syntax gives them: a call from Go with `nil` for an argument, and one
 with a number as large as 1e300.
 
+### Change 4: every kind of node is considered
+
+**What was done:** a new test, `TestEveryKindIsConsidered`, in `kinds_test.go`, finds every switch on the kind of a
+node in the package's source. There are 57. Each has to have a case for every kind, or a row in the test that names
+the kinds it leaves out and says why that's right for them. DESIGN.md has it as a rule. The test plants a new kind, a
+new switch in three forms, and a switch with a case taken out, and shows that it notices each.
+
+**What reading them all found:**
+
+- **F21. A word list lost its canonical value when it had a `:` or a `?` after it, and something beside it.** A rule
+  that's only a list, such as `token title { @titles }`, gets the value that the list gives the phrase. It keeps it
+  with a lookaround beside the list, as in `@titles <!before ':'>`, but `@titles: <!before ':'>` and `@titles?
+  <!before ':'>` matched and had no value. Two functions decide this, one for a list alone and one for a list with
+  something beside it, and only the first had a case for those two kinds of node. It's mended, and
+  `TestWordsBesideZeroWidth` has ten more cases.
+- **A case for `<sym>` that could never be reached was taken out** of `captures`, as `<sym>` is replaced by its text
+  when a rule is added.
+
+Of the two that change 3 added, one was wrong, and its findings say how. The rest are right as they are. Some are
+slower than they could be for a kind they leave out, and the rows say so.
+
+**Changes from the plan:**
+
+- **There are 57 places, and not 45,** as the plan had counted by hand. Two of them are new in change 3.
+- **A question about one kind, such as whether a node is a repeat, has no row.** There are about 50 of those. Each
+  asks about the one kind it's for, and a new kind can't change the answer.
+- **The results aren't all the same as v0.17.1's,** because of F21. It was mended and not left, as it gave no sign,
+  and the plan hoped to find such a mistake.
+
+**What the review found:** a second session read the 56 rows against the code, and ran 137,592 searches with word
+lists of 38 forms, each with every kind of thing beside it, on v0.17.1 and on this. Nothing had moved but the values
+that F21 is about. It found:
+
+- **F26. F21's mend gave a value to a list that had matched nothing.** With `@s? <!before ':'>` in a `rule`, the
+  spaces can match when the list doesn't. The value was then looked up from them, and a list with a phrase that's only
+  a space gave it. Now there's no value when the list was left out.
+- **One reason in the table was false.** It said that a word list always matches some text. A `JoinedSpacing` list
+  with a phrase that's all spacing, such as "-", can match none. So a rule that calls itself straight after such a
+  list isn't reported as calling itself for ever, and stops at `DepthLimit`. It was left so, with the reason put
+  right, as to report it would refuse grammars that work with ordinary text.
+- **Two forms of switch weren't seen:** one in a function that a variable holds, and one that asks `any(n)`. The test
+  now sees both, and found one of the second: what turns a value passed from Go into text. It refuses every kind that
+  it doesn't know, and says so, so it's right.
+- **Four faults that it planted in F21's mend weren't noticed.** `TestWordsBesideZeroWidth` has more cases for them.
+- **`@titles? % ' '` had a value by itself, and none with a lookaround beside it.** A separator can't match when
+  there's at most one of a thing, so it now has one with both.
+
 ## Taking it up
 
 What a program that uses grammar has to change, for someone who has only this page. It's a draft until
 the changes are made. It's then checked by changing jdc-lab, following only what's here, and
 comparing its whole output with the release before.
 
-**Changes 1, 2 and 4** need nothing. They move code, or add a test, and no name or behaviour that a
-program can see is different.
+**Changes 1 and 2** need nothing. They move code, and no name or behaviour that a program can see is different.
 
 **Change 3** needs nothing, unless a program compares the whole text of an error message, an EBNF, a
 diagram, or what `FromEBNF` writes. Text in it is then written as a grammar has to write it:
 `'it\'s'` for `'it's'`, and `"10\x[200B]km"` for text with a character that can't be seen. A
 character class is on one line, without its comments. `FromEBNF` writes a tab in longer text as
 `\t`. Save the new text, or look for a part of it that has none of these. A trace is as it was.
+
+**Change 4** needs a look at any word list with a `:`, a `?` or a count such as `** 1` after it or
+after its brackets, and something beside it that matches no text of its own. That's a lookaround or
+an anchor, as in `@titles? <!before ':'>`, or the spaces that a `rule` matches, as in `rule title {
+@titles? }`. A rule or a named capture that's only that now has the list's canonical value as its
+`made` value, as it has without the `?`. So `To` fills a string from it with "permanent", where
+v0.17.1 gave "perm", the text. To have the text, read `~`, or put an empty string beside the list,
+as in `@titles? '' <!before ':'>`.
 
 **Change 5** needs a new name for each call to one of these seven. The function that's given to it, and
 the other arguments, stay as they are. The compiler says "undefined" at each call, so none can be

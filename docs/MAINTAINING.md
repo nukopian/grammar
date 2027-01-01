@@ -224,6 +224,8 @@ what it depends on, see [Design](DESIGN.md#the-parts):
   happens: it commits to a node's first match, except where `extendable`
   says that something inside may match another way: a frugal quantifier,
   which can take more, or what's under `:!r`, which can give something back.
+  A new kind of node has to be thought about in about 50 places:
+  `TestEveryKindIsConsidered` names each one that leaves it out.
 - **[quant.go](../quant.go)** has repeats, and the ways of matching one, from a
   plain loop to one that remembers each place it failed from.
 - **[call.go](../call.go)** has calls to rules, and how a call's match is captured.

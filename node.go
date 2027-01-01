@@ -1125,9 +1125,10 @@ func (n *group) match(st *state, pos int, c *capList, e env, k cont) bool {
 // named is $<name>=atom, for an atom that isn't a ( ... ) group: it
 // captures the text, and captures inside the atom stay in the outer scope.
 type named struct {
-	name  string
-	inner Node
-	words *WordList // the list it has its made value from; see wordsIn
+	name   string
+	inner  Node
+	words  *WordList // the list it has its made value from; see wordsIn
+	marked bool      // words has other things beside it, and says where it matched
 }
 
 // Named is $<name>=n. Named(name, Capture(n)) captures with a scope of its
@@ -1148,8 +1149,8 @@ func Named(name string, n Node) Node {
 	case *call:
 		return &call{name: n.name, id: n.id, capture: n.capture, aliases: append(slices.Clone(n.aliases), name), args: n.args}
 	}
-	l, n := wordsIn(n)
-	return &named{name, n, l}
+	l, n, marked := wordsIn(n)
+	return &named{name, n, l, marked}
 }
 
 func (n *named) match(st *state, pos int, c *capList, e env, k cont) bool {
@@ -1160,6 +1161,8 @@ func (n *named) match(st *state, pos int, c *capList, e env, k cont) bool {
 		if cc != nil && cc.key == listSpan {
 			// The inner list's, which is the capture's; see wordsIn.
 			m.caps, cc = &capList{listSpan, cc.m, nil}, cc.next
+		} else if n.marked {
+			m.words = nil // the list was left out
 		}
 		return k(p, captureAs(n.name, m, cc))
 	})
@@ -1492,7 +1495,7 @@ func rebuilt(n Node, copied []Node) Node {
 		}
 		return &q
 	case *named:
-		return &named{n.name, copied[0], n.words}
+		return &named{n.name, copied[0], n.words, n.marked}
 	case *look:
 		l := *n
 		l.inner = copied[0]

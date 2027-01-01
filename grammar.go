@@ -63,6 +63,7 @@ type rule struct {
 	ratchet bool
 	sc      *scope
 	words   *WordList // the list the body is, if it's nothing else
+	marked  bool      // or is but for what matches no text beside it; see wordsIn
 	code    bool      // a code assertion is in the body; see start
 	params  []param   // nil if it takes none; see params.go
 	vars    []string  // its parameters' names and those it declares, or nil; see vars.go
@@ -296,8 +297,8 @@ func (g *Grammar) newRule(name string, body Node, ratchet bool) *rule {
 		})
 	}
 	body = guarded(body)
-	list, body := wordsIn(body)
-	return &rule{name: name, body: body, ratchet: ratchet, sc: newScope(body), words: list,
+	list, body, marked := wordsIn(body)
+	return &rule{name: name, body: body, ratchet: ratchet, sc: newScope(body), words: list, marked: marked,
 		code: hasCode(body), params: params, vars: varNames(params, body), base: base, sym: sym, seq: ruleSeq.Add(1)}
 }
 
@@ -544,7 +545,8 @@ func canBeEmpty(n Node, empty map[string]bool) bool {
 	case *group, *named, *mode, commit:
 		return canBeEmpty(children(n)[0], empty)
 	}
-	// A class, or words. A variable could be empty too, but it's only a
+	// A class, or words, which match no text only if they're JoinedSpacing and a
+	// phrase is all spacing. A variable could be empty too, but it's only a
 	// guess, and a rule for nested brackets, $open [ <nest($open, $close)> |
 	// \w ]* $close, would be called left-recursive for it. One that is, as
 	// it's called with nothing, reaches DepthLimit.

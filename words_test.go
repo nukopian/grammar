@@ -128,6 +128,23 @@ func TestWordsBesideZeroWidth(t *testing.T) {
 		{`token TOP { $<w>=[ @patterns <!before ':'> ] }`, "w.made", "permanent"},
 		{`token TOP { $<w>=@patterns <!before ':'> }`, "w.made", "permanent"},
 		{`token TOP { <w> <!before ':'> }; token w { @patterns }`, "w.made", "permanent"},
+		{`token TOP { @patterns: <!before ':'> }`, "made", "permanent"},
+		{`regex TOP { [ @patterns <!before ':'> ]: {} }`, "made", "permanent"},
+		{`token TOP { @patterns? <!before ':'> }`, "made", "permanent"},
+		{`regex TOP { [ @patterns <!before ':'> ]?? <?before \s> }`, "made", "permanent"},
+		{`token TOP { @patterns ** 1 <!before ':'> }`, "made", "permanent"},
+		{`rule TOP { <?before \w> @patterns: <!before ':'> }`, "made", "permanent"},
+		{`token TOP { $<w>=[ @patterns: <!before ':'> ] }`, "w.made", "permanent"},
+		{`token TOP { @patterns ** 1 % ' ' <!before ':'> }`, "made", "permanent"},
+		{`token TOP { @patterns? % ' ' <!before ':'> }`, "made", "permanent"},
+		{`token TOP { $<w>=[ @patterns <.ws> <?before r> ] }`, "w.made", "permanent"},
+		{`token TOP { @patterns? <?before 'P'> }`, "made", ""}, // it matched nothing
+		{`token TOP { @patterns? %% ' ' <!before ':'> }`, "made", ""},
+		{`rule TOP { @patterns? }`, "made", "permanent"},
+		{`rule TOP { @patterns? '' }`, "made", ""},
+		{`token TOP { @patterns? '' <!before ':'> }`, "made", ""}, // as the CHANGELOG says, to have the text
+		{`token TOP { @patterns+ <!before ':'> }`, "made", ""},
+		{`token TOP { [ @patterns ' '? ]? <!before ':'> }`, "made", ""},
 		{`token TOP { @patterns \s* }`, "made", ""},
 		{`token TOP { @patterns ' ' @patterns }`, "made", ""},
 		{`token TOP { $<w>=[ @patterns \s* ] }`, "w.made", ""},
@@ -142,6 +159,42 @@ func TestWordsBesideZeroWidth(t *testing.T) {
 				t.Errorf("%s: the list's span shows, as %q", c.src, k)
 			}
 		}
+	}
+	// Each matches what it would without the list's mark.
+	for _, c := range []struct{ src, text, want string }{
+		{`regex TOP { [ @patterns? <?> ]: <?before perm> }`, "perm ", "none"},
+		{`regex TOP { [ @patterns? <?> ] <?before perm> }`, "perm ", ""},
+		{`regex TOP { @patterns?? <?> }`, "perm", ""},
+		{`regex TOP { @patterns? <?> }`, "perm", "perm"},
+	} {
+		got := "none"
+		if m := MustCompile("grammar G { "+c.src+" }", l).SubparseNative(c.text); m.Defined() {
+			got = m.Text()
+		}
+		if got != c.want {
+			t.Errorf("%s on %q matches %q, not %q", c.src, c.text, got, c.want)
+		}
+	}
+	// A list that's left out gives no value, though what's beside it matched text that
+	// is one of its phrases.
+	gaps := NewWordList("s").AddAs("space", " ").AddAs("dash", "-")
+	for _, body := range []string{"<?> @s? <!before ':'>", "<.ws> @s?", "<.ws> @s??", "<.ws> @s ** 0..1", "<.ws> [ @s <?> ]?",
+		"$<w>=[ <.ws> @s? ]", "<.ws> $<w>=[ @s? <?> ]", "<.ws> [ @s | <?> ]"} {
+		g := MustCompile("grammar G { rule TOP { "+body+" }; token ws { ' '? } }", gaps)
+		m, n := g.Parse(" "), g.ParseNative(" ")
+		if !m.Bool() || m.At("made").Defined() || m.At("w.made").Defined() || n.Made() != nil || n.Get("w").Made() != nil {
+			t.Errorf("%s gives %v, and natively %v", body, m, n.Made())
+		}
+	}
+	// Nor does one in a named capture that's copied as it's added, or whose namesake
+	// before it did match the list.
+	copied := New("G").Token("TOP", Named("w", Seq(My("v", "a"), Silent("ws"), Opt(Words(gaps)))))
+	if m := copied.Parse(" "); !m.Bool() || m.At("w.made").Defined() {
+		t.Errorf("a copied capture gives %v", m)
+	}
+	twice := MustCompile("grammar G { token TOP { $<w>=[ <.ws> @s? ] $<w>=[ <.ws> @s? ] }; token ws { ' '? } }", gaps)
+	if m := twice.Parse(" - "); m.At("w.0.made").Str() != "dash" || !m.At("w.1").Defined() || m.At("w.1.made").Defined() {
+		t.Errorf("one after another gives %v", m)
 	}
 	// The builder's Seq is the same, and an action sees the value.
 	g := New("T").Token("TOP", Seq(NotBefore(Lit("x")), Words(l), NotBefore(Lit(":"))))
