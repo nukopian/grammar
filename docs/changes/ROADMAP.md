@@ -75,6 +75,7 @@ follow as a short one:
 - **A single arrow** shows where a rule that's too long for its row carries on along the next.
 - **A small arrow** on a repeat's way back shows its direction, where that makes it clearer.
 - **Ordinary track has no arrows,** as it always goes from left to right.
+- **Track curves where it forks and joins,** in the SVG, the way that it's followed.
 
 Since v0.14.0, the discs are drawn like this already, and ordinary track has no arrows. A row that carries
 on and a repeat's way back have the same arrow, on a line that runs back to the left. So a reader has to work
@@ -84,7 +85,7 @@ out which of the two it is, and that's hardest in a long rule.
 can't be taken for a repeat, and `TestDiagramsSayWhatEBNFDoes` still reads every diagram back as its rule.
 
 Its [record](2027-0002-one-visual-language-for-diagrams.md) has what's been decided: where a wrapped row's arrow
-goes, and that every repeat has one. Nothing is open.
+goes, that every repeat has one, and that forks are curved. Nothing is open.
 
 ## Ideas
 
