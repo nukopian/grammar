@@ -69,11 +69,12 @@ None.
 
 ## Left
 
-- **In a `rule`, a name in front of a repeat with a separator makes Raku ignore the space before the `%`,**
-  and grammar doesn't. `rule { $<z>=<u>+ % ',' <u> }` matches "1,2 3" in grammar and not in Raku. It's in every
-  release, and this one doesn't change it. Whether to do as Raku does is Iain's to decide, so it's D8 in the
-  [clean-up's record](2026-0072-a-first-clean-up.md), which starts with the sweep that looks for such
-  differences.
+- **In a `rule`, a name in front of a list makes Raku ignore the space before the `%`,** and grammar doesn't.
+  `rule { $<z>=<u>+ % ',' <u> }` matches "1,2 3" in grammar and not in Raku. It's in every release, and was in
+  none of the documents, one of which said that spaces count exactly as in Raku. Iain decided on 2027-01-01
+  that grammar stays as it is, as we think that Raku is wrong: with the same name written `<z=u>`, it does
+  match. It's now a row in "Differences from Raku", with a test in both languages, and "Spaces in rules" and the
+  guide say it too. The decision is D8 in the [clean-up's record](2026-0072-a-first-clean-up.md).
 
 ## Checks
 

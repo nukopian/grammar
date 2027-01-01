@@ -375,6 +375,7 @@ table is what grammar hasn't got, or does in its own way.
 - A literal counts only towards a prefix it's in.
 - An alternation straight after `~` picks by longest prefix too.
 - A quantifier in a `rule` or a `token` never gives anything back.
+- A name in front of a list doesn't change which spaces count in a `rule`.
 - A frugal list that may be empty matches its first item.
 - A `regex` that takes arguments, or declares variables, can be backtracked into.
 - A `:` after a bracket always keeps what the bracket matched.

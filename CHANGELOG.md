@@ -38,6 +38,10 @@ Names in front of a call capture as Raku's do
   a `rule`, as in `$<z>=<p> +`. `p` still has the list of matches. In v0.15.0 and before, `z` had the list
   too. The same goes for `$<z>=( … )`, `$<z>=@list` and `$<z>=$0` in place of the call (roadmap 2026-0079;
   [record](docs/changes/2026-0079-wash-up-since-v0.15.0.md)).
+- **The documents say where a space counts here and not in Raku,** which is no change to what grammar
+  does. In a `rule`, `$<days>=<day>+ % ',' <hours>` matches "Mon, Tue 9-5", and in Raku it doesn't, though it
+  does without the name. We think that Raku is wrong, and
+  [Differences from Raku](docs/REFERENCE.md#differences-from-raku) says why (roadmap 2026-0079).
 
 ### Upgrading
 

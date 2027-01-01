@@ -472,6 +472,27 @@ say <b ! B>.map({ so $_ ~~ /^ <[b \W]> $/ }).join(" "); say <B C>.map({ so $_ ~~
 		prints: "True True True True",
 	},
 	{
+		row: "A name in front of a list doesn't change which spaces count in a `rule`.",
+		raku: `my $rules = ' token day { <[A..Z]><[a..z]>+ }; token hours { \d+ "-" \d+ }; token u { \d } }';
+use MONKEY-SEE-NO-EVAL;
+for "<day>+ % ',' <hours>", "\$<days>=<day>+ % ',' <hours>", "<days=day>+ % ',' <hours>", "[ \$<days>=<day>+ % ',' ] <hours>", "\$<days>=<day>+% ',' <hours>" -> $top {
+	my $g = EVAL "grammar \{ rule TOP \{ $top };$rules";
+	say <<"Mon, Tue 9-5" "Mon, Tue9-5">>.map({ so $g.parse($_) }).join(" ");
+}
+say (rx:s/^ <[0..9]>+ % "," 3 $/, rx:s/^ $<z>=<[0..9]>+ % "," 3 $/).map({ so "1,2 3" ~~ $_ }).join(" ")`,
+		rakuPrints: "True False\nFalse True\nTrue False\nTrue False\nFalse True\nTrue False",
+		grammar: func() string {
+			const rules = ` }; token day { <[A..Z]><[a..z]>+ }; token hours { \d+ "-" \d+ } }`
+			var out []string
+			for _, top := range []string{`<day>+ % ',' <hours>`, `$<days>=<day>+ % ',' <hours>`, `<days=day>+ % ',' <hours>`, `[ $<days>=<day>+ % ',' ] <hours>`, `$<days>=<day>+% ',' <hours>`} {
+				out = append(out, matches(`grammar G { rule TOP { `+top+rules, "Mon, Tue 9-5", "Mon, Tue9-5"))
+			}
+			return strings.Join(append(out, matches(`grammar G { rule TOP { <[0..9]>+ % "," 3 } }`, "1,2 3")+" "+
+				matches(`grammar G { rule TOP { $<z>=<[0..9]>+ % "," 3 } }`, "1,2 3")), "\n")
+		},
+		prints: "True False\nTrue False\nTrue False\nTrue False\nFalse True\nTrue True",
+	},
+	{
 		row: "A check inside `( … )` sees the group as it is now,",
 		raku: `sub even($m) { +$m %% 2 }; grammar G { regex TOP { ( \d+ <?{ even($/) }> ) } }
 say "1234".match(/<m=.G::TOP>/, :ex).map({ ~$_<m> }).join(" ")`,

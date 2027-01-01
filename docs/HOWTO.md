@@ -2190,6 +2190,11 @@ between two parts matches any amount of space in the text, so `per
 annum` matches "per   annum" but not "perannum". `:s` does the same
 inside a token, here with `:i` to ignore case as well.
 
+If you know Raku, there's one place where a space counts here and not there: before
+the `%` of a list with a name in front, as in `$<days>=<day>+ % ',' <hours>`. Here it
+lets a space follow the list, so "Mon, Tue 9-5" matches, as it would with no name. The
+reference [says why](REFERENCE.md#spaces-in-rules).
+
 <!-- recipe: ExampleGrammar_FindAll_significantSpaces -->
 ```go
 text := "£40k per   annum, £30k perannum, £35k PER ANNUM"

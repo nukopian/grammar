@@ -196,7 +196,7 @@ func TestUpgradingAdvice(t *testing.T) {
 		{`token TOP { \w || [ $<x>=a $<x> ] ** 0..3 b }`, "b", true},
 		{`token TOP { $<z>=<q=x>+ % ',' $<z> }; ` + x, "a,aa", true},
 		{`token TOP { $<z>=[ <q=x>+ % ',' ] $<z> }; ` + x, "a,aa,a", true}, // as in v0.15.0
-		{`rule TOP { $<z>=[<q=x>] $<z> }; ` + x, "a a", true}, // as in v0.15.0
+		{`rule TOP { $<z>=[<q=x>] $<z> }; ` + x, "a a", true},              // as in v0.15.0
 		{`rule TOP { $<z>=[ <q=x> ] $<z> }; ` + x, "a a", false},
 		{`token TOP { $<z>=[ <q=x>+ ] {} '-' <is($<z>)> }; token is($s) { $s }; ` + x, "ab-ab", true}, // as in v0.15.0
 		{`token TOP { $<z>=<x>+ %% ',' '-' $<z> }; ` + x, "a,b,-a,b,", true},

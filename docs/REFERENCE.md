@@ -558,7 +558,7 @@ grammar Rate {
 Each space that counts becomes a call to a rule named `ws`, written
 `<.ws>`. It matches any amount of whitespace. It matches none at all too,
 but not between two words, which is why "upto" fails above. Which spaces
-count is exactly as in Raku:
+count is as in Raku, but for one case, below the table:
 
 | In a `rule` | Means |
 |---|---|
@@ -570,6 +570,13 @@ count is exactly as in Raku:
 | `<skill>+ % ','` | the space after a separator is part of it, so "x, y" matches and "x , y" doesn't; write `<skill> + % ','` for both. The space before the `%` comes after the whole list, so "x, y " matches too |
 | `'a b'` | "a b", with exactly one space, as quoted text is matched as it's written |
 | `^ a` | `^ <.ws> a`, so the text may start with spaces |
+
+**A name makes no difference to any of these.** In
+`$<skills>=<skill>+ % ',' <years>`, the space before the `%` still allows one
+after the list, as it does with no name. Raku ignores it there, and only there, so it
+wants `<years>` straight after the last skill. We think that's a mistake in Raku, and
+[Differences from Raku](#differences-from-raku) says why, and how to write a
+list that runs the same in both.
 
 You can turn this on for part of a `token` or a `regex` with `:s`, and
 off for part of a `rule` with `:!s`. The guide's [Spaces that
@@ -3029,6 +3036,7 @@ why it can't be run in Raku.
 | **A word list is part of a branch's prefix,** as long as the phrase it matches, so `[ @short \| @long ]` takes the longer phrase whichever list it's in. In Raku, an array ends the prefix, so the first list that matches wins. | Two lists that share a start, in one alternation, with the shorter phrase's first. Put the longer's first, and the grammar runs in both. | — | by design | — |
 | **An alternation straight after `~` picks by longest prefix too,** as any other does. Rakudo 2025.11 takes the first branch that matches there, as if it were `\|\|`, so `'(' ~ ')' [ a \| ab ]` doesn't match "(ab)". It does the same in a separator, so `a+ % [ a \| aa ]` doesn't match "aaaa". | An alternation between brackets, as in `'(' ~ ')' [ … ]`, or in a separator, with a shorter branch before a longer. Give it a rule of its own, and the grammar runs in both. | — | by design | — |
 | **A quantifier in a `rule` or a `token` never gives anything back.** Rakudo 2025.11 lets one that has a space after it in a `rule` backtrack, so `rule { .* x }` matches "a x", and one with `%%` in either, so `token { [ a ]+ %% b a }` matches "aba". With no space or `%%`, it gives nothing back there either. A choice in brackets with a space after it in a `rule` backtracks there too, so `rule { [ a | "" ] a}` matches "a". | A `rule` with a repeat that can match what comes after it, as in `rule { [ <word> ]+ manager }`: Raku matches "senior sales manager", and this doesn't. Say what the repeat must stop at, `[ <!before manager> <word> ]+ manager`, and the grammar runs in both; or use a `regex`, with `:s` for its spaces. | Match such a quantifier as a `regex` would. Every `rule` would pay for it, and one that fails could take far longer to. | by design | 2 |
+| **A name in front of a list doesn't change which spaces count in a `rule`.** `rule { <day>+ % ',' <hours> }` matches "Mon, Tue 9-5" in both, as the space before the `%` allows one after the list. Name the list, as `$<days>=<day>+ % ',' <hours>`, and Rakudo 2025.11 ignores that space: it refuses "Mon, Tue 9-5", and wants the hours straight after the last day. We think that Raku is wrong here, and that this is right: a name says what to call the text, not what the text may be, and Raku agrees when the same name is written `<days=day>+ % ',' <hours>`, which does match. To see it, `raku -e 'my token u { \d }; for rx:s/^ <u>+ % "," <u> $/, rx:s/^ $<z>=<u>+ % "," <u> $/, rx:s/^ <z=u>+ % "," <u> $/ { say so "1,2 3" ~~ $_ }'` prints True, False and True. | A `rule`, or `:s`, with `$<name>=` in front of anything repeated with `%` or `%%`, and a space before the `%`. Raku's grammar then accepts a space after the list here, and refuses an item that runs straight on, as in "1,23". For a grammar that runs the same in both, put the list in brackets, `[ $<days>=<day>+ % ',' ] <hours>`, which allows the space, or write `+% ','`, with no space before the `%`, which doesn't. | Copy Raku. An ordinary list with something after it would stop matching, and nothing would say so. | by design | 1 |
 | **A frugal list that may be empty matches its first item,** so `a*? % ','` matches "a" and "a,a" whole. Rakudo 2025.11 wants a separator before the first item, so it refuses both, and matches ",a". To see it, `raku -e 'say so ",a" ~~ /^ a*? % "," $/'` prints True. It looks unintended, as `a+? % ','`, which must have an item, doesn't do it. | A repeat with a separator that's frugal and may have no items: `*?`, `??` or `**? 0..3`. Write `[ a+? % ',' ]??`, and the grammar runs in both. | — | by design | — |
 | **Actions run after the whole match succeeds,** innermost first, but for the matches a code assertion reads, whose actions run when it reads them, which may be on a path the parse then abandons. Raku runs each as its rule matches, including for every match it later backtracks out of. | Only for actions with side effects, such as counting or logging. | Run actions in `call`'s `finish`, keeping their values on the `mnode`. Running after is easier to reason about, so keep it unless something needs the other. | by design | 2 |
 | **A code assertion calls a Go function by name,** `<?{ name($/) }>` or, with values, `<?{ name($/, $max) }>`, passed to `Compile` as an `Assertion` or an `AssertionWith`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
