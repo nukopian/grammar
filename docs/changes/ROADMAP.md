@@ -67,7 +67,11 @@ The rest of the shortlist, to be done only if it pays by itself:
 - **What reads a pattern list moves to where the rest of Raku's syntax is read.** After the change above, it would leave 15
   files and 89 links.
 
-**Done when:** the files that match name nothing in those five; a test holds that, and the number of links in the circle,
+**It mustn't make anything slower.** Iain set this on 2027-01-01, and it comes before the design. Each link is cut by itself,
+and every benchmark is run before and after, for time, memory and the number of steps, as are the programs that use grammar.
+A cut that makes any of them slower is undone, and the link stays.
+
+**Done when:** the files that match name nothing in those five, but for links that were kept for speed; a test holds that, and the number of links in the circle,
 which can only fall; every result is the same, and no benchmark is slower, in grammar or in the programs that use it.
 
 **Questions:**
@@ -75,8 +79,8 @@ which can only fall; every result is the same, and no benchmark is slower, in gr
 - **D1.** How does the matching code ask for a shortcut? Recommended: try it on the scanner in `starts.go` first, and measure
   it, before choosing. A call through an interface is the plainest way, but some of these are asked at every place in a text,
   where it might cost too much.
-- **D2.** What if one of the nine can't be cut without slowing a match? Recommended: leave that one, and list it in
-  DESIGN.md with its cost, as speed for users comes before a tidier diagram.
+- **D2.** What if one of the nine can't be cut without slowing a match? Settled on 2027-01-01: it stays, and DESIGN.md lists
+  it with what cutting it would have cost.
 - **D3.** Is the rest of the shortlist part of this? Recommended: decide once the main change is made, and take each only if
   it makes the code smaller or the count lower.
 - **D4.** Does the count of links replace the list of files in DESIGN.md's rule about the tangle? Recommended: yes, as
