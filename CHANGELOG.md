@@ -25,7 +25,17 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-Nothing yet.
+- **Each mark in a railroad diagram means one thing.** A rule that's too long for its row now ends it with a `→`, and carries
+  on after another `→` at the start of a row below. Before, a line ran back to the left with the same `←` that a repeat has, so
+  it was hard to tell one from the other in a long rule. In the SVG, track curves where it forks and joins, the way that it's
+  followed, and a repeat's arrow is smaller. The reference
+  [lists the marks](docs/REFERENCE.md#railroad-diagrams-diagramtext-and-diagramsvg) (roadmap 2027-0002;
+  [record](docs/changes/2027-0002-one-visual-language-for-diagrams.md)).
+
+### Upgrading
+
+- **Behaves differently:** `DiagramText` and `DiagramSVG` draw some rules differently, as above. Nothing in your code has to
+  change, but if you keep a diagram, in a document or in a test that compares one, draw it again.
 
 ## v0.17.0 (2027-01-01)
 

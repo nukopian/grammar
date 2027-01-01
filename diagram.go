@@ -14,8 +14,9 @@ import (
 
 // DiagramText draws the grammar's rules as railroad diagrams, in characters,
 // for a terminal, a comment or a document in a fixed-width font. Follow the
-// track from left to right: a fork is a choice, and an arrow marks the way back
-// to repeat something, or to where a long rule carries on.
+// track from left to right: a fork is a choice, ← is on the way back to repeat
+// something, and → is at the end of a row that's too short for its rule, and at
+// the start of the one that it carries on along.
 //
 //	money
 //	●─"£"──digit──┬─────┬──┤ <!before \d> ├─●
@@ -362,18 +363,20 @@ func layoutText(t *track) block {
 }
 
 // seq lays items out along a line, and along more lines below it if they don't
-// fit, with a way back to the left between each two.
+// fit, with an arrow at the end of each that carries on, and at the start of the next.
 func (l *layouter) seq(items []*track, room int) block {
 	if len(items) == 0 {
 		return block{1, 1, 0, func(c *canvas, x, y int) { c.at(x, y) }}
 	}
 	lines, widest := l.lines(items, room)
-	turn := 0 // the room at each side for the track to turn
+	// Lines that carry on have room before them, and after for the arrow, so that
+	// neither end touches the track of a fork that they're in.
+	before, after := 0, 0
 	if len(lines) > 1 {
-		turn = 2
-		lines, widest = l.lines(items, room-2*turn)
+		before, after = 2, 2
+		lines, widest = l.lines(items, room-before-after)
 	}
-	wide := widest + 2*turn
+	wide := before + widest + after
 	starts := make([]int, len(lines)) // the row each line starts on
 	row, out := 0, 0
 	for i, line := range lines {
@@ -383,15 +386,14 @@ func (l *layouter) seq(items []*track, room int) block {
 			bottom = max(bottom, out+b.height-1)
 			out += b.out
 		}
-		row = bottom + 2 // leaving one for the way back
+		row = bottom + 2 // leaving one between them
 	}
 	return block{wide, row - 1, out, func(c *canvas, x, y int) {
-		left, right := x+1, x+wide-2
 		for i, line := range lines {
-			at, in := x, y+starts[i]
-			if turn > 0 {
-				c.across(x+min(i, 1), x+turn, in) // a later line starts where the track turned
-				at += turn
+			at, in := x+before, y+starts[i]
+			c.across(x+min(i, before/2), at, in)
+			if i > 0 { // it starts as the one before ended, with nothing between the two
+				c.write(x+1, in, "→", markOn)
 			}
 			for _, b := range line {
 				b.draw(c, at, in)
@@ -402,12 +404,7 @@ func (l *layouter) seq(items []*track, room int) block {
 				c.across(at-1, x+wide-1, in)
 				break
 			}
-			back := y + starts[i+1] - 1
-			c.across(at-1, right, in)
-			c.down(right, in, back)
-			c.across(left, right, back)
-			c.write((left+right)/2, back, "←", markBack)
-			c.down(left, back, back+1)
+			c.write(at, in, "→", markOn)
 		}
 	}}
 }
@@ -443,6 +440,10 @@ func (l *layouter) alt(items []*track, room int) block {
 		left, right, out := x+1, x+widest+2, y+branches[0].out
 		c.across(x, left, y)
 		c.across(right, right+1, out)
+		if len(branches) > 1 {
+			c.bend(left, y, wayLeft|wayDown)
+			c.bend(right, out, wayDown|wayRight)
+		}
 		from, to := y, out // where the last branch left, and where it joined
 		for i, b := range branches {
 			row := y + starts[i]
@@ -451,6 +452,10 @@ func (l *layouter) alt(items []*track, room int) block {
 			b.draw(c, left+1, row)
 			c.across(left+b.width, right, row+b.out)
 			c.down(right, to, row+b.out)
+			if i > 0 {
+				c.bend(left, row, wayUp|wayRight)
+				c.bend(right, row+b.out, wayLeft|wayUp)
+			}
 			from, to = row, row+b.out
 		}
 	}}
@@ -472,6 +477,10 @@ func (l *layouter) loop(items []*track, room int) block {
 		c.down(left, y, back)
 		c.down(right, y+item.out, back)
 		c.across(left, right, back)
+		c.bend(right, y+item.out, wayLeft|wayDown)
+		c.bend(right, back, wayUp|wayLeft)
+		c.bend(left, back, wayRight|wayUp)
+		c.bend(left, y, wayDown|wayRight)
 		at := left + 1 + (wide-n)/2
 		c.write(at, back, "←", markBack)
 		if len(items) > 1 {
@@ -488,7 +497,8 @@ const (
 	markRule                // a rule's name, where it's called
 	markSet                 // characters: [0-9], or #x20
 	markPart                // what EBNF can't say
-	markBack                // the arrow on a way back
+	markBack                // the arrow on a repeat's way back
+	markOn                  // the arrow where a line carries on, or a later one starts
 	markEnd                 // where a rule starts or ends
 	markName                // the name of the rule that's drawn
 	markNote                // what explains it
@@ -503,6 +513,7 @@ type canvas struct {
 
 type cell struct {
 	ways byte   // which of its sides track leaves by
+	bend byte   // and the two of them that it's followed between, where it turns
 	text string // or what's written on it
 	over bool   // the character before is wide, and covers this one
 }
@@ -547,6 +558,10 @@ func (c *canvas) down(x, y1, y2 int) {
 		c.at(x, y+1).ways |= wayUp
 	}
 }
+
+// bend has the track at x, y turn between two of its sides. The same shape can be
+// turned at either way, as ┬ is where a choice starts, and where one ends.
+func (c *canvas) bend(x, y int, ways byte) { c.at(x, y).bend = ways }
 
 // write puts s at x, y, and returns the column after it.
 func (c *canvas) write(x, y int, s string, m drawnAs) int {
@@ -641,7 +656,7 @@ const (
 	svgAcross = 9
 	svgDown   = 26
 	svgMargin = 12
-	svgCurve  = 4 // how far from a corner the track starts to turn
+	svgCurve  = 8 // how far from a bend the track starts to turn
 )
 
 // svgShapes are how each kind of text on the track is drawn: its class, how
@@ -683,7 +698,10 @@ func (c *canvas) svgText(b *strings.Builder, t canvasText) {
 		fmt.Fprintf(b, `<circle class="railroad-mark" cx="%d" cy="%d" r="5"/>`+"\n", svgX(t.x), y)
 		return
 	case markBack:
-		fmt.Fprintf(b, `<path class="railroad-mark" d="M%d %dl8 -5v10z"/>`+"\n", svgX(t.x)-4, y)
+		fmt.Fprintf(b, `<path class="railroad-mark" d="M%d %dl6 -3.5v7z"/>`+"\n", svgX(t.x)-3, y)
+		return
+	case markOn:
+		fmt.Fprintf(b, `<path class="railroad-mark" d="M%d %dl-8 -5v10z"/>`+"\n", svgX(t.x)+4, y)
 		return
 	}
 	// The text's length is given, so that it fits whatever font is there.
@@ -711,48 +729,46 @@ func (c *canvas) svgText(b *strings.Builder, t canvasText) {
 }
 
 // path is all the track, as the lines of an SVG path: along each row, down each
-// column, and round each corner.
+// column, and round each bend. Track that leaves a character only by its bend starts
+// where that ends.
 func (c *canvas) path() string {
 	var b strings.Builder
-	ways := func(x, y int) byte {
+	get := func(x, y int) cell {
 		if y >= len(c.rows) || x >= len(c.rows[y]) {
-			return 0
+			return cell{}
 		}
-		return c.rows[y][x].ways
+		return c.rows[y][x]
 	}
-	// A corner is where track leaves by one side and by one of the ends.
-	corner := func(w byte) bool {
-		return w == wayLeft|wayUp || w == wayLeft|wayDown || w == wayRight|wayUp || w == wayRight|wayDown
-	}
-	short := func(w byte) int {
-		if corner(w) {
+	// short is how far from the middle of x, y track that ends there stops.
+	short := func(x, y int, way byte) int {
+		if get(x, y).bend&way != 0 {
 			return svgCurve
 		}
 		return 0
 	}
 	for y, row := range c.rows {
-		for x := range row {
-			w := ways(x, y)
+		for x, cell := range row {
+			w := cell.ways
 			if w&wayRight != 0 && (w&wayLeft == 0 || x == 0) {
 				end := x + 1
-				for ways(end, y)&wayRight != 0 {
+				for get(end, y).ways&wayRight != 0 {
 					end++
 				}
-				fmt.Fprintf(&b, "M%d %dH%d", svgX(x)+short(w), svgY(y), svgX(end)-short(ways(end, y)))
+				fmt.Fprintf(&b, "M%d %dH%d", svgX(x)+short(x, y, wayRight), svgY(y), svgX(end)-short(end, y, wayLeft))
 			}
 			if w&wayDown != 0 && w&wayUp == 0 {
 				end := y + 1
-				for ways(x, end)&wayDown != 0 {
+				for get(x, end).ways&wayDown != 0 {
 					end++
 				}
-				fmt.Fprintf(&b, "M%d %dV%d", svgX(x), svgY(y)+short(w), svgY(end)-short(ways(x, end)))
+				fmt.Fprintf(&b, "M%d %dV%d", svgX(x), svgY(y)+short(x, y, wayDown), svgY(end)-short(x, end, wayUp))
 			}
-			if corner(w) {
+			if cell.bend != 0 {
 				across, down := svgCurve, svgCurve
-				if w&wayLeft != 0 {
+				if cell.bend&wayLeft != 0 {
 					across = -across
 				}
-				if w&wayUp != 0 {
+				if cell.bend&wayUp != 0 {
 					down = -down
 				}
 				fmt.Fprintf(&b, "M%d %dQ%d %d %d %d", svgX(x)+across, svgY(y), svgX(x), svgY(y), svgX(x), svgY(y)+down)

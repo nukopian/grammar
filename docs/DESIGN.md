@@ -433,7 +433,9 @@ decisions.
 `DiagramText` and `DiagramSVG` draw the rules that `EBNF` prints, in the same
 order, and read them from what it writes, so the two never disagree. A part
 of a rule that EBNF can't say, and puts in a comment, is in a box on the track. A
-comment that only explains, such as "in any case", is beside the rule's name. The [record](changes/2026-0056-railroad-diagrams.md)
+comment that only explains, such as "in any case", is beside the rule's name. Since 2027-01-01 each mark
+means one thing: a `←` is on a repeat's way back and a `→` is where a rule carries on along the next row, at the end of one and the start of the other, so that one
+can't be taken for the other ([record](changes/2027-0002-one-visual-language-for-diagrams.md)). The first [record](changes/2026-0056-railroad-diagrams.md)
 has the other decisions.
 
 ### Clear and forgiving comes before fast

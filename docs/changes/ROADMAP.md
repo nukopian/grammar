@@ -32,34 +32,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2027-0002. One visual language for railroad diagrams
-
-**Added:** 2027-01-01
-
-**Serves:** learning
-
-**Priority:** L (7)
-
-**Size:** S (2)
-
-Settle what each mark in a railroad diagram means, in text and in SVG, so that a long rule is as easy to
-follow as a short one:
-
-- **A filled disc** is the beginning or the end of a complete rule, and nothing else.
-- **A single arrow** shows where a rule that's too long for its row carries on along the next.
-- **A small arrow** on a repeat's way back shows its direction, where that makes it clearer.
-- **Ordinary track has no arrows,** as it always goes from left to right.
-- **Track curves where it forks and joins,** in the SVG, the way that it's followed.
-
-Since v0.14.0, the discs are drawn like this already, and ordinary track has no arrows. A row that carries
-on and a repeat's way back have the same arrow, on a line that runs back to the left. So a reader has to work
-out which of the two it is, and that's hardest in a long rule.
-
-**Done when** the reference lists the marks and what each means, text and SVG both follow it, a wrapped row
-can't be taken for a repeat, and `TestDiagramsSayWhatEBNFDoes` still reads every diagram back as its rule.
-
-Its [record](2027-0002-one-visual-language-for-diagrams.md) has what's been decided: where a wrapped row's arrow
-goes, that every repeat has one, and that forks are curved. Nothing is open.
+Nothing.
 
 ## High priority
 

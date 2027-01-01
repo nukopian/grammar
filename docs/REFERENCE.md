@@ -3020,7 +3020,7 @@ says which texts may match, and not which way is tried first.
 | `a b` | one after the other along the track |
 | `a \| b` | a fork, with a branch for each |
 | `a?` | a fork, with a branch that has nothing on it |
-| `a+` | a way back underneath, with an arrow |
+| `a+` | a way back underneath, with a `←` |
 | `a ( "," a )*` | the same, with `","` on the way back, if what separates them is a single part. Otherwise it's drawn as EBNF writes it |
 | `a*` | a fork past the whole of `a+` |
 | text, the name of a rule, or a set such as `[0-9]` | as EBNF writes it; in the SVG, each has a shape and a colour of its own |
@@ -3029,11 +3029,66 @@ says which texts may match, and not which way is tried first.
 | a comment for `& y`, after what else has to match | a box after it. Neither shows how far back it goes, so give `x & y` a rule of its own if that isn't clear |
 | a comment that explains, such as "in any case", or a rule's parameters | beside the rule's name |
 
+Each mark means one thing, in the text and in the SVG:
+
+| Mark | What it means |
+|---|---|
+| a filled disc, `●` | where a rule starts or ends, and nothing else |
+| plain track | follow it from left to right |
+| `←`, a small arrow in the SVG | the way back of a repeat, the only track that goes from right to left |
+| `→` at the end of a row, and another at the start of one below | the rule is too long for the row, and carries on along the second. Nothing is drawn between the two. In a fork or a repeat, both are inside it |
+| a curve, in the SVG | where a branch or a way back leaves the track or joins it. It bends the way you're going |
+
+This rule has a repeat, and is too long for its row:
+
+<!-- recipe: ExampleDiagramWidth_marks -->
+```go
+hours := grammar.MustCompile(`
+grammar Hours {
+    token TOP { <[0..9]>+ ' to ' <[0..9]>+ ' hours ' [ 'a' | 'per' ] ' week' }
+}`)
+fmt.Print(hours.DiagramText(grammar.DiagramWidth(44)))
+```
+
+```
+TOP
+●───┬─[0-9]─┬──" to "──┬─[0-9]─┬─→
+    └───←───┘          └───←───┘
+
+  →─" hours "──┬─"a"───┬──" week"───●
+               └─"per"─┘
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/nukopian/grammar"
+)
+
+// A rule that's too long for its row ends it with a →, and carries on after the
+// next one. A ← is on the way back of a repeat.
+func main() {
+	hours := grammar.MustCompile(`
+grammar Hours {
+    token TOP { <[0..9]>+ ' to ' <[0..9]>+ ' hours ' [ 'a' | 'per' ] ' week' }
+}`)
+	fmt.Print(hours.DiagramText(grammar.DiagramWidth(44)))
+}
+```
+
+</details>
+
 Both take options, each a `DiagramOption`. There's one so far:
 
 - **`DiagramWidth(n)`** has a diagram take up to `n` characters across, where
-  it's 80 otherwise. A rule that needs more carries on along another line, with
-  an arrow on the way to it. A single part, such as a long phrase, is drawn whole,
+  it's 80 otherwise. A rule that needs more carries on along another line, and
+  a `→` shows where. A single part, such as a long phrase, is drawn whole,
   however wide, and brackets inside brackets need a few characters each for their
   track. So a long phrase or deep nesting can make a diagram wider than you asked. The
   SVG's lines break in the same places as the text's, and it shrinks to fit a

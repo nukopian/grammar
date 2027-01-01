@@ -416,3 +416,20 @@ grammar Pay {
 	// £300 a year false false
 	// £300 a day false true
 }
+
+// A rule that's too long for its row ends it with a →, and carries on after the
+// next one. A ← is on the way back of a repeat.
+func ExampleDiagramWidth_marks() {
+	hours := grammar.MustCompile(`
+grammar Hours {
+    token TOP { <[0..9]>+ ' to ' <[0..9]>+ ' hours ' [ 'a' | 'per' ] ' week' }
+}`)
+	fmt.Print(hours.DiagramText(grammar.DiagramWidth(44)))
+	// Output:
+	// TOP
+	// ●───┬─[0-9]─┬──" to "──┬─[0-9]─┬─→
+	//     └───←───┘          └───←───┘
+	//
+	//   →─" hours "──┬─"a"───┬──" week"───●
+	//                └─"per"─┘
+}

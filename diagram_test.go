@@ -1,10 +1,10 @@
 package grammar
 
 import (
+	"cmp"
 	"encoding/xml"
 	"fmt"
 	"io"
-	"math/bits"
 	"math/rand"
 	"regexp"
 	"slices"
@@ -39,7 +39,7 @@ func TestDiagramsSayWhatEBNFDoes(t *testing.T) {
 		drawn++
 	}
 	if drawn < 300 || wrapped < 500 {
-		t.Errorf("%d grammars, with %d ways back to carry on: too few to check much", drawn, wrapped)
+		t.Errorf("%d grammars, with %d rows that carry on: too few to check much", drawn, wrapped)
 	}
 }
 
@@ -159,6 +159,9 @@ func checkDrawing(plain, marked [][2]string, room int) (wrapped int, err error) 
 		if err := f.unread(); err != nil {
 			return 0, fmt.Errorf("%s: %w", l[0], err)
 		}
+		if err := checkPath(c, f.bends); err != nil {
+			return 0, fmt.Errorf("%s: %w", l[0], err)
+		}
 		if wide := narrowest(want) + 2; room >= wide {
 			for _, row := range c.rows {
 				if len(row) > room {
@@ -239,6 +242,7 @@ func trackString(t *track) string {
 type follower struct {
 	c       *canvas
 	read    map[[2]int]bool // the characters it's been along
+	bends   map[[2]int]byte // where it turned, or passed where another way joins or leaves, and between which sides
 	wrapped int
 }
 
@@ -271,8 +275,13 @@ func (f *follower) follow(x, y, stop int) (*track, int, int) {
 		c := f.at(x, y)
 		if c.text != "" {
 			text := f.textAt(x, y)
-			if text.mark == markEnd {
+			switch text.mark {
+			case markEnd:
 				return t, x, y
+			case markOn:
+				f.wrapped++
+				x, y = f.next(x, y)
+				continue
 			}
 			t.items = append(t.items, asTrack(text))
 			for i := range text.width {
@@ -289,12 +298,6 @@ func (f *follower) follow(x, y, stop int) (*track, int, int) {
 				panic("a branch ended before the others")
 			}
 			return t, x, y
-		case wayLeft | wayDown: // down, back to the left, down, and on
-			f.wrapped++
-			y = f.down(x, y)
-			for x--; f.at(x, y).ways&wayLeft != 0 || f.at(x, y).text != ""; x-- {
-			}
-			y = f.down(x, y)
 		case wayLeft | wayRight | wayDown:
 			var item *track
 			item, x, y = f.fork(x, y)
@@ -314,11 +317,27 @@ func asTrack(text *canvasText) *track {
 	return &track{text: s, mark: text.mark}
 }
 
-// down follows column x from y to where the track turns.
-func (f *follower) down(x, y int) int {
-	for y++; f.at(x, y).ways == wayUp|wayDown; y++ {
+// next is where the track goes on after the arrow at x, y: past the first arrow below
+// that starts a row, and hasn't been read. What's to the left of the
+// arrow is read already, and what's to the right isn't part of this.
+func (f *follower) next(x, y int) (int, int) {
+	for row := y + 1; row < len(f.c.rows); row++ {
+		for col := min(x, len(f.c.rows[row])-1); col >= 0; col-- {
+			if c := f.c.rows[row][col]; c.text == "→" && c.ways == wayRight && !f.read[[2]int{col, row}] && f.textAt(col, row).mark == markOn {
+				f.at(col, row)
+				return col + 1, row
+			}
+		}
 	}
-	return y
+	panic(fmt.Sprintf("nothing carries on from %d, %d", x, y))
+}
+
+// bend notes that the track turns at x, y, between two sides.
+func (f *follower) bend(x, y int, ways byte) {
+	if f.bends == nil {
+		f.bends = map[[2]int]byte{}
+	}
+	f.bends[[2]int{x, y}] = ways
 }
 
 // fork reads the alternatives that leave column x, or the loop there, and
@@ -336,20 +355,31 @@ func (f *follower) fork(x, y int) (*track, int, int) {
 	}
 	last := rows[len(rows)-1]
 	// The last row says where they join, and whether it's a way back.
-	under, join, _ := f.follow(x+1, last, -1)
+	under, join, end := f.follow(x+1, last, -1)
 	if n := len(under.items); n > 0 && under.items[0].mark == markBack {
 		if len(rows) != 2 {
 			panic("a loop with branches")
 		}
 		item, _, out := f.follow(x+1, y, join)
+		f.bend(join, out, wayLeft|wayDown) // down at the end, back, and up to join at the start
+		f.bend(join, last, wayUp|wayLeft)
+		f.bend(x, last, wayRight|wayUp)
+		f.bend(x, y, wayDown|wayRight)
 		return &track{kind: trackLoop, items: append([]*track{item}, under.items[1:]...)}, join + 1, out
 	}
 	t := &track{kind: trackAlt}
 	first := y
+	f.bend(x, y, wayLeft|wayDown) // down at the start, along, and up to join the first
+	for _, row := range rows[1:] {
+		f.bend(x, row, wayUp|wayRight)
+	}
 	for i, row := range rows[:len(rows)-1] {
 		item, _, out := f.follow(x+1, row, join)
 		if i == 0 {
 			first = out
+			f.bend(join, out, wayDown|wayRight)
+		} else {
+			f.bend(join, out, wayLeft|wayUp)
 		}
 		if f.at(join, out).ways&wayLeft == 0 {
 			panic("a branch that doesn't join")
@@ -357,6 +387,7 @@ func (f *follower) fork(x, y int) (*track, int, int) {
 		t.items = append(t.items, item)
 	}
 	t.items = append(t.items, under)
+	f.bend(join, end, wayLeft|wayUp)
 	return t, join + 1, first
 }
 
@@ -387,36 +418,79 @@ func (f *follower) unread() error {
 	return nil
 }
 
-// checkPath checks that the picture's track goes where the canvas's does: it
-// follows each line of the SVG path, which stops a little short of a corner, and
-// notes the characters it crosses.
-func checkPath(c *canvas) error {
-	got := map[[2]int]byte{}
-	corners := map[[2]int]bool{}
-	near := func(at, margin, step int) int { return (at - margin) / step }
-	var x, y int
+// checkPath checks that the picture's track goes where the canvas's does, and that
+// it bends where a reader turns, and the way that they go: bends is from the follower.
+// Each line of the SVG path has to cross from one character to the next, and each end
+// of a bend has to touch a line, or another bend.
+func checkPath(c *canvas, bends map[[2]int]byte) error {
+	type point struct{ x, y int }
+	type line struct{ from, to point }
+	var lines []line
+	got := map[[2]int]byte{} // the sides that track leaves each character by
+	curves := map[[2]int]byte{}
+	ends := map[point]int{}
+	var at point
 	for _, m := range pathMove.FindAllStringSubmatch(c.path(), -1) {
-		a, _ := strconv.Atoi(m[2])
-		b, _ := strconv.Atoi(m[3])
+		n := make([]int, 4)
+		for i := range n {
+			n[i], _ = strconv.Atoi(m[i+2])
+		}
+		from := at
 		switch m[1] {
 		case "M":
-			x, y = a, b
+			at = point{n[0], n[1]}
 		case "H":
-			row := near(y, svgMargin, svgDown)
-			for i := near(x, svgMargin, svgAcross); i < near(a, svgMargin, svgAcross); i++ {
-				got[[2]int{i, row}] |= wayRight
-				got[[2]int{i + 1, row}] |= wayLeft
-			}
-			x = a
+			at.x = n[0]
+			lines = append(lines, line{from, at})
 		case "V":
-			col := near(x, svgMargin, svgAcross)
-			for i := near(y, svgMargin, svgDown); i < near(a, svgMargin, svgDown); i++ {
-				got[[2]int{col, i}] |= wayDown
-				got[[2]int{col, i + 1}] |= wayUp
-			}
-			y = a
+			at.y = n[0]
+			lines = append(lines, line{from, at})
 		case "Q":
-			corners[[2]int{near(a, svgMargin, svgAcross), near(b, svgMargin, svgDown)}] = true
+			mid := [2]int{(n[0] - svgX(0)) / svgAcross, (n[1] - svgY(0)) / svgDown}
+			if curves[mid] != 0 || svgX(mid[0]) != n[0] || svgY(mid[1]) != n[1] {
+				return fmt.Errorf("a bend is round %d, %d", n[0], n[1])
+			}
+			at = point{n[2], n[3]}
+			for _, end := range []point{from, at} {
+				ends[end]++
+				way := map[point]byte{{-1, 0}: wayLeft, {1, 0}: wayRight, {0, -1}: wayUp, {0, 1}: wayDown}[point{cmp.Compare(end.x, n[0]), cmp.Compare(end.y, n[1])}]
+				curves[mid] |= way
+			}
+			got[mid] |= curves[mid]
+			if curves[mid]&wayLeft != 0 { // a bend goes past the side of its character
+				got[[2]int{mid[0] - 1, mid[1]}] |= wayRight
+			} else {
+				got[[2]int{mid[0] + 1, mid[1]}] |= wayLeft
+			}
+		}
+	}
+	for _, l := range lines {
+		if l.from.x > l.to.x || l.from.y > l.to.y {
+			return fmt.Errorf("a line goes back, from %v to %v", l.from, l.to)
+		}
+		for _, end := range []point{l.from, l.to} {
+			if mid := [2]int{(end.x - svgX(0)) / svgAcross, (end.y - svgY(0)) / svgDown}; curves[mid] != 0 && svgX(mid[0]) == end.x && svgY(mid[1]) == end.y {
+				return fmt.Errorf("a line ends in the corner that the bend at %v cuts off", mid)
+			}
+		}
+		for y, row := range c.rows {
+			for x := range row {
+				if l.from.y == svgY(y) && l.to.y == svgY(y) && l.from.x <= svgX(x)+svgAcross/2 && l.to.x > svgX(x)+svgAcross/2 {
+					got[[2]int{x, y}] |= wayRight
+					got[[2]int{x + 1, y}] |= wayLeft
+				}
+				if l.from.x == svgX(x) && l.to.x == svgX(x) && l.from.y <= svgY(y)+svgDown/2 && l.to.y > svgY(y)+svgDown/2 {
+					got[[2]int{x, y}] |= wayDown
+					got[[2]int{x, y + 1}] |= wayUp
+				}
+			}
+		}
+	}
+	for end, n := range ends {
+		if n < 2 && !slices.ContainsFunc(lines, func(l line) bool {
+			return l.from.x <= end.x && end.x <= l.to.x && l.from.y <= end.y && end.y <= l.to.y
+		}) {
+			return fmt.Errorf("a bend ends at %v, where there's no track", end)
 		}
 	}
 	for y, row := range c.rows {
@@ -425,23 +499,18 @@ func checkPath(c *canvas) error {
 			if got[at] != cell.ways {
 				return fmt.Errorf("the SVG's track at %d, %d leaves by %04b, and the text's by %04b", x, y, got[at], cell.ways)
 			}
-			corner := cell.ways&(wayLeft|wayRight) != 0 && cell.ways&(wayUp|wayDown) != 0 && bits.OnesCount8(cell.ways) == 2
-			if corners[at] != corner {
-				return fmt.Errorf("the SVG's corner at %d, %d is drawn: %v", x, y, corners[at])
+			if curves[at] != bends[at] {
+				return fmt.Errorf("the SVG bends between %04b at %d, %d, and a reader goes between %04b", curves[at], x, y, bends[at])
 			}
 		}
 	}
 	return nil
 }
 
-var pathMove = regexp.MustCompile(`([MHVQ])(\d+)(?: (\d+))?`)
+var pathMove = regexp.MustCompile(`([MHVQ])(\d+)(?: (\d+))?(?: (\d+) (\d+))?`)
 
-// checkSVG checks that the picture is XML, that its track is the drawing's, and
-// that it has every text the drawing in characters has.
+// checkSVG checks that the picture is XML, and that it has every text the drawing in characters has.
 func checkSVG(c *canvas) error {
-	if err := checkPath(c); err != nil {
-		return err
-	}
 	var got []string
 	d := xml.NewDecoder(strings.NewReader(c.svg("a < b & c")))
 	in := false
@@ -468,7 +537,7 @@ func checkSVG(c *canvas) error {
 	}
 	var want []string
 	for _, t := range c.texts {
-		if t.mark != markEnd && t.mark != markBack {
+		if t.mark != markEnd && t.mark != markBack && t.mark != markOn {
 			want = append(want, asTrack(&t).text)
 		}
 	}
@@ -503,9 +572,24 @@ TOP
 `},
 		{"more than there's room for", `token TOP { 'aaaa' 'bbbb' 'cccc' 'dddd' }`, 30, `
 TOP
-●───"aaaa"──"bbbb"──"cccc"─┐
-  ┌───────────←────────────┘
-  └─"dddd"───────────────────●
+●───"aaaa"──"bbbb"──"cccc"─→
+
+  →─"dddd"───────────────────●
+`},
+		{"more than there's room for in a choice and in a repeat", `token TOP { a [ 'bbbb' 'cccc' 'dddd' | x+ ] [ 'eeee' 'ffff' 'gggg' ]+ }`, 30, `
+TOP
+●───"a"─→
+
+  →─┬───"bbbb"──"cccc"─→
+    │
+    │ →─"dddd"───────────┬─→
+    └─┬─"x"─┬────────────┘
+      └──←──┘
+
+  →─┬───"eeee"──"ffff"─→
+    │
+    │ →─"gggg"───────────┬───●
+    └─────────←──────────┘
 `},
 		{"an adverb that stops before the rule does", `token TOP { [ :i a | b ] c [ :i d ]* }`, 80, `
 TOP
@@ -523,9 +607,9 @@ TOP  ($first,
 ●─"a"─●
 
 b
-●───TOP───────────┐
-  ┌───────←───────┘
-  └─┤ (1, 2, 3) ├───●
+●───TOP─→
+
+  →─┤ (1, 2, 3) ├───●
 `},
 	} {
 		g, err := Compile("grammar G { "+c.src+" }", Assertion("x", func(*scalar.SV) bool { return true }))
