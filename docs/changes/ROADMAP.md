@@ -53,7 +53,8 @@ Now is the time to change an interface, as few programs use grammar.
 
 It starts with a sweep, before any code is moved: every pair of the pieces of syntax that grammar
 shares with Raku, and random grammars that put more together, run in both, until every difference is
-mended or is listed in "Differences from Raku".
+mended or is listed in "Differences from Raku". grammar does as Raku does unless Raku is wrong, and the
+reference then covers all of Raku's syntax for grammars, including what grammar doesn't support.
 Wash-ups only look at what has changed since the last release, so faults as old as v0.1.0 have been
 turning up one at a time. The sweep finds them together, and its test then guards the moves.
 

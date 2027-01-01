@@ -10,6 +10,8 @@ D6 settled: a sweep of the whole syntax against Raku comes first, with every pai
 parts. D8 settled: a name
 doesn't change which spaces count in a `rule`, though it does in Raku.
 D7 settled: nothing is left worse, and everything a change affects is made good.
+D9 settled: where the sweep finds a difference, grammar copies Raku, unless Raku is wrong, and the
+reference covers all of Raku's syntax.
 
 **Origin:** roadmap 2026-0072
 
@@ -73,7 +75,7 @@ the best time to change an interface.
      - **It counts** how often each piece, and each pair, was in a grammar that matched, and fails if one
        never was, unless it's listed with why it can't be.
      - **Each batch has a time limit,** as some grammars make Rakudo loop for ever.
-  2. **Every difference is mended, or is a row** in "Differences from Raku", which Iain agrees to. The
+  2. **Every difference is mended, or is a row** in "Differences from Raku", as D9 says. The
      test leaves out what the rows cover, each with why.
      These are known already, from the review in [2026-0079](2026-0079-wash-up-since-v0.15.0.md). All but the
      last are in v0.15.0 and before.
@@ -115,6 +117,25 @@ the best time to change an interface.
   Raku. But Raku does match it when the same name is written `<z=u>+ % ',' <u>`, so it doesn't agree with
   itself. Doing as it does would stop an ordinary list with something after it from matching, and nothing
   would say so. It's a row in "Differences from Raku", and "Spaces in rules" and the guide say it too.
+
+- [x] **D9.** What's done with a difference that the sweep finds? Iain set this on 2027-01-01. Rakudo 2025.11
+  is right, unless Claude judges that it's wrong, so for the sweep, a new difference isn't brought to Iain first.
+  1. **Where Rakudo is right,** grammar is changed to do the same. If that alters what a grammar matches,
+     the CHANGELOG's Upgrading and "Taking it up", below, say so. D7 compares results with the release
+     before, and these changes are the exception to it.
+  2. **Where Rakudo is wrong,** grammar keeps its own behaviour, and the documents say plainly that Rakudo is
+     wrong, and why, with a command that shows it. They say so in "Differences from Raku", and also wherever
+     the reference and the guide explain that piece of syntax, as that's where a reader will be looking.
+     "It's easier not to" isn't a reason to call Rakudo wrong.
+  3. **There are plenty of tests.** Each difference gets cases of its own, written by hand and compared with
+     Rakudo, as well as the sweep's: in `rakuCases` if it's mended, and in `rakuDifferences` if it's kept.
+  4. **The reference covers all of Raku's syntax for grammars.** Each piece on D6's list has a place there. What
+     grammar supports is explained, and what it doesn't is named, with what to write instead. A test
+     compares the reference with the list, so that neither can fall behind.
+
+  Claude reads this as covering the rows already in "Differences from Raku" too. Each is judged again in the
+  same way. Where Rakudo turns out to be right and copying it would be costly, such as making every `rule`
+  slower, Iain is asked. Syntax that grammar doesn't support is documented by the sweep, and not built.
 
 ### 1. Split the two largest files by what they do
 
