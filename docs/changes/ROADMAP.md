@@ -1,5 +1,5 @@
 ---
-last-id: 2027-0001
+last-id: 2027-0002
 ---
 
 # Roadmap
@@ -58,7 +58,38 @@ Nothing.
 
 ## Low priority
 
-Nothing.
+### 2027-0002. One visual language for railroad diagrams
+
+**Added:** 2027-01-01
+
+**Serves:** learning
+
+**Priority:** L (7)
+
+**Size:** S (2)
+
+Settle what each mark in a railroad diagram means, in text and in SVG, so that a long rule is as easy to
+follow as a short one:
+
+- **A filled disc** is the beginning or the end of a complete rule, and nothing else.
+- **A single arrow** shows where a rule that's too long for its row carries on along the next.
+- **A small arrow** on a repeat's way back shows its direction, where that makes it clearer.
+- **Ordinary track has no arrows,** as it always goes from left to right.
+
+Since v0.14.0, the discs are drawn like this already, and ordinary track has no arrows. A row that carries
+on and a repeat's way back have the same arrow, on a line that runs back to the left. So a reader has to work
+out which of the two it is, and that's hardest in a long rule.
+
+**Done when** the reference lists the marks and what each means, text and SVG both follow it, a wrapped row
+can't be taken for a repeat, and `TestDiagramsSayWhatEBNFDoes` still reads every diagram back as its rule.
+
+Two questions are open:
+
+- **D1.** Where does a wrapped row's arrow go? Recommended: at the right-hand end of the row, pointing right,
+  with the next row starting at the left and no line drawn between the two. Nothing then runs backwards
+  but a repeat, which is what tells them apart.
+- **D2.** Which repeats have an arrow? Recommended: all of them, as now, but smaller in the SVG. Without one, a way
+  back looks like a branch, and a rule for when to leave it out would be one more thing to learn.
 
 ## Ideas
 
