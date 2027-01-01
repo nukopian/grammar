@@ -1,5 +1,5 @@
 ---
-last-id: 2026-0078
+last-id: 2026-0079
 ---
 
 # Roadmap
@@ -62,8 +62,8 @@ release of its own.
 It's kept to a few changes on purpose. More clean-ups follow, each an item of its own, until one
 finds nothing worth doing.
 
-Its [record](2026-0072-a-first-clean-up.md) has the five changes that are to be made, and the questions, which are
-all settled. It also says what a program that uses grammar has to change, in enough detail for one
+Its [record](2026-0072-a-first-clean-up.md) has the five changes that are to be made, and the questions, of which
+D8 is open. It also says what a program that uses grammar has to change, in enough detail for one
 that takes it up much later. When an interface changes, an old name is deprecated only where it's
 worth it, and the seven that this replaces are removed.
 

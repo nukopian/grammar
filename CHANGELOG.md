@@ -25,30 +25,45 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-A second name on a call has the call's captures, as in Raku
+Names in front of a call capture as Raku's do
 
 - **`$<z>=<q=p>` gives `z` the whole match,** as in Raku, with p's captures and its made value, such as a
   word list's canonical one. `<q=p>` calls the rule `p` and names its match `q` as well, and `$<z>=` gives
   it a third name. In v0.15.0 and before, `z` had the text only. With a quantifier, as in `$<z>=<q=p>+`,
   `z` is now a list of matches, where it was one match of all the text (roadmap 2026-0078;
   [record](docs/changes/2026-0078-a-second-name-on-a-call.md)).
-- **A call that's given the same name twice captures it once,** as in Raku. In v0.15.0 and before, `<p=p>`
+- **A match that's given the same name twice has it once,** as in Raku. In v0.15.0 and before, `<p=p>`
   and `$<p>=<p>` made `p` a list that held the same match twice (roadmap 2026-0078).
+- **`$<z>=<p>+ %% ','` makes `z` all of the text,** as in Raku, and so does a space before the quantifier in
+  a `rule`, as in `$<z>=<p> +`. `p` still has the list of matches. In v0.15.0 and before, `z` had the list
+  too. The same goes for `$<z>=( … )`, `$<z>=@list` and `$<z>=$0` in place of the call (roadmap 2026-0079;
+  [record](docs/changes/2026-0079-wash-up-since-v0.15.0.md)).
 
 ### Upgrading
 
+- **Won't compile:** a grammar that passes `$<z>` to a rule, or puts it in a string, where `z` is a name
+  in front of `<q=p>` with a quantifier, as in `$<z>=<q=p>+ {} <r($<z>)>`. `z` is a list now, and a list
+  can't be passed. Put the call and its quantifier in brackets: `$<z>=[<q=p>+]`. The
+  [record](docs/changes/2026-0078-a-second-name-on-a-call.md#taking-it-up) has this and the rest in full.
 - **Behaves differently:** in a grammar with `$<z>=<q=p>` or `$<z>=<q=.p>`, `z` has p's captures and its
   made value. A string filled from `z` gets the canonical "year", where it got the text that was matched,
   "yr", and nothing says so. If `p` has captures, a string can't be filled from `z`, and it's an error.
-  Look for `>=<` with an `=` before the next `>`, and in Go for `Named(` round `Alias(` or `AliasOnly(`. To
-  keep what it did, put the call in brackets: `$<z>=[ <q=p> ]`. The
-  [record](docs/changes/2026-0078-a-second-name-on-a-call.md#taking-it-up) has this and the next two in full.
-- **Behaves differently:** with a quantifier after it, as in `$<z>=<q=p>+`, `z` is a list, where it was one
-  match. With `?`, `z` is missing if `p` didn't match, where it was an empty match. `$<z>` later in the
-  grammar can then match something else, or nothing. To keep what it did, put the quantifier in the
-  brackets too: `$<z>=[ <q=p>+ ]`.
-- **Behaves differently:** `<p=p>`, `$<p>=<p>`, `$<z>=<z=p>` and `$<p>=<q=p>` make one match of the name
-  that's given twice, where they made a list of two. Read it as `At("p")`, where it was `At("p[0]")`.
+  Look for `>=<` with an `=` before the next `>`, and in Go for `Named(` round `Alias(`, `AliasOnly(` or
+  another `Named(`. To keep what it did, put the call in brackets: `$<z>=[<q=p>]`. In a `rule`, leave no
+  space inside the brackets, as here, or `z` takes in the space after the call.
+- **Behaves differently:** with a quantifier straight after it, as in `$<z>=<q=p>+`, `z` is a list, where it
+  was one match. With `?`, `z` is missing if `p` didn't match, where it was an empty match. `$<z>` later in
+  the grammar can then match something else, or nothing. To keep what it did, put the quantifier in the
+  brackets too: `$<z>=[<q=p>+]`.
+- **Behaves differently:** `<p=p>`, `$<p>=<p>`, `$<z>=<z=p>` and `$<p>=<q=p>` give each match the repeated
+  name once, where they gave it twice. So `p` is one match and not a list of two, and you read it as
+  `At("p")`, where it was `At("p[0]")`. If `p` is a list for another reason, such as a `+`, it's still one.
+- **Behaves differently:** `z` is one match, of all the text, where it was a list, in `$<z>=<p>+ %% ','`, and
+  in a `rule` with a space before the quantifier, as in `$<z>=<p> +`. The same goes for `$<z>=( … )`,
+  `$<z>=@list` and `$<z>=$0` in place of `$<z>=<p>`. With `( … )`, the list is under its number, so the
+  numbers of the `( … )` after it go up by one. Look for `$<` with `%%` later in the rule, or with a space
+  before a `+`, `*`, `?` or `**`. To keep the list, put the name in brackets with what it names, and the
+  quantifier straight after: `[ $<z>=<p> ]+ %% ','`.
 
 ## v0.15.0 (2026-12-31)
 

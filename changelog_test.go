@@ -196,6 +196,11 @@ func TestUpgradingAdvice(t *testing.T) {
 		{`token TOP { \w || [ $<x>=a $<x> ] ** 0..3 b }`, "b", true},
 		{`token TOP { $<z>=<q=x>+ % ',' $<z> }; ` + x, "a,aa", true},
 		{`token TOP { $<z>=[ <q=x>+ % ',' ] $<z> }; ` + x, "a,aa,a", true}, // as in v0.15.0
+		{`rule TOP { $<z>=[<q=x>] $<z> }; ` + x, "a a", true}, // as in v0.15.0
+		{`rule TOP { $<z>=[ <q=x> ] $<z> }; ` + x, "a a", false},
+		{`token TOP { $<z>=[ <q=x>+ ] {} '-' <is($<z>)> }; token is($s) { $s }; ` + x, "ab-ab", true}, // as in v0.15.0
+		{`token TOP { $<z>=<x>+ %% ',' '-' $<z> }; ` + x, "a,b,-a,b,", true},
+		{`token TOP { [ $<z>=<x> ]+ %% ',' '-' $<z> }; ` + x, "a,b,-b", true}, // as in v0.15.0
 		{`token TOP { $<z>=<q=x>? '-' $<z> }; ` + x, "-", false},
 		{`token TOP { $<z>=[ <q=x>? ] '-' $<z> }; ` + x, "-", true}, // as in v0.15.0
 	} {
@@ -222,12 +227,22 @@ func TestUpgradingAdvice(t *testing.T) {
 		{"token TOP { $<z>=[ <q=p>+ ] }; token p { a }", "aa", "z", scalar.HashRef}, // as in v0.15.0
 		{"token TOP { $<z>=<q=p>? }; token p { a }", "", "z", scalar.Undef},
 		{"token TOP { $<z>=[ <q=p>? ] }; token p { a }", "", "z", scalar.HashRef}, // as in v0.15.0
+		{"token TOP { $<z>=<p>+ %% ',' }; token p { a }", "a,a", "z", scalar.HashRef},
+		{"token TOP { [ $<z>=<p> ]+ %% ',' }; token p { a }", "a,a", "z", scalar.ArrayRef}, // as in v0.15.0
+		{"rule TOP { $<z>=<p> + }; token p { a }", "a a", "z", scalar.HashRef},
+		{"rule TOP { [ $<z>=<p> ]+ }; token p { a }", "a a", "z", scalar.ArrayRef}, // as in v0.15.0
+		{"token TOP { $<z>=( a )+ %% ',' }", "a,a", "z", scalar.HashRef},
+		{"token TOP { $<z>=( a )+ %% ',' }", "a,a", "0", scalar.ArrayRef},
+		{"token TOP { [ $<z>=( a ) ]+ %% ',' }", "a,a", "z", scalar.ArrayRef}, // as in v0.15.0
 		{"token TOP { <p=p> }; token p { a }", "a", "p", scalar.HashRef},
 		{"token TOP { $<p>=<q=p> }; token p { a }", "a", "p", scalar.HashRef},
 	} {
 		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).At(c.path).Kind(); got != c.kind {
 			t.Errorf("%s on %q: %s is %v", c.rules, c.text, c.path, got)
 		}
+	}
+	if _, err := Compile("grammar G { token TOP { $<z>=<q=x>+ {} <is($<z>)> }; token is($s) { $s }; " + x + " }"); err == nil {
+		t.Error("a list of z can be passed")
 	}
 	periods := NewWordList("periods").Add("year", "yr")
 	for body, want := range map[string]string{"$<x>=[ <p> ]": "yr", "$<x>=<p>": "year", "$<x>=[ <.p> ]": "yr", "$<x>=<.p>": "year",

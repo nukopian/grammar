@@ -39,4 +39,34 @@ func TestNamedAlias(t *testing.T) {
 	if got := rakuText(a); got != "<q=p>" {
 		t.Errorf("Named changed the call it was given: %s", got)
 	}
+	// Each has the names of the call it was given, and its own.
+	three := Named("c", Named("b", a))
+	d, e := Named("d", three), Named("e", three)
+	if got, want := rakuText(d)+" "+rakuText(e), "$<d>=[ $<c>=[ $<b>=<q=p> ] ] $<e>=[ $<c>=[ $<b>=<q=p> ] ]"; got != want {
+		t.Errorf("printed %s, not %s", got, want)
+	}
+	// What a repeat's item captures counts as read under any of its names.
+	for _, name := range []string{"p", "q", "b", "c", "d"} {
+		if !captures(d, map[string]bool{name: true}) {
+			t.Errorf("%s isn't among the captures of %s", name, rakuText(d))
+		}
+	}
+	if captures(d, map[string]bool{"e": true}) {
+		t.Errorf("e is among the captures of %s", rakuText(d))
+	}
+	// With %%, a name before the item would be for all of the text.
+	for _, c := range []struct {
+		item Node
+		want string
+	}{
+		{Named("z", a), "[ $<z>=<q=p> ]+ %% ','"},
+		{Named("z", Capture(Lit("a"))), "[ $<z>=( 'a' ) ]+ %% ','"},
+		{a, "<q=p>+ %% ','"},
+		{Backref("z"), "$<z>+ %% ','"},
+	} {
+		n := Plus(c.item).SepTrailing(Lit(","))
+		if got := rakuText(n); got != c.want {
+			t.Errorf("printed %s, not %s", got, c.want)
+		}
+	}
 }

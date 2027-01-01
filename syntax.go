@@ -687,7 +687,8 @@ func (p *parser) quantified() (Node, bool) {
 		p.ws()
 		if !p.eat("=") {
 			p.i = after
-			return p.quantifier(Backref(name))
+			n, spaced, _ := p.quantifier(Backref(name))
+			return n, spaced
 		}
 		capName = name
 		p.single = true
@@ -708,15 +709,16 @@ func (p *parser) quantified() (Node, bool) {
 			p.nothing = strings.TrimSpace(string(p.src[at:p.i]))
 		}
 	}
-	if capName != "" && !bracket && namesEach(atom) {
+	n, spaced, straight := p.quantifier(atom)
+	switch {
+	case capName == "":
+	case !bracket && straight && namesEach(atom):
 		// As in Raku, $<k>=( … )*, $<k>=<name>*, $<k>=@list*, $<k>=<@list>*,
 		// $<k>=$name* and $<k>=$0* name each match, and the quantifier repeats the
 		// named capture; on anything else, as $<k>=[ … ]*, the quantifier
 		// is inside the capture.
-		atom, capName = Named(capName, atom), ""
-	}
-	n, spaced := p.quantifier(atom)
-	if capName != "" {
+		n = nameEach(capName, n)
+	default:
 		switch n.(type) {
 		case *group, *call:
 			if bracket {
@@ -744,8 +746,21 @@ func matchesNothing(n Node) bool {
 	return false
 }
 
+// nameEach is n, an atom with any quantifier after it, with the atom named.
+func nameEach(name string, n Node) Node {
+	switch n := n.(type) {
+	case commit:
+		return commit{nameEach(name, n.inner)}
+	case *Quant:
+		q := *n
+		q.item = Named(name, q.item)
+		return &q
+	}
+	return Named(name, n)
+}
+
 // namesEach reports whether $<k>= before atom names each of its matches,
-// with a quantifier after it repeating the named capture, as it does in
+// with a quantifier straight after it repeating the named capture, as it does in
 // Raku for a ( … ) group, a call, a word list, a pattern list, a variable or
 // a backreference.
 func namesEach(atom Node) bool {
@@ -763,28 +778,33 @@ func namesEach(atom Node) bool {
 // atom and its quantifier is part of what's repeated (a + is [a <.ws>]+),
 // whitespace before a % comes after the whole repeat (a+ % b is
 // [a+ % b] <.ws>), and whitespace after a separator is part of the separator.
-func (p *parser) quantifier(atom Node) (Node, bool) {
+//
+// It also reports whether what's repeated is the atom alone, and all that's
+// matched is the repeat. That isn't so after such whitespace, or with %%, which can
+// match a separator after the last. A name before the atom is then for the whole
+// text, as in Raku.
+func (p *parser) quantifier(atom Node) (n Node, spaced, straight bool) {
 	sig := p.sig
 	nothing := p.nothing
 	p.nothing = ""
-	spaced := p.space()
+	spaced, straight = p.space(), true
 	if p.peek("::") {
 		p.fail("::, ::: and the like aren't supported, as Rakudo doesn't support them either: use : after an atom, or a token")
 	}
 	if p.commitColon() {
 		// atom: never gives back what it first matched, as in a token.
 		p.eat(":")
-		return commit{atom}, p.space()
+		return commit{atom}, p.space(), true
 	}
 	if !p.peek("**") && !p.peek("?") && !p.peek("*") && !p.peek("+") {
-		return atom, spaced
+		return atom, spaced, true
 	}
 	if nothing != "" {
 		p.fail("%s matches no text, so it can't be repeated, as Raku says: \"Can only quantify a construct "+
 			"that produces a match\"", nothing)
 	}
 	if spaced && sig {
-		atom = Seq(atom, Silent("ws"))
+		atom, straight = Seq(atom, Silent("ws")), false
 	}
 	var q *Quant
 	var mode rune // of a count: ? for frugal, : for possessive, ! for greedy, as it is anyway
@@ -838,7 +858,7 @@ func (p *parser) quantifier(atom Node) (Node, bool) {
 			sep = Seq(sep, Silent("ws"))
 		}
 		if trailing {
-			q = q.SepTrailing(sep)
+			q, straight = q.SepTrailing(sep), false
 		} else {
 			q = q.Sep(sep)
 		}
@@ -847,9 +867,9 @@ func (p *parser) quantifier(atom Node) (Node, bool) {
 		q = q.Frugal()
 	}
 	if possessive {
-		return commit{q}, spaced
+		return commit{q}, spaced, straight
 	}
-	return q, spaced
+	return q, spaced, straight
 }
 
 // commitColon reports whether a : comes next on its own, as in [ a | ab ]:

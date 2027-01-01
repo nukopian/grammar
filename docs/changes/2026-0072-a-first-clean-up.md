@@ -6,7 +6,8 @@
 interface's old name isn't deprecated automatically, but where it's worth it. D3 settled: all five
 proposed changes are made. D4 settled: the seven names that change 5 replaces are removed,
 unless D5's trial goes badly. D5 settled: a branch of jdc-lab tries it first.
-D6 settled: a sweep of the whole syntax against Raku comes first.
+D6 settled: a sweep of the whole syntax against Raku comes first. D8 open: whether a
+name makes the space before a `%` mean nothing in a `rule`, as it does in Raku.
 D7 settled: nothing is left worse, and everything a change affects is made good.
 
 **Origin:** roadmap 2026-0072
@@ -81,6 +82,16 @@ the best time to change an interface.
     same output, before the release. What it has to change is written down, for it and in this record.
 
   A change that can't meet all of these is undone, and the record says why.
+
+- [ ] **D8.** In a `rule`, should a name in front of a repeat with a separator make the space before the `%`
+  mean nothing, as in Raku? The wash-up [2026-0079](2026-0079-wash-up-since-v0.15.0.md) found the difference,
+  which is in every release. In both, `rule { <u>+ % ',' <u> }` matches "1,2 3", as the space before the `%`
+  matches one after the list. With a name, `rule { $<z>=<u>+ % ',' <u> }`, grammar still matches it. Raku
+  doesn't, and matches "1,23" instead. To ask Raku:
+  `raku -e 'grammar G { rule TOP { $<z>=<u>+ % "," <u> }; token u { \d } }; say G.parse("1,2 3"); say G.parse("1,23")'`
+  The recommendation is to stay as we are, and add a row to "Differences from Raku". Nothing else about a
+  name changes what matches, so Raku's looks like a mistake, and doing the same would stop a grammar
+  matching an ordinary list with a word after it.
 
 ### 1. Split the two largest files by what they do
 

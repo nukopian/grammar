@@ -45,15 +45,19 @@ gives; and native matches, `CheckPath` and `Alias` in Go agree.
     makes one match.
 - **How it was checked:** 720 random grammars, whose calls had up to three names, with and without
   brackets, quantifiers and alternatives, were run in Raku and in grammar. They matched 2,087 texts between
-  them, and there was no difference. Later uses of `$<z>` in the same grammar were compared with Raku too.
+  them, and there was no difference.
+- **What that missed:** none of those grammars put `%%` after a name, or a space before a quantifier in a
+  `rule`. Raku then gives `z` all of the text, and this change gave it a list. The wash-up
+  [2026-0079](2026-0079-wash-up-since-v0.15.0.md) found it and mended it, before the release.
 - **Speed:** `BenchmarkParse` and `BenchmarkFindAll` are no slower than in v0.15.0, and use the same memory.
 
 ## Taking it up
 
-This is for a program that moves from v0.15.0 or before. Nothing fails to compile, and a program that has
-none of the forms below needs no change. To look for them all, search your grammars for `>=<` with an `=`
-before the next `>`, and for a call named after its own rule. In Go, look for `Named(` round `Alias(` or
-`AliasOnly(`, and for `Alias` with the same name twice.
+This is for a program that moves from v0.15.0 or before. It covers this change and the wash-up's, as they
+shipped together. A program that has none of the forms below needs no change. In your grammars, look for
+`>=<` with an `=` before the next `>`, for a call named after its own rule, and for `$<name>=` with `%%`, or
+a space and then a quantifier, after what it names. In Go, look for `Named(` round `Alias(`, `AliasOnly(` or
+another `Named(`, and for `Alias` with the same name twice.
 
 ### `$<z>=<q=p>` and `$<z>=<q=.p>`
 
@@ -61,8 +65,9 @@ before the next `>`, and for a call named after its own rule. In Go, look for `N
 - **What you'd see:** where `p` finds "yr" in a word list and makes "year", a string filled from `z` was
   "yr" and is now "year", with no error. Where `p` has captures of its own, `z` is no longer plain text, so
   filling a string from it is an error, and the text is at `At("z.~")`.
-- **To keep the old behaviour:** put the call in brackets, `$<z>=[ <q=p> ]`. In Go, that's
-  `Named("z", Seq(Alias("q", "p"), Seq()))`.
+- **To keep the old behaviour:** put the call in brackets, `$<z>=[<q=p>]`. In a `rule`, leave no space
+  inside the brackets. A space there matches the space in the text, so `z` would be "yr " and not "yr". In
+  Go, it's `Named("z", Seq(Alias("q", "p"), Seq()))`.
 
 ### `$<z>=<q=p>+`, and `*`, `?` or `**` in place of `+`
 
@@ -72,16 +77,33 @@ before the next `>`, and for a call named after its own rule. In Go, look for `N
 - **What you'd see:** code that reads `z` as one match finds a list. `$<z>` later in the grammar can match
   something else: after `$<z>=<q=p>+ % ','`, it matches the last item only, where it matched the whole
   list. After `$<z>=<q=p>?`, it no longer matches if `p` didn't.
-- **To keep the old behaviour:** put the call and its quantifier in brackets, `$<z>=[ <q=p>+ ]`.
+- **What won't compile:** `$<z>` passed to a rule, as in `<r($<z>)>`, or put in a string, as in `"$<z>"`. A
+  list can be used for neither.
+- **To keep the old behaviour:** put the call and its quantifier in brackets, `$<z>=[<q=p>+]`. In a `rule`
+  with a separator, leave no space before the `%` either: `$<z>=[<q=p>+% ',']`.
 
 ### `<p=p>`, `$<p>=<p>`, `$<z>=<z=p>` and `$<p>=<q=p>`
 
-- **What changed:** the name that's given twice held a list of the same match twice. It's now that one match.
-- **What you'd see:** `At("p[0]")` and a path such as "p.0.amount" find nothing.
+- **What changed:** each match was put under the repeated name twice, and is now there once.
+- **What you'd see:** `p` was a list of two, and is one match, so `At("p[0]")` and a path such as
+  "p.0.amount" find nothing. Where `p` can match more than once for another reason, it's still a list.
+  `$<p>=<p>+` still has each match twice, as it does in Raku.
 - **What to write instead:** `At("p")`, and "p.amount". The second name does nothing, so `<p>` alone gives
   the same. There's no way to keep the list of two.
+
+### `$<z>=<p>+ %% ','`, and `$<z>=<p> +` in a `rule`
+
+- **What changed:** `z` was a list, with a match for each time `p` matched. It's now one match, of all the
+  text, with the separators and spaces in it. `p` has the list, as it did. The same goes for `*`, `?` and
+  `**`, and for `$<z>=( … )`, `$<z>=@list` and `$<z>=$0` in place of the call.
+- **What you'd see:** code that reads `z` as a list finds one match. For `$<z>=( … )`, the matches are under a
+  number, as if it had no name, so the numbers of the `( … )` after it go up by one.
+- **What doesn't change:** a quantifier straight after what's named, with `%` or no separator, as in
+  `$<z>=<p>+ % ','`. A call with two names, as in `$<z>=<q=p>+ %% ','`, was one match before, and still is.
+- **To keep the old behaviour:** put the name in the brackets, and the quantifier straight after them:
+  `[ $<z>=<p> ]+ %% ','`, and `[ $<z>=<p> ]+` in a `rule`.
 
 ### How to check it
 
 `CheckPath` says when a path can't be there, as "z.0" can't when `z` is one match. Compare the output of
-your program on both versions, as the first change above gives no error.
+your program on both versions, as some of these give no error.

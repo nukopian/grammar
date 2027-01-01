@@ -920,21 +920,24 @@ func rakuText(n Node) string {
 		return [...]string{aStart: "^", aEnd: "$", aLineStart: "^^", aLineEnd: "$$", aWordStart: "<<", aWordEnd: ">>",
 			aNotWithinWord: "<!ww>", aBlock: "{}"}[n]
 	case *call:
-		name, before := n.name, ""
+		name := n.name
 		if !n.capture {
 			name = "." + name
 		}
-		for i, alias := range n.aliases {
-			if i == 0 {
-				name = alias + "=" + name
-			} else {
-				before = "$<" + alias + ">=" + before
-			}
+		if len(n.aliases) > 0 {
+			name = n.aliases[0] + "=" + name
 		}
 		if len(n.args) > 0 {
 			name += argText(n.args)
 		}
-		return before + "<" + name + ">"
+		name = "<" + name + ">"
+		for i, alias := range n.aliases[min(1, len(n.aliases)):] {
+			if i > 0 {
+				name = "[ " + name + " ]" // no more than two can be written
+			}
+			name = "$<" + alias + ">=" + name
+		}
+		return name
 	case *look:
 		if inner, ok := n.inner.(seq); ok && len(inner) == 0 {
 			return map[bool]string{false: "<?>", true: "<!>"}[n.neg]
@@ -985,7 +988,14 @@ func rakuText(n Node) string {
 		if strings.HasPrefix(count, "**") {
 			count = " " + count
 		}
-		return rakuAtom(n.item) + count
+		item := rakuAtom(n.item)
+		switch n.item.(type) {
+		case *call, *group:
+			if n.trailing && strings.HasPrefix(item, "$<") {
+				item = "[ " + item + " ]" // or, with %%, the name is for all of the text
+			}
+		}
+		return item + count
 	case *group:
 		s := "( " + rakuText(n.inner) + " )"
 		if n.name != "" {
