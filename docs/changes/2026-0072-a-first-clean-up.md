@@ -1,6 +1,6 @@
 # 2026-0072. A first clean-up of how the code is organised
 
-**Status:** shipped, unreleased
+**Status:** shipped in v0.18.0
 
 **Decisions:** D1 settled: Claude proposes three to five changes, and Iain chooses. D2 settled: an
 interface's old name isn't deprecated automatically, but where it's worth it. D3 settled: all five
@@ -548,7 +548,8 @@ an anchor, as in `@titles? <!before ':'>`, or the spaces that a `rule` matches, 
 @titles? }`. A rule or a named capture that's only that now has the list's canonical value as its
 `made` value, as it has without the `?`. So `To` fills a string from it with "permanent", where
 v0.17.1 gave "perm", the text. To have the text, read `~`, or put an empty string beside the list,
-as in `@titles? '' <!before ':'>`.
+as in `@titles? '' <!before ':'>`. Such a rule takes about 0.2 microseconds more for each match than in
+v0.17.1, and the empty string saves that too.
 
 **Change 5** needs a new name for each call to one of these seven. The function that's given to it, and
 the other arguments, stay as they are. The compiler says "undefined" at each call, so none can be

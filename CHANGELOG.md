@@ -25,6 +25,15 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.18.0 (2027-01-01)
+
+Five functions for code assertions, not twelve, and what grammar writes can be read back
+
+The code has been rearranged so that it's easier to follow and to change. What a grammar matches is the same as in v0.17.1, and
+so is the time it takes, but for one case under Upgrading.
+
 - **What an error message shows can be pasted into a grammar.** Text that has a quote in it is now written `'it\'s'`,
   where v0.17.1 wrote `'it's'`, which isn't a string. A character that can't be seen is given by its number, as in
   `"10\x[200B]km"`, where v0.17.1 printed the character itself, so nothing showed that it was there. The comments in
