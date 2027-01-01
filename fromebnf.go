@@ -582,31 +582,14 @@ func (w *ebnfSource) isChar(n ebnfNode, in []ebnfName) bool {
 	return false
 }
 
-// writeText writes text in quotes, with any character that couldn't be read
-// by its number.
+// writeText writes text in quotes, or one character that couldn't be read by its
+// number, as the EBNF has it.
 func writeText(rs []rune) string {
-	if slices.ContainsFunc(rs, obscure) {
-		if len(rs) == 1 {
-			return fmt.Sprintf(`\x[%X]`, rs[0])
-		}
-		var b strings.Builder
-		for _, r := range rs {
-			switch {
-			case obscure(r):
-				fmt.Fprintf(&b, `\x[%X]`, r)
-			case strings.ContainsRune(`"\$@%&{`, r):
-				b.WriteString(`\` + string(r))
-			default:
-				b.WriteRune(r)
-			}
-		}
-		return `"` + b.String() + `"`
+	if len(rs) == 1 && obscure(rs[0]) {
+		return byNumber(rs[0])
 	}
 	return rakuLit(rs)
 }
-
-// obscure reports whether r, by itself, couldn't be seen for what it is.
-func obscure(r rune) bool { return unseen(r) || unicode.Is(unicode.M, r) }
 
 // writeSet writes a character class.
 func writeSet(n ebnfSet) string {
@@ -623,9 +606,9 @@ func writeSet(n ebnfSet) string {
 		case r[0] != r[1] && plain(r[0]) && plain(r[1]):
 			parts = append(parts, string(r[0])+".."+string(r[1]))
 		case r[0] != r[1]:
-			parts = append(parts, fmt.Sprintf(`\x[%X]..\x[%X]`, r[0], r[1]))
+			parts = append(parts, byNumber(r[0])+".."+byNumber(r[1]))
 		case r[0] == ' ' || obscure(r[0]):
-			parts = append(parts, fmt.Sprintf(`\x[%X]`, r[0]))
+			parts = append(parts, byNumber(r[0]))
 		case strings.ContainsRune(`[]\-#.`, r[0]):
 			parts = append(parts, `\`+string(r[0]))
 		default:

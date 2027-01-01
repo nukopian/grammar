@@ -263,6 +263,12 @@ what it depends on, see [Design](DESIGN.md#the-parts):
   recursive descent that produces the same nodes as the Go builder.
 - **[readvars.go](../readvars.go)** is the part of that parser that reads a rule's
   parameters, a call's arguments, and `:my`.
+- **[quote.go](../quote.go)** writes text as Raku's syntax has it, for an error
+  message, a trace, an EBNF's comments, a diagram and what `FromEBNF` writes.
+  Nothing else should escape a character for Raku. `TestQuotedTextReadsBack`
+  and `TestQuotedTextMatchesRaku` have grammar and Raku read what it writes.
+- **[raku.go](../raku.go)** writes a grammar's nodes in Raku's syntax, for the
+  comments in an EBNF and for a diagram.
 - **[words.go](../words.go)** has word lists: a trie for exact phrases and one
   for case-folded phrases.
 - **[raku_test.go](../raku_test.go)** compares match trees with Raku's. Any

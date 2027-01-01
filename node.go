@@ -299,7 +299,7 @@ func (st *state) failAs(pos int, desc string) {
 func describe(n Node, ci bool) string {
 	switch n := n.(type) {
 	case lit:
-		s := "'" + string(n.rs) + "'"
+		s := rakuLit(n.rs)
 		if ci {
 			s += " (ignoring case)"
 		}
@@ -309,7 +309,7 @@ func describe(n Node, ci bool) string {
 	case words:
 		return "@" + n.l.name
 	case re:
-		return "/" + n.pattern + "/"
+		return "/" + regexText(n.pattern) + "/"
 	case anchor:
 		return anchorNames[n]
 	case *call:
@@ -581,10 +581,10 @@ type rakuClass struct {
 	// <[\n]>, which take both.
 	crlf bool
 
-	// lit is whether it's a literal in Raku, as \- is, and parts are what
+	// lit is the character it is, if it's a literal in Raku, as \- is, and parts are what
 	// Raku makes of one that isn't one test of one character, or nil; see
 	// prefixer.class.
-	lit   bool
+	lit   []rune
 	parts []classPart
 }
 

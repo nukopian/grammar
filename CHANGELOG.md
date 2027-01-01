@@ -25,7 +25,31 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-Nothing yet.
+- **What an error message shows can be pasted into a grammar.** Text that has a quote in it is now written `'it\'s'`,
+  where v0.17.1 wrote `'it's'`, which isn't a string. A character that can't be seen is given by its number, as in
+  `"10\x[200B]km"`, where v0.17.1 printed the character itself, so nothing showed that it was there. The comments in
+  an EBNF and the boxes in a railroad diagram are written in the same way (roadmap 2026-0072;
+  [record](docs/changes/2026-0072-a-first-clean-up.md)).
+- **What an EBNF's comments and a diagram show can be read back too.** Several things were written wrongly. A repeat
+  that never gives back, with a separator or a count, was written `<u>+ % ',':`, which can't be read, and is now
+  `<u>+: % ','`. A string with a variable in it ran the variable and the text after it together, so that `$x` and then
+  `s` was written `"$xs"`. A lookaround at the end of another ended in `>>`, which is the end of a word. And some
+  brackets were left out where they matter: round a word list after a `||`, a separator with a name, an anchor that's
+  repeated, the item of some frugal repeats, and a repeated call with three names, which only Go can make (roadmap
+  2026-0072).
+- **A character class is shown on one line, without any comments in it,** in an error message, an EBNF and a diagram.
+  A combining mark, such as an accent, is given by its number there, and in text in quotes, unless it's on a letter.
+  Classes that differ only in their spacing now share one rule in an EBNF (roadmap 2026-0072).
+- **`FromEBNF` writes a tab or a new line inside longer text as `\t` or `\n`,** where v0.17.1 wrote its number, and a
+  combining mark on a letter as it is. With no letter before it, it's the mark that's written by its number. The
+  grammar it writes means the same (roadmap 2026-0072).
+
+### Upgrading
+
+- **Behaves differently:** an error's message, and `Expected` in a `ParseError`, write some text differently, as
+  above. If a test or a program compares a whole message that has a quote, a backslash, a new line, an unseen
+  character or a combining mark by itself in what was expected, or a character class written with extra space or a
+  comment, save it again. The same goes for an EBNF, a diagram or the output of `FromEBNF` that you keep.
 
 ## v0.17.1 (2027-01-01)
 

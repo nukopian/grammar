@@ -1272,11 +1272,17 @@ func (p *parser) atom() Node {
 		start := p.i - 1
 		p.newline = false
 		in := p.escape()
-		raku := &rakuClass{crlf: p.crlf(in), lit: !isWord(p.src[start+1])}
+		raku, desc := &rakuClass{crlf: p.crlf(in)}, string(p.src[start:p.i])
+		if r := p.src[start+1]; !isWord(r) {
+			raku.lit = []rune{r}
+			if obscure(r) {
+				desc = byNumber(r)
+			}
+		}
 		if p.src[start+1] == 'X' {
 			raku.inCI = in
 		}
-		return class{in: in, desc: string(p.src[start:p.i]), raku: raku}
+		return class{in: in, desc: desc, raku: raku}
 	case p.eat("^^"):
 		return LineStart
 	case p.eat("^"):
@@ -1776,16 +1782,21 @@ func (p *parser) classExpr() Node {
 	var f, fci func(rune) bool // the class so far, and it under :i
 	var n Node                 // what it's become, once there's a rule in it
 	var parts []classPart      // what Raku makes of the class so far; see prefixer.class
+	var between []span         // where the spaces and comments between its parts are
+	ws := func() {
+		from := p.i
+		p.ws()
+		between = append(between, span{from, p.i})
+	}
 	asClass := func(f, fci func(rune) bool, from, to int, parts []classPart) Node {
-		written := strings.TrimSpace(string(p.src[from:to]))
 		if len(parts) == 1 && !parts[0].fate {
 			parts = nil // it's the class
 		}
-		return class{in: f, desc: "<" + written + ">", raku: &rakuClass{inCI: fci, crlf: p.crlf(f), parts: parts}}
+		return class{in: f, desc: "<" + p.classText(from, to, between) + ">", raku: &rakuClass{inCI: fci, crlf: p.crlf(f), parts: parts}}
 	}
 	for {
 		end := p.i
-		p.ws()
+		ws()
 		sign := '+'
 		switch {
 		case p.eat("+"):
@@ -1796,7 +1807,7 @@ func (p *parser) classExpr() Node {
 		case f != nil:
 			return asClass(f, fci, start, end, parts)
 		}
-		p.ws()
+		ws()
 		if n != nil {
 			p.newline = false // a class of its own from here
 		}
@@ -1860,6 +1871,49 @@ func (p *parser) classExpr() Node {
 			n = Alt(n, called)
 		}
 	}
+}
+
+// classText is the character class written between two places in the source, without its
+// < and >, as it's shown: on one line, and with any character that can't be seen, or a
+// mark with no letter before it, by its number. between is where the spaces and comments between
+// its parts are, each of which becomes one space.
+func (p *parser) classText(from, to int, between []span) string {
+	var b strings.Builder
+	space, apart := false, true // apart from what a mark could be on
+	for i := from; i < to; {
+		if len(between) > 0 && between[0].from <= i {
+			space = space || i < between[0].to
+			i, between = max(i, between[0].to), between[1:]
+			continue
+		}
+		r := p.src[i]
+		i++
+		if unicode.IsSpace(r) {
+			space = true
+			continue
+		}
+		if space && b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		apart = apart || space
+		space = false
+		escaped := r == '\\' && i < to
+		if escaped {
+			r = p.src[i]
+			i++
+		}
+		switch {
+		case (unseen(r) || apart && joins(r)) && unicode.SimpleFold(r) == r: // by its number, :i wouldn't apply to it
+			b.WriteString(byNumber(r))
+			apart = true
+			continue
+		case escaped:
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+		apart = !takesMark(r)
+	}
+	return b.String()
 }
 
 // combine adds g to the class f, or takes it away, by sign; f is nil at

@@ -2733,6 +2733,11 @@ missing. Its fields:
 | `Found` | what's there instead, to the end of the line, and at most 20 characters |
 | `From` | where the attempt started, in characters |
 
+Text in what was expected is written as a grammar has to write it, so you can
+paste it into one: `it's` is `'it\'s'`, and a character you couldn't see is
+given by its number, as in `"10\x[200B]km"`, which has a zero-width space in
+it.
+
 Working this out means matching the text again, so `ParseErr` is as quick
 as `Parse` when the text matches, and slower only when it doesn't. A code
 assertion's function may be called again at the same place, and so may an

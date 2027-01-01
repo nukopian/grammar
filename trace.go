@@ -1,10 +1,8 @@
 package grammar
 
 import (
-	"fmt"
 	"io"
 	"strings"
-	"unicode"
 )
 
 // Trace writes a trace of the parse to w, in the style of Raku's
@@ -72,7 +70,7 @@ func (t *tracer) matched(text []rune) {
 	if len(text) > n {
 		text = text[:n]
 	}
-	t.line("* MATCH " + rakuQuote(text))
+	t.line("* MATCH " + asRakuPrints(text))
 }
 
 // traced reports whether r is traced: built-in rules aren't, as Raku's
@@ -105,37 +103,4 @@ func (n *call) matchTraced(st *state, pos int, c *capList, e env, k cont, r *rul
 		t.line("* FAIL")
 	}
 	return ok
-}
-
-// rakuQuote quotes s as Raku's Str.raku does: in double quotes, with what
-// would interpolate and control characters escaped, and a combining mark
-// at the start, which would otherwise join the quote, written as a code.
-func rakuQuote(s []rune) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for i, r := range s {
-		switch r {
-		case '"', '\\', '$', '@', '%', '&', '{':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case '\t':
-			b.WriteString(`\t`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case 0:
-			b.WriteString(`\0`)
-		case '\b':
-			b.WriteString(`\b`)
-		default:
-			if unicode.IsControl(r) || (i == 0 && unicode.Is(unicode.M, r)) {
-				fmt.Fprintf(&b, `\x[%X]`, r)
-			} else {
-				b.WriteRune(r)
-			}
-		}
-	}
-	b.WriteByte('"')
-	return b.String()
 }

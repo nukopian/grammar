@@ -284,25 +284,6 @@ func (r *trackReader) item() *track {
 	return t
 }
 
-// oneLine is s on one line, with any character that can't be seen written as
-// Raku would escape it, such as \n or \x[A0].
-func oneLine(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		switch {
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\t':
-			b.WriteString(`\t`)
-		case unseen(r) && !unicode.In(r, unicode.Mn, unicode.Me):
-			fmt.Fprintf(&b, `\x[%X]`, r)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
 // A block is a track laid out: a rectangle of characters with a way in at the
 // left, on its first row, and a way out at the right, on the row out, which is
 // lower down if the track turned to carry on.

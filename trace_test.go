@@ -174,8 +174,8 @@ func TestTraceText(t *testing.T) {
 		{"a\u0301", "\"a\u0301\""}, {"\a", `"\x[7]"`}, {"\b", `"\b"`}, {"\f", `"\x[C]"`},
 		{"\v", `"\x[B]"`}, {"\n", `"\n"`},
 	} {
-		if got := rakuQuote([]rune(c.in)); got != c.want {
-			t.Errorf("rakuQuote(%q) = %s, want %s", c.in, got, c.want)
+		if got := asRakuPrints([]rune(c.in)); got != c.want {
+			t.Errorf("asRakuPrints(%q) = %s, want %s", c.in, got, c.want)
 		}
 	}
 }

@@ -47,7 +47,7 @@ func (v textVal) eval(*state, *capList) arg { return v.arg }
 
 func (v textVal) String() string {
 	if _, ok := v.v.(string); ok {
-		return "'" + string(v.rs) + "'"
+		return rakuLit(v.rs)
 	}
 	return string(v.rs)
 }
@@ -82,13 +82,17 @@ func (v joinVal) eval(st *state, c *capList) arg {
 func (v joinVal) String() string {
 	var b strings.Builder
 	b.WriteByte('"')
+	var text []rune // what there is since the last value
+	write := inQuotes
 	for _, p := range v.parts {
 		if t, ok := p.(textVal); ok {
-			b.WriteString(strings.NewReplacer(`"`, `\"`, `$`, `\$`, `\`, `\\`, "\n", `\n`, "\t", `\t`).Replace(string(t.rs)))
-		} else {
-			b.WriteString(p.String())
+			text = append(text, t.rs...)
+			continue
 		}
+		b.WriteString(write(text) + p.String())
+		text, write = nil, afterValue
 	}
+	b.WriteString(write(text))
 	b.WriteByte('"')
 	return b.String()
 }
@@ -115,7 +119,12 @@ func valueOf(x any) val {
 	case seq:
 		var j joinVal
 		for _, n := range x {
-			j.parts = append(j.parts, valueOf(n))
+			v := valueOf(n)
+			if in, ok := v.(joinVal); ok {
+				j.parts = append(j.parts, in.parts...)
+			} else {
+				j.parts = append(j.parts, v)
+			}
 		}
 		return j
 	case Node:

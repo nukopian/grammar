@@ -366,7 +366,7 @@ func (p *ebnf) write(n Node) (string, int) {
 			s = brackets(s)
 		}
 		for _, c := range n[1:] {
-			s = join(s, p.part("& "+rakuAtom(c)))
+			s = join(s, p.part("& "+rakuWriter{}.atom(c)))
 		}
 		return s, joined
 	case *Quant:
@@ -478,12 +478,12 @@ func (p *ebnf) repeat(n *Quant) (string, int) {
 		if level != single {
 			sep = brackets(sep)
 		}
-		return sep + "* " + p.part(rakuCount(n)), joined
+		return sep + "* " + p.part(rakuWriter{}.count(n, false)), joined
 	}
 	if level != single {
 		item = brackets(item)
 	}
-	count := p.part(rakuCount(n))
+	count := p.part(rakuWriter{}.count(n, false))
 	if n.max == 0 {
 		return p.part(rakuText(n)), joined
 	}
@@ -579,10 +579,6 @@ func quoteEBNF(rs []rune) (string, int) {
 	}
 	return strings.Join(parts, " "), joined
 }
-
-// unseen reports whether r is a character that wouldn't be seen, or would
-// be taken for a space.
-func unseen(r rune) bool { return r != ' ' && !unicode.IsGraphic(r) || r != ' ' && unicode.IsSpace(r) }
 
 // listName is the name for a list's phrases: the list's own.
 func (p *ebnf) listName(key, name string) string {
@@ -826,249 +822,4 @@ func writeRanges(ranges [][2]rune, less, digits bool) string {
 	}
 	b.WriteByte(']')
 	return b.String()
-}
-
-// Raku syntax, for the comments.
-
-func argText(args []val) string {
-	var out []string
-	for _, a := range args {
-		out = append(out, a.String())
-	}
-	return "(" + strings.Join(out, ", ") + ")"
-}
-
-func paramText(params []param) string {
-	var out []string
-	for _, q := range params {
-		s := "$" + q.name
-		if q.def != nil {
-			s += " = " + q.def.String()
-		} else if q.optional {
-			s += "?"
-		}
-		out = append(out, s)
-	}
-	return strings.Join(out, ", ")
-}
-
-// rakuCount is n's quantifier: +, ** 2..5 % ','.
-func rakuCount(n *Quant) string {
-	var s, frugal string
-	if n.frugal {
-		frugal = "?"
-	} else if n.gives {
-		frugal = "!"
-	}
-	switch {
-	case n.counted && n.max < 0:
-		s = fmt.Sprintf(" **%s %d..*", frugal, n.min)
-	case n.counted && n.min == n.max:
-		s = fmt.Sprintf(" **%s %d", frugal, n.min)
-	case n.counted:
-		s = fmt.Sprintf(" **%s %d..%d", frugal, n.min, n.max)
-	case n.min == 0 && n.max == 1:
-		s = "?" + frugal
-	case n.min == 0 && n.max < 0:
-		s = "*" + frugal
-	default:
-		s = "+" + frugal
-	}
-	if n.sep != nil {
-		s += " %"
-		if n.trailing {
-			s += "%"
-		}
-		s += " " + rakuAtom(n.sep)
-	}
-	return strings.TrimPrefix(s, " ")
-}
-
-// rakuAtom is n in Raku syntax, in brackets unless it's one atom.
-func rakuAtom(n Node) string {
-	switch n := n.(type) {
-	case lit, class, words, patterns, re, *call, symText, *look, *code, *textOf, backref, *group, anchor:
-		return rakuText(n)
-	case *mode:
-		if n.ci == nil && n.ratchet == nil {
-			return rakuAtom(n.inner)
-		}
-	case seq:
-		if len(n) == 1 {
-			return rakuAtom(n[0])
-		}
-	}
-	return "[ " + rakuText(n) + " ]"
-}
-
-// rakuText is n in Raku syntax.
-func rakuText(n Node) string {
-	list := func(sep string, atom func(Node) string) string {
-		var out []string
-		for _, c := range children(n) {
-			out = append(out, atom(c))
-		}
-		return strings.Join(out, sep)
-	}
-	switch n := n.(type) {
-	case lit:
-		return rakuLit(n.rs)
-	case class:
-		if n.desc == AnyChar.(class).desc {
-			return "."
-		}
-		return n.desc
-	case anchor:
-		return [...]string{aStart: "^", aEnd: "$", aLineStart: "^^", aLineEnd: "$$", aWordStart: "<<", aWordEnd: ">>",
-			aNotWithinWord: "<!ww>", aBlock: "{}"}[n]
-	case *call:
-		name := n.name
-		if !n.capture {
-			name = "." + name
-		}
-		if len(n.aliases) > 0 {
-			name = n.aliases[0] + "=" + name
-		}
-		if len(n.args) > 0 {
-			name += argText(n.args)
-		}
-		name = "<" + name + ">"
-		for i, alias := range n.aliases[min(1, len(n.aliases)):] {
-			if i > 0 {
-				name = "[ " + name + " ]" // no more than two can be written
-			}
-			name = "$<" + alias + ">=" + name
-		}
-		return name
-	case *look:
-		if inner, ok := n.inner.(seq); ok && len(inner) == 0 {
-			return map[bool]string{false: "<?>", true: "<!>"}[n.neg]
-		}
-		sign, way := "?", "before "
-		if n.neg {
-			sign = "!"
-		}
-		if n.behind {
-			way = "after "
-		}
-		if c, ok := n.inner.(*call); ok && n.rule {
-			return "<" + sign + strings.TrimPrefix(rakuText(c), "<.")
-		}
-		return "<" + sign + way + rakuText(n.inner) + ">"
-	case seq:
-		return list(" ", func(c Node) string {
-			switch c.(type) {
-			case *Quant, commit, *named, *myVar:
-				return rakuText(c)
-			}
-			return rakuAtom(c)
-		})
-	case *goal:
-		return rakuAtom(n.open) + " ~ " + rakuAtom(n.close) + " " + rakuAtom(n.inner)
-	case conj, *alt, first:
-		var b strings.Builder
-		branches := children(n)
-		for i, c := range branches {
-			if i > 0 {
-				b.WriteString([...]string{" || ", " | ", " & "}[choiceKind(n)])
-			}
-			// An adverb would go on to the next, unless that has the same, and
-			// what's looser would take it in.
-			goesOn := adverbAtEnd(c) && slices.ContainsFunc(branches[i+1:], func(later Node) bool {
-				m, ok := c.(*mode)
-				return !ok || adverbAtEnd(m.inner) || adverbs(later) != adverbs(c)
-			})
-			if goesOn || choiceKind(c) < choiceKind(n) {
-				b.WriteString("[ " + rakuText(c) + " ]")
-			} else {
-				b.WriteString(rakuText(c))
-			}
-		}
-		return b.String()
-	case *Quant:
-		count := rakuCount(n)
-		if strings.HasPrefix(count, "**") {
-			count = " " + count
-		}
-		item := rakuAtom(n.item)
-		switch n.item.(type) {
-		case *call, *group:
-			if n.trailing && strings.HasPrefix(item, "$<") {
-				item = "[ " + item + " ]" // or, with %%, the name is for all of the text
-			}
-		}
-		return item + count
-	case *group:
-		s := "( " + rakuText(n.inner) + " )"
-		if n.name != "" {
-			s = "$<" + n.name + ">=" + s
-		}
-		return s
-	case *named:
-		if s, ok := n.inner.(seq); ok && len(s) == 1 { // one ( … ) or <p>, whose brackets matter; see quantified
-			return "$<" + n.name + ">=[ " + rakuText(s) + " ]"
-		}
-		return "$<" + n.name + ">=" + rakuAtom(n.inner)
-	case commit:
-		if _, ok := n.inner.(*Quant); ok {
-			return rakuText(n.inner) + ":"
-		}
-		return rakuAtom(n.inner) + ":"
-	case *mode:
-		return adverbs(n) + rakuText(n.inner)
-	}
-	return describe(n, false) // a list, a regex, a backreference, a variable, a code assertion or :my
-}
-
-// choiceKind is how tightly what's in n holds together, as Raku has it: 0 for
-// ||, 1 for |, 2 for &, and 3 for anything else.
-func choiceKind(n Node) int {
-	switch n := n.(type) {
-	case first:
-		return 0
-	case *alt:
-		return 1
-	case conj:
-		return 2
-	case *mode: // brackets don't show round what an adverb is over
-		return choiceKind(n.inner)
-	}
-	return 3
-}
-
-// adverbs are those that rakuText writes n with, if it's what they're over.
-func adverbs(n Node) string {
-	m, ok := n.(*mode)
-	if !ok {
-		return ""
-	}
-	var s string
-	if m.ci != nil {
-		s += map[bool]string{true: ":i ", false: ":!i "}[*m.ci]
-	}
-	if m.ratchet != nil {
-		s += map[bool]string{true: ":r ", false: ":!r "}[*m.ratchet]
-	}
-	return s
-}
-
-// adverbAtEnd reports whether rakuText leaves an adverb in force after n.
-func adverbAtEnd(n Node) bool {
-	switch n := n.(type) {
-	case *mode:
-		return adverbs(n) != "" || adverbAtEnd(n.inner)
-	case conj, *alt, first:
-		c := children(n)
-		return len(c) > 0 && adverbAtEnd(c[len(c)-1])
-	}
-	return false
-}
-
-// rakuLit is text in quotes: single ones, or, for a character that can't be
-// seen, double ones with it escaped.
-func rakuLit(rs []rune) string {
-	if slices.ContainsFunc(rs, unseen) {
-		return rakuQuote(rs)
-	}
-	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(string(rs)) + "'"
 }

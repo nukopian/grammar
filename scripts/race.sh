@@ -27,8 +27,10 @@ TestNestedRepeatsMatchRaku
 TestNativeAtKeepsTheirData
 TestParamsBacktrackAndShare
 TestPrefixesTogether
+TestQuotedTextMatchesRaku
 TestRakuParallels
 TestRakuSyntaxMatchesRaku
+TestRulesReadBack
 TestStartsSharedAcrossRules
 TestStatesShared
 TestSweepMatchesRaku

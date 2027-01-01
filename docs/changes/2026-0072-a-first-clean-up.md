@@ -341,6 +341,105 @@ No test reads a sentence. All three were written from what the change was for, w
 **Checks:** the same as for change 1, all passed: the whole suite, the whole sweep, every case of three
 pieces, two programs that use grammar, and the benchmarks.
 
+### Change 3: one place that writes Raku's syntax
+
+**What was done:** a new file, `quote.go`, writes text as Raku's syntax has it, and is the only one that decides which
+characters have to be escaped. Error messages, the values that a rule is given, the comments in an EBNF, diagrams,
+traces and what `FromEBNF` writes all use it. Before, each had its own way, and no two agreed. What writes a whole
+piece of a grammar, such as a repeat or a call, is in `raku.go`. It was in `ebnf.go`.
+
+**What a program can see:** an error message writes `'it\'s'` and `"10\x[200B]km"`, where v0.17.1 wrote `'it's'` and
+printed the unseen character itself. A character class in a message is on one line, with an unseen character by its
+number.
+
+**Faults found and mended on the way:**
+
+- **F9. A possessive repeat with a separator or a count was written in a form that can't be read,** such as `<u>+ %
+  ',':`. It's now `<u>+: % ','`, and a count is `<u> **: 2..3`, which is where Raku has the colon. This was in the
+  plan, from the sweep.
+- **F10. A repeat of a call with three names gave the first name all of the text, and not a list.** It now has
+  brackets round it. This was in the plan too. Only a grammar built in Go can have such a call.
+- **F11. A string ran a variable and the text after it together.** The value made of `$x` and then `s` was written
+  `"$xs"`, which is another variable. The `s` is now written by its number. Nothing had caught it, as no test had read
+  a string back.
+- **F12. A combining mark, such as an accent on its own, joined what was before it.** After a quote, it made one
+  character with the quote, which Raku then doesn't read as a quote. It's now written by its number there.
+- **F13. A lookaround at the end of another was written with `>>`,** as in `<!before <?before 'b'>>`, which is read as
+  the end of a word. It now has a space between the two. `TestRulesReadBack` found it. It was mended for a lookaround
+  that's the last of several things, and the test in change 4 then showed that a lookaround with a name, or used as a
+  separator, had been missed. Those take three pieces of syntax together, and the test took two at a time.
+- **F14. A frugal repeat lost the brackets round its item when they mattered.** `[ $<q>=(a) ]+? %% ','` was written
+  without them, and the name is then for all of the text. `TestRulesReadBack` found this too.
+- **F20. Brackets round a word list after a `||` were left out, and they matter there.** In Raku, as in grammar, `[ b
+  || @l ]` takes the first phrase in the list that matches, in the order they were added, and `[ b || [ @l ] ]` takes
+  the longest. Both were written `'b' || @l`. The second now keeps its brackets. `TestRulesReadBack` found it once
+  each pair of pieces was put inside a third.
+- **F22. A named capture with a `:my` in it lost the brackets round it,** as a separator, inside another name, and in
+  some repeats, where F14 and F18 had been mended for one without. The tree has one more node round it then, which
+  what decides on brackets didn't look past. Now all of it does. The third piece showed this too.
+
+**Changes from the plan:**
+
+- **There are two files, and not one.** Every error message needs text quoted, but only an EBNF and a diagram need a
+  whole piece of a grammar. In one file, the code that matches would have come to depend on both. `quote.go` uses
+  nothing else in the package, so the list of tangled files is no longer than it was.
+- **A trace still prints what a rule matched as Raku's own tracer does,** in double quotes, with a zero-width space as
+  it is. A trace is meant to be the same as Raku's, and a test compares them. It shares the code, and asks for less.
+- **A single unseen character is `"\x[200B]"` in an error message, and `\x[200B]` in what `FromEBNF` writes.** Both
+  can be read. The quotes are needed where the text is an argument, and `FromEBNF` has always written the number
+  alone.
+- **`FromEBNF` writes some text differently, and it means the same.** A tab in longer text is `\t`, where v0.17.1
+  wrote `\x[9]`, a new line is `\n`, and a combining mark on a letter is as it is, so that text in Hindi can be read.
+  One with no letter before it is written by its number, and so are the nine characters in F17. One line of
+  `TestFromEBNF` was changed for it.
+
+**How it's tested:** `TestQuotedTextReadsBack` takes 18,980 texts of up to three characters, made from every character
+that needs care, and writes each as a literal, as an argument, and after a variable and a capture. grammar has to read
+each as the same text. `TestQuotedTextMatchesRaku` has Rakudo read them too: the 2,814 of one or two characters each
+time, and all of them with the sweep. `TestRepeatsReadBack` writes each kind of repeat, and compares what it matches
+with what it does once it's read back. `TestRulesReadBack` does the same for a rule put together from any two pieces
+of Raku's syntax, of the 144,666 pairs that the sweep has: one in forty each time, and all of them with the sweep.
+Each is then put inside a third piece, one after another of 19, such as a lookahead, a capture, a separator or a
+branch of a choice. All of them passed, with 6.9 million texts compared.
+
+**What the review found:** a second session wrote out 1,839 grammars of its own and had each read back, and asked
+Rakudo about every character there is. Matching and traces were the same as before. It found five faults in what's
+written, and each was mended for everything of its kind:
+
+- **F15. `TestFromEBNF` failed,** as above. Only the tests that seemed to be about the change had been run before the
+  review.
+- **F16. A character class with a comment between its parts was put on one line, comment and all,** so the comment
+  took in the rest of the class. This was new. A class is now shown without its comments.
+- **F17. Nine characters that aren't combining marks join what's before them as well,** such as the skin tones of
+  emoji. So do marks after an unseen character in a class. F12 had been mended for marks alone, by looking at what
+  Unicode calls a mark, and not by asking Rakudo which characters join.
+- **F18. A separator with a name was written without its brackets,** and grammar doesn't read it so. The tests had
+  only a comma for a separator.
+- **F19. Two places still printed an unseen character:** a backslash before one, and the pattern of a `Re`.
+
+**A second review looked at what had been mended,** and found three more. Each is mended for everything of its kind:
+
+- **F23. Some classes that v0.17.1 took were refused.** In `<[\x[41] #`(]>`, the `#` is a character in the class, as
+  in Raku. F16's mend read a class a second time to leave its comments out, and took the `]` after `41` for the end,
+  so the `#` started a comment. Now what reads the class the first time notes where its comments are, and nothing is
+  read twice. `TestClassesReadBack` makes 39,304 classes, from any three of 34 pieces, and reads back each that's a
+  class: one in seven of them each time, and all of them with the sweep.
+- **F24. A possessive repeat was a third place that F13 had missed.** The test now has a possessive repeat among the
+  things that each pair is put in.
+- **F25. A class with U+0345 in it, under `:i`, didn't mean the same once it was pasted,** as `:i` doesn't apply to a
+  character given by its number. It's the only unseen or joining character that has another case, and it's now shown
+  as it is.
+
+**A third review, of those three mends, found nothing wrong with the code.** It did find that a class in Hindi, such
+as `<[कि]>`, was shown with its vowel sign by number. That's mended, so that a mark on a letter is left as it is in a
+class too, as it is in quotes.
+
+Four smaller things that the first review noticed were mended with them, all older than this change: an anchor that's
+repeated lost its brackets, a value made of several pieces of text after a variable could still run into its name, a
+value inside another was written with quotes inside quotes, and the tests didn't notice `+!` written as `+?`. Two were
+left, as nothing that can be written in Raku's syntax gives them: a call from Go with `nil` for an argument, and one
+with a number as large as 1e300.
+
 ## Taking it up
 
 What a program that uses grammar has to change, for someone who has only this page. It's a draft until
@@ -350,9 +449,11 @@ comparing its whole output with the release before.
 **Changes 1, 2 and 4** need nothing. They move code, or add a test, and no name or behaviour that a
 program can see is different.
 
-**Change 3** needs nothing, unless a program compares the whole text of an error message or a trace. The
-text of a literal is then written as a grammar has to write it: `'it\'s'` for `'it's'`, and `\x[200B]`
-for a character that can't be seen. Save the new text, or look for a part of it that has neither.
+**Change 3** needs nothing, unless a program compares the whole text of an error message, an EBNF, a
+diagram, or what `FromEBNF` writes. Text in it is then written as a grammar has to write it:
+`'it\'s'` for `'it's'`, and `"10\x[200B]km"` for text with a character that can't be seen. A
+character class is on one line, without its comments. `FromEBNF` writes a tab in longer text as
+`\t`. Save the new text, or look for a part of it that has none of these. A trace is as it was.
 
 **Change 5** needs a new name for each call to one of these seven. The function that's given to it, and
 the other arguments, stay as they are. The compiler says "undefined" at each call, so none can be

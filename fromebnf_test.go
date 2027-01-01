@@ -89,7 +89,7 @@ grammar Names {
 
     # a-1 in the EBNF.
     regex a_1_2 { 'it\'s ' '"' }
-    regex a_1 { \x[9] | "tab\x[9]and \$x" | 'é' | \x[301] | <[\x[20] \] \-]> }
+    regex a_1 { \x[9] | "tab\tand \$x" | 'é' | \x[301] | <[\x[20] \] \-]> }
 
     # only.b in the EBNF.
     regex only-b { '' }

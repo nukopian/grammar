@@ -162,8 +162,8 @@ func (p *prefixer) node(n Node, ci bool, from, to int) int {
 		s.table()
 		return p.add(from, to, edge{kind: eWords, node: n, ci: ci, starts: s, lit: !p.litEnd})
 	case class:
-		if n.raku != nil && n.raku.lit {
-			return p.literal([]rune(n.desc)[1:], ci, from, to)
+		if n.raku != nil && n.raku.lit != nil {
+			return p.literal(n.raku.lit, ci, from, to)
 		}
 	case *alt:
 		return p.alt(len(n.branches), from, to, func(i, to int) int { return p.node(n.branches[i], ci, from, to) })
@@ -269,8 +269,8 @@ func literalText(n Node) ([]rune, bool) {
 	case lit:
 		return n.rs, true
 	case class:
-		if n.raku != nil && n.raku.lit {
-			return []rune(n.desc)[1:], true
+		if n.raku != nil && n.raku.lit != nil {
+			return n.raku.lit, true
 		}
 	}
 	return nil, false
