@@ -25,6 +25,12 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.17.1 (2027-01-01)
+
+Each mark in a railroad diagram means one thing, so a long rule is easier to follow
+
 - **Each mark in a railroad diagram means one thing.** A rule that's too long for its row now ends it with a `→`, and carries
   on after another `→` at the start of a row below. Before, a line ran back to the left with the same `←` that a repeat has, so
   it was hard to tell one from the other in a long rule. In the SVG, track curves where it forks and joins, the way that it's

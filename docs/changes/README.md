@@ -63,12 +63,12 @@ several releases later. The CHANGELOG's Upgrading has the short form.
 
 Newest first.
 
-- [Wash-up since v0.17.0](2027-0005-wash-up-since-v0.17.0.md), in progress
+- [Wash-up since v0.17.0](2027-0005-wash-up-since-v0.17.0.md), shipped in v0.17.1
 - [Wash-up since v0.16.0](2027-0004-wash-up-since-v0.16.0.md), shipped in v0.17.0
 - [Every pair of Raku's syntax, compared with Raku](2027-0003-every-pair-of-raku-syntax.md)
   (split from roadmap 2026-0072), shipped in v0.17.0
 - [One visual language for railroad diagrams](2027-0002-one-visual-language-for-diagrams.md)
-  (roadmap 2027-0002), unreleased
+  (roadmap 2027-0002), shipped in v0.17.1
 - [Wash-up since v0.15.0](2026-0079-wash-up-since-v0.15.0.md), shipped in v0.16.0
 - [A second name on a call has the call's captures](2026-0078-a-second-name-on-a-call.md)
   (roadmap 2026-0078), shipped in v0.16.0

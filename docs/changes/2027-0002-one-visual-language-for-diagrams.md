@@ -1,6 +1,6 @@
 # 2027-0002. One visual language for railroad diagrams
 
-**Status:** unreleased
+**Status:** shipped in v0.17.1
 
 **Decisions:** D1 settled: a wrapped row's arrow is at its right-hand end, pointing right, with no line to the next
 row. D2 settled: every repeat has an arrow on its way back, smaller in the SVG than it is now. D3 settled: in the SVG, track curves where it forks and joins. D4

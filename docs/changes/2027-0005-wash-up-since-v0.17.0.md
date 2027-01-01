@@ -1,11 +1,13 @@
 # 2027-0005. Wash-up since v0.17.0
 
-**Status:** in progress
+**Status:** shipped in v0.17.1
 
 **Scope:** `v0.17.0..74c7b22`, and this wash-up's commit after it. One change is in it,
 [2027-0002](2027-0002-one-visual-language-for-diagrams.md).
 
 **Started:** 2027-01-01, from 74c7b22
+
+**Finished:** 2027-01-01
 
 ## Background
 
@@ -25,10 +27,12 @@ None are in the drawing itself. F1 and F2 were found by the independent review, 
   - **Got through because:** the reference had the same words and was changed, and nobody searched the guide for them.
   - **Fixed by** saying what's drawn now.
 - **F2. No test would have noticed an arrow in the SVG that pointed the wrong way.** The arrows were right. But with the `→` turned round or out of its
-  place, every test passed.
+  place, every test of the diagrams passed.
   - **Got through because:** the tests compared the picture's track and its text with the drawing in characters, and left out the arrows and the
     discs. The guide's picture is compared whole, and no rule in it is too long for its row.
-  - **Fixed by** checking that each arrow and disc is in its place, and that each arrow points the right way. Four such bugs, put in on purpose, all fail the test.
+  - **Fixed by** checking that each arrow and disc is in its place, and that each arrow points the right way. Eleven such
+    bugs, put in on purpose, fail the test. Three that only changed a mark's shape, such as a lopsided arrow, don't; the guide's picture holds the
+    shape of a disc and of a repeat's arrow.
 - **F3. The reference didn't say enough about where a row carries on.** Where a long rule comes after a choice whose branches are long too,
   the nearest `→` below can be in one of those branches, and not the one to go on from.
   - **Fixed by** saying that after a fork or a repeat, the row to go on from is below all of it.
@@ -39,7 +43,8 @@ None are in the drawing itself. F1 and F2 were found by the independent review, 
   - **Checked by:** the review, which drew 350 random grammars at 14 widths in v0.17.0 and now. All 4,900 drawings have the same width and height,
     and took 77 seconds to make in both. A picture of a choice between 30,000 things is 9.7 MB, and was 7.9 MB, as each has two more curves.
 - **Curves might run into boxes, arrows or each other.**
-  - **Checked by:** a script of the review's that measured 1,200 random pictures, and by looking at six.
+  - **Checked by:** a script of the review's that measured 1,200 random pictures for curves that meet a box or an arrow. That curves don't meet
+    each other was checked only by looking at six pictures, and by reading the code: two curves take 16 pixels, and forks are at least 18 apart.
 - **A repeat inside a repeat, with separators, takes twice as long to draw for each level.** That's so, and it was in v0.17.0. EBNF has no way to write a
   list with separators but to write its item twice, so what's to be drawn doubles too. Sixteen levels take a tenth of a second.
 
