@@ -32,32 +32,6 @@ Each item says what it serves:
 
 ## Now
 
-### 2026-0072. A first clean-up of how the code is organised
-
-**Added:** 2026-12-31
-
-**Serves:** design
-
-**Priority:** H (2)
-
-**Size:** L (5)
-
-grammar's code has grown in layers, and nobody has yet asked whether it's still arranged well. Five
-changes to the code put that right, and none of them changes what a grammar matches. It started with a
-comparison of the whole of the syntax with Raku, the [sweep](2027-0003-every-pair-of-raku-syntax.md), which did change that,
-so it was released first, as v0.17.0. The clean-up now stands alone, with a release of its own. Its
-[record](2026-0072-a-first-clean-up.md) has the plan, the decisions and how it's going.
-
-## High priority
-
-Nothing.
-
-## Medium priority
-
-Nothing.
-
-## Low priority
-
 ### 2027-0002. One visual language for railroad diagrams
 
 **Added:** 2027-01-01
@@ -86,6 +60,32 @@ can't be taken for a repeat, and `TestDiagramsSayWhatEBNFDoes` still reads every
 
 Its [record](2027-0002-one-visual-language-for-diagrams.md) has what's been decided: where a wrapped row's arrow
 goes, that every repeat has one, and that forks are curved. Nothing is open.
+
+## High priority
+
+### 2026-0072. A first clean-up of how the code is organised
+
+**Added:** 2026-12-31
+
+**Serves:** design
+
+**Priority:** H (2)
+
+**Size:** L (5)
+
+grammar's code has grown in layers, and nobody has yet asked whether it's still arranged well. Five
+changes to the code put that right, and none of them changes what a grammar matches. It started with a
+comparison of the whole of the syntax with Raku, the [sweep](2027-0003-every-pair-of-raku-syntax.md), which did change that,
+so it was released first, as v0.17.0. The clean-up now stands alone, with a release of its own. Its
+[record](2026-0072-a-first-clean-up.md) has the plan, the decisions and how it's going.
+
+## Medium priority
+
+Nothing.
+
+## Low priority
+
+Nothing.
 
 ## Ideas
 
