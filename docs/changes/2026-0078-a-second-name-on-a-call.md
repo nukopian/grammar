@@ -84,10 +84,11 @@ another `Named(`, and for `Alias` with the same name twice.
 
 ### `<p=p>`, `$<p>=<p>`, `$<z>=<z=p>` and `$<p>=<q=p>`
 
-- **What changed:** each match was put under the repeated name twice, and is now there once.
-- **What you'd see:** `p` was a list of two, and is one match, so `At("p[0]")` and a path such as
-  "p.0.amount" find nothing. Where `p` can match more than once for another reason, it's still a list.
-  `$<p>=<p>+` still has each match twice, as it does in Raku.
+- **What changed:** the name that's given twice was a list, with the same match in it twice. It's now that
+  one match.
+- **What you'd see:** `At("p[0]")` and a path such as "p.0.amount" find nothing.
+- **What doesn't change:** where `p` can match more than once for another reason, as in `$<p>=<p>+`, it's
+  still a list, with each match in it twice, as in Raku.
 - **What to write instead:** `At("p")`, and "p.amount". The second name does nothing, so `<p>` alone gives
   the same. There's no way to keep the list of two.
 
@@ -96,12 +97,18 @@ another `Named(`, and for `Alias` with the same name twice.
 - **What changed:** `z` was a list, with a match for each time `p` matched. It's now one match, of all the
   text, with the separators and spaces in it. `p` has the list, as it did. The same goes for `*`, `?` and
   `**`, and for `$<z>=( … )`, `$<z>=@list` and `$<z>=$0` in place of the call.
-- **What you'd see:** code that reads `z` as a list finds one match. For `$<z>=( … )`, the matches are under a
-  number, as if it had no name, so the numbers of the `( … )` after it go up by one.
+- **What you'd see:** code that reads `z` as a list finds one match.
+- **With `?`, `z` was never a list.** It was the match, with its captures and made value, and was missing if `p`
+  didn't match. It's now the text only, and always there. In `rule { $<z>=<p> ? … }`, a string filled from
+  `z` was "year", for the text "yr", and is now "yr ", with the space after it, and with no error.
+- **With `$<z>=( … )`,** the matches are under a number, as if it had no name, so the numbers of the `( … )`
+  after it go up by one. Change them later in the grammar too: `$0` that meant the next `( … )` is now this
+  one's list. If it's passed to a rule, as in `<r($0)>`, the grammar won't compile.
 - **What doesn't change:** a quantifier straight after what's named, with `%` or no separator, as in
   `$<z>=<p>+ % ','`. A call with two names, as in `$<z>=<q=p>+ %% ','`, was one match before, and still is.
-- **To keep the old behaviour:** put the name in the brackets, and the quantifier straight after them:
-  `[ $<z>=<p> ]+ %% ','`, and `[ $<z>=<p> ]+` in a `rule`.
+- **To keep the old behaviour:** put the name in the brackets, and the quantifier straight after them. With
+  `%%`, leave no space inside the brackets: `[$<z>=<p>]+ %% ','`. In a `rule`, where the space was before the
+  quantifier, move it inside them: `[ $<z>=<p> ]+`.
 
 ### How to check it
 

@@ -75,6 +75,18 @@ the best time to change an interface.
      - **Each batch has a time limit,** as some grammars make Rakudo loop for ever.
   2. **Every difference is mended, or is a row** in "Differences from Raku", which Iain agrees to. The
      test leaves out what the rows cover, each with why.
+     These are known already, from the review in [2026-0079](2026-0079-wash-up-since-v0.15.0.md). All but the
+     last are in v0.15.0 and before.
+     - In a `rule`, a space before a `:` counts in Raku as one before a quantifier does.
+       `rule { $<z>=<u> : <u> }` on "a a" makes `z` "a " in Raku, and "a" in grammar.
+     - `+!` gives text back in Raku, even in a `token`, so `token { a+! a }` matches "aa" there.
+     - A separator's captures with `?`: for `<alpha>? %% <s>`, Raku has an empty list of `s`, and grammar
+       has no `s`.
+     - A possessive repeat with a separator or a count is printed in a form that can't be read back, such as
+       `<u>+ % ',':`. This is change 3's to mend.
+     - A call with three names, which only Go can make, is printed with a repeat as
+       `$<k>=[ $<z>=<q=p> ]+`, which makes `k` one text and not a list. v0.15.0 printed it in brackets of its
+       own. This is change 3's too.
   3. **It ends** when a long run finds nothing that isn't listed. A sample of it stays in the tests,
      for CI. All of it is run after each of the changes below, and before each release.
 

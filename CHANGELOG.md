@@ -32,8 +32,9 @@ Names in front of a call capture as Raku's do
   it a third name. In v0.15.0 and before, `z` had the text only. With a quantifier, as in `$<z>=<q=p>+`,
   `z` is now a list of matches, where it was one match of all the text (roadmap 2026-0078;
   [record](docs/changes/2026-0078-a-second-name-on-a-call.md)).
-- **A match that's given the same name twice has it once,** as in Raku. In v0.15.0 and before, `<p=p>`
-  and `$<p>=<p>` made `p` a list that held the same match twice (roadmap 2026-0078).
+- **A call that's given the same name twice makes one match of it,** as in Raku. In v0.15.0 and before,
+  `<p=p>` and `$<p>=<p>` made `p` a list that held the same match twice. Where `p` is a list anyway, as in
+  `<p=p>+`, it still has each match twice, as it does in Raku (roadmap 2026-0078).
 - **`$<z>=<p>+ %% ','` makes `z` all of the text,** as in Raku, and so does a space before the quantifier in
   a `rule`, as in `$<z>=<p> +`. `p` still has the list of matches. In v0.15.0 and before, `z` had the list
   too. The same goes for `$<z>=( … )`, `$<z>=@list` and `$<z>=$0` in place of the call (roadmap 2026-0079;
@@ -59,15 +60,23 @@ Names in front of a call capture as Raku's do
   was one match. With `?`, `z` is missing if `p` didn't match, where it was an empty match. `$<z>` later in
   the grammar can then match something else, or nothing. To keep what it did, put the quantifier in the
   brackets too: `$<z>=[<q=p>+]`.
-- **Behaves differently:** `<p=p>`, `$<p>=<p>`, `$<z>=<z=p>` and `$<p>=<q=p>` give each match the repeated
-  name once, where they gave it twice. So `p` is one match and not a list of two, and you read it as
-  `At("p")`, where it was `At("p[0]")`. If `p` is a list for another reason, such as a `+`, it's still one.
+- **Behaves differently:** `<p=p>`, `$<p>=<p>`, `$<z>=<z=p>` and `$<p>=<q=p>` make one match of the name
+  that's given twice, where they made a list of two. Read it as `At("p")`, where it was `At("p[0]")`. Where
+  the name is a list for another reason, such as a `+`, nothing has changed.
 - **Behaves differently:** `z` is one match, of all the text, where it was a list, in `$<z>=<p>+ %% ','`, and
   in a `rule` with a space before the quantifier, as in `$<z>=<p> +`. The same goes for `$<z>=( … )`,
-  `$<z>=@list` and `$<z>=$0` in place of `$<z>=<p>`. With `( … )`, the list is under its number, so the
-  numbers of the `( … )` after it go up by one. Look for `$<` with `%%` later in the rule, or with a space
-  before a `+`, `*`, `?` or `**`. To keep the list, put the name in brackets with what it names, and the
-  quantifier straight after: `[ $<z>=<p> ]+ %% ','`.
+  `$<z>=@list` and `$<z>=$0` in place of `$<z>=<p>`. Look for `$<` with `%%` later in the rule, or with a
+  space before a `+`, `*`, `?` or `**`. To keep the list, put the name in brackets with what it names, and
+  the quantifier straight after: `[$<z>=<p>]+ %% ','`, and, for a space before the quantifier in a `rule`,
+  `[ $<z>=<p> ]+`. The spaces inside those brackets count.
+- **Behaves differently:** in the same two forms with `?`, `z` was never a list, and it now has the text only.
+  A string filled from `z` in `rule { $<z>=<p> ? … }` gets "yr ", with the space after it, where it got the
+  canonical "year", and nothing says so. If `p` doesn't match, `z` is an empty match, where it was missing.
+  To keep what it did, write `[ $<z>=<p> ]?`.
+- **Behaves differently:** in the same two forms, what's in `$<z>=( … )` is captured under a number too, so the
+  numbers of the `( … )` after it go up by one. Change `$0` and the like later in the grammar, as well as
+  in the code that reads the match. One that now means a list can't be passed to a rule, as in `<r($0)>`,
+  and the grammar won't compile. The same brackets keep the old numbers.
 
 ## v0.15.0 (2026-12-31)
 

@@ -52,6 +52,15 @@ F1 to F4 are the outside review's. F5 was found by planting bugs, and by the sam
   last name can be passed to a rule, that a repeat knows when it's read later, and that `Named` doesn't
   change a call it's given. `NameCall13` and `TestNamedAlias` hold them now.
 
+- **F6. What the documents first said about F1 was wrong in four places.** The second review found these, and
+  nothing wrong in the code.
+  - A name given twice was said to have each match once. Where the name is a list, it has each twice.
+  - With `?`, in F1's two forms, `z` loses its made value and takes in a space, with no error. Nothing said so.
+  - The advice for `%%` had spaces inside its brackets, which count in a `rule`. That's F3 again.
+  - A number that now means a list can't be passed to a rule, so such a grammar won't compile.
+  - **Got through because:** the advice was tried in the kind of rule each line was about, and not in both.
+    `TestUpgradingAdvice` has each of these now, and its old forms were run on v0.15.0.
+
 ## Suspected and cleared
 
 - **That the change takes more work for grammars that don't name calls.** `BenchmarkParse` and
@@ -75,6 +84,13 @@ None.
   that grammar stays as it is, as we think that Raku is wrong: with the same name written `<z=u>`, it does
   match. It's now a row in "Differences from Raku", with a test in both languages, and "Spaces in rules" and the
   guide say it too. The decision is D8 in the [clean-up's record](2026-0072-a-first-clean-up.md).
+- **Five small differences that the second review met,** in what Raku matches or in how a grammar is printed. They
+  are listed under D6 in the same record, for the sweep, which comes next. Four are in v0.15.0 and before. The
+  fifth is new: a call with three names, which only Go can make, is printed in a way that makes one of them a
+  text and not a list. It changes what's shown, and nothing that matches.
+- **In a `rule` with a separator, `$<z>=[<q=p>+% ',']` can match a little more than `$<z>=<q=p>+% ','` did in
+  v0.15.0,** as the space after the separator then counts after the repeat too. `$<z>` straight after it is a
+  case. The review found a difference in 89 of 4,400 comparisons.
 
 ## Checks
 

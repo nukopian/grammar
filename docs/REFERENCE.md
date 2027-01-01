@@ -612,7 +612,8 @@ them.
 | `$<k>=[ <name> ]` | `Named("k", Seq(Call("name"), Seq()))` | both `k`, the text only, and `name`, with the captures inside it |
 
 A call that's given the same name twice, as in `<name=name>` or
-`$<name>=<name>`, captures each match once under it, as in Raku.
+`$<name>=<name>`, makes one match of it, and not a list of two. Where the name is a
+list anyway, as in `<name=name>+`, the list has each match twice. Both are as in Raku.
 
 A capture can be matched again: `$<k>`, or `Backref("k")`, matches the
 text `k` last matched, exactly, and `$0`, or `Backref("0")`, that of the
