@@ -1,6 +1,6 @@
 # 2026-0072. A first clean-up of how the code is organised
 
-**Status:** in progress
+**Status:** shipped, unreleased
 
 **Decisions:** D1 settled: Claude proposes three to five changes, and Iain chooses. D2 settled: an
 interface's old name isn't deprecated automatically, but where it's worth it. D3 settled: all five
@@ -530,9 +530,9 @@ was slower, once F27 was mended, and each uses as much memory as it did.
 
 ## Taking it up
 
-What a program that uses grammar has to change, for someone who has only this page. It's a draft until
-the changes are made. It's then checked by changing jdc-lab, following only what's here, and
-comparing its whole output with the release before.
+What a program that uses grammar has to change, for someone who has only this page. It was
+checked by changing a copy of jdc-lab, following only what's here, and comparing its whole output
+with what it was before.
 
 **Changes 1 and 2** need nothing. They move code, and no name or behaviour that a program can see is different.
 

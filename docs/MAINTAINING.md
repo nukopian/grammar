@@ -655,6 +655,27 @@ patch (v0.1.2 to v0.1.3). Claude asks before tagging.
    names a scalar tag, such as `v0.5.2`, and never a pseudo-version
    (`v0.5.3-0.2026...`) or a `replace` pointing at `../scalar`.
 
+   Run every benchmark on the last release and on this, with nothing else
+   running, and not only the few that a change is about: in v0.18.0's
+   clean-up, a failed parse took twice as long, and no usual benchmark
+   fails one. This takes about three minutes, and `benchstat` marks what
+   moved:
+
+   ```
+   last=$(git describe --tags --abbrev=0)
+   dir=$(mktemp -d)
+   git worktree add --detach "$dir/last" "$last"
+   (cd "$dir/last" && GOWORK=off go test -c -o "$dir/old.test" .)
+   GOWORK=off go test -c -o "$dir/new.test" .
+   for round in 1 2 3 4 5 6; do
+     for v in old new; do
+       "$dir/$v.test" -test.run '^$' -test.bench . -test.benchtime 0.05s -test.benchmem >> "$dir/$v.txt"
+     done
+   done
+   benchstat "$dir/old.txt" "$dir/new.txt"
+   git worktree remove "$dir/last"
+   ```
+
    Then rehearse the release, as the practice says, on each program that
    uses grammar, and compare its whole output before and after. For
    jdc-lab that's `pipeline compare`, as its own guide's
