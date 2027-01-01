@@ -83,13 +83,8 @@ out which of the two it is, and that's hardest in a long rule.
 **Done when** the reference lists the marks and what each means, text and SVG both follow it, a wrapped row
 can't be taken for a repeat, and `TestDiagramsSayWhatEBNFDoes` still reads every diagram back as its rule.
 
-Two questions are open:
-
-- **D1.** Where does a wrapped row's arrow go? Recommended: at the right-hand end of the row, pointing right,
-  with the next row starting at the left and no line drawn between the two. Nothing then runs backwards
-  but a repeat, which is what tells them apart.
-- **D2.** Which repeats have an arrow? Recommended: all of them, as now, but smaller in the SVG. Without one, a way
-  back looks like a branch, and a rule for when to leave it out would be one more thing to learn.
+Its [record](2027-0002-one-visual-language-for-diagrams.md) has what's been decided: where a wrapped row's arrow
+goes, and that every repeat has one. Nothing is open.
 
 ## Ideas
 
