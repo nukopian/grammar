@@ -128,7 +128,8 @@ These are refused now:
 | `a ** 1 .. 2` | never matched what it says | `a ** 1..2` |
 | `@list:<name>`, `$var:<name>` | was the list or the variable, and then a call | `[@list]:<name>`, `[$var]:<name>` |
 
-These take longer to fail than they did in v0.16.0, as they try what Raku tries: a repeat with a `?` or a `!`, of a call to a
-`regex` or of a `<@name>`, in a `token` or a `rule`, and any repeat of a `<@name>` in a `regex`. Searching for `>+?`, `>*?`,
-`>+!` and `<@` finds them. Making what's called a `token`, or writing `[ <r>: ]+?`, gives the speed and the matches of v0.16.0.
+These take longer to fail than they did in v0.16.0, as they try what Raku tries: a repeat with a `?` or a `!`, of a choice, of a
+call to a `regex` or of a `<@name>`, in a `token` or a `rule`; and any repeat with a `<@name>` in it, or in a `regex` it calls, in
+a `regex`. Searching for `+?`, `*?`, `??`, `**?` and the same with a `!`, after a `]` or a `>`, and for `<@`, finds them. Making
+what's called a `token`, or writing `[ <r>: ]+?`, gives the speed and the matches of v0.16.0.
 The [wash-up's record](2027-0004-wash-up-since-v0.16.0.md) has the times.

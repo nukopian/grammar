@@ -69,7 +69,8 @@ make it honest for everyone else.
   "What you might assume", and `TestDifferencesFromRaku` each row of its
   "Differences from Raku", in both languages: a new difference needs a
   row and a case in `rakuDifferences`. `TestSweepMatchesRaku` makes grammars from every pair of
-  the pieces of Raku's syntax, and compares a sample: run all of it
+  the pieces of Raku's syntax, and compares a sample, and `TestThreePiecesMatchRaku` from
+  three at once, for whether what's in a repeat is kept: run all of both
   (`scripts/sweep.sh`) after a change to how matching or the syntax behaves, and
   before a release. `TestRakuSyntaxMatchesRaku` has every piece of Raku's
   syntax, in `rakuSyntax`, with what to write instead of each that isn't

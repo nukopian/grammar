@@ -39,7 +39,8 @@ each form run on every release from v0.6.1. Older releases have none.
   that isn't in brackets or beside a `|`, `&` or `&&`.
 - **A `<@name>` in a `regex` can give back,** as in Raku. The pattern that was chosen can match less, if what
   follows needs it to.
-- **A frugal repeat doesn't keep what's in it,** as in Raku, so in a `token`, `[ a || ab ]+? c` matches "abc".
+- **A frugal repeat doesn't keep what's in it,** as in Raku, so in a `token`, `[ a || ab ]+? c` matches "abc". What's in brackets of its own there is kept: `[ [ a || ab ] ]+? c`
+  doesn't match it.
 - **A `token`'s list can start with an empty item,** as in Raku, so `[ a?? ]* % ',' b` matches ",b". In v0.15.0 and
   v0.16.0 it stopped at the empty item, and never looked for the separator.
 - **A class calls an extension's own version of a built-in rule,** as in Raku, even if the extension is compiled
@@ -56,7 +57,7 @@ each form run on every release from v0.6.1. Older releases have none.
   doesn't support, with what to write instead, and each now has an error that says the same. A test asks
   Rakudo what its syntax is, so none can be missed.
 
-All of these differences were in every release before this one. The record's
+These differences were in every release before this one, but for the empty first item, which v0.11.0 to v0.14.0 had right. The record's
 [Taking it up](docs/changes/2027-0003-every-pair-of-raku-syntax.md#taking-it-up) says how to find each in a program.
 
 ### Upgrading
@@ -83,12 +84,16 @@ All of these differences were in every release before this one. The record's
 - **Behaves differently:** in a `token` or a `rule`, a list whose first item matches no text, as
   `[ a?? ]* % ','` can, goes on to the separator, so it may match more than it did. For a list that has to start
   with something, make its item match something.
-- **Slower:** a repeat with a `?` or a `!`, of a call to a `regex` or of a `<@name>`, and a repeat of a `<@name>`
-  in a `regex`, where the text doesn't match. They now try every place that each item could end, as Raku does.
-  With `r` as `regex { a+ }`, `token { <r>+? c }` takes 29 ms to fail on 1,024 a's, and took a hundredth of a
+- **Slower:** in a `token` or a `rule`, a repeat with a `?` or a `!`, of a choice, of a call to a `regex` or of a
+  `<@name>`; and in a `regex`, a repeat with a `<@name>` in it, or in a `regex` it calls, where the text doesn't match. They now try every place that each item could end, as Raku does.
+  With `r` as `regex { a+ }`, `Parse` takes 29 ms to fail on 1,024 a's with `token { <r>+? c }`, and took a hundredth of a
   millisecond in v0.16.0. After a `.*?` it reaches `StepLimit` there. Where a backreference or a code assertion
-  reads what the repeat captures, 20 a's take 0.3 seconds. Look for `>+?`, `>*?`, `>+!` and `<@`. Make the rule
-  that's called a `token`, or write `[ <r>: ]+?`, and it's as quick as it was, and matches as it did.
+  reads what the repeat captures, or a `regex` that's called has a repeat inside a repeat, as `[ a | aa ]+` is
+  there, 20 a's take up to 0.3 seconds. Look for `+?`, `*?`, `??`, `**?` and the same with a `!`, after a `]` or a `>`,
+  and for `<@`. Make the rule that's called a `token`, or write `[ <r>: ]+?`, `[ [ a || ab ]: ]+?` or `[ <@name>: ]+`, and
+  it's as quick as it was, and matches as it did. With a `<@name>` beside an `&&`, as in `[ \w+ && <@name> ]+`, the time grows with
+  the cube of the length, as it already did with an `a+` there, and 48 a's can reach `StepLimit`. Such a repeat also reaches `DepthLimit` sooner on a text that
+  does match: at 83,000 items where it was 125,000.
 - **Won't compile:** in a set, a range with a `-`, one with its ends the wrong way round, and one that starts or
   ends with a class, as `<[a-z]>`, `<[z..a]>` and `<[\d..z]>`. They matched a `-`, or never
   matched. Write `<[a..z]>`, or `<[a \- z]>` for the three characters.

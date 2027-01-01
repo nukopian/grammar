@@ -3,6 +3,7 @@ package grammar
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -67,6 +68,17 @@ func (v *vars) set(name string, a arg) *vars {
 	args := slices.Clone(v.args)
 	args[slices.Index(v.names, name)] = a
 	return &vars{v.names, args, v.outer}
+}
+
+// key is pos and the values of v's own variables, as text that's the same only when they
+// are. A rule's callers' variables don't change as it matches.
+func (v *vars) key(pos int) string {
+	b := strconv.AppendInt(nil, int64(pos), 10)
+	for _, a := range v.args {
+		s := fmt.Sprint(a.v)
+		b = fmt.Appendf(b, " %t %T %d %s %d %s", a.ok, a.v, len(s), s, len(a.rs), string(a.rs))
+	}
+	return string(b)
 }
 
 // there is a, unless it's of a dynamic variable that isn't there, when it

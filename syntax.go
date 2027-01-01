@@ -151,6 +151,12 @@ type parser struct {
 	// word lists are then tried in order. Brackets, and the tighter operators, end it.
 	inOrder bool
 
+	// last is where the brackets that were read last are in the source, and double whether
+	// they have nothing in them but other brackets, as in [ [ a || b ] ], whose inner
+	// pair leaves nothing in the nodes to show that it was there.
+	last   span
+	double bool
+
 	// nothing is the atom just read, as written, if it matches no text and
 	// isn't in brackets, so can't be quantified; see quantifier.
 	nothing string
@@ -212,6 +218,28 @@ func (p *parser) ws() {
 			}
 		default:
 			return
+		}
+	}
+}
+
+// span is from one place in the source to another.
+type span struct{ from, to int }
+
+// skipped is where the next thing to match after i is, past what may leave nothing in the
+// nodes: space, comments, an operator before the first branch, and adverbs such as :!s.
+func (p *parser) skipped(i int) int {
+	q := *p
+	for q.i = i; ; {
+		q.ws()
+		switch {
+		case q.i < len(q.src) && (q.src[q.i] == '|' || q.src[q.i] == '&'):
+			q.i++
+		case q.i+1 < len(q.src) && q.src[q.i] == ':' && (isWord(q.src[q.i+1]) || q.src[q.i+1] == '!'):
+			for q.i += 2; q.i < len(q.src) && (isWord(q.src[q.i]) || q.src[q.i] == '(' || q.src[q.i] == ')'); {
+				q.i++
+			}
+		default:
+			return q.i
 		}
 	}
 }
@@ -936,7 +964,7 @@ func namesEach(atom Node) bool {
 // match a separator after the last. A name before the atom is then for the whole
 // text, as in Raku.
 func (p *parser) quantifier(atom Node, bracket bool) (n Node, spaced, straight bool) {
-	sig := p.sig
+	sig, double := p.sig, p.double
 	nothing := p.nothing
 	p.nothing = ""
 	spaced, straight = p.space(), true
@@ -1004,6 +1032,10 @@ func (p *parser) quantifier(atom Node, bracket bool) (n Node, spaced, straight b
 		switch atom.(type) {
 		case *call, patterns, *group, *named:
 			q.item = seq{atom} // what's in brackets is kept, where the same without isn't; see stepLoose
+		default:
+			if double {
+				q.item = seq{atom} // and a choice in brackets of its own
+			}
 		}
 	}
 	spaced = p.space()
@@ -1039,11 +1071,6 @@ func (p *parser) quantifier(atom Node, bracket bool) (n Node, spaced, straight b
 	if possessive {
 		return commit{q}, spaced, straight
 	}
-	walk(q, func(n Node) {
-		if _, ok := n.(patterns); ok {
-			q.lists = true
-		}
-	})
 	return q, spaced, straight
 }
 
@@ -1235,8 +1262,11 @@ func (p *parser) atom() Node {
 		}
 		return &textOf{v}
 	case p.eat("["):
+		from := p.i - 1
 		n := p.regex()
+		p.double = p.skipped(from+1) == p.last.from && p.skipped(p.last.to) == p.i
 		p.expect("]")
+		p.last = span{from, p.i}
 		return n
 	case p.eat("("):
 		n := p.regex()

@@ -371,21 +371,27 @@ var (
 	sweepKeep = flag.String("sweepkeep", "", "a folder to keep Rakudo's answers to the sweep in")
 )
 
+// swPart is what -sweep asks for: a part, counted from 0, of how many, and how many
+// processes to use.
+func swPart(t *testing.T) (parts, part, procs int) {
+	if *sweep == "all" {
+		return 1, 0, 6
+	}
+	if _, err := fmt.Sscanf(*sweep, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
+		t.Fatalf("-sweep is %q: give it a part, such as 3/24, or \"all\"", *sweep)
+	}
+	return parts, part - 1, 6
+}
+
 // Every pair of the pieces of Raku's syntax, in every arrangement in swPairs, and
 // grammars put together from them at random, match here as they do in Raku, but for
 // the differences in swKnown.
 func TestSweepMatchesRaku(t *testing.T) {
 	needsRaku(t)
 	parts, part, random, procs := 300, 0, 150, 3
-	switch {
-	case *sweep == "all":
-		parts, random, procs = 1, 24*4000, 6
-	case *sweep != "":
-		if _, err := fmt.Sscanf(*sweep, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
-			t.Fatalf("-sweep is %q: give it a part, such as 3/24, or \"all\"", *sweep)
-		}
-		part--
-		random, procs = 4000, 6
+	if *sweep != "" {
+		parts, part, procs = swPart(t)
+		random = 24 * 4000 / parts
 	}
 	type made struct {
 		form   string
@@ -470,5 +476,60 @@ func TestSweepMatchesRaku(t *testing.T) {
 		(len(cases)/6)-random, total, random, len(cases), texts, matched, hung)
 	for _, why := range slices.Sorted(maps.Keys(known)) {
 		t.Logf("%d left out: %s", known[why], why)
+	}
+}
+
+// Brackets inside a repeat that can go back into its items, three deep: what's in each pair
+// is kept or not as in Raku. The sweep puts pieces together in twos, and this takes three, as
+// in [ [ a || ab ] ]+? c. It was 4,200 grammars when it was written; these are a share of them.
+func TestNestedRepeatsMatchRaku(t *testing.T) {
+	needsRaku(t)
+	r := rand.New(rand.NewSource(1))
+	pick := func(from ...string) string { return from[r.Intn(len(from))] }
+	var node func(depth int) string
+	node = func(depth int) string {
+		if depth == 0 {
+			return pick("a", "b", "ab", "'a'", "<r>", "<w>", "a+", `\w`, "ba")
+		}
+		in := node(depth - 1)
+		switch r.Intn(10) {
+		case 0, 1, 2:
+			return "[ " + in + " " + pick("||", "|") + " " + node(depth-1) + " ]"
+		case 3:
+			return "[ " + in + " ]"
+		case 4:
+			return "[ :my $v = 'x'; " + in + " ]"
+		case 5:
+			return "( " + in + " )"
+		case 6:
+			return "$<n>=[ " + in + " ]"
+		case 7:
+			return "[ :i " + in + " ]"
+		case 8:
+			return in + " " + node(depth-1)
+		}
+		return "[ " + in + " ]" + pick("+?", "+!", "**! 1..2", "+")
+	}
+	texts := strings.Fields("abc aac abbc aabc ababc bac aababc Abc")
+	var cases []swCase
+	for range 600 {
+		cases = append(cases, swCase{Kind: pick("token", "token", "rule"), Inputs: texts,
+			Body: "[ " + node(1+r.Intn(3)) + " ]" + pick("+?", "+!", "*?", "??") + " " + pick("c", "b c")})
+	}
+	differ, matched := 0, 0
+	for i, res := range swRaku(t, cases, 3, 20*time.Second) {
+		for _, m := range res.match {
+			if m.Defined() {
+				matched++
+			}
+		}
+		if d := swDiff(cases[i], res); d != "" {
+			if differ++; differ <= 5 {
+				t.Errorf("%s { %s }: %s", cases[i].Kind, cases[i].Body, d)
+			}
+		}
+	}
+	if matched < 500 {
+		t.Errorf("only %d matches in Raku", matched)
 	}
 }

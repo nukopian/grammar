@@ -388,14 +388,15 @@ say (G, H, L, M, R, S, A, B).map({ so .parse('abc') }).join(' ')`,
 	},
 	{
 		row: "A few things are taken here that Raku won't compile,",
-		raku: `use MONKEY-SEE-NO-EVAL; say ('(a)>>', '<?before (a)>a', '(a) ** 0 b', '[ b? % [ (a) ] ]').map({ (try EVAL "my token t \{ $_ \}; 1").defined }).join(' '),
+		raku: `use MONKEY-SEE-NO-EVAL; say ('(a)>>', '<?before (a)>a', '(a) ** 0 b', '[ b? % [ (a) ] ]', "[ #\x60(x) a ]").map({ (try EVAL "my token t \{ $_ \}; 1").defined }).join(' '),
 			' ', so("a" ~~ /^ (a) >> $/), ' ', so("a" ~~ /^ <?before (a) > a $/)`,
-		rakuPrints: "False False False False True True",
+		rakuPrints: "False False False False False True True",
 		grammar: func() string {
 			return matches(`grammar G { token TOP { (a)>> } }`, "a") + " " + matches(`grammar G { token TOP { <?before (a)>a } }`, "a") + " " +
-				matches(`grammar G { token TOP { (a) ** 0 b } }`, "b") + " " + matches(`grammar G { token TOP { [ b? % [ (a) ] ] } }`, "b")
+				matches(`grammar G { token TOP { (a) ** 0 b } }`, "b") + " " + matches(`grammar G { token TOP { [ b? % [ (a) ] ] } }`, "b") + " " +
+				matches("grammar G { token TOP { [ #`(x) a ] } }", "a")
 		},
-		prints: "True True True True",
+		prints: "True True True True True",
 	},
 	{
 		row: "A `\\` before a space is always an error,",

@@ -66,15 +66,22 @@ func TestStepsSinceTheLastRelease(t *testing.T) {
 // v0.16.0 an item never went back, so there was one way to divide it.
 func TestStepsOfRepeatsThatGoBack(t *testing.T) {
 	defer func(limit int) { StepLimit = limit }(StepLimit)
-	StepLimit = 3_000 // with 40 letters, of which each place may be tried from each
+	StepLimit = 5_000 // with 40 letters, of which each place may be tried from each
 	pl := MustPatternList("pl", "a b?", "a+", "a")
 	for _, top := range []string{
 		"token TOP { [ a | aa ]+? c }", "token TOP { [ a | aa ]+! c }", "token TOP { <r>+? c }",
 		"token TOP { <r>+! c }", "token TOP { <r>*? c }", "token TOP { <r> **? 1..30 c }",
 		"token TOP { <r> **! 1..30 c }", "token TOP { <r>+? % [ ',' | '' ] c }",
 		"token TOP { [ <r> ]+? c }", "regex TOP { <@pl>+ c }", "regex TOP { [ <@pl> ]+ c }", "token TOP { <@pl>+? c }",
+		// With a minimum, below which it can't end.
+		"token TOP { [ a || aa ] **? 20 c }", "token TOP { [ a || aa ] **! 20..* c }", "token TOP { [ a || aa ] **? 15..30 % [ ',' | '' ] c }",
+		"token TOP { [ :my $v = ''; a || aa ] **! 20..* c }", "regex TOP { [ a || <@pl> ] ** 2 c }",
+		// With a :my in the repeat, or a list that's in a rule it calls, or is its separator.
+		"token TOP { [ :my $v = 'x'; a || aa ]+? c }", "token TOP { [ :my $v = 'x'; a || aa ]+! c }",
+		"token TOP { [ a :my $*D = 'x'; || aa :my $*D = 'y'; ]+? c }", "regex TOP { [ :my $v = 'x'; <@pl> ]+ c }",
+		"regex TOP { <s>+ c }", "regex TOP { <t>+ c }", "regex TOP { <p>+ c }", "regex TOP { <p::q>+ c }", "regex TOP { a+ % <@pl> c }", "regex TOP { \\w+ %% <@pl> c }",
 	} {
-		g := MustCompile("grammar G { "+top+"; regex r { a+ } }", pl)
+		g := MustCompile("grammar G { "+top+"; regex r { a+ }; regex s { <@pl> }; regex t { <s> }; proto regex p {*}; regex p:sym<x> { <@pl> }; proto regex p::q {*}; regex p::q:sym<x> { <@pl> } }", pl)
 		func() {
 			defer func() {
 				if e := recover(); e != nil {
@@ -88,5 +95,39 @@ func TestStepsOfRepeatsThatGoBack(t *testing.T) {
 				t.Errorf("%s doesn't match with a c", top)
 			}
 		}()
+	}
+}
+
+// A repeat's failures aren't kept where another way to the same place matters: for
+// Exhaustive, which wants them all, and where it leaves a variable with another value.
+func TestFailuresThatMatter(t *testing.T) {
+	g := MustCompile(`grammar G { regex TOP { <@pl>+ b? } }`, MustPatternList("pl", "a+", "a"))
+	n := 0
+	for range g.FindAll("aaaab", Exhaustive()).All() {
+		n++
+	}
+	if n != 41 {
+		t.Errorf("Exhaustive gives %d matches, not 41", n)
+	}
+	g = MustCompile(`grammar G {
+	token TOP { :my $a = ''; [ a :my $*D = 'x'; || aa :my $*D = 'y'; ] **? 2 <dy> }
+	token dy { $*D }
+}`)
+	for text, want := range map[string]bool{"aaax": true, "aaay": true, "aay": false, "aaaay": true, "aaaax": false} {
+		if g.Parse(text).Defined() != want {
+			t.Errorf("%q: not %v", text, want)
+		}
+	}
+}
+
+// Where the items have few ways to match, the steps a repeat with no maximum takes to fail
+// grow with the length of the text, and not with its square, however many items come before.
+func TestStepsGrowWithTheLength(t *testing.T) {
+	defer func(limit int) { StepLimit = limit }(StepLimit)
+	StepLimit = 20_000
+	for _, body := range []string{"[ a || aa ]+? c", "[ a | aa ]+! c", "[ :my $v = 'x'; a || aa ]+? c", "[ a :my $v = 'x'; || aa :my $v = 'y'; ]*? c"} {
+		if _, err := MustCompile("grammar G { token TOP { " + body + " } }").ParseErr(strings.Repeat("a", 1000)); err == nil || strings.Contains(err.Error(), "Limit") {
+			t.Errorf("%s: %v", body, err)
+		}
 	}
 }

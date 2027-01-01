@@ -41,7 +41,7 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 	var node func(depth int) string
 	node = func(depth int) string {
 		if depth == 0 {
-			return pick("a", "b", "<a>", "<d>", "<e>", "<f>", "<x=d>", "''", "','", "<@pl>")
+			return pick("a", "b", "<a>", "<d>", "<e>", "<f>", "<x=d>", "''", "','", "<@pl>", "SETS")
 		}
 		in := node(depth - 1)
 		switch rnd.IntN(6) {
@@ -50,7 +50,7 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 		case 1:
 			return "( " + in + " )"
 		}
-		s := "[ " + in + " ]" + pick("?", "??", " ** 0..2", " ** 1..3", " **? 0..3", " ** 2..3", "*", " **? 1..2", "+?", "*?", "+!", "*!", "?!", " **! 1..3")
+		s := "[ " + in + " ]" + pick("?", "??", " ** 0..2", " ** 1..3", " **? 0..3", " ** 2..3", "*", " **? 1..2", " **? 3", " **! 2..*", "+?", "*?", "+!", "*!", "?!", " **! 1..3")
 		if rnd.IntN(4) == 0 {
 			s += pick(" % ", " %% ") + "[ " + node(0) + " ]"
 		}
@@ -61,7 +61,7 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 	pats := MustPatternList("pl", "a b?", "a+", "<e>")
 	kept, compared, saved, refused := 0, 0, 0, 0
 	for i := range emptyTries {
-		body := node(1+rnd.IntN(3)) + " " + pick("", "b", "a", "$<a>", "<d>?")
+		body := node(1+rnd.IntN(3)) + " " + pick("", "b", "a", "$<a>", "<d>?", "READS")
 		src := fmt.Sprintf("grammar G { %s TOP { %s }; regex a { a* }; regex d { a?? }; regex e { '' || ab || a }; regex f { '' || aa || a || ',' } }", pick("regex", "regex", "token"), body)
 		if i%7 == 0 {
 			src = strings.Replace(src, "$<a>", "", 1)
@@ -92,6 +92,13 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 		src = strings.Replace(src, "TOP { "+body+" }", "TOP { "+top+" }", 1)
 		src = strings.TrimSuffix(src, " }") + "; " + pick("regex", "token") + " in { " + body + " }; token u($t) { $t }; " +
 			pick("", "token q { $<a>=a $<a> }", "token q { a <?{ even($/) }> }") + " }"
+		// In some, a repeat's items leave a variable with one value or another, which
+		// what follows can read.
+		sets, reads, declares := "a", "b", ""
+		if i%3 == 0 {
+			sets, reads, declares = "[ a :my $v = 'a'; || aa :my $v = 'b'; || b :my $v = ''; ]", "$v", ":my $v = 'b'; "
+		}
+		src = strings.NewReplacer("SETS", sets, "READS", reads, " TOP { ", " TOP { "+declares, " in { ", " in { "+declares).Replace(src)
 		g, err := Compile(src, even, pats)
 		if err != nil {
 			refused++

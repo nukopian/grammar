@@ -95,6 +95,8 @@ jobs:
           grep -q -- '--- PASS: TestMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestRandomRatchetMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestSweepMatchesRaku' "$RUNNER_TEMP/raku.txt"
+          grep -q -- '--- PASS: TestThreePiecesMatchRaku' "$RUNNER_TEMP/raku.txt"
+          grep -q -- '--- PASS: TestNestedRepeatsMatchRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestRakuSyntaxMatchesRaku' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestRakuSyntaxIsAllHere' "$RUNNER_TEMP/raku.txt"
           grep -q -- '--- PASS: TestCapsMatchRaku' "$RUNNER_TEMP/raku.txt"

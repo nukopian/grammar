@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs all of the sweep: grammars made from every pair of the pieces of Raku's
-# syntax, each matched here and in Rakudo. CI runs a sample of it. It takes about 40
+# syntax, and from three at once where a repeat may keep what's in it, each matched
+# here and in Rakudo. CI runs a sample of it. It takes about 40
 # minutes the first time. Rakudo's answers are kept in the folder it's given, so that
 # running it again with the same folder takes about three minutes, which is how to check
 # a change to the matcher. Run it before each release, as docs/MAINTAINING.md says.
@@ -18,7 +19,7 @@ trap 'rm -rf "$tests"' EXIT
 go test -c -o "$tests/sweep" .
 failed=0
 for part in $(seq 1 24); do
-	if "$tests/sweep" -test.v -test.run '^TestSweepMatchesRaku$' -test.timeout 30m -sweep "$part/24" -sweepkeep "$keep" > "$tests/out" 2>&1 &&
+	if "$tests/sweep" -test.v -test.run '^Test(SweepMatches|ThreePiecesMatch)Raku$' -test.timeout 30m -sweep "$part/24" -sweepkeep "$keep" > "$tests/out" 2>&1 &&
 		! grep -q -- '--- SKIP' "$tests/out"; then
 		echo "$part of 24: $(grep -o '[0-9]* of [0-9]* arrangements.*' "$tests/out")"
 	else

@@ -28,7 +28,8 @@ Some words used below:
 
 ## Findings
 
-F1, F2, F4 and F5 are faults in the work being checked, so no release has them. F3 is in v0.15.0 and v0.16.0.
+F3 is in v0.15.0 and v0.16.0. The other faults in the code are in the work being checked, so no release has them. F10 to F12 are from a
+second, a third and a fourth review, each of the fixes for what the one before it found.
 
 - **F1. Extensions first used at the same moment could match wrongly, and go on doing so.** An extension with its own
   `alpha` has the rules it inherits read again, the first time it's used, so that `<+alpha>` in them calls that one. Two
@@ -46,8 +47,8 @@ F1, F2, F4 and F5 are faults in the work being checked, so no release has them. 
   - **Cause:** the change was checked for what it matched, and not for the work it took on a text that fails.
   - **Got through because:** the sweep's texts have up to eight letters, and the benchmarks have no such repeat.
   - **Fixed by** remembering each place that a repeat failed from, and trying it once. That was there already, for a repeat with a maximum of
-    something that can match nothing. `<r>+? c` now takes 29 ms to fail on 1,024 a's, where v0.16.0 took a hundredth of
-    a millisecond. `TestStepsOfRepeatsThatGoBack` has 12 such repeats, each with a limit on its steps.
+    something that can match nothing. F11 has what this missed. `<r>+? c` now takes 29 ms to fail on 1,024 a's, where v0.16.0 took a hundredth of
+    a millisecond. `TestStepsOfRepeatsThatGoBack` has 27 such repeats, those of F11 in it, each with a limit on its steps.
   - **What's still slower** than in v0.16.0 is in the CHANGELOG, as a **Slower** line, with how to avoid it. It's the cost of trying what Raku
     tries. The worst is a repeat whose captures a backreference or a code assertion reads, as how it got to a place
     then matters, and nothing can be remembered: 20 a's take 0.3 seconds.
@@ -88,12 +89,43 @@ F1, F2, F4 and F5 are faults in the work being checked, so no release has them. 
 - **F9. Three differences from Raku weren't written down.** `\h` takes U+180E in Raku, `\w` takes 21 numbers that
   no character has, and `<-:C>` isn't quite `<print>`. The first two are a row in "Differences from Raku", and the last is beside the advice.
 
+- **F10. Brackets inside a repeat's brackets were not kept in a token.** `token { [ [ a || ab ] ]+? c }` matched "abc", and doesn't in
+  Raku or in v0.16.0. Raku lets what follows go back into what's repeated, and the inner brackets are kept as they would be anywhere else.
+  - **Cause:** brackets that only group leave nothing behind when a grammar is read, so two pairs looked like one. And the first
+    branches of a `||` weren't kept in such a repeat either.
+  - **Got through because:** the sweep puts the pieces of syntax together in twos, and this is a repeat, a pair of brackets and a choice.
+  - **Fixed by** noting where one pair of brackets is all that's in another. `TestNestedRepeatsMatchRaku` now compares 600 grammars that are
+    three deep with Raku. 4,200 were compared when it was written, and none differed.
+  - **The third review** found that it was still so with an adverb before the inner pair, as in `[ :!s [ a || ab ] ]+? c`, as `:s` and `:!s` leave
+    nothing behind either. An adverb is now passed over, before the pair or after it, and 16 cases are compared with Raku.
+- **F11. The fix for F2 missed some repeats, and the fix for F5 made another.** A repeat with a `:my` in its brackets took twice as long to fail
+  for each letter, since F5's fix. So did a repeat in a `regex` of a call to a rule with a pattern list in it, or with one as its separator.
+  40 a's reached the limit on steps.
+  - **Cause:** a repeat that sets a variable remembered no failures, as what follows might use the variable. And only the repeat's own
+    parts were searched for a pattern list.
+  - **Got through because:** F2's fix was tested on the cases that had been reported, and F5's for what it matched and not for the work it took.
+  - **Fixed by** remembering each failure with the values of the variables, and by following calls.
+  - **The third review** found that the first of these then took 1.7 seconds on 1,000 a's, and stayed under the limit on steps, as each step did
+    more. A failure was kept with the number of items before it, and in a repeat with no maximum that number makes no difference. Now it's left
+    out, and the same takes 3 ms. A repeat of a choice without a `:my` is quicker too, at 1 ms. `TestStepsGrowWithTheLength` has four such repeats.
+  - **The fourth review** found that a repeat with a minimum above one, as `<r> **? 8 c`, still took far longer for each letter added. Below its
+    minimum a repeat can't end, so a failure there says nothing about a repeat with more items, and none was kept. Now it's kept for exactly as
+    many items. 400 a's take 74 ms.
+  - **Then every combination was tried,** rather than the cases reported: 22 repeats, with and without separators, of 14 things in 19 kinds of
+    brackets, in a token and a regex. That's 42,720 grammars, each on 12, 24 and 48 letters that fail, here and in v0.16.0. At 48 letters or fewer,
+    2,624 reached 400,000 steps in v0.16.0, and 1,422 do now. Only 18 do now and didn't then. All of them are a repeat of `\w+ && [ <@name> ]`
+    in a regex, where the time grows with the cube of the length: what v0.16.0 already took with `a+` in place of the pattern list, which it didn't go
+    back into. That's the cost of matching as Raku does, and the CHANGELOG says so.
+- **F12. Two more planted bugs weren't noticed:** remembering failures for `Exhaustive`, which would lose matches, and ignoring the variables.
+  `TestFailuresThatMatter` fails with either. Of 12 that the third review planted, one more wasn't noticed that matters, and is covered too.
+
 ## Suspected and cleared
 
 - **The kept failures of F2 might hide a match,** if a variable set in the repeat were different the second time.
   - **Checked by:** running 18,000 made-up grammars with the failures kept and not, and comparing what matched, the captures and the
-    reports; and by hand with `:my` in four such repeats. A repeat with a variable in it keeps none.
-  - **Not covered:** made-up grammars with a `:my` in the repeat itself.
+    reports. The second review ran 253,000 more comparisons of its own. Once F11 was fixed, 18,000 more were run, in a third of which the
+    repeat sets a variable that what follows can read, and 21,000 more once the last of the fixes was in. The third review ran 1.04 million, and
+    none differed.
 - **An extension might read a rule wrongly in one goroutine too.** The review tried each kind of rule, and found nothing.
 - **Random grammars might crash it.** The review made 540,000, and none did. It looked at a sample of those that
   matched differently from v0.16.0, and each was a change that the CHANGELOG has.
@@ -105,5 +137,24 @@ None.
 
 ## Left
 
-- **A repeat whose captures are read** is slow to fail, as F2 says. It's a gap in the reference, with what it would take.
+- **A repeat whose captures are read,** and one that calls a `regex` with a repeat inside a repeat, are slow to fail. It's a gap in
+  the reference, with what it would take.
 
+## Lessons
+
+- **Some faults need three pieces of syntax together, and the sweep takes two.** These did:
+
+  | The repeat | What was round the piece | The piece | Finding |
+  |---|---|---|---|
+  | a list in a token | a separator | one that can match no text | F3 |
+  | one with a `?` or a `!`, in a token | a `:my` in the same brackets | a choice | F5 |
+  | the same | brackets of its own | a choice | F10 |
+  | one in a regex | a rule that calls it, or a separator | a pattern list | F11, for the time it took |
+
+  Each has a repeat, something round the piece that decides whether its match is kept, and a piece that can match in more
+  than one way. Every three in the syntax would take days, so `TestThreePiecesMatchRaku` has every combination of those
+  three kinds of thing: 58,590 grammars. What differs from Raku is in "Differences from Raku" already.
+- **A fix is checked for the work it takes, on a text that fails,** and not only for what it matches. F2 and F11 were both
+  changes that matched as Raku does.
+- **A finding is an example of a fault, and not the whole of it.** F11 took three reviews, as each fix was for the cases that had been reported, and the
+  next review found one beside them. Trying every combination took six minutes. It should have been done after the first.

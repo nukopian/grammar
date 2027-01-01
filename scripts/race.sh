@@ -23,6 +23,7 @@ TestJoinedSpacingLongRuns
 TestKnownPathsBounded
 TestMadeDataShared
 TestMatchesReadAtOnce
+TestNestedRepeatsMatchRaku
 TestNativeAtKeepsTheirData
 TestParamsBacktrackAndShare
 TestPrefixesTogether
@@ -31,6 +32,7 @@ TestRakuSyntaxMatchesRaku
 TestStartsSharedAcrossRules
 TestStatesShared
 TestSweepMatchesRaku
+TestThreePiecesMatchRaku
 TestTourMatchesRaku
 TestVariablesShared
 '

@@ -1452,6 +1452,19 @@ func (n *alt) matchAll(st *state, pos int, c *capList, e env, k cont) bool {
 	return false
 }
 
+// matchLoose is as alt's is, for ||, in the order written.
+func (n first) matchLoose(st *state, pos int, c *capList, e env, k cont) bool {
+	st.tick()
+	before := st.vars
+	for _, b := range n {
+		if step(b, st, pos, c, e, k) {
+			return true
+		}
+		st.vars = before
+	}
+	return false
+}
+
 // matchLoose is match under ratchet where the branch taken isn't kept: if what
 // follows fails, the next is tried. Each branch keeps what's in it. See stepLoose.
 func (n *alt) matchLoose(st *state, pos int, c *capList, e env, k cont) bool {
@@ -1648,7 +1661,6 @@ type Quant struct {
 	frugal   bool
 	gives    bool // written with a !, as in +!: it can give items back, even under ratchet
 	vars     bool // a :my is in it; see guarded
-	lists    bool // a pattern list is in it, which can give back in a regex
 }
 
 // Opt is n?.
@@ -1698,18 +1710,18 @@ func (q *Quant) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if st.behind && e.ratchet != ratchetOn && countEmpties && !st.reads(q) {
 		// Failures are kept for a repeat with no limit too, as [ \w+ ' '? ]+
 		// can divide a text in so many ways, and a lookbehind mostly fails.
-		return q.counting(st, pos, c, e, 0, k, failures{})
+		return q.counting(st, pos, c, e, 0, k, newFailures(q))
 	}
-	if q.revisits(e) && countEmpties && st.ways == nil && !st.reads(q) {
+	if q.revisits(st, e) && countEmpties && st.ways == nil && !st.reads(q) {
 		// These can divide a text in as many ways, where until v0.17.0 they had one.
-		return q.counting(st, pos, c, e, 0, k, failures{})
+		return q.counting(st, pos, c, e, 0, k, newFailures(q))
 	}
 	if q.endless(0) || solid(q.item) {
 		return q.iter(st, pos, c, e, 0, k)
 	}
-	var failed failures
+	var failed *failures
 	if q.max != 1 && countEmpties && st.ways == nil && !st.reads(q) {
-		failed = failures{}
+		failed = newFailures(q)
 	}
 	return q.counting(st, pos, c, e, 0, k, failed)
 }
@@ -1849,9 +1861,10 @@ func (q *Quant) iter(st *state, pos int, c *capList, e env, count int, k cont) b
 // counted rather than tried again. failed is where q is known not to match,
 // or nil; see emptied. It's apart from iter because what its closures hold
 // for that made every repeat about 6% slower.
-func (q *Quant) counting(st *state, pos int, c *capList, e env, count int, k cont, failed failures) bool {
+func (q *Quant) counting(st *state, pos int, c *capList, e env, count int, k cont, failed *failures) bool {
 	st.tick()
-	if failed.has(pos, count) {
+	before := st.vars
+	if failed.has(before, pos, count) {
 		return false
 	}
 	st.deeper()
@@ -1913,22 +1926,20 @@ func (q *Quant) counting(st *state, pos int, c *capList, e env, count int, k con
 		if done() || more() {
 			return true
 		}
-		failed.add(q, pos, count)
+		failed.add(q, before, pos, count)
 		return false
 	}
-	if !q.vars {
-		if more() || done() {
-			return true
-		}
-		failed.add(q, pos, count)
-		return false
-	}
-	before := st.vars
 	if more() {
 		return true
 	}
-	st.vars = before
-	return done()
+	if q.vars {
+		st.vars = before
+	}
+	if done() {
+		return true
+	}
+	failed.add(q, before, pos, count)
+	return false
 }
 
 // end goes on after q's last item, and perhaps a separator.
@@ -1939,12 +1950,13 @@ func (q *Quant) end(st *state, pos int, c *capList, e env, k cont) bool {
 // revisits reports whether q can go back into items that a token keeps elsewhere, as
 // one that's frugal or has a ! can, or into a pattern list. A text that then fails is
 // gone over in every way the items can divide it, unless failures are kept.
-func (q *Quant) revisits(e env) bool {
-	if q.max == 1 || solid(q.item) {
+func (q *Quant) revisits(st *state, e env) bool {
+	if q.max == 1 || solid(q.item) && (q.sep == nil || solid(q.sep)) {
 		return false
 	}
 	if e.ratchet != ratchetOn {
-		return q.lists
+		u := st.unreadQuants()
+		return len(u.lists) > 0 && u.lists[q]
 	}
 	return q.frugal || q.gives
 }
@@ -1978,8 +1990,11 @@ func stepLoose(n Node, st *state, pos int, c *capList, e env, k cont) bool {
 	}
 	st.deeper()
 	defer st.shallower()
-	if a, isAlt := n.(*alt); isAlt {
-		return a.matchLoose(st, pos, c, le, k)
+	switch n := n.(type) {
+	case *alt:
+		return n.matchLoose(st, pos, c, le, k)
+	case first:
+		return n.matchLoose(st, pos, c, le, k)
 	}
 	return n.match(st, pos, c, le, k)
 }
@@ -2063,7 +2078,7 @@ type emptied struct {
 	before *capList
 	count  int // the items before
 	k      cont
-	failed failures
+	failed *failures
 	depth  int // of the count's own iter
 
 	seen  bool       // an empty item has been tried
@@ -2088,7 +2103,7 @@ func (em *emptied) empty(c *capList) bool {
 	if q.frugal {
 		return false // what follows was tried before the item was
 	}
-	if _, ok := em.failed[em.pos]; ok {
+	if _, ok := em.failed.at(em.pos); ok {
 		return false // as that did, with as many items as can be
 	}
 	defer em.level()()
@@ -2147,7 +2162,7 @@ func (em *emptied) deepest() bool {
 	}
 	defer em.level()()
 	most := q.max - 1
-	if least, ok := em.failed[em.pos]; ok {
+	if least, ok := em.failed.at(em.pos); ok {
 		most = min(most, least-1) // the rest failed when those before did
 	}
 	if most > em.count {
@@ -2178,22 +2193,70 @@ func (em *emptied) deepest() bool {
 // tried once, however many ways lead to it, as they do in
 // [ [ \w* \W? ] ** 1..12 ] ** 0..12. It's nil where they aren't kept: where
 // something reads the captures, for Exhaustive, and for one item at most.
-type failures map[int]int
+//
+// With fewer items than its minimum it can't end, which more could, so then a failure
+// counts only for as many items again. And where a :my is in the repeat, what follows may
+// use the variable, so a place counts as the same only with the same values.
+type failures struct {
+	min    int
+	places map[int]int     // the fewest items, of the minimum or more, without a :my
+	short  map[[2]int]bool // the places and counts below the minimum, without one
+	valued map[string]int  // both, with one: by the place and the values, and the count below it
+}
 
-func (f failures) has(pos, count int) bool {
-	if f == nil {
-		return false
+func newFailures(q *Quant) *failures {
+	if q.vars {
+		return &failures{min: q.min, valued: map[string]int{}}
 	}
-	least, ok := f[pos]
+	return &failures{min: q.min, places: map[int]int{}}
+}
+
+// at is the fewest items that failed at pos, where there's no :my.
+func (f *failures) at(pos int) (least int, ok bool) {
+	if f != nil {
+		least, ok = f.places[pos]
+	}
+	return least, ok
+}
+
+func (f *failures) has(v *vars, pos, count int) bool {
+	switch {
+	case f == nil || count == 0: // it starts only once
+		return false
+	case f.valued != nil:
+		least, ok := f.valued[f.key(v, pos, count)]
+		return ok && count >= least
+	case count < f.min:
+		return f.short[[2]int{pos, count}]
+	}
+	least, ok := f.places[pos]
 	return ok && count >= least
 }
 
+func (f *failures) key(v *vars, pos, count int) string {
+	if count < f.min {
+		return fmt.Sprint(count, " of ", v.key(pos))
+	}
+	return v.key(pos)
+}
+
 // add notes that q has failed from pos, after count items. Before the first
-// item there's no separator to match, and before the minimum q can't end, so
-// those say nothing of others.
-func (f failures) add(q *Quant, pos, count int) {
-	if f != nil && count > 0 && count >= q.min && !f.has(pos, count) {
-		f[pos] = count
+// item there's no separator to match, so that says nothing of others.
+func (f *failures) add(q *Quant, v *vars, pos, count int) {
+	if q.max < 0 {
+		count = min(count, max(q.min, 1)) // with no limit, more than that are the same
+	}
+	switch {
+	case f == nil || count == 0 || f.has(v, pos, count):
+	case f.valued != nil:
+		f.valued[f.key(v, pos, count)] = count
+	case count < q.min:
+		if f.short == nil {
+			f.short = map[[2]int]bool{}
+		}
+		f.short[[2]int{pos, count}] = true
+	default:
+		f.places[pos] = count
 	}
 }
 
@@ -2212,17 +2275,22 @@ var countEmpties = true
 // reads reports whether anything in the state's grammar can depend on what q
 // captures.
 func (st *state) reads(q *Quant) bool {
+	return !st.unreadQuants().quants[q]
+}
+
+func (st *state) unreadQuants() *unreadEntry {
 	if st.unread == nil {
 		st.unread = st.g.unreadQuants()
 	}
-	return !st.unread.quants[q]
+	return st.unread
 }
 
 // unreadEntry is the repeats whose captures nothing in a grammar reads as it
-// matches, at a generation.
+// matches, at a generation, and those that can go back into a pattern list.
 type unreadEntry struct {
 	gen    uint64
 	quants map[*Quant]bool
+	lists  map[*Quant]bool // with a pattern list in them, or in a regex they call
 }
 
 // unreadQuants works out g's unreadEntry, and keeps it until any grammar
@@ -2240,6 +2308,7 @@ func (g *Grammar) unreadQuants() *unreadEntry {
 		return u
 	}
 	bodies := map[string][]Node{} // every rule of a name, whichever is called
+	bases := map[string]string{}  // the proto of each variant
 	calls := map[string][]string{}
 	var seen []string // the rules an assertion can see into
 	for _, gg := range g.mro {
@@ -2247,6 +2316,7 @@ func (g *Grammar) unreadQuants() *unreadEntry {
 			r = g.asHere(r)
 			bodies[name] = append(bodies[name], r.body)
 			if r.base != "" {
+				bases[name] = r.base
 				calls[r.base] = append(calls[r.base], name)
 			}
 			for i, part := range lookParts(r.body) {
@@ -2277,7 +2347,7 @@ func (g *Grammar) unreadQuants() *unreadEntry {
 			seen = append(seen, calls[name]...)
 		}
 	}
-	u := &unreadEntry{gen, map[*Quant]bool{}}
+	u := &unreadEntry{gen, map[*Quant]bool{}, withLists(bodies, bases)}
 	read := map[*Quant]bool{} // a role's can be in more than one rule
 	for name, all := range bodies {
 		for _, body := range all {
@@ -2285,7 +2355,7 @@ func (g *Grammar) unreadQuants() *unreadEntry {
 				keys, code := keysRead(part), i == 0 && asserted[name] || i > 0 && anyCode(part)
 				walkOutsideLooks(part, func(n Node) {
 					if q, ok := n.(*Quant); ok {
-						if code || q.vars || captures(q, keys) {
+						if code || captures(q, keys) {
 							read[q] = true
 						}
 						u.quants[q] = true
@@ -2299,6 +2369,48 @@ func (g *Grammar) unreadQuants() *unreadEntry {
 	}
 	g.unread.Store(u)
 	return u
+}
+
+// withLists is the repeats in bodies, the rules of each name, that have a pattern list
+// in them, or call a rule that has, through others or not.
+func withLists(bodies map[string][]Node, bases map[string]string) map[*Quant]bool {
+	has := map[string]bool{} // the rules that have one
+	reaches := func(n Node) (found bool) {
+		walk(n, func(n Node) {
+			switch n := n.(type) {
+			case patterns:
+				found = true
+			case *call:
+				found = found || has[n.name]
+			}
+		})
+		return found
+	}
+	for more := true; more; {
+		more = false
+		for name, all := range bodies {
+			if !has[name] && slices.ContainsFunc(all, reaches) {
+				has[name], more = true, true
+				if base := bases[name]; base != "" {
+					has[base] = true
+				}
+			}
+		}
+	}
+	lists := map[*Quant]bool{}
+	if len(has) == 0 {
+		return lists // the usual case
+	}
+	for _, all := range bodies {
+		for _, body := range all {
+			walk(body, func(n Node) {
+				if q, ok := n.(*Quant); ok && reaches(q) {
+					lists[q] = true
+				}
+			})
+		}
+	}
+	return lists
 }
 
 // lookParts is a rule's body, and then the pattern of each lookaround in it,
