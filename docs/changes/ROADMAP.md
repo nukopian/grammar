@@ -71,8 +71,8 @@ The rest of the shortlist, to be done only if it pays by itself:
 and every benchmark is run before and after, for time, memory and the number of steps, as are the programs that use grammar.
 A cut that makes any of them slower is undone, and the link stays.
 
-**Done when:** the files that match name nothing in those five, but for links that were kept for speed; a test holds that, and the number of links in the circle,
-which can only fall; every result is the same, and no benchmark is slower, in grammar or in the programs that use it.
+**Done when:** the files that match name nothing in those five, but for links that were kept for speed, and a test holds
+that; the number of links in the circle, which a test already stops from rising, is lower; every result is the same, and no benchmark is slower, in grammar or in the programs that use it.
 
 **Questions:**
 
@@ -83,7 +83,8 @@ which can only fall; every result is the same, and no benchmark is slower, in gr
   it with what cutting it would have cost.
 - **D3.** Is the rest of the shortlist part of this? Recommended: decide once the main change is made, and take each only if
   it makes the code smaller or the count lower.
-- **D4.** Does the count of links replace the list of files in DESIGN.md's rule about the tangle? Recommended: yes, as
+- **D4.** DESIGN.md's rule about the tangle holds both a list of its files and the number of links between them, since
+  2027-01-01. Should the number replace the list? Recommended: yes, as
   splitting a file makes the list of files longer, though nothing is more tangled than it was.
 
 ## Low priority

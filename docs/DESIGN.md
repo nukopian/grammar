@@ -321,13 +321,18 @@ another, so none can be moved without the rest:
 
 <!-- design:tangled -->
 22 of the 34 files: `assert.go`, `build.go`, `call.go`, `calls.go`, `caps.go`, `grammar.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `quant.go`, `re.go`, `readvars.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
+
+There are 160 links between them, where a link is one file using what another declares.
 <!-- /design:tangled -->
 
 A file may leave the group, and none may join it, but for the pieces of one that
 was in it and has been split, as the code is no more tangled than it was.
-`TestDesignRules` holds the list. Some of it is as it should be: a rule calls a
-node, and a node calls a rule. The rule doesn't say that the tangle should go,
-only that it doesn't grow.
+The number of links between them may only fall. It says more than the list does:
+splitting a file makes the list longer and nothing worse, while a new link
+between two files already in the group leaves the list as it was, and is one more
+thing to know before changing either. `TestDesignRules` holds the list and the
+number. Some of it is as it should be: a rule calls a node, and a node calls a
+rule. The rule doesn't say that the tangle should go, only that it doesn't grow.
 
 ### Nothing that matches needs Raku's syntax
 

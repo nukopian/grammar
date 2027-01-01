@@ -36,6 +36,12 @@ var tangled = []string{
 	"needs.go", "node.go", "params.go", "patterns.go", "phrases.go", "prefix.go", "quant.go", "re.go", "readvars.go", "starts.go", "syntax.go", "trace.go", "vars.go", "words.go",
 }
 
+// tangledLinks is how many links there are between the files of that list, where
+// a link is one file using what another declares. Splitting a file makes the list
+// longer, though the code is no more tangled, so it's this that says whether the
+// design is getting worse. It only goes down.
+const tangledLinks = 160
+
 // packageSource is the package without its tests: what each file uses that another
 // declares, by file, and its speed switches.
 type packageSource struct {
@@ -302,6 +308,7 @@ func knotsText(src packageSource) string {
 	if out == nil {
 		return "None."
 	}
+	out = append(out, fmt.Sprintf("There are %d links between them, where a link is one file using what another declares.", len(src.knotLinks())))
 	return strings.Join(out, "\n\n")
 }
 
@@ -459,6 +466,9 @@ func TestDesignRules(t *testing.T) {
 	if err := checkTangled(src, tangled); err != nil {
 		t.Error(err)
 	}
+	if err := checkLinks(src, tangledLinks); err != nil {
+		t.Error(err)
+	}
 	if err := checkSwitches(src.switches, switchedOff(t)); err != nil {
 		t.Error(err)
 	}
@@ -493,6 +503,36 @@ func checkTangled(src packageSource, listed []string) error {
 		if !slices.Contains(now, f) {
 			return fmt.Errorf("%s is no longer tangled with the rest: take it off the list, so that it stays so", f)
 		}
+	}
+	return nil
+}
+
+// knotLinks are the links between files that depend on each other, as "a.go uses
+// b.go", in order.
+func (src packageSource) knotLinks() []string {
+	var links []string
+	for _, k := range src.knots() {
+		for _, from := range k {
+			for _, to := range k {
+				if from != to && src.uses[from][to] {
+					links = append(links, from+" uses "+to)
+				}
+			}
+		}
+	}
+	slices.Sort(links)
+	return links
+}
+
+// checkLinks says whether the files that depend on each other have more links
+// between them than the number given, or fewer.
+func checkLinks(src packageSource, most int) error {
+	switch n := len(src.knotLinks()); {
+	case n > most:
+		return fmt.Errorf("the files that depend on each other have %d links between them, and had %d: "+
+			"take the new one out, as the number only goes down (the table of files in %s shows which it is, with -update)", n, most, designPath)
+	case n < most:
+		return fmt.Errorf("the files that depend on each other have %d links between them, and had %d: lower tangledLinks to %d, so that it stays so", n, most, n)
 	}
 	return nil
 }
@@ -589,6 +629,26 @@ func TestDesignChecksNotice(t *testing.T) {
 	}
 	if checkTangled(src, append([]string{"nfc.go"}, tangled...)) == nil {
 		t.Error("a file that has left the tangle isn't noticed")
+	}
+	links := len(src.knotLinks())
+	if checkLinks(src, links) != nil {
+		t.Error("the number of links there are is refused")
+	}
+	if checkLinks(src, links+1) == nil {
+		t.Error("a link that has gone isn't noticed")
+	}
+	// trace.go and prefix.go are both in the tangle, and trace.go doesn't use
+	// prefix.go, so a link to it changes the count and not the list of files.
+	trace, err := os.ReadFile("trace.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked := readSource(t, map[string]string{"trace.go": string(trace) + "\nvar _ = prefixTables\n"})
+	if err := checkTangled(linked, tangled); err != nil {
+		t.Error(err)
+	}
+	if checkLinks(linked, links) == nil {
+		t.Error("a new link between two files of the tangle isn't noticed")
 	}
 	// lines.go is the matcher's, and nothing that matches may read Raku's syntax.
 	reads := readSource(t, map[string]string{"lines.go": string(lines) + "\nvar _ = (*parser).eof\n"})
