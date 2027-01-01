@@ -51,8 +51,9 @@ asked whether it's still arranged well. This looks at the layers, and shortlists
 that would make them more coherent: code to move, code to rework, and interfaces to improve.
 Now is the time to change an interface, as few programs use grammar.
 
-It starts with a sweep, before any code is moved: random grammars that use all the syntax grammar
-shares with Raku, run in both, until every difference is mended or is listed in "Differences from Raku".
+It starts with a sweep, before any code is moved: every pair of the pieces of syntax that grammar
+shares with Raku, and random grammars that put more together, run in both, until every difference is
+mended or is listed in "Differences from Raku".
 Wash-ups only look at what has changed since the last release, so faults as old as v0.1.0 have been
 turning up one at a time. The sweep finds them together, and its test then guards the moves.
 
@@ -62,8 +63,8 @@ release of its own.
 It's kept to a few changes on purpose. More clean-ups follow, each an item of its own, until one
 finds nothing worth doing.
 
-Its [record](2026-0072-a-first-clean-up.md) has the five changes that are to be made, and the questions, of which
-D8 is open. It also says what a program that uses grammar has to change, in enough detail for one
+Its [record](2026-0072-a-first-clean-up.md) has the five changes that are to be made, and the questions, which are
+all settled. It also says what a program that uses grammar has to change, in enough detail for one
 that takes it up much later. When an interface changes, an old name is deprecated only where it's
 worth it, and the seven that this replaces are removed.
 

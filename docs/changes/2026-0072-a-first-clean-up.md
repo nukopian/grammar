@@ -6,8 +6,9 @@
 interface's old name isn't deprecated automatically, but where it's worth it. D3 settled: all five
 proposed changes are made. D4 settled: the seven names that change 5 replaces are removed,
 unless D5's trial goes badly. D5 settled: a branch of jdc-lab tries it first.
-D6 settled: a sweep of the whole syntax against Raku comes first. D8 open: whether a
-name makes the space before a `%` mean nothing in a `rule`, as it does in Raku.
+D6 settled: a sweep of the whole syntax against Raku comes first, with every pair of its
+parts. D8 settled: a name
+doesn't change which spaces count in a `rule`, though it does in Raku.
 D7 settled: nothing is left worse, and everything a change affects is made good.
 
 **Origin:** roadmap 2026-0072
@@ -58,13 +59,24 @@ the best time to change an interface.
   nobody had looked at the older syntax as a whole. He decided that the sweep is part of this clean-up,
   and that 2026-0078 is mended and released before it, as the clean-up moves the code it's in and
   stands alone.
-  1. **A test makes random grammars** from all the syntax the two share, and compares the whole match:
-     what matched, the captures and their order. It grows from `TestRandomRatchetMatchesRaku`. It counts
-     how often each piece of syntax was in a grammar that matched, and fails if one never was.
+  1. **A test makes grammars** from all the syntax the two share, and compares the whole match: what
+     matched, the captures and their order. It grows from `TestRandomRatchetMatchesRaku`. Iain added the
+     pairs on 2027-01-01, after the wash-up [2026-0079](2026-0079-wash-up-since-v0.15.0.md): 720 random
+     grammars had agreed with Raku, and none had a name in front of a repeat with `%%`, where the fault was.
+     - **The list of syntax** comes from Rakudo's own grammar for regexes and the reference's tables, and not
+       from what its author thinks of. What grammar doesn't support is on it, and marked so.
+     - **Every pair:** each piece of syntax is put with each other one, in each place it can go: as what's
+       repeated, as the separator, in brackets and after a name. Each is tried in a `token`, a `rule` and a
+       `regex`, with spaces and without.
+     - **Random grammars** then put three pieces or more together.
+     - **The texts are made from the grammar,** so that most of them match, with some that nearly do.
+     - **It counts** how often each piece, and each pair, was in a grammar that matched, and fails if one
+       never was, unless it's listed with why it can't be.
+     - **Each batch has a time limit,** as some grammars make Rakudo loop for ever.
   2. **Every difference is mended, or is a row** in "Differences from Raku", which Iain agrees to. The
      test leaves out what the rows cover, each with why.
-  3. **It ends** when a long run finds nothing that isn't listed. A short run of it stays in the tests, and
-     is run after each of the changes below.
+  3. **It ends** when a long run finds nothing that isn't listed. A sample of it stays in the tests,
+     for CI. All of it is run after each of the changes below, and before each release.
 
 - [x] **D7.** What must be true when it's finished? Nothing works less well than before, and everything
   that a change affects is made good and whole again. Iain set this on 2026-12-31. For each of the five
@@ -83,15 +95,14 @@ the best time to change an interface.
 
   A change that can't meet all of these is undone, and the record says why.
 
-- [ ] **D8.** In a `rule`, should a name in front of a repeat with a separator make the space before the `%`
-  mean nothing, as in Raku? The wash-up [2026-0079](2026-0079-wash-up-since-v0.15.0.md) found the difference,
-  which is in every release. In both, `rule { <u>+ % ',' <u> }` matches "1,2 3", as the space before the `%`
-  matches one after the list. With a name, `rule { $<z>=<u>+ % ',' <u> }`, grammar still matches it. Raku
-  doesn't, and matches "1,23" instead. To ask Raku:
-  `raku -e 'grammar G { rule TOP { $<z>=<u>+ % "," <u> }; token u { \d } }; say G.parse("1,2 3"); say G.parse("1,23")'`
-  The recommendation is to stay as we are, and add a row to "Differences from Raku". Nothing else about a
-  name changes what matches, so Raku's looks like a mistake, and doing the same would stop a grammar
-  matching an ordinary list with a word after it.
+- [x] **D8.** In a `rule`, should a name in front of a repeat with a separator make the space before the `%`
+  mean nothing, as in Raku? No, on 2027-01-01, as recommended, and Iain asked that the documents say
+  plainly that we think Raku is wrong. The wash-up [2026-0079](2026-0079-wash-up-since-v0.15.0.md) found
+  the difference, which is in every release. `rule { <u>+ % ',' <u> }` matches "1,2 3" in both, as the
+  space before the `%` allows one after the list. `rule { $<z>=<u>+ % ',' <u> }` matches it in grammar and not in
+  Raku. But Raku does match it when the same name is written `<z=u>+ % ',' <u>`, so it doesn't agree with
+  itself. Doing as it does would stop an ordinary list with something after it from matching, and nothing
+  would say so. It's a row in "Differences from Raku", and "Spaces in rules" and the guide say it too.
 
 ### 1. Split the two largest files by what they do
 
