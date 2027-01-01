@@ -63,9 +63,9 @@ several releases later. The CHANGELOG's Upgrading has the short form.
 
 Newest first.
 
-- [Wash-up since v0.15.0](2026-0079-wash-up-since-v0.15.0.md), in progress
+- [Wash-up since v0.15.0](2026-0079-wash-up-since-v0.15.0.md), shipped in v0.16.0
 - [A second name on a call has the call's captures](2026-0078-a-second-name-on-a-call.md)
-  (roadmap 2026-0078), unreleased
+  (roadmap 2026-0078), shipped in v0.16.0
 - [Wash-up since v0.14.0](2026-0077-wash-up-since-v0.14.0.md), shipped in v0.15.0
 - [A token goes back into brackets that hold `:!r`](2026-0075-a-token-goes-back-into-brackets.md)
   (roadmap 2026-0075), shipped in v0.15.0

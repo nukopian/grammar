@@ -1,6 +1,6 @@
 # 2026-0078. A second name on a call has the call's captures
 
-**Status:** unreleased
+**Status:** shipped in v0.16.0
 
 **Decisions:** D1 settled: grammar does as Raku does.
 
@@ -8,7 +8,7 @@
 
 **Started:** 2026-12-31
 
-**Finished:** 2026-12-31
+**Finished:** 2027-01-01
 
 ## Background
 

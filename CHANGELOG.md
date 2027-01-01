@@ -25,6 +25,10 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.16.0 (2027-01-01)
+
 Names in front of a call capture as Raku's do
 
 - **`$<z>=<q=p>` gives `z` the whole match,** as in Raku, with p's captures and its made value, such as a

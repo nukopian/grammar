@@ -1,12 +1,14 @@
 # 2026-0079. Wash-up since v0.15.0
 
-**Status:** in progress
+**Status:** shipped in v0.16.0
 
 **Scope:** `v0.15.0..fe133e5`, and the commits of this wash-up after it. The only code in it is
 [2026-0078](2026-0078-a-second-name-on-a-call.md)'s, which gives a name in front of a call what the call
 captured.
 
 **Started:** 2026-12-31, from fe133e5
+
+**Finished:** 2027-01-01
 
 ## Background
 
@@ -94,7 +96,30 @@ None.
 
 ## Checks
 
-To be written.
+The code that matches was last changed in 91befe7. Only tests and documents have changed since.
+
+- **CI:** passed at 4fc5738, on Linux with Rakudo and on Windows, with the fuzzing and the scan for secrets.
+  91befe7 had failed for the formatting of one test file, which the commit after it mended. GitHub had no macOS
+  machine to run that job on, so the whole suite was run on a Mac by hand.
+- **Tests:** the whole suite passes on that code, with the results compared with Raku's, and `go vet`, `gofmt`
+  and staticcheck find nothing. In one run `TestLookbehindFindsAnyWayRe` went over its limit of 100 ms, while
+  three other long jobs ran on the same computer. Alone, it passed five times in five, in the time it
+  takes in v0.15.0, and the whole run then passed. 13 bugs were put in on purpose. The tests caught nine, and F5
+  and the printing test in `TestNamedAlias` cover three of the others. The last changes nothing that was seen.
+- **Against Raku:** the second review made 7,918 comparisons of names in front of everything that can be
+  named. 91befe7 differed on 378, and v0.15.0 on 1,410. Those it read were differences that the reference
+  lists, or the older ones under Left. It didn't explain every one.
+- **Race detector:** `scripts/race.sh all`, which runs every test with it, passed at 91befe7.
+- **Fuzzing:** `FuzzMatch` found nothing in 60 seconds.
+- **Against v0.15.0:** `BenchmarkParse` and `BenchmarkFindAll` take the same time and memory. Over 11,520 matches,
+  91befe7 took 211,462 steps and v0.15.0 took 211,455.
+- **Rehearsal:** on the code of 91befe7, the tests of jdc-lab's 35 packages passed, and its pipeline's whole
+  output, over 29,597 postings, was the same as with v0.15.0. It uses none of the forms that changed.
+- **Design:** [DESIGN.md](../DESIGN.md) was reread. Every decision still stands, and its list of where grammar
+  doesn't follow Rakudo has one more row.
+- **Secrets and vulnerabilities:** gitleaks found nothing in the whole history, and govulncheck found nothing.
+- **Reviewed by:** a session of Claude's that wrote none of the code, in a copy of its own. It looked at
+  fe133e5, and then at 91befe7, where it asked for no change to the code. F6's corrections came after it.
 
 ## Lessons
 

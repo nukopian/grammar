@@ -57,7 +57,7 @@ mended or is listed in "Differences from Raku".
 Wash-ups only look at what has changed since the last release, so faults as old as v0.1.0 have been
 turning up one at a time. The sweep finds them together, and its test then guards the moves.
 
-It starts once 2026-0078 is released, and stands alone: nothing else is worked on beside it, and it has a
+It starts once v0.16.0 is released, and stands alone: nothing else is worked on beside it, and it has a
 release of its own.
 
 It's kept to a few changes on purpose. More clean-ups follow, each an item of its own, until one
