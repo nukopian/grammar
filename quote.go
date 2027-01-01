@@ -13,14 +13,25 @@ import (
 // rakuLit is text in quotes: single ones, or double ones if a character in it has to
 // be written by its number.
 func rakuLit(rs []rune) string {
-	apart := true // from a mark
-	for _, r := range rs {
-		if unseen(r) || apart && joins(r) {
+	for i, r := range rs {
+		if r >= ' ' && r <= '~' {
+			continue // most are, and an error message shouldn't wait for the rest
+		}
+		if unseen(r) || joins(r) && (i == 0 || !takesMark(rs[i-1])) {
 			return `"` + inQuotes(rs) + `"`
 		}
-		apart = !takesMark(r)
 	}
-	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(string(rs)) + "'"
+	var b strings.Builder
+	b.Grow(len(rs) + 2)
+	b.WriteByte('\'')
+	for _, r := range rs {
+		if r == '\\' || r == '\'' {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	b.WriteByte('\'')
+	return b.String()
 }
 
 // joins reports whether r makes one character with what's before it, as a combining

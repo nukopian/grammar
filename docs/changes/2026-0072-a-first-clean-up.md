@@ -434,6 +434,13 @@ written, and each was mended for everything of its kind:
 as `<[कि]>`, was shown with its vowel sign by number. That's mended, so that a mark on a letter is left as it is in a
 class too, as it is in quotes.
 
+**What the benchmarks found:** they were run last, when the computer had nothing else to do.
+
+- **F27. `ParseErr` took twice as long to say why a parse failed,** 12.0 µs, where v0.17.1 took 5.5, and used 40 KB of
+  memory, where v0.17.1 used 7. Each text that it might quote was being escaped by a `strings.Replacer` made for it alone,
+  which builds a table every time. It now goes through the characters itself, and takes what v0.17.1 takes. No review had
+  found it. The benchmarks that are usually run don't include a failed parse, and it showed only when all 48 were run.
+
 Four smaller things that the first review noticed were mended with them, all older than this change: an anchor that's
 repeated lost its brackets, a value made of several pieces of text after a variable could still run into its name, a
 value inside another was written with quotes inside quotes, and the tests didn't notice `+!` written as `+?`. Two were
