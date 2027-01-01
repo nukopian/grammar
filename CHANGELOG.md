@@ -25,6 +25,14 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.17.0 (2027-01-01)
+
+Every pair of the pieces of Raku's syntax matches as Raku does, or is listed as a difference
+
+Some grammars match differently from v0.16.0, and some are now refused, so read Upgrading, below, before taking this up.
+
 - **Every pair of the pieces of Raku's syntax has been compared with Raku.** A new test makes grammars from
   them, in nearly forty arrangements, and from three or more at random: nearly a million and a half grammars.
   Each is matched here and in Rakudo 2025.11, on texts made from it. What differed is mended, as the entries

@@ -1,11 +1,13 @@
 # 2027-0004. Wash-up since v0.16.0
 
-**Status:** in progress
+**Status:** shipped in v0.17.0
 
 **Scope:** `v0.16.0..1ab18c9`, and the commits of this wash-up after it. The code in it is
 [2027-0003](2027-0003-every-pair-of-raku-syntax.md)'s, which makes grammar match as Raku does in many places where it didn't.
 
 **Started:** 2027-01-01, from 1ab18c9
+
+**Finished:** 2027-01-01
 
 ## Background
 
@@ -144,6 +146,24 @@ None.
 
 - **A repeat whose captures are read,** and one that calls a `regex` with a repeat inside a repeat, are slow to fail. It's a gap in
   the reference, with what it would take.
+
+## Checks
+
+The code that matches was last changed in 22297fe. Only documents have changed since.
+
+- **Tests:** the whole suite passes, with the results compared with Raku's, and `go vet`, `gofmt` and staticcheck find nothing. Its first run
+  went over Go's limit of ten minutes, while the other checks here shared the computer. On its own it took seven.
+- **Against Raku:** all of the sweep and all 58,590 grammars of `TestThreePiecesMatchRaku` pass.
+- **Race detector:** `scripts/race.sh all`, which runs every test with it, passed.
+- **Fuzzing:** `FuzzMatch` found nothing in 60 seconds. `FuzzCompile` and `FuzzEBNF` found nothing in 60 seconds each on e87c05d, before the last fixes.
+- **Speed:** `BenchmarkParse`, `BenchmarkFindAll` and the others took 0.9 percent longer than in v0.16.0, which is within what varies from one run to
+  the next, with the same memory. They were run before the fourth review's fix, which changes only repeats that go back.
+- **Rehearsal:** jdc-lab's tests passed, and its pipeline's whole output, over 29,597 postings, was the same as with v0.16.0.
+- **Design:** [DESIGN.md](../DESIGN.md) was reread. Every decision still stands.
+- **Secrets and vulnerabilities:** gitleaks found nothing in the whole history, and govulncheck found nothing.
+- **Reviewed by:** five sessions of Claude's that wrote none of the code, each in a copy of its own. The fifth looked at 22297fe, and asked for
+  no change to the code.
+- **CI:** it has to pass on the commit that's tagged, which is this record's last.
 
 ## Lessons
 

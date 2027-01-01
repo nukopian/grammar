@@ -1,6 +1,6 @@
 # 2027-0003. Every pair of Raku's syntax, compared with Raku
 
-**Status:** unreleased
+**Status:** shipped in v0.17.0
 
 **Decisions:** made in [2026-0072](2026-0072-a-first-clean-up.md#decisions), which this was the first part of. D6 is what
 the sweep covers, D8 is a name in front of a list in a `rule`, D9 is what's done with a difference, and D10 is what's done where

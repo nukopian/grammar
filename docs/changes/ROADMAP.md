@@ -45,7 +45,7 @@ Each item says what it serves:
 grammar's code has grown in layers, and nobody has yet asked whether it's still arranged well. Five
 changes to the code put that right, and none of them changes what a grammar matches. It started with a
 comparison of the whole of the syntax with Raku, the [sweep](2027-0003-every-pair-of-raku-syntax.md), which did change that,
-so it's released first, as v0.17.0. The clean-up then stands alone, with a release of its own. Its
+so it was released first, as v0.17.0. The clean-up now stands alone, with a release of its own. Its
 [record](2026-0072-a-first-clean-up.md) has the plan, the decisions and how it's going.
 
 ## High priority
