@@ -387,9 +387,9 @@ func (g *Grammar) protoRule(name string) *rule {
 // rakuBuiltIns are the rules that every grammar has in Raku, and doesn't here, each
 // with what to write instead.
 var rakuBuiltIns = map[string]string{
-	"ident": `<alpha> \w*`, "xdigit": "<[0..9 a..f A..F]>", "blank": `\h`, "cntrl": "<:Cc>",
-	"graph": "<+alnum +punct>", "print": "<-:C>", "wb": "[ << | >> ]", "ww": `<?after \w> <?before \w>`,
-	"same": `<?after (.)> $0`, "at": "", "before": "<?before …>", "after": "<?after …>",
+	"ident": `<alpha>\w*`, "xdigit": "<[0..9 a..f A..F]>", "blank": `\h`, "cntrl": "<:Cc>",
+	"graph": "<+alnum +punct>", "print": "<-:C>, which is nearly the same", "wb": "[<<|>>]", "ww": `<?after \w><?before \w>`,
+	"same": `(.)$0 for the two characters`, "at": "", "before": "<?before …>", "after": "<?after …>",
 }
 
 // rakuBuiltIn is what to say of a call to name, if Raku has a rule of that name.

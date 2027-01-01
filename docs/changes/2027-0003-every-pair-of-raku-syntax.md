@@ -43,7 +43,7 @@ and without, on up to seven texts made from it. All of it takes about 40 minutes
 - A repeat with a `!`, such as `a+!`, gives text back in Raku even in a `token`. Here the `!` did nothing there.
 - What's in a frugal repeat, or one with a `!`, isn't kept in a `token`. Here it was.
 - A pattern list in a `regex` can give back some of what it matched. Here it never did.
-- A word list straight after a `||` goes in the list's order. Here the longest phrase won.
+- A word list in a branch after a `||` goes in the list's order. Here the longest phrase won.
 - The captures of a separator after `%%` are a list even with a `?`.
 - `{}` has no space of its own in a `rule`, and a space before a `:` belongs to what's before it.
 - In `a ~ bc d`, the closer is one letter.
@@ -102,10 +102,11 @@ say that these have changed.
 
 | Look for | It did | It does | To keep what it did |
 |---|---|---|---|
-| a word list straight after a `\|\|`: `\|\| @units` | took the longest phrase | takes the one that was added to the list first | `\|\| [ @units ]` |
+| a word list anywhere in a branch after a `\|\|`, but not in brackets or beside a `\|`, `&` or `&&`: `\|\| @units`, `\|\| 'per ' $<u>=@units` | took the longest phrase | takes the one that was added to the list first | `\|\| [ @units ]` |
 | `<@name>` in a `regex` | kept the longest match | can match less, if what follows needs it to | `<@name>:` |
-| `+!`, `*!`, `?!` or `**!` in a `token` or a `rule` | kept all it took | gives back what's needed | leave out the `!` |
+| `+!`, `*!`, `?!` or `**!` in a `token` or a `rule` | kept all it took | gives back what's needed, so a match can be found, or lost: `[ a?! aa ]* aa` no longer matches "aa", as the first part takes all of it | leave out the `!` |
 | `+?`, `*?`, `??` or `**?` of a choice, or of a call to a `regex`, in a `token` or a `rule` | kept each item's first match | can try another | a `:` after the item, in brackets: `[ [ a \|\| ab ]: ]+?` |
+| a list whose first item can match no text, in a `token` or a `rule`: `[ a?? ]* % ','` | stopped at the empty item | goes on to the separator, so it matches "," | make the item match something |
 | `{}` with a space after it and none before, in a `rule` | matched spaces there | doesn't | put the space before it |
 | a name in front, and a space before a `:`, in a `rule`: `$<z>=<u> : x` | left the space out of `z` | has it in `z` | `$<z>=<u>: x` |
 | `<u>? %% <v>`, and code that reads `v` | gave one match, or none | gives a list, which may be empty | read `v.0` |
@@ -119,10 +120,15 @@ These are refused now:
 | `<[a-z]>` | matched "a", "-" or "z" | `<[a..z]>`, or `<[a \- z]>` |
 | `<[z..a]>` | matched nothing | `<[a..z]>` |
 | `<[\d..z]>` | took the two ends as if there were no `..` | `<[\d z]>` |
-| `[ ]`, or `a \| ` with nothing after the `\|` | matched no text | `<?>` |
+| `[ ]`, or `a \| ` with nothing after the `\|` | matched no text after a `\|\|` or in brackets, and never matched after a `\|` | `<?>`, or take out a branch that never matched |
 | `<x = name>`, `<name >`, `$<x >=` | ignored the space | the same with no space |
 | `"{a}"`, `"@a[0]"` | matched that text | `"\{a}"`, `"\@a[0]"`, or single quotes |
-| `a\ b`, but not `<[\ ]>` | matched a space | `a ' ' b` |
+| `a\ b`, but not `<[\ ]>` | matched a space | `a' 'b`, as a `rule` counts the spaces in `a ' ' b` |
 | `&b` | was the same as `& b` | `& b` |
 | `a ** 1 .. 2` | never matched what it says | `a ** 1..2` |
-| `@list:<name>`, `$var:<name>` | was the same as with a space after the `:` | put a space there |
+| `@list:<name>`, `$var:<name>` | was the list or the variable, and then a call | `[@list]:<name>`, `[$var]:<name>` |
+
+These take longer to fail than they did in v0.16.0, as they try what Raku tries: a repeat with a `?` or a `!`, of a call to a
+`regex` or of a `<@name>`, in a `token` or a `rule`, and any repeat of a `<@name>` in a `regex`. Searching for `>+?`, `>*?`,
+`>+!` and `<@` finds them. Making what's called a `token`, or writing `[ <r>: ]+?`, gives the speed and the matches of v0.16.0.
+The [wash-up's record](2027-0004-wash-up-since-v0.16.0.md) has the times.

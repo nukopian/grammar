@@ -162,6 +162,14 @@ func TestUpgradingAdvice(t *testing.T) {
 		{`token TOP { [ [ a || ab ]: ]?? c }`, "abc", false},
 		{`token TOP { a ~ 'bc' d }`, "adbc", true},
 		{`token TOP { <[a \- z]>+ }`, "a-z", true},
+		{`token TOP { <some>+? c }; regex some { a || ab }`, "abc", true},
+		{`token TOP { [ <some>: ]+? c }; regex some { a || ab }`, "abc", false}, // as in v0.16.0
+		{`token TOP { <some>+? c }; token some { a || ab }`, "abc", false},      // as in v0.16.0
+		{`token TOP { [ a?! aa ]* aa }`, "aa", false},
+		{`token TOP { [ a? aa ]* aa }`, "aa", true}, // as in v0.16.0
+		{`token TOP { [ a?? ]* % ',' b }`, ",b", true},
+		{`rule TOP { :my $v = 'per'; [$v]:<some> }; token some { a }`, "pera", true},
+		{`rule TOP { :my $v = 'per'; [$v]:<some> }; token some { a }`, "per a", false}, // as in v0.16.0
 		{`token TOP { a [ b | <?> ] }`, "a", true},
 		{`token TOP { "\{a\} \@a[0]" }`, "{a} @a[0]", true},
 		{`token TOP { a' 'b ** 1..2 }`, "a bb", true},

@@ -56,6 +56,13 @@ const (
 
 var rakuDifferences = []rakuDifference{
 	{
+		row:        "An `&` needs a space after it only before a letter.",
+		raku:       `grammar G { token TOP { \w &'a' } }; say G.parse('a').defined`,
+		rakuPrints: "False",
+		grammar:    func() string { return matches(`grammar G { token TOP { \w &'a' } }`, "a") },
+		prints:     "True",
+	},
+	{
 		row:        "A grammar that calls a rule it doesn't have is an error,",
 		raku:       `grammar G { token TOP { a || <later> } }; say ~G.parse('a')`,
 		rakuPrints: "a",
@@ -81,6 +88,15 @@ say ~G.parse('y')`,
 			return fmt.Sprint(err)
 		},
 		prints: `pattern list p: pattern "[ a": grammar: line 1, column 4: expected ]`,
+	},
+	{
+		row:        "What counts as a letter or a space is what Unicode says,",
+		raku:       `my $c = "\x[180E]"; print so $c ~~ /^\h$/, ' ', so $c ~~ /^<blank>$/`,
+		rakuPrints: "True False",
+		grammar: func() string {
+			return matches(`grammar G { token TOP { \h } }`, "\u180e") + " " + matches(`grammar G { token TOP { \s } }`, "\u180e")
+		},
+		prints: "False False",
 	},
 	{
 		row:        "An unknown Unicode property is an error.",

@@ -107,21 +107,21 @@ var rakuSyntax = []syntaxOf{
 	{tokens: "metachar:sym<var>", raku: `$0=[a+]`, texts: "aa|b", show: "$0=x", is: "a capture with a number chosen for it", instead: "`( x )`, or a name, `$<name>=x`", here: `(a+)`},
 	{tokens: "metachar:sym<var>", raku: `@<x>=(a)`, texts: "a|b", show: "@<name>=x", is: "a capture that's a list, however many there are", instead: "`$<name>=x ** 1`, as a count gives a list", here: `$<x>=(a) ** 1`},
 	{tokens: "metachar:sym<rakvar>", raku: `:my $v; $v=[a+]`, texts: "aa|b", show: "$v=x", never: true, is: "a variable set to what's matched: in Rakudo 2025.11, a rule with one never matches", instead: "a name, `$<v>=x`, which `$<v>` then matches again"},
-	{tokens: "assertion:sym<name>", raku: `<before a> a`, texts: "a|b", show: "<before x>", is: "a lookaround that's captured too, as an empty text", instead: "`<?before x>`"},
+	{tokens: "assertion:sym<name>", raku: `<before a> a`, texts: "a|b", show: "<before x>", is: "a lookaround that's captured too, as an empty text", instead: "`<?before x>`", here: `<?before a> a`},
 	{tokens: "assertion:sym<name>", raku: `<x=[a]>`, texts: "a|b", show: "<name=[…]>", is: "a name for something other than a rule: also `<name=:Lu>`, `<name=@list>` and a second name, `<a=b=rule>`",
 		instead: "`$<name>=<[…]>`, and `$<a>=<b=rule>`", here: `$<x>=<[a]>`},
-	{tokens: "assertion:sym<name>", raku: `<blank>`, texts: " |a", show: "<blank>", is: "a horizontal space", instead: "`\\h`"},
-	{tokens: "assertion:sym<name>", raku: `<cntrl>`, texts: "\x01|a", show: "<cntrl>", is: "a control character", instead: "`<:Cc>`"},
-	{tokens: "assertion:sym<name>", raku: `<graph>`, texts: "a|-|+| ", show: "<graph>", is: "a letter, a digit, `_` or punctuation", instead: "`<+alnum +punct>`"},
-	{tokens: "assertion:sym<name>", raku: `<print>`, texts: "a|+| |\n", show: "<print>", is: "a character that can be seen, or a space", instead: "`<-:C>`"},
-	{tokens: "assertion:sym<name>", raku: `<xdigit>`, texts: "a|F|g", show: "<xdigit>", is: "a hexadecimal digit", instead: "`<[0..9 a..f A..F]>`"},
-	{tokens: "assertion:sym<name>", raku: `<ident>`, texts: "a1|1a|_", show: "<ident>", is: "a name, as programming languages have them", instead: "`<alpha> \\w*`"},
-	{tokens: "assertion:sym<name>", raku: `a <wb> '-'`, texts: "a-", show: "<wb>", is: "the edge of a word, and `<!wb>`, anywhere else: also `<\\|w>` and `<!\\|w>`", instead: "`[ << \\| >> ]`, and `<!before <<> <!before >>>`"},
+	{tokens: "assertion:sym<name>", raku: `<blank>`, texts: " |a", show: "<blank>", is: "a horizontal space", instead: "`\\h`", here: `\h`},
+	{tokens: "assertion:sym<name>", raku: `<cntrl>`, texts: "\x01|a", show: "<cntrl>", is: "a control character", instead: "`<:Cc>`", here: `<:Cc>`},
+	{tokens: "assertion:sym<name>", raku: `<graph>`, texts: "a|-|+| ", show: "<graph>", is: "a letter, a digit, `_` or punctuation", instead: "`<+alnum +punct>`", here: `<+alnum +punct>`},
+	{tokens: "assertion:sym<name>", raku: `<print>`, texts: "a|+| |\n", show: "<print>", is: "a character that can be seen, or a space", instead: "`<-:C>`, which leaves out a few more that can't be seen, such as a soft hyphen", here: `<-:C>`},
+	{tokens: "assertion:sym<name>", raku: `<xdigit>`, texts: "a|F|g", show: "<xdigit>", is: "a hexadecimal digit", instead: "`<[0..9 a..f A..F]>`", here: `<[0..9 a..f A..F]>`},
+	{tokens: "assertion:sym<name>", raku: `<ident>`, texts: "a1|1a|_|a 1", show: "<ident>", is: "a name, as programming languages have them", instead: "`<alpha>\\w*`", here: `<alpha>\w*`},
+	{tokens: "assertion:sym<name>", raku: `a<wb>'-'`, texts: "a-", show: "<wb>", is: "the edge of a word, and `<!wb>`, anywhere else: also `<\\|w>` and `<!\\|w>`", instead: "`[<<\\|>>]`, and `<!before <<><!before >>>`", here: `a[<<|>>]'-'`},
 	{tokens: "assertion:sym<|>", raku: `a <|w> '-'`, texts: "a-", show: "<|c>", is: "the edge of a character, which everywhere is", instead: "nothing", here: `a [ << | >> ] '-'`},
-	{tokens: "assertion:sym<name>", raku: `a <ww> b`, texts: "ab", show: "<ww>", is: "between two letters of a word", instead: "`<?after \\w> <?before \\w>`"},
-	{tokens: "assertion:sym<name>", raku: `a <same> a`, texts: "aa", show: "<same>", is: "between two characters that are the same", instead: "`(.) $0` for the two"},
-	{tokens: "assertion:sym<name>", raku: `<at(0)> a`, texts: "a", show: "<at(3)>", is: "a place, by its number", instead: "`^ . ** 3`"},
-	{tokens: "assertion:sym<?>", raku: `<?[a]> \w`, texts: "a|b", show: "<?[…]>", is: "a set looked for ahead, and `<![…]>`: also a property, as `<?:Lu>`", instead: "`<?before <[…]> >` and `<!before <[…]> >`", here: `<?before <[a]> > \w`},
+	{tokens: "assertion:sym<name>", raku: `a<ww>b`, texts: "ab|a b", show: "<ww>", is: "between two letters of a word", instead: "`<?after \\w><?before \\w>`", here: `a<?after \w><?before \w>b`},
+	{tokens: "assertion:sym<name>", raku: `a<same>a`, texts: "aa|a a", show: "<same>", is: "between two characters that are the same", instead: "`(.)$0` for the two", here: `(.)$0`},
+	{tokens: "assertion:sym<name>", raku: `<at(0)> a`, texts: "a", show: "<at(3)>", is: "a place, by its number", instead: "`^.**3`", here: `^a`},
+	{tokens: "assertion:sym<?>", raku: `<?[a]> \w+`, texts: "a|b|ab", show: "<?[…]>", is: "a set looked for ahead, and `<![…]>`: also a property, as `<?:Lu>`", instead: "`<?before <[…]>>` and `<!before <[…]>>`", here: `<?before <[a]>> \w+`},
 	{tokens: "assertion:sym<?>", raku: `<?.alpha> a`, texts: "a|b", show: "<?.name>", is: "another way to write `<?name>`: also `<!!name>`, and `<!.name>` and `<?!name>` for `<!name>`", instead: "`<?name>` or `<!name>`", here: `<?alpha> a`},
 	{tokens: "assertion:sym<{ }>", raku: `<{ 'a+' }>`, texts: "aa|b", show: "<{ code }>", is: "a pattern that code makes as the text is matched", instead: "a [pattern list](#pattern-lists), if it's known before then", here: `a+`},
 	{tokens: "assertion:sym<var>", raku: `:my $*v = 'a+'; <$*v>`, texts: "aa|b", show: "<$v>", is: "a pattern in a variable", instead: "a [pattern list](#pattern-lists), if it's known before then; `$v` alone is its text", here: `a+`},
@@ -241,20 +241,25 @@ func TestRakuSyntaxIsAllHere(t *testing.T) {
 }
 
 // Each piece of Raku's syntax is matched as Raku does, or is an error that says what to
-// write instead, which matches what the piece does in Raku.
+// write instead, which matches what the piece does in Raku, in a token and in a rule, where a
+// space in it would count.
 func TestRakuSyntaxMatchesRaku(t *testing.T) {
 	needsRaku(t)
+	kinds := []string{"token", "rule"}
 	var cases []swCase
-	for _, s := range rakuSyntax {
-		in := strings.Split(s.texts, "|")
-		cases = append(cases, swCase{Kind: "token", Body: s.raku, Inputs: in})
-		if s.here != "" {
-			cases = append(cases, swCase{Kind: "token", Body: s.here, Inputs: in})
+	for _, kind := range kinds {
+		for _, s := range rakuSyntax {
+			in := strings.Split(s.texts, "|")
+			cases = append(cases, swCase{Kind: kind, Body: s.raku, Inputs: in})
+			if s.here != "" {
+				cases = append(cases, swCase{Kind: kind, Body: s.here, Inputs: in})
+			}
 		}
 	}
 	res := swRaku(t, cases, 4, 30*time.Second)
 	at := 0
-	for _, s := range rakuSyntax {
+	for n := range len(kinds) * len(rakuSyntax) {
+		s := rakuSyntax[n%len(rakuSyntax)]
 		c, r := cases[at], res[at]
 		at++
 		var same swCase
@@ -263,9 +268,9 @@ func TestRakuSyntaxMatchesRaku(t *testing.T) {
 			same, as = cases[at], res[at]
 			at++
 		}
-		_, err := Compile("grammar G { "+swHelpers+"\ntoken t { "+c.Body+" }\n}", swUses()...)
+		_, err := Compile("grammar G { "+swHelpers+"\n"+c.Kind+" t { "+c.Body+" }\n}", swUses()...)
 		if r.hang {
-			t.Errorf("%s: Raku didn't answer", c.Body)
+			t.Errorf("%s { %s }: Raku didn't answer", c.Kind, c.Body)
 			continue
 		}
 		matched := 0
@@ -277,36 +282,37 @@ func TestRakuSyntaxMatchesRaku(t *testing.T) {
 		switch {
 		case s.refused:
 			if r.err == "" {
-				t.Errorf("%s: Raku takes it", c.Body)
+				t.Errorf("%s { %s }: Raku takes it", c.Kind, c.Body)
 			}
 			if err == nil {
-				t.Errorf("%s: compiled, and Raku refuses it: %s", c.Body, r.err)
+				t.Errorf("%s { %s }: compiled, and Raku refuses it: %s", c.Kind, c.Body, r.err)
 			}
 			continue
 		case r.err != "":
-			t.Errorf("%s: Raku refuses it: %s", c.Body, r.err)
+			t.Errorf("%s { %s }: Raku refuses it: %s", c.Kind, c.Body, r.err)
 			continue
-		case matched == 0 && !s.never:
-			t.Errorf("%s: Raku matches none of %q", c.Body, c.Inputs)
+		// In a rule, the spaces between the pieces match spaces, which the texts needn't have.
+		case matched == 0 && !s.never && c.Kind == "token":
+			t.Errorf("%s { %s }: Raku matches none of %q", c.Kind, c.Body, c.Inputs)
 		}
 		if s.show == "" {
 			if d := swDiff(c, r); d != "" {
-				t.Errorf("%s: %s", c.Body, d)
+				t.Errorf("%s { %s }: %s", c.Kind, c.Body, d)
 			}
 			continue
 		}
 		if err == nil {
-			t.Errorf("%s: compiled, and is listed as not supported", c.Body)
+			t.Errorf("%s { %s }: compiled, and is listed as not supported", c.Kind, c.Body)
 		}
 		if s.here == "" {
 			continue
 		}
 		if d := swDiff(same, as); d != "" {
-			t.Errorf("%s: %s", s.here, d)
+			t.Errorf("%s { %s }: %s", c.Kind, s.here, d)
 		}
 		for i, m := range r.match {
 			if as.err != "" || m.Defined() != as.match[i].Defined() {
-				t.Errorf("%s, written instead of %s, isn't the same in Raku on %q", s.here, s.raku, c.Inputs[i])
+				t.Errorf("%s { %s }, written instead of %s, isn't the same in Raku on %q", c.Kind, s.here, s.raku, c.Inputs[i])
 			}
 		}
 	}

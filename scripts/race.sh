@@ -18,6 +18,7 @@ TestActionsKeepTheirData
 TestClassesCallAnExtensionsRules
 TestDifferencesFromRaku
 TestEveryCharacterMatchesRaku
+TestExtensionsReadRulesAtOnce
 TestJoinedSpacingLongRuns
 TestKnownPathsBounded
 TestMadeDataShared

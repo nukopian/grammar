@@ -1,6 +1,7 @@
 package grammar
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/nukopian/scalar"
@@ -54,6 +55,37 @@ func TestStepsSinceTheLastRelease(t *testing.T) {
 			StepLimit = c.most
 			if g.Parse(c.text).Defined() {
 				t.Errorf("%s matches %q", c.body, c.text)
+			}
+		}()
+	}
+}
+
+// A repeat that can go back into its items, as one with a ? or a ! can in a token and a
+// pattern list can in a regex, fails in few steps on a text that its items can divide in
+// many ways. Each of these took over four million before its failures were kept. In
+// v0.16.0 an item never went back, so there was one way to divide it.
+func TestStepsOfRepeatsThatGoBack(t *testing.T) {
+	defer func(limit int) { StepLimit = limit }(StepLimit)
+	StepLimit = 3_000 // with 40 letters, of which each place may be tried from each
+	pl := MustPatternList("pl", "a b?", "a+", "a")
+	for _, top := range []string{
+		"token TOP { [ a | aa ]+? c }", "token TOP { [ a | aa ]+! c }", "token TOP { <r>+? c }",
+		"token TOP { <r>+! c }", "token TOP { <r>*? c }", "token TOP { <r> **? 1..30 c }",
+		"token TOP { <r> **! 1..30 c }", "token TOP { <r>+? % [ ',' | '' ] c }",
+		"token TOP { [ <r> ]+? c }", "regex TOP { <@pl>+ c }", "regex TOP { [ <@pl> ]+ c }", "token TOP { <@pl>+? c }",
+	} {
+		g := MustCompile("grammar G { "+top+"; regex r { a+ } }", pl)
+		func() {
+			defer func() {
+				if e := recover(); e != nil {
+					t.Errorf("%s: %v", top, e)
+				}
+			}()
+			if g.Parse(strings.Repeat("a", 40)).Defined() {
+				t.Errorf("%s matches", top)
+			}
+			if !g.Parse(strings.Repeat("a", 40) + "c").Defined() {
+				t.Errorf("%s doesn't match with a c", top)
 			}
 		}()
 	}

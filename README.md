@@ -104,8 +104,8 @@ Two more things set it apart:
   tokens for pay, bonus and allowance grammars, or one lexicon for titles
   and requirements. See [Roles](docs/REFERENCE.md#roles).
 - **It behaves as Raku does, checked against Raku itself.** The tests run
-  dozens of grammars through both this package and Rakudo, and compare the
-  results. You don't need to know Raku to use it, but if you do,
+  hundreds of grammars through both this package and Rakudo, and compare the
+  results, and every pair of the pieces of Raku's syntax has been compared too. You don't need to know Raku to use it, but if you do,
   nothing should surprise you. See
   [Testing against Raku](docs/REFERENCE.md#testing-against-raku).
 

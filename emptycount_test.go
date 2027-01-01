@@ -41,7 +41,7 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 	var node func(depth int) string
 	node = func(depth int) string {
 		if depth == 0 {
-			return pick("a", "b", "<a>", "<d>", "<e>", "<f>", "<x=d>", "''", "','")
+			return pick("a", "b", "<a>", "<d>", "<e>", "<f>", "<x=d>", "''", "','", "<@pl>")
 		}
 		in := node(depth - 1)
 		switch rnd.IntN(6) {
@@ -50,7 +50,7 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 		case 1:
 			return "( " + in + " )"
 		}
-		s := "[ " + in + " ]" + pick("?", "??", " ** 0..2", " ** 1..3", " **? 0..3", " ** 2..3", "*", " **? 1..2")
+		s := "[ " + in + " ]" + pick("?", "??", " ** 0..2", " ** 1..3", " **? 0..3", " ** 2..3", "*", " **? 1..2", "+?", "*?", "+!", "*!", "?!", " **! 1..3")
 		if rnd.IntN(4) == 0 {
 			s += pick(" % ", " %% ") + "[ " + node(0) + " ]"
 		}
@@ -58,6 +58,7 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 	}
 	texts := []string{"", "a", "b", "ab", "aab", "aba", "a,b", ",ab", "aabb"}
 	even := Assertion("even", func(m *scalar.SV) bool { return strings.Count(m.Dump(), "from")%2 == 0 })
+	pats := MustPatternList("pl", "a b?", "a+", "<e>")
 	kept, compared, saved, refused := 0, 0, 0, 0
 	for i := range emptyTries {
 		body := node(1+rnd.IntN(3)) + " " + pick("", "b", "a", "$<a>", "<d>?")
@@ -91,7 +92,7 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 		src = strings.Replace(src, "TOP { "+body+" }", "TOP { "+top+" }", 1)
 		src = strings.TrimSuffix(src, " }") + "; " + pick("regex", "token") + " in { " + body + " }; token u($t) { $t }; " +
 			pick("", "token q { $<a>=a $<a> }", "token q { a <?{ even($/) }> }") + " }"
-		g, err := Compile(src, even)
+		g, err := Compile(src, even, pats)
 		if err != nil {
 			refused++
 			continue

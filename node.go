@@ -1648,6 +1648,7 @@ type Quant struct {
 	frugal   bool
 	gives    bool // written with a !, as in +!: it can give items back, even under ratchet
 	vars     bool // a :my is in it; see guarded
+	lists    bool // a pattern list is in it, which can give back in a regex
 }
 
 // Opt is n?.
@@ -1699,6 +1700,10 @@ func (q *Quant) match(st *state, pos int, c *capList, e env, k cont) bool {
 		// can divide a text in so many ways, and a lookbehind mostly fails.
 		return q.counting(st, pos, c, e, 0, k, failures{})
 	}
+	if q.revisits(e) && countEmpties && st.ways == nil && !st.reads(q) {
+		// These can divide a text in as many ways, where until v0.17.0 they had one.
+		return q.counting(st, pos, c, e, 0, k, failures{})
+	}
 	if q.endless(0) || solid(q.item) {
 		return q.iter(st, pos, c, e, 0, k)
 	}
@@ -1740,7 +1745,8 @@ func (q *Quant) keep(st *state, pos int, c *capList, e env, k cont) bool {
 			}
 			break
 		}
-		same := p == pos && cc == c && count >= q.min && !q.vars && !st.apart(q, c, cc)
+		same := p == pos && cc == c && count >= q.min && !q.vars && !st.apart(q, c, cc) &&
+			(q.sep == nil || count > 0) // a separator comes before the next, as in emptied.empty
 		pos, c = p, cc
 		count++
 		if same {
@@ -1930,6 +1936,19 @@ func (q *Quant) end(st *state, pos int, c *capList, e env, k cont) bool {
 	return q.trailing && step(q.sep, st, pos, c, e, k) || k(pos, c)
 }
 
+// revisits reports whether q can go back into items that a token keeps elsewhere, as
+// one that's frugal or has a ! can, or into a pattern list. A text that then fails is
+// gone over in every way the items can divide it, unless failures are kept.
+func (q *Quant) revisits(e env) bool {
+	if q.max == 1 || solid(q.item) {
+		return false
+	}
+	if e.ratchet != ratchetOn {
+		return q.lists
+	}
+	return q.frugal || q.gives
+}
+
 // how is the way to match one of q's items: step, or stepLoose for a repeat that's
 // frugal or has a !. It's chosen here, and not in a function that calls one of them,
 // as that took BenchmarkAlternation 6% longer.
@@ -1948,6 +1967,14 @@ func stepLoose(n Node, st *state, pos int, c *capList, e env, k cont) bool {
 	le, ok := looseIn(n, e)
 	if !ok || e.ratchet != ratchetOn {
 		return step(n, st, pos, c, e, k)
+	}
+	if m, isMode := n.(*mode); isMode { // a choice with a :my in it; see guarded
+		before := st.vars
+		if stepLoose(m.inner, st, pos, c, e, k) {
+			return true
+		}
+		st.vars = before
+		return false
 	}
 	st.deeper()
 	defer st.shallower()
@@ -1968,6 +1995,10 @@ func looseIn(n Node, e env) (env, bool) {
 		return e, true
 	case *named:
 		return looseIn(n.inner, e)
+	case *mode:
+		if n.guard {
+			return looseIn(n.inner, e)
+		}
 	}
 	return e, false
 }

@@ -371,6 +371,7 @@ follow. Not all of them are faults: each row says what we know. The rest of the
 table is what grammar hasn't got, or does in its own way.
 
 <!-- design:rakudo -->
+- An `&` needs a space after it only before a letter.
 - A branch that Raku loses sight of is still tried.
 - A `\|` in a `token` or a `rule` keeps its branch, with or without brackets of its own.
 - A literal counts only towards a prefix it's in.
@@ -393,6 +394,7 @@ table is what grammar hasn't got, or does in its own way.
 - A frugal count keeps to its maximum.
 - A negated escape can be added to a character class.
 - A set under `:i` has its own characters in it.
+- What counts as a letter or a space is what Unicode says.
 - A literal under `:i` folds case a character at a time.
 <!-- /design:rakudo -->
 

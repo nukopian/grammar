@@ -34,11 +34,14 @@ each form run on every release from v0.6.1. Older releases have none.
 - **`x+!`, `x*!`, `x?!` and `x **! 2..5` give back,** as in Raku, even in a `token`. They take as many as they
   can, and then fewer if what follows needs some. In v0.16.0 and before, the `!` was accepted and did nothing
   in a `token`. The guide has [a recipe](docs/HOWTO.md#giving-back-in-one-place).
-- **A word list straight after a `||` goes in its own order,** as in Raku: the first of its phrases that the
-  text has is the match, and not the longest.
+- **A word list in a branch of `||` goes in its own order,** as in Raku: the first of its phrases that the
+  text has is the match, and not the longest. That's any branch after the first, and a list anywhere in it
+  that isn't in brackets or beside a `|`, `&` or `&&`.
 - **A `<@name>` in a `regex` can give back,** as in Raku. The pattern that was chosen can match less, if what
   follows needs it to.
 - **A frugal repeat doesn't keep what's in it,** as in Raku, so in a `token`, `[ a || ab ]+? c` matches "abc".
+- **A `token`'s list can start with an empty item,** as in Raku, so `[ a?? ]* % ',' b` matches ",b". In v0.15.0 and
+  v0.16.0 it stopped at the empty item, and never looked for the separator.
 - **A class calls an extension's own version of a built-in rule,** as in Raku, even if the extension is compiled
   later. With `token alpha` in the extension, `<+alpha>` in its parent is that one. It was the built-in one.
 - **Counts can leave out an end,** as in `x ** ^4` and `x ** 1^..4`, and can be in hexadecimal. **`:0i`, `:1i`,
@@ -58,12 +61,15 @@ All of these differences were in every release before this one. The record's
 
 ### Upgrading
 
-- **Behaves differently:** a word list straight after a `||`, as in `[ x || @units ]`, takes the phrase that was
-  added first, where it took the longest. Look for `|| @`. For the longest, write `[ x || [ @units ] ]`.
+- **Behaves differently:** a word list in a branch after a `||`, as in `[ x || @units ]` or
+  `[ x || 'per ' $<u>=@units ]`, takes the phrase that was added first, where it took the longest. Look for an `@`
+  anywhere after a `||`. One in brackets, or beside a `|`, `&` or `&&`, still takes the longest, so for that write
+  `[ x || [ @units ] ]`.
 - **Behaves differently:** `<@name>` in a `regex` can match less than the longest it could, so a `regex` may
   match where it didn't. To keep the longest, write `<@name>:`.
 - **Behaves differently:** in a `token` or a `rule`, a repeat with a `!`, and what's in one with a `?`, can give
-  back, so it may match where it didn't. Look for `+!`, `*!`, `?!` and `**!`, and take the `!` out to keep what
+  back, so it may match where it didn't. It can also stop a match: in `token { [ a?! aa ]* aa }`, the first part
+  now takes all of "aa", and the `*` keeps it. Look for `+!`, `*!`, `?!` and `**!`, and take the `!` out to keep what
   they take. For a repeat with a `?`, put a `:` after what's in it, as in `[ [ a || ab ]: ]+?`.
 - **Behaves differently:** in a `rule`, a space after `{}` no longer matches spaces in the text, so `a {} b`
   still does, for the space before the `{}`, and `a{} b` doesn't. And with a name in front, a space before a
@@ -74,15 +80,26 @@ All of these differences were in every release before this one. The record's
   `punct`, a class in the grammar it extends, such as `<+alpha>`, calls it. To keep the built-in one, give the
   extension's rule another name.
 - **Behaves differently:** in `a ~ bc d`, the closer is only the `b`, and was "bc". Write `a ~ 'bc' d`.
+- **Behaves differently:** in a `token` or a `rule`, a list whose first item matches no text, as
+  `[ a?? ]* % ','` can, goes on to the separator, so it may match more than it did. For a list that has to start
+  with something, make its item match something.
+- **Slower:** a repeat with a `?` or a `!`, of a call to a `regex` or of a `<@name>`, and a repeat of a `<@name>`
+  in a `regex`, where the text doesn't match. They now try every place that each item could end, as Raku does.
+  With `r` as `regex { a+ }`, `token { <r>+? c }` takes 29 ms to fail on 1,024 a's, and took a hundredth of a
+  millisecond in v0.16.0. After a `.*?` it reaches `StepLimit` there. Where a backreference or a code assertion
+  reads what the repeat captures, 20 a's take 0.3 seconds. Look for `>+?`, `>*?`, `>+!` and `<@`. Make the rule
+  that's called a `token`, or write `[ <r>: ]+?`, and it's as quick as it was, and matches as it did.
 - **Won't compile:** in a set, a range with a `-`, one with its ends the wrong way round, and one that starts or
   ends with a class, as `<[a-z]>`, `<[z..a]>` and `<[\d..z]>`. They matched a `-`, or never
   matched. Write `<[a..z]>`, or `<[a \- z]>` for the three characters.
-- **Won't compile:** an empty `[ ]`, or a branch with nothing in it, as `a | `. Write `<?>` for no text.
+- **Won't compile:** an empty `[ ]`, or a branch with nothing in it, as `a | `. Write `<?>` for no text. An empty branch
+  after a `|` never matched, and `<?>` there does, so to keep what it did, take the branch out.
 - **Won't compile:** a space inside a call or a name, as `<x = name>`, `<name >` and `$<x >=`. Take it out.
 - **Won't compile:** in double quotes, a `{`, and a name with a subscript, as `"@a[0]"`. They were text, and are
   code in Raku. Put a `\` before the `{` or the `@`, or use single quotes.
 - **Won't compile:** `\` before a space, outside a set, which was a space: write `' '`. In a set, as in `<[\-\ ]>`, it still is. `&b`, which was `& b`. `a ** 1 .. 2`,
-  which never matched: write `1..2`. And `@list:<name>` and `$var:<name>`: put a space after the `:`.
+  which never matched: write `1..2`. And `@list:<name>` and `$var:<name>`:
+  write `[@list]:<name>` and `[$var]:<name>`.
 
 ## v0.16.0 (2027-01-01)
 

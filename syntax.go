@@ -425,6 +425,7 @@ func (p *parser) rules(g *Grammar) {
 			r.again = func(own map[string]bool) *rule {
 				p := again
 				p.i, p.own, p.tests = start, own, nil
+				p.adv, p.sigs = nil, nil // or rules read at once would share what these hold
 				return g.newRule(rname, p.ruleBody(rname, sig), ratchet)
 			}
 		}
@@ -574,14 +575,11 @@ func (p *parser) lead(op string) {
 }
 
 // afterAnd checks what comes after an operator. Raku reads &b as the name of a
-// function, and &'b' and the like as nothing that matches, so an & needs a space there.
+// function, so an & needs a space there. Without one, it refuses &( and &[ too, and
+// never matches an & before anything else, but those can only mean one thing here.
 func (p *parser) afterAnd(op string) {
-	if !strings.HasPrefix(op, "&") || p.eof() {
-		return
-	}
-	next := p.src[p.i]
-	if isAlpha(next) || strings.ContainsRune(`(['"\\@`, next) {
-		p.fail("put a space after %s: Raku reads &%c as the start of a function's name", op, next)
+	if strings.HasPrefix(op, "&") && !p.eof() && isAlpha(p.src[p.i]) {
+		p.fail("put a space after %s: Raku reads &%c as the start of a function's name", op, p.src[p.i])
 	}
 }
 
@@ -1041,6 +1039,11 @@ func (p *parser) quantifier(atom Node, bracket bool) (n Node, spaced, straight b
 	if possessive {
 		return commit{q}, spaced, straight
 	}
+	walk(q, func(n Node) {
+		if _, ok := n.(patterns); ok {
+			q.lists = true
+		}
+	})
 	return q, spaced, straight
 }
 
@@ -1056,7 +1059,7 @@ func (p *parser) colonMode() {
 func (p *parser) notAName(name string) {
 	for _, more := range []string{":<", ":[", ":«"} {
 		if p.peek(more) {
-			p.fail("put a space after %s:, as Raku reads %s%s as part of the variable's name", name, name, more)
+			p.fail("put %s in brackets, as [%s]:, as Raku reads %s%s as part of the variable's name", name, name, name, more)
 		}
 	}
 }
@@ -1200,7 +1203,7 @@ var rakuAtoms = []rakuForm{
 // rakuAssertions are those that start after a <.
 var rakuAssertions = []rakuForm{
 	{"|", "<|w>, the edge of a word, isn't supported: write << or >>"},
-	{"!|", "<!|w>, anywhere but the edge of a word, isn't supported: write <!before <<> <!before >>>"},
+	{"!|", "<!|w>, anywhere but the edge of a word, isn't supported: write <!before <<><!before >>>"},
 	{"~~", "<~~>, the whole rule again, isn't supported: call the rule by its name"},
 	{"&", "<&name>, a regex from outside the grammar, isn't supported: make it a rule, and write <name>"},
 	{"::", "<::(…)>, a rule chosen as the text is matched, isn't supported: write | between calls to each"},
@@ -1577,7 +1580,7 @@ func (p *parser) assertion() Node {
 			return &look{inner: seq(nil), neg: neg}
 		}
 		if p.peek("before") || p.peek("after") || p.peek("?") || p.peek("!") || !p.eof() && !isAlpha(p.src[p.i]) {
-			p.fail("only a rule's name can come after <? or <! here: for anything else, write <?before …> or <!before …>, as in <?before <[a..z]> >")
+			p.fail("only a rule's name can come after <? or <! here: for anything else, write <?before …> or <!before …>, as in <?before <[a..z]>>")
 		}
 		name := p.ident()
 		if p.peek("=") {

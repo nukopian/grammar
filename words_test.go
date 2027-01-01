@@ -303,3 +303,11 @@ func TestFoldCaseComposes(t *testing.T) {
 		}
 	}
 }
+
+// A list of whole words after a || looks at the word's edges too.
+func TestWholeWordsInOrder(t *testing.T) {
+	g := MustCompile(`grammar G { token TOP { [ x || su @u ] .* } }`, NewWordList("u", WholeWords()).Add("per", "p"))
+	if g.Parse("super").Defined() {
+		t.Error(`"per" is found inside "super"`)
+	}
+}

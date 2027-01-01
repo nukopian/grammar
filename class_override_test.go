@@ -2,8 +2,10 @@ package grammar
 
 import (
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -100,5 +102,52 @@ print @texts.map({ +so D.parse($_, :rule<z>) }).join;`
 	}
 	if got.String() != string(out) {
 		t.Errorf("here:\n%s\nin Raku:\n%s", got.String(), out)
+	}
+}
+
+// Extensions of one grammar that are first used at once each read its rules again for
+// themselves. They shared the list of adverbs in force, so one could read a rule as if
+// another's :i were on in it, and keep that.
+func TestExtensionsReadRulesAtOnce(t *testing.T) {
+	a := MustCompile(`grammar A {
+	token TOP { <q1> | <q2> }
+	token q1 { [ :i zz || b <+alpha> || y <+alpha> ] }
+	token q2 { [ zz || c <+alpha> ] }
+}`)
+	for range 2_000 {
+		var wg sync.WaitGroup
+		var ready, bad atomic.Int32
+		for range 8 {
+			b := MustCompile(`grammar B is A { token alpha { x } }`, a)
+			wg.Go(func() {
+				for ready.Add(1); ready.Load() < 8; {
+					runtime.Gosched()
+				}
+				if !b.Parse("Yx").Defined() || b.Parse("Cx").Defined() {
+					bad.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		if bad.Load() > 0 {
+			t.Fatal("an extension's rules are read with another's adverbs")
+		}
+	}
+}
+
+// A variant that's read again for an extension keeps its place among those as long, so the
+// first one declared is still the match, as in Raku.
+func TestVariantsReadAgainKeepTheirOrder(t *testing.T) {
+	a := MustCompile(`grammar A {
+	token TOP { <y> }
+	proto token y {*}
+	token y:sym<a> { $<p>=[<+alpha>+] }
+	token y:sym<b> { $<q>=[\w+] }
+}`)
+	b := MustCompile(`grammar B is A { token alpha { <[x]> } }`, a)
+	for _, g := range []*Grammar{a, b} {
+		if m := g.Parse("xx"); m.At("y").At("p").At("~").Str() != "xx" {
+			t.Errorf("the first variant isn't the match: %s", m.Dump())
+		}
 	}
 }
