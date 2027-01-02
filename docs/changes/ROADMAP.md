@@ -1,5 +1,5 @@
 ---
-last-id: 2027-0011
+last-id: 2027-0014
 ---
 
 # Roadmap
@@ -177,7 +177,70 @@ option is called.
 
 ## Low priority
 
-Nothing.
+### 2027-0012. A recipe for changing a word list while a program runs
+
+**Added:** 2027-01-02
+
+**Serves:** learning
+
+**Priority:** L (7)
+
+**Size:** XS (1)
+
+A word list can't be changed while a search is using it. A service that runs for weeks, and takes in new synonyms as it goes,
+needs another way: build a new list and a new grammar, and swap them in for the old ones in one step. Go's
+`atomic.Pointer` does that, and grammar needs no change for it. The reference says so in its gaps, in a line, and the
+how-to has nothing.
+
+**Done when** the how-to has a recipe for it, whose program is run by a test, with the race detector on, while searches go on
+in other goroutines; and the reference links to it, and no longer calls it a gap.
+
+### 2027-0013. A limit's panic says where it was reached
+
+**Added:** 2027-01-02
+
+**Serves:** debugging
+
+**Priority:** L (8)
+
+**Size:** S (2)
+
+When `ParseErr` or `FindErr` reaches `StepLimit` or `DepthLimit`, its error names the rule that was being matched and the
+place in the text. When `Parse` or `Find` does, it panics, and the panic names only the grammar and the limit. Keeping track of the rule in every
+match was tried on 2026-10-26, and undone, as it made every match slower, a parse by 2.3 percent.
+
+`FindErr` has another way. It searches as usual, and only when something goes wrong does it search again, keeping track. The
+calls that panic could do the same, so a match that reaches no limit would pay nothing. It's easiest done after
+2027-0008, which changes how the limits are given.
+
+**Done when** every call that panics at a limit says where, as those that return an error do, and no benchmark of a match
+that reaches no limit is slower than in the release before.
+
+One question, to settle before work starts:
+
+- **D1. Is it worth taking up to twice as long to give up?** A call that reaches the limit would do its work again, which is about
+  half a second more with the default limit, and would run its code assertions again. Recommended: measure it first, and
+  take it if it's no more than that, as a program that has reached a limit has already gone wrong.
+
+### 2027-0014. `:i` matches a few rare letters it misses
+
+**Added:** 2027-01-02
+
+**Serves:** Raku
+
+**Priority:** L (9)
+
+**Size:** XS (1)
+
+Under `:i`, a literal is compared a character at a time. A few letters are one character in one case and two in the
+other, such as `ẙ`, whose capital is a Y and then a ring. So `:i 'ẙ'` doesn't match `Y̊`. Word lists take such letters apart to compare
+them, and do match. No such letter is in English, or in most of Europe's languages.
+
+It's best done with 2027-0011, which has to take letters apart to ignore their accents.
+
+**Done when** a literal under `:i` matches these letters both ways round, as a word list does; the reference's "Differences from
+Raku" says what each does, as Rakudo 2025.11 matches them only one way round; and no benchmark is slower than in the
+release before.
 
 ## Ideas
 
