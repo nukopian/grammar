@@ -81,7 +81,7 @@ Newest first.
   (split from roadmap 2026-0072), shipped in v0.17.0
 - [One visual language for railroad diagrams](2027-0002-one-visual-language-for-diagrams.md)
   (roadmap 2027-0002), shipped in v0.17.1
-- [Passing on any capture](2027-0001-passing-on-any-capture.md) (roadmap 2027-0001), open
+- [Passing on any capture](2027-0001-passing-on-any-capture.md) (roadmap 2027-0001), in progress
 - [Wash-up since v0.15.0](2026-0079-wash-up-since-v0.15.0.md), shipped in v0.16.0
 - [A second name on a call has the call's captures](2026-0078-a-second-name-on-a-call.md)
   (roadmap 2026-0078), shipped in v0.16.0

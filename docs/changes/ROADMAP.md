@@ -37,10 +37,6 @@ Each item says what it serves:
 
 ## Now
 
-Nothing.
-
-## High priority
-
 ### 2027-0001. Passing on any capture
 
 **Added:** 2027-01-01
@@ -60,7 +56,9 @@ taking them later would break nothing.
 **Done when** both are passed on as Raku does, with cases that run in both languages; the errors and the
 documents no longer say that they can't be; and no benchmark is slower than in the release before.
 
-Its [record](2027-0001-passing-on-any-capture.md) has what's been decided. No question is open.
+Its [record](2027-0001-passing-on-any-capture.md) has what's been decided, and one question, D2, found on the way, which this doesn't wait on.
+
+## High priority
 
 ### 2027-0012. A recipe for changing a word list while a program runs
 
