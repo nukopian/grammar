@@ -1175,12 +1175,15 @@ type group struct {
 	sc    *scope
 	name  string // "" for a positional capture
 	code  bool   // a code assertion is in it; see start
+
+	looksOut bool // a value in it reads a capture from outside it; see capVal.eval
 }
 
 // Capture is ( n ): a positional capture, numbered from 0 in its scope.
 func Capture(n Node) Node {
 	n, _ = distinct(n, map[*group]bool{}, "")
-	return &group{inner: n, sc: newScope(n), code: hasCode(n)}
+	sc := newScope(n)
+	return &group{inner: n, sc: sc, code: hasCode(n), looksOut: looksOut(n, sc)}
 }
 
 func (n *group) match(st *state, pos int, c *capList, e env, k cont) bool {
@@ -1191,7 +1194,12 @@ func (n *group) match(st *state, pos int, c *capList, e env, k cont) bool {
 		key = e.sc.posKey[n]
 	}
 	ie := env{ratchet: e.ratchet, ci: e.ci, sc: n.sc}
-	return n.inner.match(st, pos, start(n.code, pos), ie, func(p int, inner *capList) bool {
+	begin := start(n.code, pos)
+	if n.looksOut {
+		begin = mark(pos, nil)
+		begin.m.caps, begin.m.sc = c, e.sc
+	}
+	return n.inner.match(st, pos, begin, ie, func(p int, inner *capList) bool {
 		return k(p, captureAs(key, mnode{from: pos, to: p, caps: inner, sc: n.sc}, c))
 	})
 }
@@ -1218,7 +1226,7 @@ func Named(name string, n Node) Node {
 	switch n := n.(type) {
 	case *group:
 		if n.name == "" {
-			return &group{inner: n.inner, sc: n.sc, name: name, code: n.code}
+			return &group{inner: n.inner, sc: n.sc, name: name, code: n.code, looksOut: n.looksOut}
 		}
 	case *call:
 		return &call{name: n.name, id: n.id, capture: n.capture, aliases: append(slices.Clone(n.aliases), name), args: n.args}
@@ -1631,7 +1639,7 @@ func distinct(n Node, seen map[*group]bool, sym string) (Node, bool) {
 			seen[g] = true
 			return g, false
 		}
-		ng := &group{inner: copied[0], sc: newScope(copied[0]), name: g.name, code: g.code}
+		ng := &group{inner: copied[0], sc: newScope(copied[0]), name: g.name, code: g.code, looksOut: g.looksOut}
 		seen[ng] = true
 		return ng, true
 	}

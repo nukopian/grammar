@@ -37,6 +37,7 @@ TestStatesShared
 TestSweepMatchesRaku
 TestThreePiecesMatchRaku
 TestTourMatchesRaku
+TestValuesMatchRaku
 TestVariablesShared
 '
 

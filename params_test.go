@@ -64,8 +64,27 @@ func TestParamErrors(t *testing.T) {
 		{`token TOP { [ <q> {} | <q> ] "$<q>" }; token q { \W }`, notReady},
 		{`token TOP { "$<q>" }`, "$<q> isn't captured before it's used"},
 		{`token TOP { "$5" }`, "$5 isn't captured before it's used"},
-		{`token TOP { <q>+ {} "$<q>" }; token q { \W }`, "$<q> is captured more than once"},
-		{`token TOP { <q> {} ( "$<q>" ) }; token q { \W }`, "$<q> is captured outside the ( … )"},
+		{`token TOP { <q>+ "$<q>" }; token q { \W }`, "$<q> " + notReady},
+		{`token TOP { [ {} <q> "$<q>" ]+ }; token q { \W }`, "$<q> " + notReady},
+		{`token TOP { [ "$<q>" {} ]+ <q> }; token q { \W }`, "$<q> isn't captured before it's used"},
+		{`token TOP { <q> {} [ "$<q>" <q> ]+ }; token q { \W }`, "$<q> " + notReady},   // on the second time round
+		{`token TOP { <q>+ % [ ',' {} ] "$<q>" }; token q { \W }`, "$<q> " + notReady}, // the last has no {} after it
+		{`token TOP { <q> ( "$<q>" ) }; token q { \W }`, "put {} between its capture and the ( … )"},
+		{`token TOP { <q> {} ( {} "$<q>" ) }; token q { \W }`, "isn't there after a {} or an assertion"},
+		{`token TOP { <q> {} ( [ 'a' {} | 'b' ] "$<q>" ) }; token q { \W }`, "isn't there after a {} or an assertion"},
+		{`token TOP { <q> {} ( [ "$<q>" 'a' {} ]+ ) }; token q { \W }`, "isn't there after a {} or an assertion"},
+		{`token TOP { <q> {} ( ( {} ) "$<q>" ) }; token q { \W }`, "isn't there after a {} or an assertion"},
+		{`token TOP { <q> {} ( "$<q>" <q> ) }; token q { \W }`, "and in it too: give one another name"},
+		{`token TOP { <q> <?before "$<q>" > . }; token q { \W }`, "put {} between its capture and the ( … ) or lookaround"},
+		{`token TOP { <q> {} ( 'a' {} ) "$<q>" }; token q { \W }`, "put another {} before here"},
+		{`token TOP { <q> {} ( <?{ atMost($/) }> . ) "$<q>" }; token q { \W }`, "put another {} before here"},
+		{`token TOP { <q> {} 'a'+ % ( ',' {} ) "$<q>" }; token q { \W }`, "put another {} before here"},
+		{`token TOP { <q> {} <!before 'a' {} > "$<q>" }; token q { \W }`, "put another {} before here"},
+		{`token TOP { <q> {} [ 'b' || ( 'a' {} ) ] "$<q>" }; token q { \W }`, "put another {} before here"},
+		{`token TOP { <?before <q>+ {} "$<q>" > . }; token q { \W }`, "$<q> is captured more than once, in a lookaround"},
+		{`token TOP { <?before <q>+ {} ( "$<q>" ) > . }; token q { \W }`, "$<q> is captured more than once, in a lookaround"},
+		{`token TOP { (.) <?before (.)+ {} "$1" > . }`, "$1 is captured more than once, in a lookaround"},
+		{`token TOP { <q> <?before <q>? {} "$<q>" > . }; token q { \W }`, "$<q> is captured more than once, in a lookaround or outside it too"},
 		// Assertions.
 		{`token TOP { \d <?{ atMost($/, 3) }> }`, "atMost takes only the match: to give it values too, pass Compile grammar.Assertion(\"atMost\", fn)"},
 		// Blocks.
@@ -150,6 +169,30 @@ func TestParamFailures(t *testing.T) {
 		if _, err := MustCompile("grammar G { " + c.rules + " }").ParseErr(c.text); fmt.Sprint(err) != "grammar G: "+c.want {
 			t.Errorf("%s on %q:\n got %v\nwant %s", c.rules, c.text, err, c.want)
 		}
+	}
+}
+
+// In Go, where there's no {}, a capture is ready at once, in a Capture or in the rule
+// around it, whatever is asserted in between. The same Capture can be used twice.
+func TestOutsideInGo(t *testing.T) {
+	same := func(m *scalar.SV, args ...*scalar.SV) bool { return m.At("~").Str() == "-"+args[0].Str() }
+	for name, c := range map[string]struct {
+		body    Node
+		yes, no string
+	}{
+		"a repeat":     {Seq(Plus(Call("q")), Lit("-"), CallWith("is", Backref("q"))), "ab-a b", "ab-ab"},
+		"from outside": {Seq(Call("q"), Capture(Seq(Lit("-"), CallWith("is", Backref("q")))), CallWith("is", Backref("q"))), "a-aa", "a-ab"},
+		"an assertion": {Seq(Call("q"), Capture(Seq(Lit("-"), Call("any"), AssertWith("same", same, Backref("q"))))), "a-a", "a-b"},
+	} {
+		g := New("G").Token("TOP", c.body).Token("q", Word).Token("any", Word).Token("is", Params(Var("x"), "$x"))
+		if !g.Parse(c.yes).Defined() || g.Parse(c.no).Defined() {
+			t.Errorf("%s: %q should match, and %q shouldn't", name, c.yes, c.no)
+		}
+	}
+	again := Capture(Seq(Lit("-"), CallWith("is", Backref("q"))))
+	g := New("G").Token("TOP", Seq(Call("q"), again, again)).Token("q", Word).Token("is", Params(Var("x"), "$x"))
+	if !g.Parse("a-a-a").Defined() || g.Parse("a-a-b").Defined() {
+		t.Error("a Capture used twice doesn't read what's outside it both times")
 	}
 }
 

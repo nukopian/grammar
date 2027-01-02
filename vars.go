@@ -129,7 +129,7 @@ func (n *myVar) match(st *state, pos int, c *capList, e env, k cont) bool {
 		return k(pos, c) // it has no value yet, or keeps the one it has, as in Raku
 	}
 	before := st.vars
-	st.vars = before.set(n.name, n.v.eval(st, c))
+	st.vars = before.set(n.name, n.v.eval(st, c, e.sc))
 	if k(pos, c) {
 		return true
 	}
@@ -154,7 +154,7 @@ func guarded(n Node) Node {
 	}
 	switch g := n.(type) {
 	case *group:
-		return &mode{guard: true, inner: &group{inner: kids[0], sc: newScope(kids[0]), name: g.name, code: g.code}}
+		return &mode{guard: true, inner: &group{inner: kids[0], sc: newScope(kids[0]), name: g.name, code: g.code, looksOut: g.looksOut}}
 	case *Quant:
 		q := *g
 		q.item, q.vars = kids[0], true

@@ -744,10 +744,24 @@ long as every call still suits it.
 `<q> \w+ {} <close($<q>)>` needs its `{}`. A [code
 assertion](#code-assertions) will do instead. Without either, Raku passes
 nothing, and the match fails; here, it's an error when the grammar
-compiles. So is passing a capture that's made more than once, as in
-`<q>+`, or one from outside the `( … )` the call is in, though [Raku
-allows both](#differences-from-raku). Grammars built in Go don't need the
-block.
+compiles. Grammars built in Go don't need the block.
+
+**A capture that can be made more than once is passed with a space between its
+matches,** as in Raku. That can surprise you: where `<letter>+` matches "ab", what's
+passed is "a b". For the text as it was, capture the whole of it, as
+`$<word>=[ <letter>+ ]`, and pass `$<word>`. If it's made only once there are no spaces,
+and if it's never made it's empty text, which matches anywhere.
+
+**A `( … )` can use what was ready outside it,** until a `{}` or a code assertion runs
+inside it. From then on only its own captures can be used there, as in Raku. So
+`<q> {} ( \w+ <close($<q>)> )` works, and `<q> {} ( \w+ {} <close($<q>)> )` is an
+error: group with `[ … ]` instead, or keep the value in a variable first, as
+`:my $q = $<q>;`. A name that's captured both outside the `( … )` and in it is the one in
+it, all the way through. A lookaround, such as `<?before … >`, is the same.
+
+**After a `( … )` or a lookaround with a `{}` or a code assertion in it, nothing from
+before it is ready,** as that `{}` was for the captures inside. Put another after it:
+`<q> {} ( \w+ {} ) {} <close($<q>)>`.
 
 **Protos can't take arguments,** as Raku doesn't pass them on to the
 variants. A [dynamic variable](#variables) reaches them.
@@ -3199,8 +3213,9 @@ the text is matched, or never matches, is an error here when the grammar compile
 | **Actions run after the whole match succeeds,** innermost first, but for the matches a code assertion reads, whose actions run when it reads them, which may be on a path the parse then abandons. Raku runs each as its rule matches, including for every match it later backtracks out of. | Only for actions with side effects, such as counting or logging. | Run actions in `call`'s `finish`, keeping their values on the `mnode`. Running after is easier to reason about, so keep it unless something needs the other. | by design | 2 |
 | **A code assertion calls a Go function by name,** `<?{ name($/) }>` or, with values, `<?{ name($/, $max) }>`, passed to `Compile` as an `Assertion`, which is quicker if its function takes a `Match`; Raku runs whatever code is in the braces. Any other code is an error when the grammar compiles. | When a grammar has Raku code in an assertion: move it into a Go function, and into a Raku `sub` of the same name for Raku, and the grammar runs in both. | Running Raku code would need a Raku interpreter. | by design | — |
 | **A call with too few arguments, or too many, is an error,** when the grammar compiles. Raku fails only if the rule is called. | Never for calls that suit the rule. | — | by design | — |
-| **A capture passed on before it's ready is an error.** Raku passes nothing, and the match fails without a word. | When `{}` is missing before `<close($<q>)>`. | — | by design | — |
-| **Some captures can't be passed on, or put in a string:** one made more than once, as in `<q>+`, and one from outside the `( … )` it's used in. Each is an error when the grammar compiles. Raku joins the first's matches with spaces, and passes the second as it is. | For the first, rarely: the spaces are seldom in the text. For the second, group with `[ … ]`, or give the text its own capture inside the `( … )`. | Join a list's matches as Raku does, and keep the captures of the rule around a `( … )` within reach of what's in it. It's [roadmap](changes/ROADMAP.md) 2027-0001. | yes | 2 |
+| **A capture passed on before it's ready is an error.** Raku passes nothing, and the match fails without a word. That includes one from outside a `( … )` or a lookaround, once a `{}` has run inside it, and one from before such a group that's used after it. | When `{}` is missing before `<close($<q>)>`, or there's one too many inside the `( … )`. | — | by design | — |
+| **What a `{}` saw is forgotten when the match goes back past it.** Rakudo 2025.11 still passes on a capture that was given back, if a `{}` or a code assertion had run since it was made. So on "aa", `[ <q> {} x \|\| a ] {} "$<q>"`, with `q` as `\w`, matches there: the first branch captured "a", ran its `{}` and failed, and `$<q>` is still "a", though the finished match has no `q`. And `<q>+ {} "$<q>"`, in a `regex`, doesn't match "aba b" there, as `$<q>` still has all three letters after one's given back. It's plainly a fault, as the finished match is right, and without the first `{}` so is what's passed on. To see it, `raku -e 'grammar G { token TOP { [ <q> {} x \|\| a ] {} "$<q>" }; token q { \w } }; my $m = G.parse("aa"); say so($m), " ", $m<q>.defined'` prints "True False". | A `{}` in a branch, or a repeat, that can fail after it, and a capture from it that's used later. Move the `{}` to after the branch or the repeat, and the grammar runs in both, unless it's a `regex` that gives the capture back later still. | — | by design | — |
+| **A capture made more than once in a lookaround can't be used in it,** nor can one that's captured outside it too, as `<q>` in `<?before <q>+ {} '-' "$<q>" >`. It's an error when the grammar compiles. Raku passes the lookaround's own, joined with spaces. | Rarely. Capture all of it once, as `$<all>=[ <q>+ ]`, with a name that's used nowhere else. | Give a lookaround a scope of its own, as a `( … )` has. | yes | 2 |
 | **A `regex` that takes arguments, or declares variables, can be backtracked into.** Rakudo 2025.11 calls it again without its arguments, and dies, unless they all have defaults; and it loses the variables' values, so the match fails. | A `regex` that calls another that has variables, and has to try it again. Use a `token` for the one that has them, and the grammar runs in both. | — | by design | — |
 | **A `:` after a bracket always keeps what the bracket matched,** so `[ a+ ]: ab` doesn't match "aab". Raku means it to: its design, [Synopsis 5](https://github.com/Raku/old-design-docs/blob/master/S05-regex.pod), says a `:` stops "the preceding atom" from backtracking, and a bracket is one atom. Rakudo 2025.11 matches "aab", which is a fault: it marks the bracket as one not to go back into, but takes no notice of the mark on a plain sequence, only on a repeat, as in `a+:`, on a capture, as in `( a+ ):`, or on alternatives straight inside the bracket. | A `regex` with a `:` after a bracket whose end can vary, and something after it that needs some of it back. Leave the `:` out, and the grammar matches in both; put it on the repeat itself, `[ a+: ]`, and it matches in neither. | Copying the fault would leave a `:` that does nothing, without a word, where someone wrote it to stop a runaway match. | by design | — |
 | **A check inside `( … )` sees the group as it is now,** each time `Exhaustive` tries another way. Rakudo 2025.11's `:ex` loses the group's `$/` once it has given a match, and passes the check nothing, so `( \d+ <?{ even($/) }> )` finds "1" in "1234". | A code assertion in a group, with `Exhaustive`. Put it after the group, and have it read `$0`, and Raku finds the same. | — | by design | — |
@@ -3348,6 +3363,7 @@ listed](#differences-from-raku).
 |---|---|
 | `TestSweepMatchesRaku` | grammars made from every pair of the pieces of Raku's syntax, in nearly forty arrangements, and from three or more at random. CI runs a sample of a few thousand, and `-sweep all` runs nearly a million and a half |
 | `TestThreePiecesMatchRaku` and `TestNestedRepeatsMatchRaku` | grammars of three pieces or more, for whether what's in a repeat is kept: every way of repeating, with each thing that can be round a piece, and each piece that can match in more than one way, 58,590 in all, of which CI runs a share; and brackets in brackets, made at random |
+| `TestValuesMatchRaku` | grammars made at random that pass on what they capture, or put it in a string, from repeats, groups and lookarounds |
 | `TestRakuSyntaxMatchesRaku` | each piece of syntax that Raku has, and what this page says to write instead of those that aren't here |
 | `TestRakuSyntaxIsAllHere` | whether that list is complete, by asking Rakudo what its own grammar of a regex has in it |
 | `TestMatchesRaku` | each grammar in `rakuCases` on each of its texts, comparing the whole match: its text, positions, captures and shape |

@@ -161,7 +161,8 @@ cd ~/Git/github.com/nukopian/grammar && scripts/sweep.sh ~/.cache/grammar-sweep
 `TestThreePiecesMatchRaku`, which the script runs too, takes three pieces at once: a way of
 repeating, something round the piece, and a piece that can match in more than one way. Some
 faults need all three, as in `[ [ a || ab ] ]+? c`. When a new one does, add what was missing
-to `swAround` or `swWays`, and say so in the wash-up's record.
+to `swAround` or `swWays`, and say so in the wash-up's record. `TestValuesMatchRaku`, which it runs as well,
+makes grammars at random that pass on what they capture.
 
 What they leave out is in `swKnown` and `swThreesKnown`, each for a row in the reference's "Differences from
 Raku". A new difference is mended, or gets a row, a case in `rakuDifferences` and an entry there.

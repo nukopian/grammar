@@ -37,27 +37,6 @@ Each item says what it serves:
 
 ## Now
 
-### 2027-0001. Passing on any capture
-
-**Added:** 2027-01-01
-
-**Serves:** Raku
-
-**Priority:** H (3)
-
-**Size:** S (2)
-
-A rule can be given a capture's text, as in `<close($<q>)>`, but not that of a capture made more than
-once, as in `<q>+`, nor of one from outside the `( … )` that it's used in. Each is an error when the grammar
-compiles, which says what to write. Raku joins the first's matches with spaces, and passes the second as it
-is. The sweep, [2027-0003](2027-0003-every-pair-of-raku-syntax.md), left this, as nobody is given a wrong answer, there are easy ways round, and
-taking them later would break nothing.
-
-**Done when** both are passed on as Raku does, with cases that run in both languages; the errors and the
-documents no longer say that they can't be; and no benchmark is slower than in the release before.
-
-Its [record](2027-0001-passing-on-any-capture.md) has what's been decided, and one question, D2, found on the way, which this doesn't wait on.
-
 ### 2027-0012. A recipe for changing a word list while a program runs
 
 **Added:** 2027-01-02

@@ -249,17 +249,27 @@ G.parse('12y', :actions(A)); say $n`,
 		prints: `grammar: line 1, column 43: in TOP: $<q> isn't ready to use here, as in Raku: put {} between its capture and here`,
 	},
 	{
-		row: "Some captures can't be passed on, or put in a string:",
-		raku: `grammar G { token TOP { <q>+ {} '-' <c($<q>)> }; token q { \w }; token c($q) { $q } }
-grammar H { token TOP { <q> {} ( '-' <c($<q>)> ) }; token q { \w }; token c($q) { $q } }
-say ~G.parse('ab-a b'), ' ', ~H.parse('a-a')`,
-		rakuPrints: "ab-a b a-a",
+		row: "What a `{}` saw is forgotten when the match goes back past it.",
+		raku: `grammar G { token TOP { [ <q> {} x || a ] {} "$<q>" }; token q { \w } }; my $m = G.parse("aa"); say so($m), " ", $m<q>.defined;
+grammar H { regex TOP { <q>+ {} "$<q>" }; token q { \w } }; say so(H.parse("aba b"));
+grammar I { token TOP { [ <q> x || a ] {} "[$<q>]" }; token q { \w } }; say so(I.parse("a[]"))`,
+		rakuPrints: "True False\nFalse\nTrue",
 		grammar: func() string {
-			return compiled(`grammar G { token TOP { <q>+ {} '-' <c($<q>)> }; token q { \w }; token c($q) { $q } }`) + "\n" +
-				compiled(`grammar H { token TOP { <q> {} ( '-' <c($<q>)> ) }; token q { \w }; token c($q) { $q } }`)
+			return matches(`grammar G { token TOP { [ <q> {} x || a ] {} "$<q>" }; token q { \w } }`, "aa") + "\n" +
+				matches(`grammar H { regex TOP { <q>+ {} "$<q>" }; token q { \w } }`, "aba b") + "\n" +
+				matches(`grammar I { token TOP { [ <q> x || a ] {} "[$<q>]" }; token q { \w } }`, "a[]")
 		},
-		prints: "grammar: line 1, column 48: in TOP: $<q> is captured more than once, so it can't be passed or put in a string\n" +
-			"grammar: line 1, column 51: in TOP: $<q> is captured outside the ( … ) it's used in: use [ … ] there",
+		prints: "False\nTrue\nTrue",
+	},
+	{
+		row:        "A capture made more than once in a lookaround can't be used in it,",
+		raku:       `grammar G { token TOP { <?before <q>+ {} '-' "$<q>" > .* }; token q { \w } }; say ~G.parse("ab-a b")`,
+		rakuPrints: "ab-a b",
+		grammar: func() string {
+			return compiled(`grammar G { token TOP { <?before <q>+ {} '-' "$<q>" > .* }; token q { \w } }`)
+		},
+		prints: "grammar: line 1, column 59: in TOP: $<q> is captured more than once, in a lookaround or outside it too, so it can't be used there: " +
+			"capture it once, as $<all>=[ … ] does, with a name that's used nowhere else",
 	},
 	{
 		row: "A `regex` that takes arguments, or declares variables, can be backtracked into.",

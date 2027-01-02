@@ -156,7 +156,7 @@ func (n *code) match(st *state, pos int, c *capList, e env, k cont) bool {
 	if n.with != nil {
 		args := make([]*scalar.SV, len(n.args))
 		for i, v := range n.args {
-			args[i] = scalar.Value(st.there(v.eval(st, c)).v)
+			args[i] = scalar.Value(st.there(v.eval(st, c, e.sc)).v)
 		}
 		ok = n.with(m, args...)
 	} else {
@@ -183,7 +183,7 @@ func (n *code) askNative(st *state, pos int, c *capList, e env) bool {
 	}
 	args := make([]string, len(n.args))
 	for i, v := range n.args {
-		args[i] = string(st.there(v.eval(st, c)).rs)
+		args[i] = string(st.there(v.eval(st, c, e.sc)).rs)
 	}
 	return n.withNative(m, args...)
 }

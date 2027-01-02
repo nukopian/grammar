@@ -37,6 +37,12 @@ each form run on every release from v0.6.1. Older releases have none.
   `$*CUR` that isn't there. A match that doesn't give up costs no more than before (roadmap 2027-0013;
   [record](docs/changes/2027-0013-a-limits-panic-says-where.md)).
 
+- **Any capture can be passed to a rule, or put in a string.** Two kinds were errors when the grammar compiled, though Raku takes both. One that
+  can be made more than once, as in `<q>+`, now gives its matches with a space between them: where `<q>+` matched "ab" a letter
+  at a time, `"$<q>"` is "a b". And a `( … )` can use what was captured outside it, as in `<q> {} ( \w+ <close($<q>)> )`,
+  until a `{}` runs inside it. The reference says [when a capture is ready](docs/REFERENCE.md#rule-parameters) (roadmap 2027-0001;
+  [record](docs/changes/2027-0001-passing-on-any-capture.md)).
+
 - **`FindErr` could end the program after a very deep match.** When a search reached the limit on depth, `FindErr` and `FindAllErr` searched again to say where, on a stack that was
   already deep. In a program that had raised `DepthLimit` far enough, the two together could pass Go's own limit, which nothing can recover from.
   The second search has a stack of its own now.
@@ -44,6 +50,13 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ### Upgrading
 
+- **Won't compile:** a grammar that uses a capture after a `( … )` or a lookaround that has a `{}` or a code assertion in it, where the
+  capture was made before, as in `<q> {} ( \w+ {} ) <close($<q>)>`. Raku passes nothing there, so a grammar that matched here
+  didn't in Raku. Put another `{}` after it: `<q> {} ( \w+ {} ) {} <close($<q>)>` matches as it did, in every version. Grammars built in Go
+  aren't affected.
+- **Won't compile:** a grammar that uses a capture inside a lookaround that makes it, where it can be made more than once or is made outside too, as in
+  `<?before <q>+ {} '-' "$<q>" >`. Before, it was whichever was made last, where Raku has all the lookaround's own. Capture
+  what you need once, with a name that's used nowhere else: `<?before $<all>=[ <q>+ ] {} '-' "$<all>" >`.
 - **Slower:** a call that panics at a limit takes about twice as long to do it, as it matches again to find the place. At the default limit that's a
   little over a second, where v0.18.1 took 0.6 seconds. Your code assertions are called again too, from another goroutine. To give up
   sooner, give the call a lower limit with `MaxSteps`. `ParseErr` gives up sooner than it did.

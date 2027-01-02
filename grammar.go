@@ -594,7 +594,8 @@ func walk(n Node, f func(Node)) {
 // Raku works these out from the regex, not from what matched, and so does
 // newScope.
 type scope struct {
-	many     map[string]bool
+	keys     map[string]bool // every capture it can make
+	many     map[string]bool // those it can make more than once
 	manyKeys []string
 	posKey   map[*group]string
 }
@@ -602,13 +603,14 @@ type scope struct {
 var emptyScope = &scope{}
 
 func newScope(body Node) *scope {
-	sc := &scope{many: map[string]bool{}, posKey: map[*group]string{}}
+	sc := &scope{keys: map[string]bool{}, many: map[string]bool{}, posKey: map[*group]string{}}
 	counts, _ := sc.count(body, 0)
 	for _, k := range slices.Sorted(maps.Keys(counts)) { // in order, so an error names the same one every time
 		n := counts[k]
 		if slices.Contains(reserved, k) {
 			panic(fmt.Sprintf("grammar: %q is reserved for the match itself, so it can't name a capture", k))
 		}
+		sc.keys[k] = true
 		if n > 1 {
 			sc.many[k] = true
 			sc.manyKeys = append(sc.manyKeys, k)

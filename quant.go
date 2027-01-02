@@ -954,25 +954,15 @@ func anyCode(n Node) (found bool) {
 // keysRead is the names of the captures that a rule with this body reads the
 // text of as it matches.
 func keysRead(body Node) map[string]bool {
-	var vals []val
+	keys := map[string]bool{}
+	for _, c := range capsOfValues(body) {
+		keys[c.key] = true
+	}
 	walk(body, func(n Node) {
-		switch n := n.(type) {
-		case backref:
-			vals = append(vals, capVal(n))
-		case *textOf:
-			vals = append(vals, n.v)
-		case *myVar:
-			vals = append(vals, n.v)
-		case *call:
-			vals = append(vals, n.args...)
+		if n, ok := n.(backref); ok {
+			keys[n.key] = true
 		}
 	})
-	keys := map[string]bool{}
-	for _, v := range vals {
-		for _, c := range capsIn(v, nil) {
-			keys[c.key] = true
-		}
-	}
 	return keys
 }
 

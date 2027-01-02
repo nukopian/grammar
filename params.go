@@ -1,7 +1,9 @@
 package grammar
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,7 +34,7 @@ type arg struct {
 // val is a value as a grammar writes one: a string or a number, a
 // variable, a capture, or a string with those in it.
 type val interface {
-	eval(st *state, c *capList) arg
+	eval(st *state, c *capList, sc *scope) arg // c are the captures so far, of sc
 	String() string
 }
 
@@ -43,7 +45,7 @@ type (
 	joinVal struct{ parts []val } // "$name: "
 )
 
-func (v textVal) eval(*state, *capList) arg { return v.arg }
+func (v textVal) eval(*state, *capList, *scope) arg { return v.arg }
 
 func (v textVal) String() string {
 	if _, ok := v.v.(string); ok {
@@ -52,17 +54,32 @@ func (v textVal) String() string {
 	return string(v.rs)
 }
 
-func (v varVal) eval(st *state, _ *capList) arg { return st.vars.get(v.name) }
+func (v varVal) eval(st *state, _ *capList, _ *scope) arg { return st.vars.get(v.name) }
 
 func (v varVal) String() string { return "$" + v.name }
 
-// eval is what the capture last matched. One made more than once can't be
-// passed, so there are no others beside it, as a backreference has.
-func (v capVal) eval(st *state, c *capList) arg {
+// eval is what the capture matched. As in Raku, one that can be made more than once
+// is its matches with a space between each two, so none at all are an empty text. One
+// that sc can't make is from outside the ( … ) that it's used in.
+func (v capVal) eval(st *state, c *capList, sc *scope) arg {
+	if sc.many[v.key] {
+		var all []string
+		for ; c != nil; c = c.next {
+			if c.key == v.key {
+				all = append(all, string(st.in[c.m.from:c.m.to]))
+			}
+		}
+		slices.Reverse(all) // the newest is first
+		s := strings.Join(all, " ")
+		return arg{rs: []rune(s), v: s, ok: true}
+	}
 	for ; c != nil; c = c.next {
 		if c.key == v.key {
 			rs := st.in[c.m.from:c.m.to]
 			return arg{rs: rs, v: string(rs), ok: true}
+		}
+		if c.key == startMark && c.m.sc != nil && !sc.keys[v.key] {
+			return v.eval(st, c.m.caps, c.m.sc)
 		}
 	}
 	return arg{}
@@ -71,10 +88,10 @@ func (v capVal) eval(st *state, c *capList) arg {
 func (v capVal) String() string { return describe(backref(v), false) }
 
 // eval joins the parts; one with no value adds nothing, as in Raku.
-func (v joinVal) eval(st *state, c *capList) arg {
+func (v joinVal) eval(st *state, c *capList, sc *scope) arg {
 	var b strings.Builder
 	for _, p := range v.parts {
-		b.WriteString(string(st.there(p.eval(st, c)).rs))
+		b.WriteString(string(st.there(p.eval(st, c, sc)).rs))
 	}
 	return text(b.String()).arg
 }
@@ -171,6 +188,28 @@ func capsIn(v val, out []capVal) []capVal {
 	return out
 }
 
+// capsOfValues is the captures read by the values in n: what it passes to rules and to
+// code assertions, its strings, and what it gives its variables.
+func capsOfValues(n Node) (caps []capVal) {
+	var vals []val
+	walk(n, func(n Node) {
+		switch n := n.(type) {
+		case *textOf:
+			vals = append(vals, n.v)
+		case *myVar:
+			vals = append(vals, n.v)
+		case *call:
+			vals = append(vals, n.args...)
+		case *code:
+			vals = append(vals, n.args...)
+		}
+	})
+	for _, v := range vals {
+		caps = capsIn(v, caps)
+	}
+	return caps
+}
+
 // varsIn appends the names of the variables v reads.
 func varsIn(v val, out []string) []string {
 	switch v := v.(type) {
@@ -195,7 +234,7 @@ type textOf struct{ v val }
 func Var(name string) Node { return &textOf{varVal{strings.TrimPrefix(name, "$")}} }
 
 func (n *textOf) match(st *state, pos int, c *capList, e env, k cont) bool {
-	a := st.there(n.v.eval(st, c))
+	a := st.there(n.v.eval(st, c, e.sc))
 	ok := a.ok && pos+len(a.rs) <= st.end
 	for i := 0; ok && i < len(a.rs); i++ {
 		ok = runeEq(st.in[pos+i], a.rs[i], e.ci)
@@ -292,12 +331,12 @@ func (n *call) matchWith(st *state, pos int, c *capList, e env, k cont, r *rule)
 	callers := st.vars
 	mine := newVars(r, callers)
 	for i, v := range n.args {
-		mine.args[i] = v.eval(st, c)
+		mine.args[i] = v.eval(st, c, e.sc)
 	}
 	st.vars = mine
 	for i := len(n.args); i < len(r.params); i++ {
 		if d := r.params[i].def; d != nil {
-			mine.args[i] = d.eval(st, nil) // it can use the ones before it
+			mine.args[i] = d.eval(st, nil, emptyScope) // it can use the ones before it
 		}
 	}
 	after := func(p int, cc *capList) bool {
@@ -321,10 +360,53 @@ func (n *call) matchWith(st *state, pos int, c *capList, e env, k cont, r *rule)
 	return ok
 }
 
+// looksOut reports whether a value in n, a group's whose scope is sc, reads a capture
+// from outside it.
+func looksOut(n Node, sc *scope) bool {
+	return slices.ContainsFunc(capsOfValues(n), func(c capVal) bool { return !sc.keys[c.key] })
+}
+
 // seen is what checkValues knows of the captures at a point in a scope:
-// those made so far, those a value can read, and those made outside the
-// ( ... ) it's in, which it can't.
-type seen struct{ made, ready, outside map[string]bool }
+// those made so far and those of them that a value can read, and the same of those made
+// outside the ( ... ) it's in. hidden is whether a block has run in the ( ... ), after
+// which none of those outside can be, and inner whether the last was in another inside it.
+type seen struct {
+	made, ready   map[string]bool
+	outside, open map[string]bool
+	hidden, inner bool
+}
+
+// or is what's seen where either a or b led to.
+func (a seen) or(b seen) seen {
+	return seen{with(a.made, b.made), both(a.ready, b.ready), with(a.outside, b.outside), both(a.open, b.open), a.hidden || b.hidden, a.inner || b.inner}
+}
+
+// blockRan is s once a block has run in the scope: everything made in it is ready, and
+// nothing outside.
+func (vc *valueCheck) blockRan(s seen) seen {
+	if vc.blocks {
+		s.open, s.hidden, s.inner = nil, true, false
+	}
+	s.ready = with(s.made, nil)
+	maps.DeleteFunc(s.ready, func(key string, _ bool) bool { return vc.mixed[key] })
+	return s
+}
+
+// past is s after n, a ( ... ) or a lookaround. A block in it was for its own captures, so
+// nothing is ready after it until another runs.
+func (vc *valueCheck) past(n Node, s seen) seen {
+	if vc.blocks && runsBlock(n) {
+		s.ready, s.open, s.hidden, s.inner = nil, nil, true, true
+	}
+	return s
+}
+
+// runsBlock reports whether a {} or a code assertion is in n, which is when Raku sets $/.
+func runsBlock(n Node) bool {
+	found := anyCode(n)
+	walk(n, func(n Node) { found = found || n == Node(aBlock) })
+	return found
+}
 
 func with(m map[string]bool, more map[string]bool) map[string]bool {
 	out := map[string]bool{}
@@ -346,10 +428,18 @@ func with(m map[string]bool, more map[string]bool) map[string]bool {
 // <q> \w+ {} <close($<q>)> is how it's written. Without the {}, Raku says
 // nothing, and the match fails; blocks has that reported. It's off for a
 // grammar built in Go, which has no {}.
+//
+// The $/ is that of the scope the block ran in, so a ( ... ) reads what was ready
+// outside it until a block runs in it.
 type valueCheck struct {
 	names  *declared
 	sc     *scope
 	blocks bool
+
+	// own is what the ( ... ) or the lookaround it's in captures, and mixed those of a
+	// lookaround that can't be read in it: a list, or one that's captured outside too. A
+	// lookaround has no scope to tell them apart; see capVal.eval.
+	own, mixed map[string]bool
 }
 
 // declared are the names of a rule's variables, at a point in its body,
@@ -358,11 +448,12 @@ type declared struct{ own, others []string }
 
 func (vc *valueCheck) capture(s *seen, key string) {
 	s.made = with(s.made, map[string]bool{key: true})
-	s.ready = with(s.ready, nil)
+	s.ready, s.open = with(s.ready, nil), with(s.open, nil)
+	delete(s.open, key)
 	if vc.blocks {
 		delete(s.ready, key)
 	} else {
-		s.ready[key] = true
+		s.ready[key] = !vc.mixed[key]
 	}
 }
 
@@ -377,13 +468,22 @@ func (vc *valueCheck) use(s seen, v val) {
 	}
 	for _, c := range capsIn(v, nil) {
 		switch {
-		case vc.sc.many[c.key]:
-			panic(fmt.Sprintf("grammar: %s is captured more than once, so it can't be passed or put in a string", c))
 		case s.ready[c.key]:
+		case s.open[c.key]:
+		case vc.mixed[c.key] && (s.made[c.key] || s.outside[c.key]):
+			panic(fmt.Sprintf("grammar: %s is captured more than once, in a lookaround or outside it too, so it can't be used there: "+
+				"capture it once, as $<all>=[ … ] does, with a name that's used nowhere else", c))
+		case s.made[c.key] && s.inner:
+			panic(fmt.Sprintf("grammar: %s isn't ready to use here, as in Raku: put another {} before here, as the last was in a ( … ) or a lookaround", c))
 		case s.made[c.key]:
 			panic(fmt.Sprintf("grammar: %s isn't ready to use here, as in Raku: put {} between its capture and here", c))
+		case s.outside[c.key] && vc.own[c.key]:
+			panic(fmt.Sprintf("grammar: %s is captured outside the ( … ) or lookaround it's used in, and in it too: give one another name", c))
+		case s.outside[c.key] && s.hidden:
+			panic(fmt.Sprintf("grammar: %s is captured outside the ( … ) or lookaround it's used in, and isn't there after a {} or an assertion, as in Raku: "+
+				"use it before that, or use [ … ]", c))
 		case s.outside[c.key]:
-			panic(fmt.Sprintf("grammar: %s is captured outside the ( … ) it's used in: use [ … ] there", c))
+			panic(fmt.Sprintf("grammar: %s isn't ready to use here, as in Raku: put {} between its capture and the ( … ) or lookaround it's used in", c))
 		default:
 			panic(fmt.Sprintf("grammar: %s isn't captured before it's used", c))
 		}
@@ -402,29 +502,42 @@ func (vc *valueCheck) walk(n Node, s seen) seen {
 	case *goal:
 		return vc.walk(n.seq(), s)
 	case *alt, first:
-		out := seen{made: s.made, outside: s.outside}
+		var out seen
 		for i, b := range children(n) {
-			after := vc.walk(b, s)
-			out.made = with(out.made, after.made)
-			if i == 0 {
-				out.ready = after.ready
+			if after := vc.walk(b, s); i == 0 {
+				out = after
 			} else {
-				out.ready = both(out.ready, after.ready)
+				out = out.or(after)
 			}
 		}
 		return out
 	case *Quant:
 		after := vc.walk(n.item, s)
-		if n.sep != nil {
-			after = vc.walk(n.sep, after)
+		if n.sep != nil || n.max != 1 {
+			// What an item leaves, the next one starts with, once the separator has
+			// matched. A third would start with no less than that.
+			again := after
+			if n.sep != nil {
+				again = vc.walk(n.sep, again)
+			}
+			if n.trailing {
+				after = after.or(again)
+			}
+			after = after.or(vc.walk(n.item, again))
 		}
 		if n.min == 0 {
-			after.ready = both(s.ready, after.ready) // it may not have run
+			after = after.or(s) // it may not have run
 		}
 		return after
 	case *group:
-		inner := &valueCheck{names: vc.names, sc: n.sc, blocks: vc.blocks}
-		inner.walk(n.inner, seen{outside: with(s.made, s.outside)})
+		inner := &valueCheck{names: vc.names, sc: n.sc, blocks: vc.blocks, own: n.sc.keys, mixed: with(vc.mixed, nil)}
+		maps.DeleteFunc(inner.mixed, func(key string, _ bool) bool { return n.sc.keys[key] })
+		open := with(s.ready, s.open)
+		for key := range n.sc.keys {
+			delete(open, key)
+		}
+		inner.walk(n.inner, seen{outside: with(s.made, s.outside), open: open, hidden: s.hidden})
+		s = vc.past(n.inner, s)
 		key := n.name
 		if key == "" {
 			key = vc.sc.posKey[n]
@@ -446,7 +559,20 @@ func (vc *valueCheck) walk(n Node, s seen) seen {
 	case *look:
 		// What it captures is its own, and dropped; what was ready outside
 		// is until a block runs in it.
-		vc.walk(n.inner, seen{ready: s.ready, outside: s.outside})
+		alone, called := newScope(n.inner), map[string]string{}
+		for g, key := range alone.posKey {
+			called[key] = vc.sc.posKey[g] // its groups are numbered on from those before it
+		}
+		inner := &valueCheck{names: vc.names, sc: vc.sc, blocks: vc.blocks, own: map[string]bool{}, mixed: with(vc.mixed, nil)}
+		for was := range alone.keys {
+			key := cmp.Or(called[was], was)
+			inner.own[key] = true
+			if alone.many[was] || vc.sc.keys[key] || s.made[key] || s.outside[key] {
+				inner.mixed[key] = true
+			}
+		}
+		inner.walk(n.inner, seen{ready: s.ready, outside: with(s.made, s.outside), open: s.open, hidden: s.hidden})
+		s = vc.past(n.inner, s)
 	case *textOf:
 		vc.use(s, n.v)
 	case *myVar:
@@ -458,14 +584,13 @@ func (vc *valueCheck) walk(n Node, s seen) seen {
 		}
 		vc.names.declare(n.name)
 	case *code:
-		// Its own block, so everything made is ready in it, and after it.
-		s.ready = s.made
+		s = vc.blockRan(s) // its own, so everything made is ready in it, and after it
 		for _, v := range n.args {
 			vc.use(s, v)
 		}
 	case anchor:
 		if n == aBlock {
-			s.ready = s.made
+			s = vc.blockRan(s)
 		}
 	case *paramsOf:
 		panic("grammar: Params is for the whole body of a rule, given to Token or Regex")

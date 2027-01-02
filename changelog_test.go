@@ -158,6 +158,8 @@ func TestUpgradingAdvice(t *testing.T) {
 		matches     bool
 	}{
 		{`token TOP { [ \w? ]? }`, "a", true},
+		{`token TOP { <x> {} ( \w+ {} '-' ) {} <is($<x>)> }; token is($s) { $s }; ` + x, "abc-a", true}, // as in v0.18.1
+		{`token TOP { <?before $<all>=[ <x>+ ] {} '-' "$<all>" > .* }; ` + x, "ab-ab", true},            // as in v0.18.1
 		{`token TOP { a+ a }`, "aa", false},
 		{`token TOP { [ [ a || ab ]: ]?? c }`, "abc", false},
 		{`token TOP { a ~ 'bc' d }`, "adbc", true},
@@ -262,12 +264,6 @@ func TestUpgradingAdvice(t *testing.T) {
 		if got := MustCompile("grammar G { " + c.rules + " }").Parse(c.text).At(c.path).Kind(); got != c.kind {
 			t.Errorf("%s on %q: %s is %v", c.rules, c.text, c.path, got)
 		}
-	}
-	if _, err := Compile("grammar G { token TOP { $<z>=<q=x>+ {} <is($<z>)> }; token is($s) { $s }; " + x + " }"); err == nil {
-		t.Error("a list of z can be passed")
-	}
-	if _, err := Compile("grammar G { token TOP { $<z>=(a)+ %% ',' (b) {} <is($0)> }; token is($s) { $s } }"); err == nil {
-		t.Error("a list of $0 can be passed")
 	}
 	periods := NewWordList("periods").Add("year", "yr")
 	for body, want := range map[string]string{"$<x>=[ <p> ]": "yr", "$<x>=<p>": "year", "$<x>=[ <.p> ]": "yr", "$<x>=<.p>": "year",
