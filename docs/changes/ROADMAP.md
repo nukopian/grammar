@@ -58,8 +58,6 @@ documents no longer say that they can't be; and no benchmark is slower than in t
 
 Its [record](2027-0001-passing-on-any-capture.md) has what's been decided, and one question, D2, found on the way, which this doesn't wait on.
 
-## High priority
-
 ### 2027-0012. A recipe for changing a word list while a program runs
 
 **Added:** 2027-01-02
@@ -78,6 +76,12 @@ how-to has nothing.
 **Done when** the how-to has a recipe for it, whose program is run by a test, with the race detector on, while searches go on
 in other goroutines; and the reference links to it where it describes word lists, and its gaps no longer have the
 row.
+
+Its [record](2027-0012-changing-a-word-list-while-running.md) has the plan.
+
+## High priority
+
+Nothing.
 
 ## Medium priority
 
