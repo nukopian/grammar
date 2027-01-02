@@ -291,6 +291,32 @@ func BenchmarkFindLiterals(b *testing.B) {
 	}
 }
 
+// BenchmarkFindMostPlaces searches texts where a match could start at most places, or at
+// every space, so that what it costs to move on by a place or two shows: each is asked about
+// once, which costs the most where it isn't ASCII.
+func BenchmarkFindMostPlaces(b *testing.B) {
+	list := NewWordList("l", FoldCase())
+	for i := range 300 {
+		list.Add(fmt.Sprintf("%c%c role %d", 'a'+rune(i%26), 'a'+rune(i/26%26), i))
+	}
+	french := strings.Repeat("Très bonne équipe, où l'été dure déjà à Orléans. ", 40)
+	english := strings.Repeat("We offer a competitive package and flexible working. ", 40)
+	for _, c := range []struct {
+		name, text string
+		g          *Grammar
+	}{
+		{"list", french, MustCompile(`grammar G { token TOP { @l } }`, list)},
+		{"literals", english + "an apple", MustCompile(`grammar G { token TOP { 'apple' | 'offers' | 'the' | 'paid' | 'flexed' } }`)},
+		{"spaces", english + "12", MustCompile(`grammar G { token TOP { \s* \d+ } }`)},
+	} {
+		b.Run(c.name, func(b *testing.B) {
+			for b.Loop() {
+				c.g.FindAllNative(c.text)
+			}
+		})
+	}
+}
+
 // manyLiterals is a choice of 300 literals.
 func manyLiterals() string {
 	var words []string

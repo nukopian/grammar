@@ -30,11 +30,12 @@ each form run on every release from v0.6.1. Older releases have none.
   v0.18.0, and takes 17.6 µs now (roadmap 2027-0007;
   [record](docs/changes/2027-0007-matching-without-the-speed-ups.md)).
 
-- **The first search after a grammar is made or changed is faster,** as it works out what the searches after it use. For a small
+- **The first search after a grammar is made or changed is faster,** most where the grammar has many literals, and level where it has
+  hardly any. That search works out what the ones after it use. For a small
   grammar for pay it took 18.7 µs in v0.18.0, and takes 15.7 µs now. For a choice of 300 literals it took 2.4 ms, and takes 0.84 ms
   (roadmap 2027-0007).
 - **A text that can't hold a match is turned away sooner.** Where a grammar needs a digit, a line of 53 characters without one took
-  57 ns in v0.18.0, and takes 49 ns now. A text that isn't all ASCII can gain more: 4 KB of French took 19.5 µs, and takes 11.6 µs (roadmap 2027-0007).
+  57 ns in v0.18.0, and takes 49 ns now. A text that isn't all ASCII can gain more: 5 KB of French took 19.5 µs, and takes 11.6 µs (roadmap 2027-0007).
 
 ### Upgrading
 

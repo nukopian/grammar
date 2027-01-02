@@ -120,9 +120,29 @@ func (c *scan) next(at int) int {
 			end = min(end, hit)
 		}
 	}
+	// On from there, as at was asked about above. This is charSet.bit at each place, as the
+	// loops in chars.go are, and is here because a search that can start at most places
+	// comes this way for every one of them, where a call shows.
 	in := c.in[:min(end, len(c.in))]
-	if at = c.s.next(in, at); at < len(in) {
-		return at
+	switch one := c.s.one; one {
+	case none:
+	case 0:
+		tabled, ascii := c.s.tabled, c.s.ascii
+		for at++; at < len(in); at++ {
+			if r := in[at]; uint32(r) < tabled {
+				if ascii[r>>6]&(1<<(r&63)) != 0 {
+					return at
+				}
+			} else if c.s.other(r) != 0 {
+				return at
+			}
+		}
+	default:
+		for at++; at < len(in); at++ {
+			if in[at] == one {
+				return at
+			}
+		}
 	}
 	return end
 }

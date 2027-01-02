@@ -128,17 +128,23 @@ anything in it. The list of files that depend on each other is still drawn there
   a change took up to 2.3 percent longer, and up to 33 percent more memory. The second looked each character's bit up in another table.
   Turning away a text that can't hold a match then took up to 37 percent longer, as that's one more look-up for every character. No benchmark showed either, and
   the independent review found both.
-- **What came of mending those.** The loops that go through a text are together in `chars.go`, beside the table that they read, and each
-  reads it directly. There were four, in two files, and two of them were written more plainly and were slower. Turning away a text is now 12 to
-  19 percent faster than in v0.18.0. And a set's table was made by asking about all 128 characters, even for a set of one. It's now made from the characters that the
+- **What came of mending those.** Each loop that goes through a text now reads the set's table directly. Before, some of them
+  called a function for each character, which is slower. Turning away a text of ASCII is now 12 to 19 percent faster than in v0.18.0, and one of
+  French 40 percent. And a set's table was made by asking about all 128 characters, even for a set of one. It's now made from the characters that the
   set has, so a first search takes 15.7 µs for a small pay grammar, where it took 18.7 µs in v0.18.0, and 0.84 ms for a choice of 300
   literals, where it took 2.4 ms.
+- **A search asked twice about a character that can't start a match.** Asking about the character at hand first saves a call where a match can start
+  there. Where it can't, the loop that goes on from there began at the same character, and asked again. That took up to 11 percent longer than in
+  v0.18.0, for a word list of 300 phrases searched for in French, as a character that isn't ASCII costs the most to ask about. The loop now begins at
+  the next one. It's also part of the search (`scan.next`) and no longer a function of the set's, as calling it made a search for a choice of five
+  words, or for something that can start at any space, 1 to 2 percent slower. All of these are now level with v0.18.0 or faster.
 - **A search that starts with an `Re` became 3 percent slower,** in `BenchmarkFindRe`, which only the run of every benchmark showed. The
   benchmarks picked for that step didn't include it. The loop that goes through the text was looking at every character for one that can start a
   match, though for a grammar that's one `Re` there are none. It now goes straight to where the regex matches, and is 15 percent faster than
   in v0.18.0.
 - **Benchmarks were missing for what most searches do.** `BenchmarkFindDigits` goes past characters that can't start a match,
-  `BenchmarkFindNothing` turns texts away, `BenchmarkFindFirst` is a first search, and `BenchmarkFindLiterals` tries a large choice nearly everywhere. Each was
+  `BenchmarkFindNothing` turns texts away, `BenchmarkFindFirst` is a first search, `BenchmarkFindLiterals` tries a large choice nearly everywhere, and
+  `BenchmarkFindMostPlaces` has three searches where a match could start at most places. Each was
   added after something that it would have shown was found another way.
 - **A search of a short text became about 1 percent slower,** or 15 ns, in the three benchmarks of word lists. It looked like chance, and wasn't:
   it was still there with the program's functions put in eight different orders. Timing each step's commit found it in step 3, where
@@ -149,23 +155,24 @@ anything in it. The list of files that depend on each other is still drawn there
 
 Everything was compared with v0.18.0 on an Apple M2, in turn on the same machine.
 
-- **Every benchmark** is level with v0.18.0 or faster, by 4.6 percent on average. One looked slower: a lookbehind without a limit, by 1.4 percent.
+- **Every benchmark** is level with v0.18.0 or faster, by 4.4 percent on average. One looked slower: a lookbehind without a limit, by 1.4 percent.
   Where the linker happens to put each function can account for that much, so both versions were built with their functions in
   12 different orders, the same 12 for each. Over those, it's level: 2.45 ms in both.
-- **The programs that use grammar** give the same output as on v0.18.0, and pass their tests. jdc-lab's pipeline takes 16.4 seconds on both.
+- **The programs that use grammar** give the same output as on v0.18.0, and pass their tests. jdc-lab's pipeline takes 17.4 seconds on both.
 - **Raku:** every pair of pieces of its syntax, and the sets of three, match as they did.
 
 ### The review
 
 A session that wrote none of this compared it with v0.18.0, in a copy of its own. It ran 80,000 random grammars, each on six texts, through every way
 of parsing and searching, and compared the results and the number of steps. All were the same. It found no race, and nothing out of date after
-a grammar changes. It planted nine faults for the design's tests to notice, and they noticed them all. It found three things, all mended, and then looked at
-what had changed and found two more, mended too:
+a grammar changes. It planted nine faults for the design's tests to notice, and they noticed them all. It found three things, all mended. It looked at
+what had changed since and found two more, and then once more and found another. Those are mended too:
 
 - The first search after a change was slower and took more memory, as above.
 - The CHANGELOG said that a search for an `Re` is 15 percent faster. That's so for the benchmark, but it was between 0 and 19 percent for
   the five that it tried, as what's saved is the same for each character whatever the regex costs.
 - Turning away a text that can't hold a match was slower, as above, and so was a search for any of 300 literals, by nearly 2 percent.
+- A search asked twice about some characters, as above. No benchmark searched a text that isn't ASCII for something that can start at most places.
 - Three documents and a comment said that the matcher asks its helper once for each lookbehind. It asks again when it goes from one
   lookbehind to another, as v0.18.0 did, and the answer is kept.
 

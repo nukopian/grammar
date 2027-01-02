@@ -56,34 +56,9 @@ func (s *charSet) other(r rune) uint64 {
 	return 0
 }
 
-// A search spends most of its time in the next four, going past characters that aren't
-// in a set. Each has bit written out, with the table in a local, as that's a quarter to a
-// third quicker than asking bit. The set must have its table.
-
-// next returns the first position from at on in in with a character in the set, or the
-// end of in if there's none.
-func (s *charSet) next(in []rune, at int) int {
-	switch s.one {
-	case 0:
-	case none:
-		return max(at, len(in))
-	default:
-		for ; at < len(in) && in[at] != s.one; at++ {
-		}
-		return at
-	}
-	tabled, ascii := s.tabled, s.ascii
-	for i, r := range in[min(at, len(in)):] {
-		if uint32(r) < tabled {
-			if ascii[r>>6]&(1<<(r&63)) != 0 {
-				return at + i
-			}
-		} else if s.other(r) != 0 {
-			return at + i
-		}
-	}
-	return max(at, len(in))
-}
+// A search spends most of its time in the next three and in scan.next, going past
+// characters that aren't in a set. Each has bit written out, with the table in a local, as
+// that's a quarter to a third quicker than asking bit. The set must have its table.
 
 // last returns the last position in in with a character in the set, or -1.
 func (s *charSet) last(in []rune) int {
