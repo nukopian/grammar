@@ -78,6 +78,8 @@ var leftOut = []struct{ place, kinds, why string }{
 		"they read no capture by name, or it's known another way: a code assertion may read any, and anyCode finds it"},
 	{"lastAtom.endsAt", "Quant alt anchor backref call code commit conj first goal group look mode myVar named patterns seq textOf words",
 		"Grammar.lastAtom never gives one of them"},
+	{"leafPhrases", "Quant alt anchor backref call class code commit conj first goal group look mode myVar named patterns re seq textOf",
+		"it's given only a literal, a class or a word list, and a class is one character, which is no use as a phrase"},
 	{"leftCalls", "alt anchor backref class code commit conj first group lit look mode myVar named patterns re textOf words",
 		"they call no rule themselves, and each of their children can start where they do"},
 	{"literalText", "Quant alt anchor backref call code commit conj first goal group look mode myVar named patterns re seq textOf words",
@@ -104,8 +106,6 @@ var leftOut = []struct{ place, kinds, why string }{
 		"brackets round one of them change nothing when it's repeated, unless it's a choice, which p.double says"},
 	{"pathCheck.collect", "Quant alt anchor backref class code commit conj first goal lit mode myVar re seq textOf words",
 		"they make no capture of their own, so what's in them is looked at"},
-	{"phraseFinder.need", "anchor backref class code look myVar re textOf",
-		"they match no text, or nothing is known of it but, for a class, its characters, which needs.go has"},
 	{"prefixer.node", "Quant anchor backref call code conj first group look myVar named patterns re textOf",
 		"the second switch has those that end the run of literals at the start"},
 	{"prefixer.node 2", "alt commit conj goal lit mode patterns seq words",
@@ -162,7 +162,8 @@ func kindsLeftOut(pkg *types.Package, info *types.Info, files []*ast.File) map[s
 			case *ast.FuncDecl:
 				name = d.Name.Name
 				if d.Recv != nil {
-					name = strings.TrimPrefix(types.ExprString(d.Recv.List[0].Type), "*") + "." + name
+					recv, _, _ := strings.Cut(types.ExprString(d.Recv.List[0].Type), "[") // needFinder, for needFinder[S]
+					name = strings.TrimPrefix(recv, "*") + "." + name
 				}
 			case *ast.GenDecl:
 				for _, s := range d.Specs {

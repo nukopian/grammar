@@ -77,6 +77,64 @@ func MustCompile(src string, uses ...Use) *Grammar {
 	return g
 }
 
+// NewPatternList compiles patterns into a list called name, which is how
+// Raku syntax refers to it: <@name>. It reports the first pattern that
+// doesn't compile, where Raku would fail only when matching it.
+func NewPatternList(name string, patterns ...string) (*PatternList, error) {
+	return newPatternList(name, patterns, nil)
+}
+
+// newPatternList is NewPatternList, with the built-in rules in own called, where a
+// class would test for them.
+func newPatternList(name string, patterns []string, own map[string]bool) (*PatternList, error) {
+	l := &PatternList{name: name, patterns: patterns}
+	for _, pat := range patterns {
+		n, tests, err := compilePattern(pat, own)
+		if err != nil {
+			return nil, fmt.Errorf("pattern list %s: pattern %q: %w", name, pat, err)
+		}
+		l.nodes = append(l.nodes, n)
+		l.scopes = append(l.scopes, newScope(n))
+		l.tests = append(l.tests, tests...)
+	}
+	return l, nil
+}
+
+// MustPatternList is NewPatternList, panicking if a pattern doesn't compile.
+func MustPatternList(name string, patterns ...string) *PatternList {
+	l, err := NewPatternList(name, patterns...)
+	if err != nil {
+		panic(err.Error())
+	}
+	return l
+}
+
+// compilePattern reads one pattern as the body of a regex, and gives the built-in rules
+// its classes test for, but for those in own, which they call.
+func compilePattern(pat string, own map[string]bool) (n Node, tests []string, err error) {
+	p := &parser{src: []rune(nfc(pat)), grammars: map[string]*Grammar{}, lists: map[string]*WordList{}, pattern: true, own: own}
+	defer func() {
+		if r := recover(); r != nil {
+			pe, ok := r.(parseError)
+			if !ok {
+				panic(r)
+			}
+			err = pe
+		}
+	}()
+	n = p.regex()
+	if !p.eof() {
+		p.fail("unexpected %q", string(p.src[p.i]))
+	}
+	n, _ = distinct(n, map[*group]bool{}, "")
+	walk(n, func(m Node) {
+		if _, ok := m.(symText); ok {
+			p.fail("<sym> is only for a rule named name:sym<…>")
+		}
+	})
+	return n, p.tests, nil
+}
+
 type parseError struct {
 	line, col int
 	msg       string

@@ -53,7 +53,7 @@ flowchart TD
   p7["Trace"]
   p0 --> p1
   p0 --> p2
-  p0 <--> p3
+  p0 --> p3
   p0 --> p7
   p1 <--> p2
   p1 <--> p3
@@ -102,8 +102,8 @@ The same, file by file:
 | `node.go` | `assert.go`, `build.go`, `call.go`, `chars.go`, `errors.go`, `grammar.go`, `lines.go`, `match.go`, `nfc.go`, `params.go`, `patterns.go`, `quant.go`, `quote.go`, `re.go`, `trace.go`, `vars.go`, `words.go` |
 | `options.go` | `build.go`, `grammar.go`, `node.go`, `params.go`, `vars.go` |
 | `params.go` | `assert.go`, `call.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `quant.go`, `quote.go`, `trace.go`, `vars.go` |
-| `patterns.go` | `call.go`, `grammar.go`, `nfc.go`, `node.go`, `syntax.go`, `words.go` |
-| `phrases.go` | `call.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `words.go` |
+| `patterns.go` | `grammar.go`, `node.go` |
+| `phrases.go` | `grammar.go`, `needs.go`, `node.go`, `words.go` |
 | `prefix.go` | `assert.go`, `call.go`, `chars.go`, `grammar.go`, `lookbehind.go`, `node.go`, `params.go`, `quant.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
 | `quant.go` | `assert.go`, `call.go`, `grammar.go`, `node.go`, `params.go`, `patterns.go`, `vars.go` |
 | `quote.go` | nothing |
@@ -320,16 +320,18 @@ flowchart TD
 
 ### The tangle only gets smaller
 
-These files each depend on all the others in the group, directly or through
+The files of a group here each depend on all the others in it, directly or through
 another, so none can be moved without the rest:
 
 <!-- design:tangled -->
-16 of the 37 files: `assert.go`, `build.go`, `call.go`, `caps.go`, `grammar.go`, `match.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `re.go`, `readvars.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
+14 of the 37 files: `assert.go`, `build.go`, `call.go`, `caps.go`, `grammar.go`, `match.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `re.go`, `trace.go`, `vars.go`, `words.go`.
 
-There are 92 links between them, where a link is one file using what another declares.
+2 of the 37 files: `readvars.go`, `syntax.go`.
+
+There are 77 links within them, where a link is one file using what another declares.
 <!-- /design:tangled -->
 
-The number of links between them may only fall, and `TestDesignRules` holds it. The
+The number of links may only fall, and `TestDesignRules` holds it. The
 list of files isn't a rule: splitting one makes it longer and nothing worse, while
 a new link between two that are there already leaves it as it was, and is one more
 thing to know before changing either. Some of it is as it should be: a rule calls a
@@ -341,10 +343,9 @@ that it doesn't grow.
 The Syntax part reads a grammar's source and makes its nodes. Once they're made,
 there's nothing more to read, so the code of the parts that match a text, search
 one or give the result names nothing in it. (A character class does keep a
-function that the Syntax part made for it, and calls it.) Lists uses it, as each
-pattern in a list is written in Raku's syntax, and so does EBNF, as `FromEBNF`
-reads the EBNF it's given with a grammar of its own, which is written in that
-syntax. `TestDesignRules` fails if any other part does.
+function that the Syntax part made for it, and calls it.) Only EBNF uses it, as
+`FromEBNF` reads the EBNF it's given with a grammar of its own, which is written in
+that syntax. `TestDesignRules` fails if any other part does.
 
 ### Nothing that matches needs what makes it quick
 

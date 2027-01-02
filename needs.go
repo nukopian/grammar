@@ -16,72 +16,71 @@ package grammar
 // needs. Tests turn it off to check that it changes no results.
 var skipNeeds = true
 
-// needFinder works out needs, each rule's once: nil for a rule that needs
-// nothing, as for one while it's being worked out.
-type needFinder struct {
+// needFinder works out what every match holds at least one of, each rule's once: a set
+// of characters, or of phrases (see phrases.go). kind says which.
+type needFinder[S any] struct {
 	g     *Grammar
-	rules map[string]*charSet
+	kind  needKind[S]
+	rules map[string]S
+}
+
+// needKind is what differs between needs of characters and needs of phrases. The zero S,
+// nil, is no needs. A set is never changed once it's made, as it may be shared.
+type needKind[S any] struct {
+	none   func(S) bool
+	leaf   func(g *Grammar, n Node, ci bool) S // for a node with no others in it
+	better func(a, b S) S                      // the one a text is less likely to hold one of; no needs loses to any
+	all    func([]S) S                         // what either holds one of, for a choice between them
+}
+
+// needsIn returns what every match of rule in g holds at least one of.
+func needsIn[S any](g *Grammar, rule string, kind needKind[S]) S {
+	f := &needFinder[S]{g: g, kind: kind, rules: map[string]S{}}
+	return f.need(&call{name: rule}, false)
 }
 
 // needsOf returns a set of characters every match of rule holds at least
 // one of, or nil if it can't tell. The set is tabled, and mustn't change.
 func (g *Grammar) needsOf(rule string) *charSet {
-	f := &needFinder{g: g, rules: map[string]*charSet{}}
-	s := f.need(&call{name: rule}, false)
+	s := needsIn(g, rule, charNeeds)
 	if s != nil {
 		s.table()
 	}
 	return s
 }
 
-// need returns a set of characters every match of n holds one of, or nil.
-// ci is whether n is under :i. A set it returns may be shared with others:
-// it's never changed after, so a set made from others is a new one.
-func (f *needFinder) need(n Node, ci bool) *charSet {
+// need returns what every match of n holds one of, or nil. ci is whether n is
+// under :i.
+func (f *needFinder[S]) need(n Node, ci bool) (needs S) {
 	switch n := n.(type) {
-	case lit:
-		// Each of its characters is in every match: the rarest will do.
-		var best *charSet
-		for _, r := range n.rs {
-			s := newCharSet()
-			s.addRune(r, ci)
-			best = rarer(best, s)
-		}
-		return best
-	case class, words:
-		// A match starts with one of the characters it can start with.
-		s := newStarts()
-		(&startFinder{g: f.g}).add(n, ci, s)
-		return &s.charSet
+	case lit, class, words:
+		return f.kind.leaf(f.g, n, ci)
 	case *goal:
 		return f.need(n.seq(), ci)
 	case seq, conj:
 		// Every item matches, so any item's needs are the sequence's: the
-		// rarest will do. Every branch of a conjunction matches the same text.
-		var best *charSet
+		// best will do. Every branch of a conjunction matches the same text.
 		for _, c := range children(n) {
-			best = rarer(best, f.need(c, ci))
+			needs = f.kind.better(needs, f.need(c, ci))
 		}
-		return best
+		return needs
 	case *alt, first, patterns:
 		// Any branch may be the one that matches, so the needs are all of
 		// theirs, and none if any branch has none.
 		cs := children(n)
 		if len(cs) == 0 {
-			return nil
+			return needs
 		}
-		u := newCharSet()
-		for _, c := range cs {
-			s := f.need(c, ci)
-			if s == nil {
-				return nil
+		each := make([]S, len(cs))
+		for i, c := range cs {
+			if each[i] = f.need(c, ci); f.kind.none(each[i]) {
+				return needs
 			}
-			u.merge(s)
 		}
-		return u
+		return f.kind.all(each)
 	case *Quant:
 		if n.min == 0 {
-			return nil
+			return needs
 		}
 		return f.need(n.item, ci)
 	case *call:
@@ -98,22 +97,55 @@ func (f *needFinder) need(n Node, ci bool) *charSet {
 	// matches what a capture did, which may be nothing; a regex terminal
 	// could match anything. Anything else, too, needs nothing as far as
 	// this knows.
-	return nil
+	return needs
 }
 
 // rule works out a rule's needs once. A rule reached again while it's being
 // worked out needs nothing, as far as this knows.
-func (f *needFinder) rule(name string) *charSet {
+func (f *needFinder[S]) rule(name string) (needs S) {
 	if s, ok := f.rules[name]; ok {
 		return s
 	}
-	f.rules[name] = nil
-	var s *charSet
+	f.rules[name] = needs
 	if rl := f.g.lookup(name); rl != nil {
-		s = f.need(rl.body, false) // :i doesn't reach into a call
+		needs = f.need(rl.body, false) // :i doesn't reach into a call
 	}
-	f.rules[name] = s
-	return s
+	f.rules[name] = needs
+	return needs
+}
+
+// charNeeds are needs of characters.
+var charNeeds = needKind[*charSet]{
+	none:   func(s *charSet) bool { return s == nil },
+	leaf:   leafChars,
+	better: rarer,
+	all: func(each []*charSet) *charSet {
+		u := newCharSet()
+		for _, s := range each {
+			u.merge(s)
+		}
+		return u
+	},
+}
+
+// leafChars returns the characters that every match of n, a literal, class or word
+// list, holds one of.
+func leafChars(g *Grammar, n Node, ci bool) *charSet {
+	l, ok := n.(lit)
+	if !ok {
+		// A match starts with one of the characters it can start with.
+		s := newStarts()
+		(&startFinder{g: g}).add(n, ci, s)
+		return &s.charSet
+	}
+	// Each of its characters is in every match: the rarest will do.
+	var best *charSet
+	for _, r := range l.rs {
+		s := newCharSet()
+		s.addRune(r, ci)
+		best = rarer(best, s)
+	}
+	return best
 }
 
 // rarer returns whichever of a and b holds fewer ASCII characters, as a

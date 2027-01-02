@@ -59,20 +59,12 @@ type phraseNeeds struct {
 	tables []*phraseTable // one, or two if the case of some matters and of others doesn't
 }
 
-// phraseFinder works out phrase needs, each rule's once: nil for a rule
-// that needs none, as for one while it's being worked out.
-type phraseFinder struct {
-	g     *Grammar
-	rules map[string]phraseSet
-}
-
 // phrasesOf returns the phrase needs of a search for rule, or nil if there
 // are none. had is the needs that the grammar's rules have now, or had before a
 // change: if one has the same phrases, it's shared, since a table can be large and
 // takes a while to make. That's safe after a change, as only the phrases matter.
 func (g *Grammar) phrasesOf(rule string, had iter.Seq[*phraseNeeds]) *phraseNeeds {
-	f := &phraseFinder{g: g, rules: map[string]phraseSet{}}
-	set := f.need(&call{name: rule}, false)
+	set := needsIn(g, rule, wordNeeds)
 	if set == nil {
 		return nil
 	}
@@ -84,9 +76,17 @@ func (g *Grammar) phrasesOf(rule string, had iter.Seq[*phraseNeeds]) *phraseNeed
 	return &phraseNeeds{set, set.tables()}
 }
 
-// need returns the phrases every match of n holds one of, or nil. ci is
-// whether n is under :i. A set it returns is never changed after.
-func (f *phraseFinder) need(n Node, ci bool) phraseSet {
+// wordNeeds are needs of phrases.
+var wordNeeds = needKind[phraseSet]{
+	none:   func(s phraseSet) bool { return s == nil },
+	leaf:   leafPhrases,
+	better: better,
+	all:    func(each []phraseSet) phraseSet { return minimal(slices.Concat(each...)) },
+}
+
+// leafPhrases returns the phrases that every match of n, a literal, class or word list,
+// holds one of. A class's needs are only characters.
+func leafPhrases(_ *Grammar, n Node, ci bool) phraseSet {
 	switch n := n.(type) {
 	case lit:
 		s := string(n.rs)
@@ -99,64 +99,8 @@ func (f *phraseFinder) need(n Node, ci bool) phraseSet {
 		return minimal(phraseSet{{s, ci}}) // nil if it's too long
 	case words:
 		return listPhrases(n.l, ci)
-	case *goal:
-		return f.need(n.seq(), ci)
-	case seq, conj:
-		// Every item matches, so any item's phrases will do: the best.
-		var best phraseSet
-		for _, c := range children(n) {
-			best = better(best, f.need(c, ci))
-		}
-		return best
-	case *alt, first, patterns:
-		// Any branch may be the one that matches, so the phrases are all of
-		// theirs, and none if any branch has none.
-		cs := children(n)
-		if len(cs) == 0 {
-			return nil
-		}
-		var u phraseSet
-		for _, c := range cs {
-			s := f.need(c, ci)
-			if s == nil {
-				return nil
-			}
-			u = append(u, s...)
-		}
-		return minimal(u)
-	case *Quant:
-		if n.min == 0 {
-			return nil
-		}
-		return f.need(n.item, ci)
-	case *call:
-		return f.rule(n.name)
-	case *mode:
-		if n.ci != nil {
-			ci = *n.ci
-		}
-		return f.need(n.inner, ci)
-	case *group, *named, commit:
-		return f.need(children(n)[0], ci)
 	}
-	// Anything else, as for needs of characters, needs nothing as far as
-	// this knows; a class's needs are its characters, which needs.go has.
 	return nil
-}
-
-// rule works out a rule's phrase needs once. A rule reached again while
-// it's being worked out needs none, as far as this knows.
-func (f *phraseFinder) rule(name string) phraseSet {
-	if s, ok := f.rules[name]; ok {
-		return s
-	}
-	f.rules[name] = nil
-	var s phraseSet
-	if rl := f.g.lookup(name); rl != nil {
-		s = f.need(rl.body, false) // :i doesn't reach into a call
-	}
-	f.rules[name] = s
-	return s
 }
 
 // listPhrases returns a word list's phrase needs: for each phrase, made

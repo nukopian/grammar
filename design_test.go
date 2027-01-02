@@ -25,11 +25,11 @@ import (
 // and read what changed, as it's the design that did.
 const designPath = "docs/DESIGN.md"
 
-// tangledLinks is how many links there are between the files that each depend on all
-// the others here, directly or not, where a link is one file using what another
+// tangledLinks is how many links there are between the files of each group that all
+// depend on each other, directly or not, where a link is one file using what another
 // declares. It only goes down. There was a list of the files too, until 2027-01-02, but
 // splitting a file made it longer, though the code was no more tangled.
-const tangledLinks = 92
+const tangledLinks = 77
 
 // packageSource is the package without its tests: what each file uses that another
 // declares, by file, and its speed switches.
@@ -297,7 +297,7 @@ func knotsText(src packageSource) string {
 	if out == nil {
 		return "None."
 	}
-	out = append(out, fmt.Sprintf("There are %d links between them, where a link is one file using what another declares.", len(src.knotLinks())))
+	out = append(out, fmt.Sprintf("There are %d links within them, where a link is one file using what another declares.", len(src.knotLinks())))
 	return strings.Join(out, "\n\n")
 }
 
@@ -505,12 +505,12 @@ func checkLinks(src packageSource, most int) error {
 	return nil
 }
 
-// usedOnlyBy are the parts that only some others may use, each with those. A pattern in a
-// list is written in Raku's syntax, and FromEBNF reads EBNF with a grammar written in it.
+// usedOnlyBy are the parts that only some others may use, each with those. FromEBNF reads
+// EBNF with a grammar written in Raku's syntax.
 // The calls that parse and search ask the Planning part, and give what it says to the
 // matcher, which doesn't name it.
 var usedOnlyBy = map[string][]string{
-	"Syntax":   {"Lists", "EBNF"},
+	"Syntax":   {"EBNF"},
 	"Planning": {"Grammar"},
 }
 
