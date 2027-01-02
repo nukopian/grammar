@@ -10,8 +10,8 @@ This page says only what something keeps true:
 - **A fact is written from the code.** The diagrams and the tables below aren't
   drawn by hand, and `TestDesign` fails when the code no longer gives them.
 - **A rule is held by a test,** which fails when the code breaks it. Where the
-  code doesn't keep to one yet, the exceptions are listed, and a new
-  one is added only where the rule says that it may be.
+  code doesn't keep to one yet, the page says how far off it is, and that can only
+  get better.
 - **A decision says when it was made, and why.** A test can hold the code to
   one, but can't show that it was the right one. That's for us to argue, and
   changing our minds means changing this page.
@@ -30,7 +30,7 @@ and new code goes where it fits or changes the table.
 | **Grammar** | A grammar and its rules, the calls that parse and search with one, and the errors they give. | `grammar.go`, `options.go`, `calls.go`, `errors.go` |
 | **Matcher** | The nodes, how each one matches, how its text is quoted, and what a match in progress knows. | `node.go`, `quant.go`, `call.go`, `re.go`, `params.go`, `vars.go`, `assert.go`, `chars.go`, `nfc.go`, `lines.go`, `quote.go` |
 | **Lists** | Words and patterns that come from data. | `words.go`, `patterns.go` |
-| **Planning** | What's worked out from a grammar before it's matched: which texts and places can't hold a match, the order to try an alternation's branches in, and where a lookbehind could start. | `scan.go`, `starts.go`, `needs.go`, `phrases.go`, `prefix.go`, `lookbehind.go` |
+| **Planning** | What's worked out from a grammar to save a match from trying things, and the search that puts it to use: which texts and places can't hold a match, the order to try an alternation's branches in, and where a lookbehind could start. | `scan.go`, `starts.go`, `needs.go`, `phrases.go`, `prefix.go`, `lookbehind.go` |
 | **Results** | Turning a match into scalar data, with its actions, reading one, and making Go values from it. | `build.go`, `match.go`, `caps.go`, `values.go`, `into.go`, `checkpath.go` |
 | **EBNF** | A grammar to EBNF, and back, and drawn as diagrams. | `ebnf.go`, `raku.go`, `diagram.go`, `fromebnf.go` |
 | **Trace** | Showing a parse as it goes. | `trace.go` |
@@ -353,9 +353,9 @@ The Planning part works out, from a grammar, what saves a match from trying thin
 and it has to know every kind of node to do so. The code that matches names nothing
 in it, so that either can be read, or changed, without the other. Only the calls
 that parse and search use it: they pass over what it rules out, and hand the matcher
-a `helper`, which it asks about an alternation or a lookbehind. What's asked is worked
-out once, until a grammar changes. The answers are types of the matcher's own, so that going through a text
-costs what it did when it named them. Matching does need one of the answers, the order
+a `helper`, which it asks about an alternation or a lookbehind. Each answer is kept
+until a grammar changes, and is a type of the matcher's own, which it reads as it goes:
+asking again at each place in a text was tried, and was slower. Matching does need one of the answers, the order
 of a `|`'s branches, which is Raku's and decides which one matches; the rest only save
 time. `TestDesignRules` fails if any other part uses this one.
 
