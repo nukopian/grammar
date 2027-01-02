@@ -18,6 +18,11 @@ leaves here for the CHANGELOG. The
 [rules](https://github.com/nukopian/claude-practice/blob/main/PRACTICE.md#the-roadmap)
 are the shared practice's, and `TestRoadmap` checks those that a test can.
 
+Every item has one more condition for being done, besides its own: the code is as
+well organised after it as before. Its parts keep to their jobs in
+[DESIGN.md](../DESIGN.md), the files depend on each other no more than they did, and its record
+says so.
+
 Each item says what it serves:
 
 - **debugging:** seeing why a grammar matches what it does, or doesn't;

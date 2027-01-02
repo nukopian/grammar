@@ -197,6 +197,14 @@ included, and gaps found by reading them have led to real features.
 
 ## How changes are made here
 
+- **New work leaves the code as well organised as it found it.** Iain's
+  rule, 2027-01-02, for every item on the roadmap. Before building one, read
+  `docs/DESIGN.md` and write in the record's plan which part each piece
+  belongs to. If it has no natural place, or would need a rule there
+  loosened, such as `tangledLinks` raised, stop and ask Iain. A rule about
+  matching goes in one place, not in each node that needs it. Before it
+  ships, the record says what it did to the design: the links, the size of the files it
+  touched, and anything that had to be changed in several places.
 - **Benchmarks:** `BenchmarkParse`, `BenchmarkFindAll` and the others.
   Reverted ideas and their numbers go in the reference's gaps.
 - **Wash-ups** re-run the Raku differential tests to show nothing else
