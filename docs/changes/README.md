@@ -63,6 +63,10 @@ several releases later. The CHANGELOG's Upgrading has the short form.
 
 Newest first.
 
+- [Ignoring accents, with `:m`](2027-0011-ignoring-accents.md) (roadmap 2027-0011), open
+- [`<( … )>`, which says what part of a match to keep](2027-0010-what-part-of-a-match-to-keep.md)
+  (roadmap 2027-0010), open
+- [Raku's other spellings](2027-0009-rakus-other-spellings.md) (roadmap 2027-0009), open
 - [Limits that belong to a call, not the whole program](2027-0008-limits-that-belong-to-a-call.md)
   (roadmap 2027-0008), open
 - [A second clean-up: matching doesn't need the speed-ups](2027-0007-matching-without-the-speed-ups.md)

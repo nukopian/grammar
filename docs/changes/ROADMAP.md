@@ -107,7 +107,7 @@ Its [record](2027-0001-passing-on-any-capture.md) has what's been decided. No qu
 **Size:** M (3)
 
 Raku has several ways to write things that grammar can already match, and grammar takes only one of each. The
-rest are errors that say what to write instead, and are listed under
+rest are errors that say what to write instead. Those that published grammars use are to be taken. All of them are listed under
 [Raku syntax that isn't here](../REFERENCE.md#raku-syntax-that-isnt-here). Taking them would let more of the
 grammars that are written for Raku be pasted in as they are. They are:
 
@@ -120,14 +120,11 @@ grammars that are written for Raku be pasted in as they are. They are:
 Characters by name, such as `\c[EM DASH]`, aren't among them, as every program would carry a large table of names.
 
 **Done when** each matches as it does in Rakudo, alone and beside every other piece of syntax in the sweep; what
-prints a grammar, as EBNF or a diagram, takes them; the list in the reference no longer has them; and no benchmark
-is slower than in the release before.
+prints a grammar, as EBNF or a diagram, takes them; and no benchmark is slower than in the release before. The list in
+the reference no longer has them, and each form still in it says why it wasn't added, whether it could be, and what that
+would take.
 
-One question, to settle before work starts:
-
-- **D1. Should all of them be taken, or only those that real grammars use?** Recommended: look through published Raku
-  grammars first, and count how many of these each one uses. Take those that are met, as each one taken has to be
-  tested and documented from then on.
+Its [record](2027-0009-rakus-other-spellings.md) has what's been decided. No question is open.
 
 ### 2027-0010. `<( … )>`, which says what part of a match to keep
 
@@ -151,10 +148,7 @@ match, and `Split`.
 a repeat; native matches and scalar ones agree; `Find`, `FindAll` and `Split` say in the reference what they do with it; and no
 benchmark is slower than in the release before.
 
-One question, to settle before work starts:
-
-- **D1. Where does a search carry on from, after a match that ends early?** Recommended: do as Raku's `:g` does, once
-  that has been checked.
+Its [record](2027-0010-what-part-of-a-match-to-keep.md) has what's been decided. No question is open.
 
 ### 2027-0011. Ignoring accents, with `:m`
 
@@ -172,16 +166,14 @@ words both ways. In grammar it's an error, and each letter has to be written wit
 It changes which characters a match can start with and what it needs, so each part that works those out ahead has to know of
 it, as it does of `:i`. A difference there would lose matches without a word.
 
+Word lists are to have an option for it too, beside `FoldCase`.
+
 **Done when** it matches as Rakudo does, with `:i` and without, for literals, classes, variables and
 backreferences; a comparison with each speed-up turned off shows no difference; and no benchmark is slower than in
 the release before.
 
-Two questions, to settle before work starts:
-
-- **D1. Should word lists have an option for it too, beside `FoldCase`?** Recommended: yes, as that's where
-  it would be used most.
-- **D2. Which letters count as the same?** Recommended: those that Rakudo says are. It compares what's left once
-  the accents are taken off.
+Its [record](2027-0011-ignoring-accents.md) has what's been decided. One question is open, D3: what the word lists'
+option is called.
 
 ## Low priority
 
