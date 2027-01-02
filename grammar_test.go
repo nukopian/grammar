@@ -249,6 +249,18 @@ func BenchmarkFindRe(b *testing.B) {
 	}
 }
 
+// BenchmarkFindDigits goes past 4 KB of prose for a match that can start with any of
+// several characters: most of it is asking, of each character, whether it's one.
+func BenchmarkFindDigits(b *testing.B) {
+	text := strings.Repeat("We offer a competitive package and flexible working. ", 80) + "Up to 5%."
+	g := MustCompile(`grammar Share { token TOP { \d+ '%' } }`)
+	for b.Loop() {
+		if g.FindAll(text).Length() != 1 {
+			b.Fatal("wrong count")
+		}
+	}
+}
+
 // BenchmarkFindRules searches each line of a rota for several rules of
 // one grammar in turn, as jdc-lab's headings stage does, so that each
 // search asks for a different rule's starts from the last.

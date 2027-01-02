@@ -411,8 +411,8 @@ func TestPhraseTablesLetGo(t *testing.T) {
 	g := MustCompile("grammar G { token TOP { @w }; token a { @w x }; token b { @w y | zed } }", l)
 	kept := func() int {
 		seen := map[*phraseNeeds]bool{}
-		for _, r := range g.starts.Load().(*startsEntry).rules {
-			seen[r.phrases] = true
+		for _, r := range *g.starts.Load() {
+			seen[r.(*ruleStartsOf).phrases] = true
 		}
 		return len(seen)
 	}

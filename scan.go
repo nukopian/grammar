@@ -10,15 +10,10 @@ import (
 // grammar: which texts can't hold a match, and which places in the others can't start
 // one. This is where those are put to use.
 
-// startsEntry caches a grammar's starts for each rule searched for, until any
-// grammar changes. It's never changed once stored: a rule's starts are added to a
-// copy. What a rule had before a change stays until it's searched for again, as
-// its phrase needs may be the same still, or another rule's.
-type startsEntry struct {
-	rules map[string]ruleStartsOf
-}
-
-// ruleStartsOf is what a search for a rule works out from the grammar.
+// ruleStartsOf is what a search for a rule works out from the grammar. It's never
+// changed once it's made. A grammar keeps one for each rule searched for (see
+// Grammar.starts), until any grammar changes; what a rule had before a change stays until
+// it's searched for again, as its phrase needs may be the same still, or another rule's.
 type ruleStartsOf struct {
 	gen      uint64 // the generation it was worked out at
 	s        *starts
@@ -37,22 +32,22 @@ func (g *Grammar) startsOf(rule string) (*starts, bool) {
 
 // searchFor returns a rule's starts and needs, cached until any grammar
 // changes.
-func (g *Grammar) searchFor(rule string) ruleStartsOf {
+func (g *Grammar) searchFor(rule string) *ruleStartsOf {
 	gen := generation.Load()
-	var all map[string]ruleStartsOf
-	if e, ok := g.starts.Load().(*startsEntry); ok {
-		all = e.rules
+	var all map[string]any
+	if kept := g.starts.Load(); kept != nil {
+		all = *kept
 	}
-	last := all[rule]
-	if last.s != nil && last.gen == gen {
+	last, _ := all[rule].(*ruleStartsOf)
+	if last != nil && last.gen == gen {
 		return last
 	}
 	had := func(yield func(*phraseNeeds) bool) {
-		if last.phrases != nil && !yield(last.phrases) {
+		if last != nil && last.phrases != nil && !yield(last.phrases) {
 			return // the likeliest, so it's first
 		}
 		for _, r := range all {
-			if r.phrases != nil && !yield(r.phrases) {
+			if p := r.(*ruleStartsOf).phrases; p != nil && !yield(p) {
 				return
 			}
 		}
@@ -61,12 +56,12 @@ func (g *Grammar) searchFor(rule string) ruleStartsOf {
 	s := newStarts()
 	empty := f.add(&call{name: rule}, false, s)
 	s.table()
-	r := ruleStartsOf{gen: gen, s: s, empty: empty, needs: g.needsOf(rule), phrases: g.phrasesOf(rule, had),
+	r := &ruleStartsOf{gen: gen, s: s, empty: empty, needs: g.needsOf(rule), phrases: g.phrasesOf(rule, had),
 		anchored: (&anchorFinder{g: g, rules: map[string]bool{}}).rule(rule)}
-	rules := make(map[string]ruleStartsOf, len(all)+1)
+	rules := make(map[string]any, len(all)+1)
 	maps.Copy(rules, all)
 	rules[rule] = r
-	g.starts.Store(&startsEntry{rules})
+	g.starts.Store(&rules)
 	return r
 }
 
@@ -131,6 +126,9 @@ func (c *scan) next(at int) int {
 	}
 	in := c.in[:min(end, len(c.in))]
 	if one := c.s.one; one != 0 {
+		if one == none {
+			return end // only a regex can start a match
+		}
 		for ; at < len(in); at++ {
 			if in[at] == one {
 				return at
@@ -139,9 +137,9 @@ func (c *scan) next(at int) int {
 		return end
 	}
 	s := &c.s.charSet
-	for ; at < len(in); at++ {
-		if s.has(in[at]) {
-			return at
+	for i, r := range in[min(at, len(in)):] {
+		if s.has(r) {
+			return at + i
 		}
 	}
 	return end

@@ -19,10 +19,14 @@ type charSet struct {
 	ascii  [128]bool
 	tabled uint32
 
-	// one is the only character in the set, if there is just one,
-	// or 0: comparing with it is quicker than the table.
+	// one is the only character in the set, if there is just one, as comparing
+	// with it is quicker than the table; none, if there are none; or 0. table
+	// works it out.
 	one rune
 }
+
+// none is a charSet's one when no character is in it.
+const none = -1
 
 func newCharSet() *charSet { return &charSet{runes: map[rune]bool{}} }
 
@@ -52,7 +56,8 @@ func (s *charSet) table() {
 		}
 	}
 	s.tabled = 128
-	if !s.any && len(s.preds) == 0 && len(s.runes) == 1 {
+	if !s.any && len(s.preds) == 0 && len(s.runes) <= 1 {
+		s.one = none
 		for r := range s.runes {
 			s.one = r
 		}

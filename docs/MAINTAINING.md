@@ -317,7 +317,7 @@ each line of a rota for four rules in turn (`BenchmarkFindRules`) took
 common words, which can start almost anywhere, gains less: about twice as fast. A grammar that starts
 with `Re` asks regexp2 where the pattern next matches, and skips every
 position before it: searching that posting for `Re(£\d[\d,]*(?:k\b)?)`
-takes about 20.5 µs (`BenchmarkFindRe`), where trying it at every position
+takes about 17.6 µs (`BenchmarkFindRe`), where trying it at every position
 took 440 µs. Where the start can't be worked out, as for a grammar that
 can match empty text, or an `Re` pattern that can, or that uses `\G`,
 nothing is skipped. The results are the same either way:

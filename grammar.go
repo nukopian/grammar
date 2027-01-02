@@ -39,15 +39,15 @@ type Grammar struct {
 	mro      []*Grammar // where to look for a rule, in order: g, then its parents, by C3
 	rules    map[string]*rule
 	role     bool
-	fromRole map[string]string           // rule name → the role it was composed from
-	unread   atomic.Pointer[unreadEntry] // see unread
-	checked  atomic.Uint64               // the generation at which Check last passed
-	asks     atomic.Bool                 // whether a native code assertion is in a rule, as of checked
-	starts   atomic.Value                // a *startsEntry, what a search works out; see scan.go
-	protos   sync.Map                    // proto name → *ruleEntry
-	reread   sync.Map                    // *rule → *ruleEntry; see asHere
-	afters   sync.Map                    // lookKey → *lookInfo, for lookbehinds; see lookbehind.go
-	states   sync.Pool                   // finished states, to search with again; see done
+	fromRole map[string]string              // rule name → the role it was composed from
+	unread   atomic.Pointer[unreadEntry]    // see unread
+	checked  atomic.Uint64                  // the generation at which Check last passed
+	asks     atomic.Bool                    // whether a native code assertion is in a rule, as of checked
+	starts   atomic.Pointer[map[string]any] // what a search for each rule works out, a *ruleStartsOf; see scan.go
+	protos   sync.Map                       // proto name → *ruleEntry
+	reread   sync.Map                       // *rule → *ruleEntry; see asHere
+	afters   sync.Map                       // lookKey → *lookInfo, for lookbehinds; see lookbehind.go
+	states   sync.Pool                      // finished states, to search with again; see done
 }
 
 // generation counts changes to any grammar's rules, and to any word list's

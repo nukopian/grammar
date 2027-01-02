@@ -2541,13 +2541,13 @@ None of the skipping changes what's found, only how soon. Tests compare
 the results with it and without.
 
 These are the benchmarks behind the figures, medians of eight runs on an
-Apple M2 with Go 1.26, on 2026-12-31:
+Apple M2 with Go 1.26, on 2026-12-31, and `BenchmarkFindRe` on 2027-01-02:
 
 | Benchmark | Does | Takes |
 |---|---|---|
 | `BenchmarkParse` | parses "£45,000 - £55,000 per annum" | 5.0 µs |
 | `BenchmarkFindAll` | finds the pay in a 4 KB posting | 17.5 µs |
-| `BenchmarkFindRe` | the same, with a grammar that's one `Re` | 20.5 µs |
+| `BenchmarkFindRe` | the same, with a grammar that's one `Re` | 17.6 µs |
 | `BenchmarkFindProse` | searches a posting's 120 lines for pay, `£` optional | 284 µs |
 | `BenchmarkFindLines` | searches a posting's lines for pay, hours and patterns | 0.37 ms |
 | `BenchmarkFindPhrases` | searches 2,000 different lines for phrases, one in six holding any | 1.5 ms, 0.76 µs a line |

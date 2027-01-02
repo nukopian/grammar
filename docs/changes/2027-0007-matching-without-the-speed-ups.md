@@ -74,3 +74,77 @@ D1 said that the scanner in `starts.go` would be tried first. It now needs no go
 
 **Done when:** the files that match name nothing in the five, but for links that were kept for speed, and a test holds that; the number of
 links in the circle is lower than 160; every result is the same; and no benchmark is slower, in grammar or in the programs that use it.
+
+## What happened
+
+The code that matches no longer names anything that makes it quicker, and a test holds that. What a grammar matches is the same
+as in v0.18.0.
+
+| | v0.18.0 | After |
+|---|---|---|
+| Files that each depend on all the others | 22 | 14, and a pair |
+| Links between them | 160 | 77 |
+
+The pair is `syntax.go` and `readvars.go`, which are one job in two files: reading a grammar. The plan expected 16 files and
+about 96 links.
+
+### What moved
+
+- **`options.go`** has every option for a call. Three of them were each in the file of what they were about, which was the only reason
+  that `calls.go` was in the circle.
+- **`chars.go`** has the set of characters, which was part of `starts.go` and used by four other files.
+- **`scan.go`** is a search going through a text. It was shared between `starts.go` and `needs.go`, each of which used the other for it.
+- **Matching asks a `helper`,** in `node.go`, for what's worked out about an alternation and a lookbehind. `calls.go` gives it one. It's
+  asked the first time a match meets each, and the answer is a type of the matcher's own, which it then reads as it goes.
+- **`needs.go` and `phrases.go` share one walk over a grammar.** Each had its own, one to find the characters that every match needs and
+  the other to find the phrases, and the two did the same for every kind of node. That's 80 lines fewer.
+- **What reads a pattern list is in `syntax.go`,** beside `Compile`, as both read Raku's syntax. So matching a list doesn't need the parser.
+
+DESIGN.md has a new part, Planning, for the six files that work ahead from a grammar before it's matched: `scan.go`, `starts.go`, `needs.go`,
+`phrases.go`, `prefix.go` and `lookbehind.go`. `TestDesignRules` fails if any part but Grammar, which has the calls that parse and search, names
+anything in it. The list of files that depend on each other is still drawn there, but only the number of links is a rule.
+
+### Changes from the plan
+
+- **`scan.go` wasn't in the plan.** Once the matcher was out of the circle, `starts.go` and `needs.go` were left as a small circle of their own.
+- **No link was kept for speed,** so D2's list of what was kept is empty.
+- **Both items of D3's shortlist were taken.** The shared walk makes the code smaller, and moving the pattern lists' reading took the number of links
+  from 92 to 77.
+- **One walk for all the searches wasn't tried.** What a match can start with, in `starts.go`, is a different question from what it must hold, and
+  has a different answer for most kinds of node. Sharing a walk would have joined two jobs rather than removed a copy of one.
+
+### Tried, measured and changed
+
+- **Asking the helper at each place in a text.** This was the first way tried. A lookbehind with a limit took 194 µs, where it took 157 µs before, and
+  an alternation was 5 to 6 percent slower. It was undone. Asking once, and keeping the answer, made the lookbehind level.
+- **An interface or a function?** Both made an alternation about 0.8 percent slower, as one call in it can no longer be made directly. The
+  interface was kept, as it's the plainer.
+- **Paying that back.** Asking whether a character is in a set was slightly too big a function for Go to copy into the code that calls it, which
+  it does for small ones and which saves the call. Its table for the ASCII characters is now a true or false for each, where it was a bit for
+  each, and that made it small enough. Alternations are level with v0.18.0, and the lookbehind is about 2.5 percent faster. Two
+  loops that each had a copy of the look-up, to save the call, now just ask.
+- **A search that starts with an `Re` became 3 percent slower,** in `BenchmarkFindRe`, which only the run of every benchmark showed. The
+  benchmarks picked for that step didn't include it. The loop that goes through the text was looking at every character for one that can start a
+  match, though for a grammar that's one `Re` there are none. It now goes straight to where the regex matches, and is 15 percent faster than
+  in v0.18.0.
+- **No benchmark was mostly that loop,** so `BenchmarkFindDigits` was added. It took 13.3 µs in v0.18.0. How the loop is written
+  matters more than it looks: the same test on each character took 13.9 µs in a loop that counts through the text, and takes 12.6 µs in
+  one that ranges over it.
+- **A search of a short text became about 1 percent slower,** or 15 ns, in the three benchmarks of word lists. It looked like chance, and wasn't:
+  it was still there with the program's functions put in eight different orders. Timing each step's commit found it in step 3, where
+  what a search works out was kept in an `atomic.Value`, which checks its type each time that it's read. It's now an atomic pointer to
+  a map, and an entry is no longer copied each time. Those three are about 1 percent faster than in v0.18.0.
+
+### Measurements
+
+Everything was compared with v0.18.0 on an Apple M2, in turn on the same machine.
+
+- **Every benchmark** is level with v0.18.0 or faster, by 0.7 percent on average. One looked slower: a lookbehind without a limit, by 1.4 percent.
+  Where the linker happens to put each function can account for that much, so both versions were built with their functions in
+  12 different orders, the same 12 for each. Over those, it's level: 2.45 ms in both.
+- **The programs that use grammar** give the same output as on v0.18.0, and pass their tests. jdc-lab's pipeline takes 16.5 seconds on both.
+- **Raku:** every pair of pieces of its syntax, and the sets of three, match as they did.
+
+## Taking it up
+
+There's nothing to do. No exported name has changed, and a grammar matches what it did.
