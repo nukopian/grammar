@@ -32,14 +32,6 @@ Each item says what it serves:
 
 ## Now
 
-Nothing.
-
-## High priority
-
-Nothing.
-
-## Medium priority
-
 ### 2027-0007. A second clean-up: matching doesn't need the speed-ups
 
 **Added:** 2027-01-01
@@ -50,31 +42,18 @@ Nothing.
 
 **Size:** L (5)
 
-Five files only make grammar quicker: `starts.go`, `needs.go`, `phrases.go`, `prefix.go` and `lookbehind.go`. They work out
-where a match could start, what a text must have in it, and which branch to try first. They have to know about the code that
-matches. That code has come to know about them too, so neither can be read, tested or changed without the other.
+22 of the 34 files depend on each other in a circle, so none of them can be read, tested or changed without the rest. Five of those
+are there to make grammar quicker, and the code that matches has come to know about them. This gives each file one job, so that
+it no longer has to. It mustn't make anything slower, which comes before the design, and nothing that a grammar matches changes.
+Its [record](2027-0007-matching-without-the-speed-ups.md) has the plan, the decisions and how it's going.
 
-This makes it go one way: the code that matches asks for a shortcut through one small, named place, and works without one.
-It's the best target found, by counting. 22 of the 34 files depend on each other in a circle, with 160 links between them,
-where a link is one file using another. Only nine links lead from the other files to these five. Without those nine, the
-circle is 17 files and 104 links. No other change that was tried on paper came near it. Putting every kind of node in one
-file, which looked promising, removed four links.
+## High priority
 
-The rest of the shortlist, to be done only if it pays by itself:
+Nothing.
 
-- **The searches in `needs.go`, `phrases.go` and `starts.go` share one walk over a grammar.** Each has its own today, and
-  each can go wrong in its own way about a kind of node. It wouldn't cut links, but there'd be less code to get wrong.
-- **What reads a pattern list moves to where the rest of Raku's syntax is read.** After the change above, it would leave 15
-  files and 89 links.
+## Medium priority
 
-**It mustn't make anything slower.** Iain set this on 2027-01-01, and it comes before the design. Each link is cut by itself,
-and every benchmark is run before and after, for time, memory and the number of steps, as are the programs that use grammar.
-A cut that makes any of them slower is undone, and the link stays.
-
-**Done when:** the files that match name nothing in those five, but for links that were kept for speed, and a test holds
-that; the number of links in the circle, which a test already stops from rising, is lower; every result is the same, and no benchmark is slower, in grammar or in the programs that use it.
-
-Its [record](2027-0007-matching-without-the-speed-ups.md) has what's been decided. No question is open.
+Nothing.
 
 ## Low priority
 

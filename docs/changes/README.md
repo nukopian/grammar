@@ -64,7 +64,7 @@ several releases later. The CHANGELOG's Upgrading has the short form.
 Newest first.
 
 - [A second clean-up: matching doesn't need the speed-ups](2027-0007-matching-without-the-speed-ups.md)
-  (roadmap 2027-0007), open
+  (roadmap 2027-0007), in progress
 - [Wash-up since v0.17.1](2027-0006-wash-up-since-v0.17.1.md), shipped in v0.18.0
 - [Wash-up since v0.17.0](2027-0005-wash-up-since-v0.17.0.md), shipped in v0.17.1
 - [Wash-up since v0.16.0](2027-0004-wash-up-since-v0.16.0.md), shipped in v0.17.0
