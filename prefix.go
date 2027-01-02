@@ -28,12 +28,6 @@ import (
 // reaches a call to it: Rakudo adds them all at the start, which doubles
 // them at each level of rules that call another twice.
 
-// prefixTables has an alternation keep the order it works out for some text,
-// to use again, as a table of the automaton's states. See ranker. Tests
-// turn it off, so that ranker.follow works out every order afresh, to check
-// that the tables change no results.
-var prefixTables = true
-
 type edgeKind uint8
 
 const (
@@ -444,10 +438,8 @@ func (p *prefixer) quant(q *Quant, ci bool, from, to int) int {
 	return p.fate(from)
 }
 
-// ranker puts an alternation's branches in order for a place in the text,
-// as one grammar sees them, with or without :i, at one generation; next is
-// the others kept at that generation, as an alternation can be shared
-// between grammars. Kept on the state, by a number given each alternation,
+// ranker puts an alternation's branches in order for a place in the text. It's
+// what a ranking asks. Kept on the state, by a number given each alternation,
 // they'd make every new state as big as the number of them.
 //
 // It follows every branch's states at once, a character at a time. What
@@ -456,15 +448,11 @@ func (p *prefixer) quant(q *Quant, ci bool, from, to int) int {
 // another is always the same: so each is worked out the first time a text
 // goes there, and kept in the first's table.
 type ranker struct {
-	g    *Grammar
-	ci   bool
-	gen  uint64
-	next *ranker
+	ranking
 
-	start  *point
-	first  []int32    // the state each branch starts at
-	starts []*charSet // what each branch can start with, or nil: see mayStart
-	alone  []int32    // each branch: alone[f:f+1] is the order with only f to try
+	start *point
+	first []int32 // the state each branch starts at
+	alone []int32 // each branch: alone[f:f+1] is the order with only f to try
 
 	ways bool // a branch, or a rule it calls, has a regex or a word list in it; see order
 
@@ -635,30 +623,9 @@ type jump struct {
 // Those past it are worked out each time.
 const maxPoints = 1 << 11
 
-// ranks is n's ranker under ci, as st's grammar sees it.
-func (st *state) ranks(n *alt, ci bool) *ranker {
-	gen := generation.Load()
-	old := n.ranks.Load()
-	for r := old; r != nil; r = r.next {
-		if r.g == st.g && r.ci == ci && r.gen == gen {
-			return r
-		}
-	}
-	rk := newRanker(st.g, n, ci, gen)
-	for {
-		rk.next = nil
-		if old != nil && old.gen == gen {
-			rk.next = old
-		}
-		if n.ranks.CompareAndSwap(old, rk) {
-			return rk
-		}
-		old = n.ranks.Load()
-	}
-}
-
-func newRanker(g *Grammar, n *alt, ci bool, gen uint64) *ranker {
-	rk := &ranker{g: g, ci: ci, gen: gen, automaton: automaton{rules: map[*rule][][]edge{}}, points: map[string]*point{}}
+// newRanking is n's ranking, as g sees it under ci.
+func newRanking(g *Grammar, n *alt, ci bool, gen uint64) *ranking {
+	rk := &ranker{ranking: ranking{g: g, ci: ci, gen: gen}, automaton: automaton{rules: map[*rule][][]edge{}}, points: map[string]*point{}}
 	rk.first = make([]int32, len(n.branches))
 	rk.alone = make([]int32, len(n.branches))
 	rk.starts = make([]*charSet, len(n.branches))
@@ -674,7 +641,8 @@ func newRanker(g *Grammar, n *alt, ci bool, gen uint64) *ranker {
 		rk.first[i] = rk.embed(prefixOf(g, b, ci), int32(i), -1, nil)
 	}
 	rk.start = rk.keep(&point{lits: make([]int32, len(rk.first))}, rk.first)
-	return rk
+	rk.by = rk
+	return &rk.ranking
 }
 
 // embed adds a rule's or branch's states to a's, for branch fate, and
@@ -966,14 +934,6 @@ func (rk *ranker) step(p *point, r rune) *point {
 		p.other.Store(old.with(r, next))
 	}
 	return next
-}
-
-// mayStart reports whether branch i could match at pos, as far as the next
-// character says: one whose prefix is empty, as <@patterns>'s is, is in
-// every order. Trace shows it tried, as Raku would.
-func (rk *ranker) mayStart(st *state, i int32, pos int) bool {
-	s := rk.starts[i]
-	return s == nil || !prefixTables || st.trace != nil || pos < st.end && s.has(st.in[pos])
 }
 
 // order is the branches to try at pos, best first. Those it leaves out

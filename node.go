@@ -58,6 +58,36 @@ func ratchetIf(b bool) ratchet {
 	return ratchetOff
 }
 
+// helper works out what the matcher needs to know of an alternation or a lookbehind,
+// once for each, before it's first matched. The answers are types of the matcher's own,
+// which it reads as it goes. So the matcher doesn't name what works them out, and can be
+// read without it. Asking at each place in a text instead made a lookbehind 24 percent
+// slower (roadmap 2027-0007).
+type helper interface {
+	ranking(g *Grammar, n *alt, ci bool, gen uint64) *ranking
+	lookbehind(g *Grammar, n *look, ci bool) *lookInfo
+}
+
+// ranking is what gives an alternation's branches their order, as one grammar sees them,
+// with or without :i, at one generation; next is the others kept at that generation, as an
+// alternation can be shared between grammars.
+type ranking struct {
+	g    *Grammar
+	ci   bool
+	gen  uint64
+	next *ranking
+
+	starts []*charSet // what each branch can start with, or nil: see mayStart
+
+	// by is asked for the order at each place. It's Raku's, so it decides which
+	// branch matches, and isn't only a shortcut.
+	by interface {
+		// order is the branches to try at pos, best first. Those it leaves out
+		// can't match there.
+		order(st *state, pos int) []int32
+	}
+}
+
 // state is one match attempt over one input.
 type state struct {
 	in []rune
@@ -87,8 +117,10 @@ type state struct {
 	// no limit); see deeper.
 	depth, maxDepth int
 
+	help helper
+
 	// afterStarts are, for each lookbehind, the positions in the text its
-	// pattern can start at, listed once; see lookbehind.go.
+	// pattern can start at, listed once.
 	afterStarts map[*lookInfo][]int
 	after       lastLook // the last lookbehind tried
 	readBack    readBack // and where a regex in one was last found to start
@@ -808,11 +840,47 @@ func atomAt(n Node, st *state, pos int, e env) (int, bool) {
 
 type alt struct {
 	branches []Node
-	ranks    atomic.Pointer[ranker] // see state.ranks
-	vars     bool                   // a :my is in it; see guarded
+	ranks    atomic.Pointer[ranking] // see state.ranks
+	vars     bool                    // a :my is in it; see guarded
 }
 
 func newAlt(branches []Node) *alt { return &alt{branches: branches} }
+
+// prefixTables has an alternation keep the order it works out for some text,
+// to use again, as a table of an automaton's states. See prefix.go. Tests
+// turn it off, so that its ranker.follow works out every order afresh, to check
+// that the tables change no results.
+var prefixTables = true
+
+// ranks is n's ranking under ci, as st's grammar sees it.
+func (st *state) ranks(n *alt, ci bool) *ranking {
+	gen := generation.Load()
+	old := n.ranks.Load()
+	for r := old; r != nil; r = r.next {
+		if r.g == st.g && r.ci == ci && r.gen == gen {
+			return r
+		}
+	}
+	rk := st.help.ranking(st.g, n, ci, gen)
+	for {
+		rk.next = nil
+		if old != nil && old.gen == gen {
+			rk.next = old
+		}
+		if n.ranks.CompareAndSwap(old, rk) {
+			return rk
+		}
+		old = n.ranks.Load()
+	}
+}
+
+// mayStart reports whether branch i could match at pos, as far as the next
+// character says: one whose prefix is empty, as <@patterns>'s is, is in
+// every order. Trace shows it tried, as Raku would.
+func (rk *ranking) mayStart(st *state, i int32, pos int) bool {
+	s := rk.starts[i]
+	return s == nil || !prefixTables || st.trace != nil || pos < st.end && s.has(st.in[pos])
+}
 
 // Alt is Raku's |. The branches are tried in the order of their declarative
 // prefixes, the longest first, and the first that matches is the match. A
@@ -833,7 +901,7 @@ func (n *alt) match(st *state, pos int, c *capList, e env, k cont) bool {
 	}
 	before := st.vars
 	rk := st.ranks(n, e.ci)
-	for _, i := range rk.order(st, pos) {
+	for _, i := range rk.by.order(st, pos) {
 		if !rk.mayStart(st, i, pos) {
 			continue
 		}
@@ -856,7 +924,7 @@ func (n *alt) match(st *state, pos int, c *capList, e env, k cont) bool {
 // tries every one, so that the report has what each expected.
 func (n *alt) matchAll(st *state, pos int, c *capList, e env, k cont) bool {
 	before := st.vars
-	order := st.ranks(n, e.ci).order(st, pos)
+	order := st.ranks(n, e.ci).by.order(st, pos)
 	if e.ratchet != ratchetOn {
 		won := -1
 		for i, b := range order {
@@ -918,7 +986,7 @@ func (n *alt) matchLoose(st *state, pos int, c *capList, e env, k cont) bool {
 	st.tick()
 	before := st.vars
 	rk := st.ranks(n, e.ci)
-	order := rk.order(st, pos)
+	order := rk.by.order(st, pos)
 	for at, i := range order {
 		if st.tr == nil && !rk.mayStart(st, i, pos) {
 			continue
@@ -1256,6 +1324,101 @@ func (n *look) match(st *state, pos int, c *capList, e env, k cont) bool {
 	return k(pos, c)
 }
 
+// boundLookbehind has a lookbehind try only the places its pattern could
+// start. Tests turn it off to check that it changes no results.
+var boundLookbehind = true
+
+// lookKey is a lookbehind as one grammar sees it, with :i or not.
+type lookKey struct {
+	n  *look
+	ci bool
+}
+
+// lookInfo is what narrows a lookbehind's starts: the least and most text
+// its pattern can match (hi < 0: no limit), the characters it can start
+// with, and what it ends with. See lookbehind.go, which works it out.
+type lookInfo struct {
+	gen    uint64
+	lo, hi int
+	s      *charSet // nil if they don't narrow it
+	last   lastAtom
+
+	// regex is the whole pattern, where it can be one, and regexCI whether
+	// it's under :i; see asRegex.
+	regex   *reSpan
+	regexCI bool
+
+	inner Node // the pattern, as markLast has it
+}
+
+// lastLook is the last lookbehind a search tried. A search asks for the same
+// one at position after position, so mostly this saves looking it up.
+type lastLook struct {
+	g    *Grammar
+	key  lookKey
+	info *lookInfo
+}
+
+// lookbehind returns n's lookInfo, as its helper has it.
+func (st *state) lookbehind(n *look, ci bool) *lookInfo {
+	key := lookKey{n, ci}
+	if l := &st.after; l.g != st.g || l.key != key || l.info.gen != generation.Load() {
+		*l = lastLook{st.g, key, st.help.lookbehind(st.g, n, ci)}
+	}
+	return st.after.info
+}
+
+// lastAtom is the literal, class or regex that whatever a pattern matches ends with,
+// under :i or not, or no node where it's not always the same one.
+type lastAtom struct {
+	n  Node
+	ci bool
+}
+
+// endsAt reports whether the text just before pos could be the end of the
+// pattern's match.
+func (l lastAtom) endsAt(st *state, pos int) bool {
+	var ok bool
+	switch n := l.n.(type) {
+	case lit:
+		if pos < len(n.rs) {
+			return false
+		}
+		_, ok = n.at(st, pos-len(n.rs), env{ci: l.ci})
+	case class:
+		if pos < 1 {
+			return false
+		}
+		_, ok = n.at(st, pos-1, env{ci: l.ci})
+	case re:
+		return n.span.endsAt(st, pos, l.ci)
+	default:
+		return true
+	}
+	return ok
+}
+
+// lookbehindStarts returns the positions in st's text where info's
+// pattern can start, in order, listing them the first time they're asked
+// for, so each lookbehind looks at only those, not every position before
+// it.
+func (st *state) lookbehindStarts(info *lookInfo) []int {
+	if starts, ok := st.afterStarts[info]; ok {
+		return starts
+	}
+	var starts []int
+	for i, r := range st.in {
+		if info.s.has(r) {
+			starts = append(starts, i)
+		}
+	}
+	if st.afterStarts == nil {
+		st.afterStarts = map[*lookInfo][]int{}
+	}
+	st.afterStarts[info] = starts
+	return starts
+}
+
 // endsAt reports whether a lookbehind's pattern matches from some start to
 // pos. It tries the starts the pattern could end here from, latest first; see
 // lookbehind.go. Mostly there are none, so that's found out before anything's
@@ -1270,10 +1433,8 @@ func (n *look) endsAt(st *state, pos int, c *capList, e env) bool {
 		lo = max(0, pos-info.hi)
 	}
 	var starts []int
-	if !info.empty && !info.s.any && len(info.s.res) == 0 {
-		// Only where the pattern can start. A regex start says where a
-		// search can go next, not which characters start a match, so with
-		// one, every start is tried.
+	if info.s != nil {
+		// Only where the pattern can start.
 		starts = st.lookbehindStarts(info)
 		starts = starts[:sort.SearchInts(starts, hi+1)]
 		if len(starts) == 0 || starts[len(starts)-1] < lo {

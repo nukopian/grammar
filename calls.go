@@ -174,8 +174,18 @@ func (g *Grammar) newState(in []rune) *state {
 			return st
 		}
 	}
-	return &state{in: in, end: len(in), g: g, limit: StepLimit, maxDepth: DepthLimit}
+	return &state{in: in, end: len(in), g: g, help: help{}, limit: StepLimit, maxDepth: DepthLimit}
 }
+
+// help works out what the matcher asks for; see helper. It's here as nothing that
+// matches uses this file, so it can use what does the work.
+type help struct{}
+
+func (help) ranking(g *Grammar, n *alt, ci bool, gen uint64) *ranking {
+	return newRanking(g, n, ci, gen)
+}
+
+func (help) lookbehind(g *Grammar, n *look, ci bool) *lookInfo { return g.lookbehind(n, ci) }
 
 // done is finished with st, a state from newState, and keeps it for the
 // grammar's next search. That way once's slots and runState's call are
@@ -190,7 +200,7 @@ func (g *Grammar) done(st *state) {
 	if st.top != nil {
 		st.top.args = nil
 	}
-	*st = state{g: g, slots: st.slots, top: st.top, topK: st.topK, rules: st.rules, rulesGen: st.rulesGen}
+	*st = state{g: g, help: help{}, slots: st.slots, top: st.top, topK: st.topK, rules: st.rules, rulesGen: st.rulesGen}
 	g.states.Put(st)
 }
 

@@ -182,11 +182,11 @@ func TestStartsTableChangesNothing(t *testing.T) {
 		texts = append(texts, c.Inputs...)
 	}
 	same := func(name string, s *charSet) {
-		if !s.tabled {
+		if s.tabled == 0 {
 			t.Fatalf("%s: no table", name)
 		}
 		slow := *s
-		slow.tabled = false
+		slow.tabled = 0
 		for r := rune(0); r < 128; r++ {
 			if s.has(r) != slow.has(r) {
 				t.Errorf("%s: %q: table says %v", name, r, s.has(r))
@@ -201,8 +201,10 @@ func TestStartsTableChangesNothing(t *testing.T) {
 			g.FindAll(text) // works out its lookbehinds' starts
 		}
 		g.afters.Range(func(_, v any) bool {
-			same(g.Name()+" lookbehind", &v.(*lookInfo).s.charSet)
-			lookbehinds++
+			if s := v.(*lookInfo).s; s != nil { // nil where they don't narrow it
+				same(g.Name()+" lookbehind", s)
+				lookbehinds++
+			}
 			return true
 		})
 	}

@@ -30,7 +30,7 @@ and new code goes where it fits or changes the table.
 | **Grammar** | A grammar and its rules, the calls that parse and search with one, and the errors they give. | `grammar.go`, `options.go`, `calls.go`, `errors.go` |
 | **Matcher** | The nodes, how each one matches, how its text is quoted, and what a match in progress knows. | `node.go`, `quant.go`, `call.go`, `re.go`, `params.go`, `vars.go`, `assert.go`, `lookbehind.go`, `prefix.go`, `nfc.go`, `lines.go`, `quote.go` |
 | **Lists** | Words and patterns that come from data. | `words.go`, `patterns.go` |
-| **Searching** | Ruling out a text, or a place in one, without matching. | `starts.go`, `needs.go`, `phrases.go`, `chars.go` |
+| **Searching** | Ruling out a text, or a place in one, without matching. | `scan.go`, `starts.go`, `needs.go`, `phrases.go`, `chars.go` |
 | **Results** | Turning a match into scalar data, with its actions, reading one, and making Go values from it. | `build.go`, `match.go`, `caps.go`, `values.go`, `into.go`, `checkpath.go` |
 | **EBNF** | A grammar to EBNF, and back, and drawn as diagrams. | `ebnf.go`, `raku.go`, `diagram.go`, `fromebnf.go` |
 | **Trace** | Showing a parse as it goes. | `trace.go` |
@@ -82,8 +82,8 @@ The same, file by file:
 |---|---|
 | `assert.go` | `build.go`, `grammar.go`, `match.go`, `node.go`, `params.go`, `vars.go` |
 | `build.go` | `grammar.go`, `match.go`, `node.go`, `words.go` |
-| `call.go` | `grammar.go`, `node.go`, `params.go`, `prefix.go`, `trace.go`, `vars.go`, `words.go` |
-| `calls.go` | `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `match.go`, `needs.go`, `nfc.go`, `node.go`, `options.go`, `starts.go`, `trace.go`, `words.go` |
+| `call.go` | `grammar.go`, `node.go`, `params.go`, `trace.go`, `vars.go`, `words.go` |
+| `calls.go` | `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `nfc.go`, `node.go`, `options.go`, `prefix.go`, `scan.go`, `trace.go`, `words.go` |
 | `caps.go` | `build.go` |
 | `chars.go` | nothing |
 | `checkpath.go` | `build.go`, `call.go`, `grammar.go`, `node.go`, `options.go`, `patterns.go` |
@@ -96,9 +96,9 @@ The same, file by file:
 | `lines.go` | nothing |
 | `lookbehind.go` | `assert.go`, `call.go`, `chars.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `re.go`, `starts.go`, `vars.go`, `words.go` |
 | `match.go` | `build.go`, `caps.go`, `grammar.go`, `node.go`, `words.go` |
-| `needs.go` | `call.go`, `chars.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `starts.go`, `words.go` |
+| `needs.go` | `call.go`, `chars.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `starts.go`, `words.go` |
 | `nfc.go` | nothing |
-| `node.go` | `assert.go`, `build.go`, `call.go`, `chars.go`, `errors.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `nfc.go`, `params.go`, `patterns.go`, `prefix.go`, `quant.go`, `quote.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
+| `node.go` | `assert.go`, `build.go`, `call.go`, `chars.go`, `errors.go`, `grammar.go`, `lines.go`, `match.go`, `nfc.go`, `params.go`, `patterns.go`, `quant.go`, `quote.go`, `re.go`, `trace.go`, `vars.go`, `words.go` |
 | `options.go` | `build.go`, `grammar.go`, `node.go`, `params.go`, `vars.go` |
 | `params.go` | `assert.go`, `call.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `quant.go`, `quote.go`, `trace.go`, `vars.go` |
 | `patterns.go` | `call.go`, `grammar.go`, `nfc.go`, `node.go`, `syntax.go`, `words.go` |
@@ -109,7 +109,8 @@ The same, file by file:
 | `raku.go` | `assert.go`, `call.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `quote.go`, `re.go`, `syntax.go`, `vars.go`, `words.go` |
 | `re.go` | `nfc.go`, `node.go` |
 | `readvars.go` | `nfc.go`, `node.go`, `params.go`, `syntax.go`, `vars.go` |
-| `starts.go` | `assert.go`, `call.go`, `chars.go`, `grammar.go`, `needs.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `re.go`, `vars.go`, `words.go` |
+| `scan.go` | `call.go`, `chars.go`, `grammar.go`, `needs.go`, `nfc.go`, `phrases.go`, `starts.go` |
+| `starts.go` | `assert.go`, `call.go`, `chars.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `re.go`, `vars.go`, `words.go` |
 | `syntax.go` | `assert.go`, `call.go`, `grammar.go`, `lines.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `quote.go`, `readvars.go`, `trace.go`, `uniprops.go`, `words.go` |
 | `trace.go` | `call.go`, `grammar.go`, `node.go`, `quote.go` |
 | `uniprops.go` | nothing |
@@ -217,9 +218,9 @@ The steps drawn, and the ones that the other calls take:
 | `Grammar.ParseErr` | `calls.go` | is Parse, but when the text doesn't match it also returns a \*ParseError, saying where the parse got furthest and what it expected there |
 | `Grammar.prepare` | `options.go` | applies opts, and panics if Check finds a problem, as a bad regex panics in scalar |
 | `nfc` | `nfc.go` | returns s in NFC, and s itself if it's valid UTF-8 in NFC already, which it checks without copying |
-| `Grammar.read` | `needs.go` | returns text in NFC, as runes, for a search for rule, or false if it can't hold a match, by the rule's needs |
+| `Grammar.read` | `scan.go` | returns text in NFC, as runes, for a search for rule, or false if it can't hold a match, by the rule's needs |
 | `Grammar.newState` | `calls.go` | starts a match over in, with the step and depth limits in force now |
-| `Grammar.scanner` | `starts.go` | starts a scan of in for a match of rule |
+| `Grammar.scanner` | `scan.go` | starts a scan of in for a match of rule |
 | `Grammar.runState` | `calls.go` | matches the rule asked for at one place in the text, and gives its match, or nil if it doesn't match there |
 | `call.match` | `call.go` | finds the rule that n names, and matches it |
 | `call.captured` | `call.go` | is c with the match of r added, as the call captures it |
@@ -322,9 +323,9 @@ These files each depend on all the others in the group, directly or through
 another, so none can be moved without the rest:
 
 <!-- design:tangled -->
-21 of the 36 files: `assert.go`, `build.go`, `call.go`, `caps.go`, `grammar.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `quant.go`, `re.go`, `readvars.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
+16 of the 37 files: `assert.go`, `build.go`, `call.go`, `caps.go`, `grammar.go`, `match.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `re.go`, `readvars.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
 
-There are 143 links between them, where a link is one file using what another declares.
+There are 92 links between them, where a link is one file using what another declares.
 <!-- /design:tangled -->
 
 A file may leave the group, and none may join it, but for the pieces of one that
@@ -367,12 +368,12 @@ all of them:
 |---|---|---|
 | `namedReads` | `assert.go` | has an assertion that names the captures it reads build only those |
 | `trackLate` | `calls.go` | has ParseErr and SubparseErr match without tracking failures first, as most texts match and tracking makes a parse take half as long again |
-| `boundLookbehind` | `lookbehind.go` | has a lookbehind try only the places its pattern could start |
 | `skipNeeds` | `needs.go` | has a search reject a text without a character that every match needs |
 | `fastPaths` | `node.go` | has the matcher skip machinery that can't change the result |
+| `prefixTables` | `node.go` | has an alternation keep the order it works out for some text, to use again, as a table of an automaton's states |
+| `boundLookbehind` | `node.go` | has a lookbehind try only the places its pattern could start |
 | `skipPhrases` | `phrases.go` | has a search reject a text without any phrase of a word list that every match needs |
 | `phraseTables` | `phrases.go` | has a text checked for all of a search's phrases at once, by a phraseTable |
-| `prefixTables` | `prefix.go` | has an alternation keep the order it works out for some text, to use again, as a table of the automaton's states |
 | `countEmpties` | `quant.go` | has a limited repeat count its empty items rather than try each |
 | `skipStarts` | `starts.go` | has a search pass over places where no match can start |
 <!-- /design:switches -->

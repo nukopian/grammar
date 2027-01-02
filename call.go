@@ -290,7 +290,7 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 		return p, inner, ok
 	}
 	rk := st.ranks(r.body.(*alt), false)
-	order := rk.order(st, pos)
+	order := rk.by.order(st, pos)
 	if t == nil {
 		for _, i := range order {
 			if !rk.mayStart(st, i, pos) {

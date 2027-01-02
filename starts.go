@@ -1,7 +1,6 @@
 package grammar
 
 import (
-	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -35,66 +34,6 @@ func newStarts() *starts { return &starts{charSet: *newCharSet()} }
 func (s *starts) merge(o *starts) {
 	s.charSet.merge(&o.charSet)
 	s.res = append(s.res, o.res...)
-}
-
-// startsEntry caches a grammar's starts for each rule searched for, until any
-// grammar changes. It's never changed once stored: a rule's starts are added to a
-// copy. What a rule had before a change stays until it's searched for again, as
-// its phrase needs may be the same still, or another rule's.
-type startsEntry struct {
-	rules map[string]ruleStartsOf
-}
-
-// ruleStartsOf is what a search for a rule works out from the grammar.
-type ruleStartsOf struct {
-	gen      uint64 // the generation it was worked out at
-	s        *starts
-	empty    bool
-	needs    *charSet     // see needsOf; nil: none
-	phrases  *phraseNeeds // see phrasesOf; nil: none
-	anchored bool         // every match starts with ^; see anchorFinder
-}
-
-// startsOf returns what a match of rule can start with, and whether it can
-// match nothing, in which case it can match anywhere. It's cached.
-func (g *Grammar) startsOf(rule string) (*starts, bool) {
-	r := g.searchFor(rule)
-	return r.s, r.empty
-}
-
-// searchFor returns a rule's starts and needs, cached until any grammar
-// changes.
-func (g *Grammar) searchFor(rule string) ruleStartsOf {
-	gen := generation.Load()
-	var all map[string]ruleStartsOf
-	if e, ok := g.starts.Load().(*startsEntry); ok {
-		all = e.rules
-	}
-	last := all[rule]
-	if last.s != nil && last.gen == gen {
-		return last
-	}
-	had := func(yield func(*phraseNeeds) bool) {
-		if last.phrases != nil && !yield(last.phrases) {
-			return // the likeliest, so it's first
-		}
-		for _, r := range all {
-			if r.phrases != nil && !yield(r.phrases) {
-				return
-			}
-		}
-	}
-	f := &startFinder{g: g, rules: map[string]*ruleStarts{}}
-	s := newStarts()
-	empty := f.add(&call{name: rule}, false, s)
-	s.table()
-	r := ruleStartsOf{gen: gen, s: s, empty: empty, needs: g.needsOf(rule), phrases: g.phrasesOf(rule, had),
-		anchored: (&anchorFinder{g: g, rules: map[string]bool{}}).rule(rule)}
-	rules := make(map[string]ruleStartsOf, len(all)+1)
-	maps.Copy(rules, all)
-	rules[rule] = r
-	g.starts.Store(&startsEntry{rules})
-	return r
 }
 
 type startFinder struct {
@@ -230,113 +169,6 @@ func (f *startFinder) rule(name string) *ruleStarts {
 	}
 	r.done = true
 	return r
-}
-
-// scan says where in a text a search can start a match of a rule. For each
-// regex in its starts, it remembers where the regex next matches, so a
-// search asks again only once it has passed that.
-type scan struct {
-	s     *starts
-	last  int  // no match can start after it, as the needs say; at most len(in)
-	all   bool // every position up to last can start a match: skip none
-	re    bool // there are regexes to ask
-	in    []rune
-	from  []int  // where each regex was last asked from; -1 before it's asked
-	hits  []int  // where it next matches, at or after from; past the end if nowhere
-	stuck []bool // it failed, as by running past RegexTimeout: don't skip for it
-}
-
-// scanner starts a scan of in for a match of rule. It's a value, so a
-// search that has no regex to ask allocates nothing for it.
-func (g *Grammar) scanner(rule string, in []rune) scan {
-	r := g.searchFor(rule)
-	s := r.s
-	c := scan{s: s, last: len(in), all: !skipStarts || r.empty || s.any, re: len(s.res) > 0, in: in}
-	if skipNeeds && r.needs != nil {
-		c.last = lastNeeded(r.needs, in)
-	}
-	if skipStarts && r.anchored {
-		c.last = min(c.last, 0) // only the start of the text can start a match
-	}
-	if n := len(s.res); n > 0 {
-		c.from, c.hits, c.stuck = make([]int, n), make([]int, n), make([]bool, n)
-		for i := range c.from {
-			c.from[i], c.hits[i] = -1, -1 // not yet asked
-		}
-	}
-	return c
-}
-
-// next returns the first position from at on where a match can start, as
-// far as the starts say, or one past last if there is none. Positions are
-// asked in order, as a search goes. A search spends much of its time
-// here, going past characters that can't start a match, so it goes through
-// them without a call for each, as far as the first place a regex matches.
-func (c *scan) next(at int) int {
-	if at > c.last || c.all {
-		return at
-	}
-	end := c.last + 1
-	if c.re {
-		// The character first: a regex searches the rest of the text, and
-		// may run to its timeout, so it's asked only when it has to be.
-		if at < len(c.in) && c.s.has(c.in[at]) {
-			return at
-		}
-		for i := range c.s.res {
-			hit := c.nextRe(i, at)
-			if hit == at {
-				return at
-			}
-			end = min(end, hit)
-		}
-	}
-	in := c.in[:min(end, len(c.in))]
-	if one := c.s.one; one != 0 {
-		for ; at < len(in); at++ {
-			if in[at] == one {
-				return at
-			}
-		}
-		return end
-	}
-	tabled, ascii := c.s.tabled, c.s.ascii
-	for ; at < len(in); at++ {
-		r := in[at]
-		if tabled && uint32(r) < 128 {
-			if ascii[r>>6]&(1<<(r&63)) != 0 {
-				return at
-			}
-		} else if c.s.has(r) {
-			return at
-		}
-	}
-	return end
-}
-
-// nextRe returns the first position from at on where the regex i in the
-// starts matches, or one past the end of the text if it doesn't.
-func (c *scan) nextRe(i, at int) int {
-	if c.stuck[i] {
-		return at
-	}
-	if at < c.from[i] || at > c.hits[i] {
-		m, err := c.s.res[i].FindRunesMatchStartingAt(c.in, at)
-		c.from[i] = at
-		switch {
-		case err != nil:
-			// A search over the rest of the text can run past
-			// RegexTimeout where a match at one position wouldn't, so
-			// try every position, as the matcher would without it.
-			c.stuck[i] = true
-			return at
-		case m == nil:
-			c.hits[i] = len(c.in) + 1
-		default:
-			c.hits[i] = m.Index
-		}
-	}
-	return c.hits[i]
 }
 
 // Every match of some rules starts with ^, as one reading a line's

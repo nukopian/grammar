@@ -237,6 +237,11 @@ what it depends on, see [Design](DESIGN.md#the-parts):
   reads them (`prepare`).
 - **[calls.go](../calls.go)** has the calls that parse and search:
   those that give scalar data, those that give native matches, and `NativeGrammar`.
+  It gives each match its `help`, through which the matcher asks for the order of a
+  `|`'s branches, and for where a lookbehind could start, without naming `prefix.go`
+  or `lookbehind.go` (`helper`, in `node.go`). It's asked once for each, and not at each
+  place in a text, which made a lookbehind 24% slower
+  ([roadmap 2027-0007's record](changes/2027-0007-matching-without-the-speed-ups.md)).
 - **[errors.go](../errors.go)** has the limits on a match's work, and the errors.
 - **[build.go](../build.go)** turns matches into scalar data (`build`), and has actions.
 - **[params.go](../params.go)** has rules that take arguments: the values
@@ -275,6 +280,9 @@ what it depends on, see [Design](DESIGN.md#the-parts):
   comments in an EBNF and for a diagram.
 - **[words.go](../words.go)** has word lists: a trie for exact phrases and one
   for case-folded phrases.
+- **[scan.go](../scan.go)** is a search going through a text. It keeps what
+  `starts.go`, `needs.go` and `phrases.go` work out from a grammar, and passes over the
+  texts and places that they rule out.
 - **[chars.go](../chars.go)** has a set of characters, as a table for the ASCII
   ones. What makes a search quick, below, is mostly asking one.
 - **[raku_test.go](../raku_test.go)** compares match trees with Raku's. Any

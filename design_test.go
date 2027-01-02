@@ -33,15 +33,15 @@ const designPath = "docs/DESIGN.md"
 // and readvars.go is from params.go and vars.go (roadmap 2026-0072). Iain agreed
 // on 2027-01-02 that the list grow from 17 to 22 for those.
 var tangled = []string{
-	"assert.go", "build.go", "call.go", "caps.go", "grammar.go", "lookbehind.go", "match.go",
-	"needs.go", "node.go", "params.go", "patterns.go", "phrases.go", "prefix.go", "quant.go", "re.go", "readvars.go", "starts.go", "syntax.go", "trace.go", "vars.go", "words.go",
+	"assert.go", "build.go", "call.go", "caps.go", "grammar.go", "match.go", "node.go", "params.go",
+	"patterns.go", "quant.go", "re.go", "readvars.go", "syntax.go", "trace.go", "vars.go", "words.go",
 }
 
 // tangledLinks is how many links there are between the files of that list, where
 // a link is one file using what another declares. Splitting a file makes the list
 // longer, though the code is no more tangled, so it's this that says whether the
 // design is getting worse. It only goes down.
-const tangledLinks = 143
+const tangledLinks = 92
 
 // packageSource is the package without its tests: what each file uses that another
 // declares, by file, and its speed switches.
@@ -638,13 +638,13 @@ func TestDesignChecksNotice(t *testing.T) {
 	if checkLinks(src, links+1) == nil {
 		t.Error("a link that has gone isn't noticed")
 	}
-	// trace.go and prefix.go are both in the tangle, and trace.go doesn't use
-	// prefix.go, so a link to it changes the count and not the list of files.
+	// trace.go and syntax.go are both in the tangle, and trace.go doesn't use
+	// syntax.go, so a link to it changes the count and not the list of files.
 	trace, err := os.ReadFile("trace.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	linked := readSource(t, map[string]string{"trace.go": string(trace) + "\nvar _ = prefixTables\n"})
+	linked := readSource(t, map[string]string{"trace.go": string(trace) + "\nvar _ = (*parser).eof\n"})
 	if err := checkTangled(linked, tangled); err != nil {
 		t.Error(err)
 	}

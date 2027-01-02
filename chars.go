@@ -14,10 +14,10 @@ type charSet struct {
 	runes map[rune]bool
 	preds []func(rune) bool
 
-	// ascii is what has says for each ASCII character, once tabled says
-	// it's been worked out; see table.
-	ascii  [2]uint64
-	tabled bool
+	// ascii is what has says for each character below tabled, which is 128 once
+	// table has worked it out, and 0 before.
+	ascii  [128]bool
+	tabled uint32
 
 	// one is the only character in the set, if there is just one,
 	// or 0: comparing with it is quicker than the table.
@@ -28,9 +28,17 @@ func newCharSet() *charSet { return &charSet{runes: map[rune]bool{}} }
 
 // has reports whether r is in the set.
 func (s *charSet) has(r rune) bool {
-	if s.tabled && r >= 0 && r < 128 {
-		return s.ascii[r>>6]&(1<<(r&63)) != 0
+	if uint32(r) < s.tabled {
+		return s.ascii[r&127]
 	}
+	return s.hasOther(r)
+}
+
+// hasOther is has without the table. It's apart so that has is small enough for Go to
+// inline.
+//
+//go:noinline
+func (s *charSet) hasOther(r rune) bool {
 	return s.any || s.runes[r] || slices.ContainsFunc(s.preds, func(p func(rune) bool) bool { return p(r) })
 }
 
@@ -40,10 +48,10 @@ func (s *charSet) has(r rune) bool {
 func (s *charSet) table() {
 	for r := rune(0); r < 128; r++ {
 		if s.has(r) {
-			s.ascii[r>>6] |= 1 << (r & 63)
+			s.ascii[r] = true
 		}
 	}
-	s.tabled = true
+	s.tabled = 128
 	if !s.any && len(s.preds) == 0 && len(s.runes) == 1 {
 		for r := range s.runes {
 			s.one = r
