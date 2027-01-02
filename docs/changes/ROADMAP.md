@@ -37,10 +37,6 @@ Each item says what it serves:
 
 ## Now
 
-Nothing.
-
-## High priority
-
 ### 2027-0013. A limit's panic says where it was reached
 
 **Added:** 2027-01-02
@@ -64,6 +60,8 @@ that reaches no limit is slower than in the release before. The reference says t
 have the row.
 
 Its [record](2027-0013-a-limits-panic-says-where.md) has what's been decided. No question is open.
+
+## High priority
 
 ### 2027-0001. Passing on any capture
 
