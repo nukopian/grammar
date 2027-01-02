@@ -27,7 +27,7 @@ and new code goes where it fits or changes the table.
 | Part | What belongs in it | Files |
 |---|---|---|
 | **Syntax** | Reading a grammar written in Raku's syntax, and making its nodes. | `syntax.go`, `readvars.go`, `uniprops.go` |
-| **Grammar** | A grammar and its rules, the calls that parse and search with one, and the errors they give. | `grammar.go`, `calls.go`, `errors.go` |
+| **Grammar** | A grammar and its rules, the calls that parse and search with one, and the errors they give. | `grammar.go`, `options.go`, `calls.go`, `errors.go` |
 | **Matcher** | The nodes, how each one matches, how its text is quoted, and what a match in progress knows. | `node.go`, `quant.go`, `call.go`, `re.go`, `params.go`, `vars.go`, `assert.go`, `lookbehind.go`, `prefix.go`, `nfc.go`, `lines.go`, `quote.go` |
 | **Lists** | Words and patterns that come from data. | `words.go`, `patterns.go` |
 | **Searching** | Ruling out a text, or a place in one, without matching. | `starts.go`, `needs.go`, `phrases.go` |
@@ -83,9 +83,9 @@ The same, file by file:
 | `assert.go` | `build.go`, `grammar.go`, `match.go`, `node.go`, `params.go`, `vars.go` |
 | `build.go` | `grammar.go`, `match.go`, `node.go`, `words.go` |
 | `call.go` | `grammar.go`, `node.go`, `params.go`, `prefix.go`, `trace.go`, `vars.go`, `words.go` |
-| `calls.go` | `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `match.go`, `needs.go`, `nfc.go`, `node.go`, `params.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
+| `calls.go` | `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `match.go`, `needs.go`, `nfc.go`, `node.go`, `options.go`, `starts.go`, `trace.go`, `words.go` |
 | `caps.go` | `build.go` |
-| `checkpath.go` | `build.go`, `call.go`, `calls.go`, `grammar.go`, `node.go`, `patterns.go` |
+| `checkpath.go` | `build.go`, `call.go`, `grammar.go`, `node.go`, `options.go`, `patterns.go` |
 | `diagram.go` | `ebnf.go`, `grammar.go`, `quote.go` |
 | `ebnf.go` | `call.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `quote.go`, `raku.go`, `readvars.go`, `trace.go`, `words.go` |
 | `errors.go` | `lines.go` |
@@ -98,7 +98,8 @@ The same, file by file:
 | `needs.go` | `call.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `starts.go`, `words.go` |
 | `nfc.go` | nothing |
 | `node.go` | `assert.go`, `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `nfc.go`, `params.go`, `patterns.go`, `prefix.go`, `quant.go`, `quote.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
-| `params.go` | `assert.go`, `call.go`, `calls.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `quant.go`, `quote.go`, `trace.go`, `vars.go` |
+| `options.go` | `build.go`, `grammar.go`, `node.go`, `params.go`, `vars.go` |
+| `params.go` | `assert.go`, `call.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `quant.go`, `quote.go`, `trace.go`, `vars.go` |
 | `patterns.go` | `call.go`, `grammar.go`, `nfc.go`, `node.go`, `syntax.go`, `words.go` |
 | `phrases.go` | `call.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `words.go` |
 | `prefix.go` | `assert.go`, `call.go`, `grammar.go`, `lookbehind.go`, `node.go`, `params.go`, `quant.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
@@ -109,10 +110,10 @@ The same, file by file:
 | `readvars.go` | `nfc.go`, `node.go`, `params.go`, `syntax.go`, `vars.go` |
 | `starts.go` | `assert.go`, `call.go`, `grammar.go`, `needs.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `re.go`, `vars.go`, `words.go` |
 | `syntax.go` | `assert.go`, `call.go`, `grammar.go`, `lines.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `prefix.go`, `quant.go`, `quote.go`, `readvars.go`, `trace.go`, `uniprops.go`, `words.go` |
-| `trace.go` | `call.go`, `calls.go`, `grammar.go`, `node.go`, `quote.go` |
+| `trace.go` | `call.go`, `grammar.go`, `node.go`, `quote.go` |
 | `uniprops.go` | nothing |
 | `values.go` | `build.go` |
-| `vars.go` | `calls.go`, `errors.go`, `grammar.go`, `node.go`, `params.go`, `quant.go` |
+| `vars.go` | `errors.go`, `grammar.go`, `node.go`, `params.go`, `quant.go` |
 | `words.go` | `assert.go`, `call.go`, `grammar.go`, `nfc.go`, `node.go`, `prefix.go`, `quant.go`, `vars.go` |
 <!-- /design:files -->
 
@@ -213,7 +214,7 @@ The steps drawn, and the ones that the other calls take:
 | `Grammar.Find` | `calls.go` | returns the first match anywhere in text, or undef |
 | `Grammar.FindNative` | `calls.go` | is Find, giving a Match, as ParseNative does |
 | `Grammar.ParseErr` | `calls.go` | is Parse, but when the text doesn't match it also returns a \*ParseError, saying where the parse got furthest and what it expected there |
-| `Grammar.prepare` | `calls.go` | applies opts, and panics if Check finds a problem, as a bad regex panics in scalar |
+| `Grammar.prepare` | `options.go` | applies opts, and panics if Check finds a problem, as a bad regex panics in scalar |
 | `nfc` | `nfc.go` | returns s in NFC, and s itself if it's valid UTF-8 in NFC already, which it checks without copying |
 | `Grammar.read` | `needs.go` | returns text in NFC, as runes, for a search for rule, or false if it can't hold a match, by the rule's needs |
 | `Grammar.newState` | `calls.go` | starts a match over in, with the step and depth limits in force now |
@@ -320,9 +321,9 @@ These files each depend on all the others in the group, directly or through
 another, so none can be moved without the rest:
 
 <!-- design:tangled -->
-22 of the 34 files: `assert.go`, `build.go`, `call.go`, `calls.go`, `caps.go`, `grammar.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `quant.go`, `re.go`, `readvars.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
+21 of the 35 files: `assert.go`, `build.go`, `call.go`, `caps.go`, `grammar.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `quant.go`, `re.go`, `readvars.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
 
-There are 160 links between them, where a link is one file using what another declares.
+There are 146 links between them, where a link is one file using what another declares.
 <!-- /design:tangled -->
 
 A file may leave the group, and none may join it, but for the pieces of one that

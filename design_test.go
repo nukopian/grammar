@@ -33,7 +33,7 @@ const designPath = "docs/DESIGN.md"
 // and readvars.go is from params.go and vars.go (roadmap 2026-0072). Iain agreed
 // on 2027-01-02 that the list grow from 17 to 22 for those.
 var tangled = []string{
-	"assert.go", "build.go", "call.go", "calls.go", "caps.go", "grammar.go", "lookbehind.go", "match.go",
+	"assert.go", "build.go", "call.go", "caps.go", "grammar.go", "lookbehind.go", "match.go",
 	"needs.go", "node.go", "params.go", "patterns.go", "phrases.go", "prefix.go", "quant.go", "re.go", "readvars.go", "starts.go", "syntax.go", "trace.go", "vars.go", "words.go",
 }
 
@@ -41,7 +41,7 @@ var tangled = []string{
 // a link is one file using what another declares. Splitting a file makes the list
 // longer, though the code is no more tangled, so it's this that says whether the
 // design is getting worse. It only goes down.
-const tangledLinks = 160
+const tangledLinks = 146
 
 // packageSource is the package without its tests: what each file uses that another
 // declares, by file, and its speed switches.

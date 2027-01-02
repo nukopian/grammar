@@ -5,35 +5,6 @@ import (
 	"strings"
 )
 
-// Trace writes a trace of the parse to w, in the style of Raku's
-// Grammar::Tracer: each rule's name as it's entered, indented by depth,
-// then "* MATCH" and the text it matched, or "* FAIL", at its caller's
-// depth.
-//
-//	TOP
-//	|  amount
-//	|  * MATCH "£30,000"
-//	|  period
-//	|  * FAIL
-//	* FAIL
-//
-// It traces what the grammar does, so a rule tried by more than one
-// branch of an alternation, or by each variant of a proto, is traced each
-// time. As in Grammar::Tracer, a rule is traced once each time it's
-// called: backtracking into a rule that has matched prints nothing more
-// for it, though the rules it calls as it tries again are traced, beside
-// it; and built-in rules, such as <ws> and <alpha>, aren't traced unless
-// the grammar defines its own. Find, FindAll and Split trace each
-// position they try, which leaves out those where no match can start.
-// Tracing changes no result. A match stopped by StepLimit or DepthLimit
-// leaves the rule it was in open at the end of the trace, and while
-// tracing, the error names the innermost traced rule and where its match
-// started, as ParseErr's names the innermost rule; ParseErr's can be
-// <ws>, which isn't traced.
-// What w returns is ignored, so an error writing the trace doesn't stop
-// the parse.
-func Trace(w io.Writer) Option { return func(o *options) { o.trace = w } }
-
 // tracer writes a trace; see Trace. calls are the traced rules matching,
 // outermost first, kept as the failure tracker keeps its own: a rule is
 // off the stack while its caller goes on. The last is where a limit error

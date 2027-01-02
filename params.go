@@ -244,19 +244,6 @@ func SilentWith(name string, args ...any) Node {
 	return &call{name: name, id: ruleID(name), args: valuesOf(args)}
 }
 
-// Args gives the rule the match starts at its arguments, as Raku's :args
-// does: g.Parse(text, Rule("field"), Args("Salary")). Each is a string or a
-// number. A rule given too few or too many panics, as a missing rule does.
-func Args(args ...any) Option {
-	vs := valuesOf(args)
-	for _, v := range vs {
-		if _, ok := v.(textVal); !ok {
-			panic("grammar: Args takes strings and numbers")
-		}
-	}
-	return func(o *options) { o.args = vs }
-}
-
 // takes says how many arguments r takes, for an error, and whether n is
 // one of them.
 func (r *rule) takes(n int) (string, bool) {

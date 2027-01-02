@@ -233,7 +233,9 @@ what it depends on, see [Design](DESIGN.md#the-parts):
 - **[grammar.go](../grammar.go)** has grammars, roles, rule lookup (by name,
   when called, so overriding works), and the capture scopes worked out from
   each rule (`newScope`: which captures are arrays).
-- **[calls.go](../calls.go)** has the calls that parse and search, and their options:
+- **[options.go](../options.go)** has the options that a call takes, and how a call
+  reads them (`prepare`).
+- **[calls.go](../calls.go)** has the calls that parse and search:
   those that give scalar data, those that give native matches, and `NativeGrammar`.
 - **[errors.go](../errors.go)** has the limits on a match's work, and the errors.
 - **[build.go](../build.go)** turns matches into scalar data (`build`), and has actions.

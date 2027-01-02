@@ -183,22 +183,6 @@ func hasMy(n Node) bool {
 	return slices.ContainsFunc(children(n), hasMy)
 }
 
-// With gives the grammar a dynamic variable for this match, as a my $*CUR
-// around Raku's .parse does: g.Parse(text, With("CUR", "£")) has $*CUR be
-// "£" in every rule, but where one that's matching declares its own. The
-// value is a string or a number. Give With once for each variable.
-func With(name string, value any) Option {
-	name = strings.TrimPrefix(strings.TrimPrefix(name, "$"), "*")
-	if !isWordName(name) {
-		panic(fmt.Sprintf("grammar: With(%q, …) isn't a variable's name", name))
-	}
-	v, ok := valueOf(value).(textVal)
-	if !ok {
-		panic("grammar: With takes a string or a number")
-	}
-	return func(o *options) { o.vars = &vars{[]string{"*" + name}, []arg{v.arg}, o.vars} }
-}
-
 // varNames are the names of the variables of a rule: its parameters, then
 // those its body declares, each once. It's nil if there are none.
 func varNames(params []param, body Node) []string {
