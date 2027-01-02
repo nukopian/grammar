@@ -37,10 +37,6 @@ Each item says what it serves:
 
 ## Now
 
-Nothing.
-
-## High priority
-
 ### 2027-0008. Limits that belong to a call, not the whole program
 
 **Added:** 2027-01-02
@@ -64,6 +60,8 @@ given to a call gives the same result and the same error as the variable set to 
 is slower than in the release before; and the reference and the how-to show the options first.
 
 Its [record](2027-0008-limits-that-belong-to-a-call.md) has what's been decided. No question is open.
+
+## High priority
 
 ### 2027-0013. A limit's panic says where it was reached
 
