@@ -91,7 +91,7 @@ The same, file by file:
 | `ebnf.go` | `call.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `quote.go`, `raku.go`, `readvars.go`, `trace.go`, `words.go` |
 | `errors.go` | `lines.go` |
 | `fromebnf.go` | `build.go`, `calls.go`, `ebnf.go`, `grammar.go`, `lines.go`, `nfc.go`, `quote.go`, `readvars.go`, `syntax.go` |
-| `grammar.go` | `assert.go`, `build.go`, `call.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `re.go`, `starts.go`, `vars.go`, `words.go` |
+| `grammar.go` | `assert.go`, `build.go`, `call.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `re.go`, `vars.go`, `words.go` |
 | `into.go` | `build.go`, `grammar.go`, `match.go`, `node.go`, `values.go`, `words.go` |
 | `lines.go` | nothing |
 | `lookbehind.go` | `assert.go`, `call.go`, `chars.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `re.go`, `starts.go`, `vars.go`, `words.go` |
@@ -324,7 +324,7 @@ another, so none can be moved without the rest:
 <!-- design:tangled -->
 21 of the 36 files: `assert.go`, `build.go`, `call.go`, `caps.go`, `grammar.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `quant.go`, `re.go`, `readvars.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
 
-There are 144 links between them, where a link is one file using what another declares.
+There are 143 links between them, where a link is one file using what another declares.
 <!-- /design:tangled -->
 
 A file may leave the group, and none may join it, but for the pieces of one that

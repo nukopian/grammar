@@ -43,11 +43,11 @@ type Grammar struct {
 	unread   atomic.Pointer[unreadEntry] // see unread
 	checked  atomic.Uint64               // the generation at which Check last passed
 	asks     atomic.Bool                 // whether a native code assertion is in a rule, as of checked
-	starts   atomic.Pointer[startsEntry]
-	protos   sync.Map  // proto name → *ruleEntry
-	reread   sync.Map  // *rule → *ruleEntry; see asHere
-	afters   sync.Map  // lookKey → *lookInfo, for lookbehinds; see lookbehind.go
-	states   sync.Pool // finished states, to search with again; see done
+	starts   atomic.Value                // a *startsEntry, what a search works out; see starts.go
+	protos   sync.Map                    // proto name → *ruleEntry
+	reread   sync.Map                    // *rule → *ruleEntry; see asHere
+	afters   sync.Map                    // lookKey → *lookInfo, for lookbehinds; see lookbehind.go
+	states   sync.Pool                   // finished states, to search with again; see done
 }
 
 // generation counts changes to any grammar's rules, and to any word list's

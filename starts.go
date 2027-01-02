@@ -67,7 +67,7 @@ func (g *Grammar) startsOf(rule string) (*starts, bool) {
 func (g *Grammar) searchFor(rule string) ruleStartsOf {
 	gen := generation.Load()
 	var all map[string]ruleStartsOf
-	if e := g.starts.Load(); e != nil {
+	if e, ok := g.starts.Load().(*startsEntry); ok {
 		all = e.rules
 	}
 	last := all[rule]

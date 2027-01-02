@@ -41,7 +41,7 @@ var tangled = []string{
 // a link is one file using what another declares. Splitting a file makes the list
 // longer, though the code is no more tangled, so it's this that says whether the
 // design is getting worse. It only goes down.
-const tangledLinks = 144
+const tangledLinks = 143
 
 // packageSource is the package without its tests: what each file uses that another
 // declares, by file, and its speed switches.
