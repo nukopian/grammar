@@ -86,9 +86,7 @@ func (v *vars) key(pos int) string {
 func (st *state) there(a arg) arg {
 	if !a.ok {
 		if name, missing := a.v.(notThere); missing {
-			e := &VariableError{Grammar: st.g.name, Name: "$" + string(name)}
-			e.Rule, e.Offset, e.Line, e.Column = st.limitPlace()
-			panic(e)
+			st.giveUp(&VariableError{Grammar: st.g.name, Name: "$" + string(name)})
 		}
 	}
 	return a

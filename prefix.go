@@ -1177,7 +1177,7 @@ func (e *edge) end(st *state, pos int) int {
 func (st *state) looked(n int) {
 	st.steps += max(n-1, 0)
 	if st.limit > 0 && st.steps > st.limit {
-		st.tick()
+		st.tooLong()
 	}
 }
 

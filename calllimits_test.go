@@ -2,7 +2,9 @@ package grammar
 
 import (
 	"fmt"
+	"io"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -167,4 +169,117 @@ func TestLimitsAtOnce(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// Every call that gives up says in which rule and where, whether it panics or returns
+// an error, and whichever options it's given: what it says when it's traced, as then it
+// keeps track from the start.
+func TestEveryCallSaysWhere(t *testing.T) {
+	cues := func(cue string) Option { return With("CUE", cue) }
+	grammars := map[string]*Grammar{
+		// The second has a place to give up after several matches.
+		"steps": MustCompile(`grammar Steps { token TOP { <n> | <bad> }; token n { \d }; regex bad { [ a+ ]+ $ } }`),
+		"depth": MustCompile(`grammar Depth { token TOP { <n> | <run> }; token n { \d }; token run { x <in> }; regex in { [ <a> ]* }; token a { a } }`),
+		"variable": MustCompile(`grammar Variable { token TOP { <n> | x <cue> }; token n { \d };
+			token cue { a+ <?{ late($/) }> $*CUE } }`, Assertion("late", func(Match) bool { return true })),
+	}
+	given := map[string][]Option{
+		"nothing": nil, "Pos": {Pos(2)}, "Overlap": {Overlap()}, "Outermost": {Outermost()}, "Exhaustive": {Exhaustive()},
+		"Rule": {Rule("TOP"), cues("b")}, "Actions": {Actions(map[string]func(Match) any{"n": func(m Match) any { return m.Text() }})},
+	}
+	reached := map[string]int{}
+	for gname, g := range grammars {
+		for _, form := range []any{g, g.Native()} {
+			for name, call := range limitCalls(form) {
+				for oname, opts := range given {
+					for _, text := range []string{"xaaaaaaaaaaaaaaaaaaaaaaaab", "1 2 xaaaaaaaaaaaaaaaaaaaaaaaab", "1\n2 aaaaaaaaaaaaaaaaaaaaaaaab"} {
+						opts := append([]Option{MaxSteps(1_000), MaxDepth(map[bool]int{true: 60, false: 1_000}[gname == "depth"])}, opts...)
+						got, want := call(text, opts...), call(text, append(opts, Trace(io.Discard))...)
+						if got != want {
+							t.Errorf("%s, %T.%s(%q) with %s\n gives %s\n and traced %s", gname, form, name, text, oname, got, want)
+						}
+						for _, kind := range []string{"*grammar.StepLimitError", "*grammar.DepthLimitError", "*grammar.VariableError"} {
+							if strings.Contains(got, kind) {
+								if !strings.Contains(got, ", in ") {
+									t.Errorf("%s, %T.%s(%q) with %s doesn't say where: %s", gname, form, name, text, oname, got)
+								}
+								reached[name+" "+kind]++
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	if want := 3 * len(limitCalls(grammars["steps"])); len(reached) != want {
+		t.Errorf("%d pairs of a call and what stops it, want %d: %v", len(reached), want, reached)
+	}
+}
+
+// What happens in the match that says where changes nothing but the place: the call panics with
+// what it gave up with, though an assertion panics, ends its goroutine or doesn't
+// answer the same the second time.
+func TestSayingWhereGoesWrong(t *testing.T) {
+	for name, again := range map[string]func() bool{
+		"panics":         func() bool { panic("the second time") },
+		"ends":           func() bool { runtime.Goexit(); return true },
+		"another answer": func() bool { return false },
+	} {
+		calls := 0
+		g := MustCompile(`grammar Once { token TOP { <?{ ask($/) }> <slow> }; regex slow { [ a+ ]+ $ } }`,
+			Assertion("ask", func(Match) bool {
+				if calls++; calls > 1 {
+					return again()
+				}
+				return true
+			}))
+		got := limitCalls(g)["Parse"](strings.Repeat("a", 30)+"b", MaxSteps(1_000))
+		if want := "panic *grammar.StepLimitError: grammar Once: match too long: gave up after 1000 steps (see StepLimit)"; got != want || calls != 2 {
+			t.Errorf("%s: %s, after %d calls, want %s", name, got, calls, want)
+		}
+	}
+}
+
+// A rule that has matched, or failed, isn't the one that a later limit is reached in,
+// whatever kind of rule it is: a token, a regex, which can be gone back into, one with
+// variables, a proto, whose variant is a rule too, or a built-in.
+func TestARuleThatIsOverIsNotBlamed(t *testing.T) {
+	kinds := map[string]string{
+		"token":            `token r { x }`,
+		"regex":            `regex r { x }`,
+		"regex, two ways":  `regex r { x y? }`,
+		"token, variable":  `token r { :my $a = 1; x }`,
+		"regex, variable":  `regex r { :my $a = 1; x }`,
+		"proto":            `proto token r {*}; token r:sym<a> { x }; token r:sym<b> { z }`,
+		"proto, regex":     `proto regex r {*}; regex r:sym<a> { x y? }; regex r:sym<b> { z }`,
+		"proto, variable":  `proto token r {*}; token r:sym<a> { :my $a = 1; x }; token r:sym<b> { z }`,
+		"calls a built-in": `token r { <alpha> }`,
+		"calls a proto":    `token r { <s> }; proto token s {*}; token s:sym<a> { x }`,
+		"with an argument": `token r($a = 'x') { $a }`,
+	}
+	slow := `[ a+ ]+ $`
+	for name, rule := range kinds {
+		for how, top := range map[string]string{
+			"matched":        `regex TOP { <r> ` + slow + ` }`,
+			"in an unseen":   `regex TOP { <.r> ` + slow + ` }`,
+			"failed":         `regex TOP { <!before <r> q> [ <r> q | x ` + slow + ` ] }`,
+			"in a repeat":    `regex TOP { <r>+ ` + slow + ` }`,
+			"in a token":     `token TOP { <r> <in> }; regex in { ` + slow + ` }`,
+			"gone back into": `regex TOP { <r> [ q | ` + slow + ` ] }`,
+		} {
+			g := MustCompile(`grammar Over { ` + top + `; ` + rule + ` }`)
+			text, want := "x"+strings.Repeat("a", 30)+"b", "TOP from line 1, column 1 "
+			if how == "in a token" {
+				want = "in from line 1, column 2 "
+			}
+			calls := limitCalls(g)
+			for call, opts := range map[string][]Option{"Parse": nil, "Find": {Pos(0)}, "ParseErr": nil, "FindErr": nil, "FindAll": {Exhaustive()}} {
+				for traced, o := range map[bool][]Option{false: opts, true: append(opts, Trace(io.Discard))} {
+					if got := calls[call](text, append([]Option{MaxSteps(1_000)}, o...)...); !strings.Contains(got, ", in "+want) {
+						t.Errorf("%s, %s, %s, traced %v: %s, want it in %s", name, how, call, traced, got, want)
+					}
+				}
+			}
+		}
+	}
 }

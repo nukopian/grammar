@@ -511,7 +511,7 @@ func checkDrawingsNotice(t *testing.T, src packageSource) {
 		t.Error("a parse whose steps are in another order draws the same")
 	}
 	// A step that's still declared, but that nothing takes now.
-	gone, instead := planted("calls.go", "defer g.done(st)\n\treturn st.result(g.runState(st, o.pos, true, &o))", "return st.result(g.runState(st, o.pos, true, &o))")
+	gone, instead := planted("calls.go", "defer g.finish(st, &o, parse)\n\treturn st.result(g.runState(st, o.pos, true, &o))", "return st.result(g.runState(st, o.pos, true, &o))")
 	if w, _, err := watchParses(t, gone, instead); err != nil {
 		t.Error(err)
 	} else if strings.Contains(string(doc), parseDiagram(parts, gone, w)) {

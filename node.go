@@ -107,6 +107,12 @@ type state struct {
 	// trace writes a trace of the parse, for Trace. It's nil otherwise.
 	trace *tracer
 
+	// calls are the rules being matched, outermost first: a rule isn't one while
+	// its caller goes on, though it's still on Go's stack. It's nil unless failures
+	// are tracked, the parse is traced or sayWhere is asking, as keeping them for
+	// every match costs Parse a few per cent (measured 2026-10-26).
+	calls *[]frame
+
 	// steps counts the matcher's steps, against limit (0: no limit). Find,
 	// FindAll and Split share one state, and so one count, across every
 	// position they try.
@@ -116,6 +122,9 @@ type state struct {
 	// depth is how deeply the matcher has recursed, against maxDepth (0:
 	// no limit); see deeper.
 	depth, maxDepth int
+
+	// stopped is what the match gave up with, or nil.
+	stopped gaveUp
 
 	help helper
 
@@ -178,35 +187,30 @@ type state struct {
 func (st *state) deeper() {
 	st.depth++
 	if st.maxDepth > 0 && st.depth > st.maxDepth {
-		panic(st.depthLimitError())
+		st.tooDeep()
 	}
 }
 
-func (st *state) depthLimitError() *DepthLimitError {
-	e := &DepthLimitError{Grammar: st.g.name, Limit: st.maxDepth}
-	e.Rule, e.Offset, e.Line, e.Column = st.limitPlace()
-	return e
-}
+// tooDeep gives up at the limit on depth, and tooLong at the one on steps. They're never
+// inlined, so that deeper and tick, which the matcher calls all the time, are small
+// enough to be.
+//
+//go:noinline
+func (st *state) tooDeep() { st.giveUp(&DepthLimitError{Grammar: st.g.name, Limit: st.maxDepth}) }
 
-// limitPlace is where a limit was reached, for its error: the rule whose
-// body was matching, and where that rule's match started. Only the tracker
-// and the tracer know, keeping their stacks of rules right as matching
-// passes continuations; keeping one for every match costs Parse a few per
-// cent (measured 2026-10-26), so without either the place is left empty.
-// The tracker's is used first, as the tracer leaves out built-in rules.
-func (st *state) limitPlace() (rule string, offset, line, column int) {
-	var calls []frame
-	if st.tr != nil {
-		calls = st.tr.calls
-	} else if st.trace != nil {
-		calls = st.trace.calls
+//go:noinline
+func (st *state) tooLong() { st.giveUp(&StepLimitError{Grammar: st.g.name, Limit: st.limit}) }
+
+// giveUp panics with e, which says where if that's known: the rule whose
+// body was matching, and where that rule's match started. Without calls it's
+// left for sayWhere.
+func (st *state) giveUp(e gaveUp) {
+	if st.calls != nil && len(*st.calls) > 0 {
+		f := (*st.calls)[len(*st.calls)-1]
+		e.where().set(f.rule, st.in, f.pos)
 	}
-	if len(calls) == 0 {
-		return "", 0, 0, 0
-	}
-	f := calls[len(calls)-1]
-	line, column = lineCol(st.in, f.pos)
-	return f.rule, f.pos, line, column
+	st.stopped = e
+	panic(e)
 }
 
 func (st *state) shallower() { st.depth-- }
@@ -220,16 +224,14 @@ func (st *state) shallower() { st.depth-- }
 func (st *state) tick() {
 	st.steps++
 	if st.limit > 0 && st.steps > st.limit {
-		e := &StepLimitError{Grammar: st.g.name, Limit: st.limit}
-		e.Rule, e.Offset, e.Line, e.Column = st.limitPlace()
-		panic(e)
+		st.tooLong()
 	}
 }
 
 // tracker records failures for a failure report. far is the furthest
-// position at which anything failed, and exp what was expected there. calls
-// are the rules being matched, outermost first, so that a failure where a
-// rule started can be reported as that rule. quiet is above 0 where failures
+// position at which anything failed, and exp what was expected there. A failure
+// where one of the state's calls started is reported as that rule: see
+// startedAt. quiet is above 0 where failures
 // aren't worth reporting: inside lookarounds, and inside <ws>, whose own
 // failure failSpace reports. opt are where the
 // optional repeats being tried began, innermost last: one more \s in \s* not
@@ -237,7 +239,6 @@ func (st *state) tick() {
 type tracker struct {
 	far   int
 	exp   []string
-	calls []frame
 	quiet int
 	opt   []int
 }
@@ -247,17 +248,22 @@ type frame struct {
 	pos  int
 }
 
-func (t *tracker) enter(f frame) {
-	t.calls = append(t.calls, f)
-	if f.rule == "ws" {
-		t.quiet++
+// track starts tracking failures, from far.
+func (st *state) track(far int) { st.tr, st.calls = &tracker{far: far}, new([]frame) }
+
+// enter adds f to the calls.
+func (st *state) enter(f frame) {
+	*st.calls = append(*st.calls, f)
+	if st.tr != nil && f.rule == "ws" {
+		st.tr.quiet++
 	}
 }
 
-func (t *tracker) leave(f frame) {
-	t.calls = t.calls[:len(t.calls)-1]
-	if f.rule == "ws" {
-		t.quiet--
+// leave takes f, the innermost, off them.
+func (st *state) leave(f frame) {
+	*st.calls = (*st.calls)[:len(*st.calls)-1]
+	if st.tr != nil && f.rule == "ws" {
+		st.tr.quiet--
 	}
 }
 
@@ -272,7 +278,7 @@ func (st *state) fail(pos int, n Node, e env) {
 	if _, isClass := n.(class); isClass && len(t.opt) > 0 && t.opt[len(t.opt)-1] == pos {
 		return // a class repeat such as \s* stopping, as it was free to
 	}
-	desc := t.startedAt(pos)
+	desc := st.startedAt(pos)
 	if desc == "" {
 		desc = describe(n, e.ci)
 	}
@@ -281,9 +287,9 @@ func (st *state) fail(pos int, n Node, e env) {
 
 // startedAt is the outermost rule that started at pos, other than the one
 // parsing started with, as <name>, or empty if none did.
-func (t *tracker) startedAt(pos int) string {
-	if len(t.calls) > 1 {
-		for _, f := range t.calls[1:] {
+func (st *state) startedAt(pos int) string {
+	if calls := *st.calls; len(calls) > 1 {
+		for _, f := range calls[1:] {
 			if f.pos == pos {
 				return "<" + f.rule + ">"
 			}
@@ -296,10 +302,10 @@ func (t *tracker) startedAt(pos int) string {
 // quiet, so this is all that's said of it: the built-in one fails only
 // inside a word, where a space was due, and a grammar's own is named.
 func (st *state) failSpace(pos int, r *rule) {
-	if pos < st.tr.far {
+	if st.tr == nil || pos < st.tr.far {
 		return
 	}
-	desc := st.tr.startedAt(pos)
+	desc := st.startedAt(pos)
 	switch {
 	case desc != "":
 	case traced(r):

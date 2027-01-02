@@ -99,43 +99,36 @@ func (n *call) run(st *state, pos int, c *capList, e env, k cont, r *rule) bool 
 		return n.matchProto(st, pos, c, e, k, r)
 	}
 	ce := env{ratchet: ratchetIf(r.ratchet), sc: r.sc}
-	t := st.tr
-	if t == nil && r.ratchet && fastPaths {
-		// Without finish, which a closure would allocate at every call.
-		p, inner, ok := once(r.body, st, pos, start(r.code, pos), ce)
-		return ok && k(p, n.captured(c, r, pos, p, inner))
-	}
-	finish := func(p int, inner *capList) bool {
-		return k(p, n.captured(c, r, pos, p, inner))
-	}
-	if t == nil {
+	if st.calls == nil {
 		if r.ratchet {
 			p, inner, ok := once(r.body, st, pos, start(r.code, pos), ce)
-			return ok && finish(p, inner)
+			return ok && k(p, n.captured(c, r, pos, p, inner))
 		}
-		return r.body.match(st, pos, start(r.code, pos), ce, finish)
+		return r.body.match(st, pos, start(r.code, pos), ce, func(p int, inner *capList) bool {
+			return k(p, n.captured(c, r, pos, p, inner))
+		})
 	}
-	// Tracking failures: keep the rule on the stack while its body
-	// matches, and off it while the caller goes on.
+	// Keep the rule among the calls while its body matches, and not while the
+	// caller goes on.
 	f := frame{r.name, pos}
-	t.enter(f)
+	st.enter(f)
 	if r.ratchet {
 		p, inner, ok := once(r.body, st, pos, start(r.code, pos), ce)
-		t.leave(f)
+		st.leave(f)
 		if !ok && r.name == "ws" {
 			st.failSpace(pos, r)
 		}
-		return ok && finish(p, inner)
+		return ok && k(p, n.captured(c, r, pos, p, inner))
 	}
 	matched := false
 	ok := r.body.match(st, pos, start(r.code, pos), ce, func(p int, inner *capList) bool {
 		matched = true
-		t.leave(f)
-		res := finish(p, inner)
-		t.enter(f)
+		st.leave(f)
+		res := k(p, n.captured(c, r, pos, p, inner))
+		st.enter(f)
 		return res
 	})
-	t.leave(f)
+	st.leave(f)
 	if !matched && r.name == "ws" {
 		st.failSpace(pos, r)
 	}
@@ -197,20 +190,18 @@ func (n *call) rematch(st *state, pos int, c *capList, e env, k cont, v *rule) b
 	}
 	f := frame{v.name, pos}
 	enter := func() {
-		if st.tr != nil {
-			st.tr.enter(f)
+		if st.calls != nil {
+			st.enter(f)
 		}
 		if st.trace != nil {
-			st.trace.enter(f)
 			st.trace.depth++
 		}
 	}
 	leave := func() {
-		if st.tr != nil {
-			st.tr.leave(f)
+		if st.calls != nil {
+			st.leave(f)
 		}
 		if st.trace != nil {
-			st.trace.leave()
 			st.trace.depth--
 		}
 	}
@@ -252,8 +243,13 @@ func (n *call) rematch(st *state, pos int, c *capList, e env, k cont, v *rule) b
 func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule) bool {
 	t := st.tr
 	f := frame{r.name, pos}
-	if t != nil {
-		t.enter(f)
+	if st.calls != nil {
+		st.enter(f)
+	}
+	over := func() { // the proto is, and its caller goes on
+		if st.calls != nil {
+			st.leave(f)
+		}
 	}
 	callers := st.vars
 	try := func(v *rule) (int, *capList, bool) {
@@ -261,13 +257,12 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 		// which names the outermost rule, still names the proto; a limit
 		// error names the variant.
 		vf := frame{v.name, pos}
-		if t != nil {
-			t.enter(vf)
+		if st.calls != nil {
+			st.enter(vf)
 		}
 		tr := st.trace
 		if tr != nil {
 			tr.line(v.name)
-			tr.enter(vf)
 			tr.depth++
 		}
 		if v.vars != nil {
@@ -276,7 +271,6 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 		p, inner, ok := once(v.body, st, pos, start(v.code, pos), env{ratchet: ratchetIf(v.ratchet), sc: v.sc})
 		st.vars = callers
 		if tr != nil {
-			tr.leave()
 			tr.depth--
 			if ok {
 				tr.matched(st.in[pos:p])
@@ -284,8 +278,8 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 				tr.line("* FAIL")
 			}
 		}
-		if t != nil {
-			t.leave(vf)
+		if st.calls != nil {
+			st.leave(vf)
 		}
 		return p, inner, ok
 	}
@@ -297,9 +291,11 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 				continue
 			}
 			if p, inner, ok := try(r.variants[i]); ok {
+				over()
 				return k(p, n.captured(c, r.variants[i], pos, p, inner)) || n.rematch(st, pos, c, e, k, r.variants[i])
 			}
 		}
+		over()
 		return false
 	}
 	// For a failure report, every variant is tried, as in alt.matchAll.
@@ -313,7 +309,7 @@ func (n *call) matchProto(st *state, pos int, c *capList, e env, k cont, r *rule
 		p, inner, ok := try(v)
 		results[i] = result{p, inner, ok}
 	}
-	t.leave(f)
+	over()
 	for _, i := range order {
 		if res := results[i]; res.ok {
 			return k(res.end, n.captured(c, r.variants[i], pos, res.end, res.inner)) || n.rematch(st, pos, c, e, k, r.variants[i])

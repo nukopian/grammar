@@ -5,22 +5,15 @@ import (
 	"strings"
 )
 
-// tracer writes a trace; see Trace. calls are the traced rules matching,
-// outermost first, kept as the failure tracker keeps its own: a rule is
-// off the stack while its caller goes on. The last is where a limit error
-// says it was reached. depth is how far the trace is indented: the rules
+// tracer writes a trace; see Trace. depth is how far the trace is indented: the rules
 // that haven't matched yet. A rule that has matched stays at its caller's
 // depth when matching backtracks into it, so the rules it calls as it
 // tries again are traced beside it, as Raku's tracer traces them.
 type tracer struct {
 	w     io.Writer
-	calls []frame
 	depth int
 	b     strings.Builder
 }
-
-func (t *tracer) enter(f frame) { t.calls = append(t.calls, f) }
-func (t *tracer) leave()        { t.calls = t.calls[:len(t.calls)-1] }
 
 func (t *tracer) line(s string) {
 	t.b.Reset()
@@ -52,23 +45,17 @@ func traced(r *rule) bool { return builtins.rules[r.name] != r }
 // whether it matched once its body has.
 func (n *call) matchTraced(st *state, pos int, c *capList, e env, k cont, r *rule) bool {
 	t := st.trace
-	f := frame{r.name, pos}
 	t.line(r.name)
-	t.enter(f)
 	t.depth++
 	done := false
 	ok := n.run(st, pos, c, e, func(p int, cc *capList) bool {
-		t.leave()
 		if !done {
 			done = true
 			t.depth--
 			t.matched(st.in[pos:p])
 		}
-		res := k(p, cc)
-		t.enter(f)
-		return res
+		return k(p, cc)
 	}, r)
-	t.leave()
 	if !done {
 		t.depth--
 		t.line("* FAIL")

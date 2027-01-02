@@ -164,7 +164,7 @@ func (q *Quant) take(st *state, pos int, c *capList, e env) (int, *capList, int)
 	reach := func(d int) {
 		st.depth = base + d
 		if st.maxDepth > 0 && st.depth > st.maxDepth {
-			panic(st.depthLimitError())
+			st.tooDeep()
 		}
 	}
 	count := 0

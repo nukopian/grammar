@@ -228,7 +228,7 @@ func TestVariableError(t *testing.T) {
 		"Split":    func() { g.Split("abc") },
 	} {
 		ve, ok := panicked(f).(*VariableError)
-		if !ok || ve.Name != "$*C" || !strings.HasPrefix(ve.Error(), "grammar G: $*C isn't there: declare") {
+		if !ok || ve.Name != "$*C" || ve.Error() != want {
 			t.Errorf("%s: %v", name, ve)
 		}
 	}

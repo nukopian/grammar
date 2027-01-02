@@ -44,16 +44,14 @@ var StepLimit = 10_000_000
 // debug.SetMaxStack can raise this too.
 var DepthLimit = 250_000
 
-// DepthLimitError says a match recursed past DepthLimit. When it's
-// returned, as from ParseErr, it also says where: the rule being matched,
-// and where in the text its match started.
+// DepthLimitError says a match recursed past DepthLimit, and where: the rule
+// being matched, and where in the text its match started.
 type DepthLimitError struct {
 	Grammar string
 	Limit   int
 
 	// Rule is the rule being matched, such as amount, or amount:sym<range>
-	// for a proto's variant. It's empty, and the place 0, in a panic, unless
-	// the match was traced: knowing it costs every match a little.
+	// for a proto's variant, found as StepLimitError's is.
 	Rule   string
 	Offset int // characters (runes) from the start of the text
 	Line   int // from 1
@@ -65,17 +63,18 @@ func (e *DepthLimitError) Error() string {
 		e.Grammar, e.Limit, limitWhere(e.Rule, e.Line, e.Column))
 }
 
-// StepLimitError says a match ran past StepLimit. When it's returned, as
-// from ParseErr, it also says where: the rule being matched, and where in
-// the text its match started. That's the rule to look at first, but the
-// steps may have been spent anywhere since the match began.
+// StepLimitError says a match ran past StepLimit, and where: the rule being
+// matched, and where in the text its match started. That's the rule to look at
+// first, but the steps may have been spent anywhere since the match began.
 type StepLimitError struct {
 	Grammar string
 	Limit   int
 
 	// Rule is the rule being matched, such as amount, or amount:sym<range>
-	// for a proto's variant. It's empty, and the place 0, in a panic, unless
-	// the match was traced: knowing it costs every match a little.
+	// for a proto's variant. Keeping track of it costs every match a little, so
+	// it's found by matching again once the limit is reached. It's empty, and the
+	// place 0, only if the second match didn't reach it, as could happen if an
+	// assertion's function doesn't always answer the same.
 	Rule   string
 	Offset int // characters (runes) from the start of the text
 	Line   int // from 1
@@ -97,9 +96,8 @@ type VariableError struct {
 	Grammar string
 	Name    string // such as $*CUR
 
-	// Rule is the rule that used it, and where in the text its match
-	// started. It's empty, and the place 0, in a panic, unless the match was
-	// traced.
+	// Rule is the rule that used it, and the rest where in the text its match
+	// started, found as StepLimitError's are.
 	Rule   string
 	Offset int // characters (runes) from the start of the text
 	Line   int // from 1
@@ -120,22 +118,47 @@ func limitWhere(rule string, line, column int) string {
 	return fmt.Sprintf(", in %s from line %d, column %d", rule, line, column)
 }
 
-// limitErr turns running out of steps or depth, recovered from a panic, into
+// gaveUp is an error that a match stopped at, which says where: a limit reached, or
+// a variable that isn't there.
+type gaveUp interface {
+	error
+	where() whereabouts
+}
+
+// whereabouts is where a match gave up, in the error that says so. The rule is empty until
+// it's known; see Grammar.sayWhere.
+type whereabouts struct {
+	rule                 *string
+	offset, line, column *int
+}
+
+func (e *StepLimitError) where() whereabouts {
+	return whereabouts{&e.Rule, &e.Offset, &e.Line, &e.Column}
+}
+func (e *DepthLimitError) where() whereabouts {
+	return whereabouts{&e.Rule, &e.Offset, &e.Line, &e.Column}
+}
+func (e *VariableError) where() whereabouts {
+	return whereabouts{&e.Rule, &e.Offset, &e.Line, &e.Column}
+}
+
+// set says that p was in rule, whose match started at pos of in.
+func (p whereabouts) set(rule string, in []rune, pos int) {
+	*p.rule, *p.offset = rule, pos
+	*p.line, *p.column = lineCol(in, pos)
+}
+
+// limitErr turns what stopped a match, recovered from a panic, into
 // an error, for the methods that return one; it panics again with anything
 // else. It's nil when nothing was recovered.
 func limitErr(r any) error {
-	switch e := r.(type) {
-	case nil:
+	if r == nil {
 		return nil
-	case *StepLimitError:
-		return e
-	case *DepthLimitError:
-		return e
-	case *VariableError:
-		return e
-	default:
-		panic(e)
 	}
+	if e, ok := r.(gaveUp); ok {
+		return e
+	}
+	panic(r)
 }
 
 // ParseError says why a parse failed: the furthest point in the text that

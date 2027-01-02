@@ -84,7 +84,7 @@ The same, file by file:
 | `assert.go` | `build.go`, `grammar.go`, `match.go`, `node.go`, `params.go`, `vars.go` |
 | `build.go` | `grammar.go`, `match.go`, `node.go`, `words.go` |
 | `call.go` | `grammar.go`, `node.go`, `params.go`, `trace.go`, `vars.go`, `words.go` |
-| `calls.go` | `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `nfc.go`, `node.go`, `options.go`, `prefix.go`, `scan.go`, `trace.go`, `words.go` |
+| `calls.go` | `build.go`, `call.go`, `errors.go`, `grammar.go`, `lookbehind.go`, `match.go`, `nfc.go`, `node.go`, `options.go`, `prefix.go`, `scan.go`, `trace.go`, `words.go` |
 | `caps.go` | `build.go` |
 | `chars.go` | nothing |
 | `checkpath.go` | `build.go`, `call.go`, `grammar.go`, `node.go`, `options.go`, `patterns.go` |

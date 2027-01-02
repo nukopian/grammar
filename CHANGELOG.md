@@ -31,9 +31,26 @@ each form run on every release from v0.6.1. Older releases have none.
   uses when it isn't given an option (roadmap 2027-0008;
   [record](docs/changes/2027-0008-limits-that-belong-to-a-call.md)).
 
+- **A panic at a limit says where it was reached.** When `Parse`, `Find` or another call that returns no error gave up at a limit, the
+  panic named only the grammar. It now names the rule that was being matched and its place in the text, as the errors from
+  `ParseErr` and `FindErr` do: "gave up after 100000 steps, in amount from line 1, column 9". So does the panic for a
+  `$*CUR` that isn't there. A match that doesn't give up costs no more than before (roadmap 2027-0013;
+  [record](docs/changes/2027-0013-a-limits-panic-says-where.md)).
+
+- **`FindErr` could end the program after a very deep match.** When a search reached the limit on depth, `FindErr` and `FindAllErr` searched again to say where, on a stack that was
+  already deep. In a program that had raised `DepthLimit` far enough, the two together could pass Go's own limit, which nothing can recover from.
+  The second search has a stack of its own now.
+- **Most searches are a little faster,** by 1.3 percent on average over the benchmarks, and up to 5 percent.
+
 ### Upgrading
 
-Nothing to do.
+- **Slower:** a call that panics at a limit takes about twice as long to do it, as it matches again to find the place. At the default limit that's a
+  little over a second, where v0.18.1 took 0.6 seconds. Your code assertions are called again too, from another goroutine. To give up
+  sooner, give the call a lower limit with `MaxSteps`. `ParseErr` gives up sooner than it did.
+- **Behaves differently:** the text of these panics has the place in it, as above, and their `Rule`, `Offset`, `Line` and `Column` are no
+  longer empty. Look for code that compares the message, and use the error's type and its `Limit` instead. The rule that `ParseErr` or
+  `FindErr` names can also differ from v0.18.1's, as it's now exactly where the match gave up. A traced match can name a built-in
+  rule, such as `ws`, where it named the rule that called it.
 
 ## v0.18.1 (2027-01-02)
 

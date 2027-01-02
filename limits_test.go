@@ -57,7 +57,7 @@ func TestStepLimitStopsBacktracking(t *testing.T) {
 			if e.Grammar != "Blowup" || e.Limit != 100_000 {
 				t.Errorf("%s: %+v", name, e)
 			}
-			if want := "grammar Blowup: match too long: gave up after 100000 steps (see StepLimit)"; e.Error() != want {
+			if want := "grammar Blowup: match too long: gave up after 100000 steps, in TOP from line 1, column 1 (see StepLimit)"; e.Error() != want {
 				t.Errorf("%s: %q, want %q", name, e.Error(), want)
 			}
 		}
@@ -82,12 +82,12 @@ type limitPlace struct {
 	Offset, Line, Column int
 }
 
-// From ParseErr, a limit error names the rule being matched when it was
+// A limit error names the rule being matched when it was
 // reached, and where that rule's match started. Matching passes
 // continuations, so a rule that has matched is still on Go's stack while
 // what follows it runs: the error must name the rule whose body is
-// matching, not the last one called. Parse and Find don't know, as keeping
-// track would cost every match, and leave the place empty.
+// matching, not the last one called. Keeping track would cost every match, so
+// each call finds it by matching again; TestEveryCallSaysWhere has them all.
 func TestLimitErrorsSayWhere(t *testing.T) {
 	near := strings.Repeat("a", 30) + "b"
 	steps := []struct {
@@ -117,24 +117,15 @@ func TestLimitErrorsSayWhere(t *testing.T) {
 					t.Errorf("%s, %s: %+v, want %+v", c.name, how, got, c.want)
 				}
 			}
-			nowhere := func(how string, e *StepLimitError) {
-				t.Helper()
-				if e == nil {
-					t.Errorf("%s, %s: didn't stop", c.name, how)
-				} else if got := (limitPlace{e.Rule, e.Offset, e.Line, e.Column}); got != (limitPlace{}) {
-					t.Errorf("%s, %s: %+v, want no place", c.name, how, got)
-				}
-			}
-			nowhere("Parse", stepLimitPanic(t, func() { g.Parse(c.text) }))
-			nowhere("Find", stepLimitPanic(t, func() { g.Find(c.text) }))
-			// Traced, they say where, from the trace's stack of rules.
+			check("Parse", stepLimitPanic(t, func() { g.Parse(c.text) }))
+			check("Find", stepLimitPanic(t, func() { g.Find(c.text) }))
+			// Traced, they know already, from the trace's stack of rules.
 			check("Parse traced", stepLimitPanic(t, func() { g.Parse(c.text, Trace(io.Discard)) }))
 			check("Find traced", stepLimitPanic(t, func() { g.Find(c.text, Trace(io.Discard)) }))
 			_, err := g.ParseErr(c.text)
 			var e *StepLimitError
 			errors.As(err, &e)
 			check("ParseErr", e)
-			// FindErr and FindAllErr search again to say where.
 			e = nil
 			_, err = g.FindErr(c.text)
 			errors.As(err, &e)
@@ -168,8 +159,8 @@ func TestLimitErrorsSayWhere(t *testing.T) {
 	g := MustCompile(`grammar D { token TOP { 'x' <run> }; token run { a* } }`)
 	want := limitPlace{"run", 1, 1, 2}
 	text := "x" + strings.Repeat("a", 600)
-	if e := depthLimitPanic(t, func() { g.Parse(text) }); e == nil || e.Rule != "" {
-		t.Errorf("Parse: %+v, want a DepthLimitError with no place", e)
+	if e := depthLimitPanic(t, func() { g.Parse(text) }); e == nil || (limitPlace{e.Rule, e.Offset, e.Line, e.Column}) != want {
+		t.Errorf("Parse: %+v, want a DepthLimitError at %+v", e, want)
 	}
 	_, err := g.ParseErr(text)
 	var de *DepthLimitError

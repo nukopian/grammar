@@ -37,29 +37,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2027-0013. A limit's panic says where it was reached
-
-**Added:** 2027-01-02
-
-**Serves:** debugging
-
-**Priority:** H (2)
-
-**Size:** S (2)
-
-When `ParseErr` or `FindErr` reaches `StepLimit` or `DepthLimit`, its error names the rule that was being matched and the
-place in the text. When `Parse` or `Find` does, it panics, and the panic names only the grammar and the limit. Keeping track of the rule in every
-match was tried on 2026-10-26, and undone, as it made every match slower, a parse by 2.3 percent.
-
-`FindErr` has another way. It searches as usual, and only when something goes wrong does it search again, keeping track. The
-calls that panic could do the same, so a match that reaches no limit would pay nothing. The limits
-can now be given to a call, by 2027-0008, and the second search needs the same ones.
-
-**Done when** every call that panics at a limit says where, as those that return an error do, and no benchmark of a match
-that reaches no limit is slower than in the release before. The reference says that the panics give the place, and its gaps no longer
-have the row.
-
-Its [record](2027-0013-a-limits-panic-says-where.md) has what's been decided. No question is open.
+Nothing.
 
 ## High priority
 

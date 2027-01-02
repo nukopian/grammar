@@ -108,7 +108,8 @@ func TestCountEmptiesChangesNothing(t *testing.T) {
 			got := func() (out []string) {
 				defer func() {
 					if e, ok := recover().(*StepLimitError); ok {
-						out = []string{e.Error()}
+						// Counting saves steps, so where the limit is reached can differ.
+						out = []string{fmt.Sprintf("%T: %d", e, e.Limit)}
 					}
 				}()
 				m, err := g.ParseErr(text)

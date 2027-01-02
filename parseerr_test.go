@@ -31,6 +31,19 @@ func BenchmarkParseErr(b *testing.B) {
 	run("limit", MustCompile(`grammar B { regex TOP { [ \w+ \s? ]+ '!' } }`), "we are looking for an experienced engineer", true)
 }
 
+// limitKind is the kinds of limit in result, as TestTrackLateChangesNothing shows one,
+// for each of its lines, or nothing if any line isn't of a limit.
+func limitKind(result string) (kinds string) {
+	for line := range strings.Lines(result) {
+		kind, _, ok := strings.Cut(line, ", in ")
+		if !ok || !strings.HasPrefix(kind, "*grammar.StepLimitError") && !strings.HasPrefix(kind, "*grammar.DepthLimitError") {
+			return ""
+		}
+		kinds += kind + "\n"
+	}
+	return kinds
+}
+
 // Tracking failures only once there is one changes no result: not a match,
 // what an action made, an error or a trace. Checked for ParseErr and
 // SubparseErr over every Raku case's own texts and a sample of the others',
@@ -39,6 +52,9 @@ func BenchmarkParseErr(b *testing.B) {
 // One difference is allowed. Tracking tries branches Parse can see won't
 // match, so it takes more steps, and could reach a limit on a text Parse
 // matches. ParseErr gives Parse's match there now.
+//
+// A limit can be reached at another place for the same reason. ParseErr gives the one
+// where Parse reached it.
 //
 // For the same reason, tracking can call an action for a branch that Parse
 // never tries. ParseErr calls as many as Parse does.
@@ -124,6 +140,10 @@ func TestTrackLateChangesNothing(t *testing.T) {
 					trackLate = false
 					always, alwaysTrace := result(g, text, sub)
 					where := fmt.Sprintf("limits %v, %s on %q, sub %v", limits, g.Name(), text, sub)
+					if late != always && limitKind(late) != "" && limitKind(late) == limitKind(always) {
+						kinds["the limit reached elsewhere"]++
+						continue
+					}
 					if lateTrace != alwaysTrace {
 						t.Fatalf("%s, traced:\n late: %s\n always: %s", where, lateTrace, alwaysTrace)
 					}
@@ -149,7 +169,7 @@ func TestTrackLateChangesNothing(t *testing.T) {
 			}
 		}
 	}
-	if len(kinds) != 6 {
+	if len(kinds) != 7 {
 		t.Errorf("not every kind of result was compared: %v", kinds)
 	}
 	t.Log(kinds)

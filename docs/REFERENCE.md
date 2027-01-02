@@ -2877,15 +2877,19 @@ panic, with a `*StepLimitError` or a `*DepthLimitError`. `ParseErr`,
 the [native forms](#native-matches) of them all do the same. If you read texts you can't trust, use those, or recover from the panic,
 and go on to the next text.
 
-**To find the rule to blame,** run the text through one of
-those four, or trace it. The error's `Rule`, `Line` and `Column` then say
-which rule was matching when the limit was reached, and where it
-started, as in "gave up after 100000 steps, in amount from line 1, column
-9". Look at that rule first, though the steps may have been spent
-anywhere since the match began. For a proto, it's the variant, such as
-`amount:sym<range>`. A panic leaves `Rule` empty and the place 0, as
-knowing it slows every match a little: `FindErr` and `FindAllErr` find it
-by searching again, once a limit is reached.
+**To find the rule to blame,** read the error, or the panic. Its `Rule`,
+`Line` and `Column` say which rule was matching when the limit was
+reached, and where it started, as in "gave up after 100000 steps, in
+amount from line 1, column 9". Look at that rule first, though the steps
+may have been spent anywhere since the match began. For a proto, it's the
+variant, such as `amount:sym<range>`.
+
+Keeping track of the rule would slow every match a little, so it's found by
+matching again, once a limit is reached. Giving up then takes about twice as
+long as it would: a little over a second, at the default limit. Your code assertions
+are called again too, in a goroutine of their own. If one of them doesn't answer as it did, the
+second match may not reach the limit, and then `Rule` is empty. Actions aren't
+run again, except any that an assertion reads the result of.
 
 **What takes a step** is a repeat matching an item, an alternation, a
 call to a rule, a lookbehind trying a start, and a list with
@@ -3442,7 +3446,6 @@ These are gaps in the package itself, rather than in its Raku:
 | **A repeat that can go back into its items is slow to fail where its captures are read.** In a `token`, a repeat with a `?` or a `!` can have a `regex` it calls match less, as in Raku, and so can any repeat with a `<@name>` in it, or in what it calls, in a `regex`. Each place such a repeat failed from is remembered, and tried once, so `<r>+? c`, with `r` as `a+`, takes `Parse` 29 ms to fail on 1,024 a's. With a minimum, as in `<r> **? 8`, or with a `<@name>` beside an `&&`, the work grows with the minimum too, or with the cube of the length. Where a backreference, an argument or a code assertion reads what the repeat captures, how it got to a place matters, so nothing is remembered, and 20 a's take 0.3 seconds. And an ordinary repeat inside a repeat, in the `regex` that's called, remembers nothing, as in any `regex`: with `r` as `[ a \| aa ]+`, 20 a's take 12 ms, and 1,024 reach `StepLimit`. | One such repeat of a `regex` on a long text that fails. Make what it calls a `token`, or write `[ <r>: ]+?`. | For the first, as for a limited repeat, above: know which captures are read. For the second, remember for every repeat in a `regex`, which would reach `DepthLimit` sooner. | partly | 2 |
 | **Word lists can't change while in use.** | Refreshing synonyms in a long-running service. | Build a new list and grammar, and swap them in with an `atomic.Pointer`. Needs no change here. A recipe for it is [roadmap](changes/ROADMAP.md) 2027-0012. | yes | 1 |
 | **The Raku-syntax parser is hand-written,** not built with the package's own builder as first planned. | Only if the syntax grows much larger. | Rewrite it as a grammar of Raku regex syntax, with actions building nodes. | yes | 3 |
-| **A limit's panic doesn't say where.** From `Parse`, `Find` and the others that panic, a `StepLimitError` or `DepthLimitError` names the grammar and the limit, not the rule that was running or the place in the text, unless they're traced with `Trace`. Those that return an error name both: `ParseErr` and `SubparseErr` from the failure tracker's stack of rules, and `FindErr` and `FindAllErr` by searching again with it. | Finding the rule that backtracks badly in a long run of `Find` or `FindAll`, without running the text again through `FindErr` or with `Trace`. | Keep the innermost rule in `state` for every match: set it in `call.match`, and put the caller's back around the continuation and on return, as the tracker does. Tried and reverted (2026-10-26): it cost `BenchmarkParse` 2.3%, `BenchmarkFindAll` 1.2% and `BenchmarkLookbehind` 4.5–6.2%, with a deferred restore or explicit ones alike, for an error that's rarely seen. Done instead while tracing ([roadmap 2026-0001's record](changes/2026-0001-a-trace-of-a-parse.md)), which keeps its own stack. [Roadmap 2026-0002's record](changes/2026-0002-limit-errors-that-say-where.md) has the measurements. Searching again once the limit is reached, as `FindErr` does, is [roadmap](changes/ROADMAP.md) 2027-0013. | yes | 1 |
 
 The rest are about speed, and most aren't worth closing, as measured.
 What was tried and reverted is here with its numbers, so that nobody

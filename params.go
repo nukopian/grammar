@@ -201,7 +201,7 @@ func (n *textOf) match(st *state, pos int, c *capList, e env, k cont) bool {
 		ok = runeEq(st.in[pos+i], a.rs[i], e.ci)
 	}
 	if !ok {
-		if st.tr != nil && st.tr.startedAt(pos) == "" {
+		if st.tr != nil && st.startedAt(pos) == "" {
 			st.failAs(pos, n.expected(a, e.ci))
 			return false
 		}

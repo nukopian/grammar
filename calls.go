@@ -1,6 +1,10 @@
 package grammar
 
-import "github.com/nukopian/scalar"
+import (
+	"reflect"
+
+	"github.com/nukopian/scalar"
+)
 
 // The calls that parse and search: those that give a match as scalar data, those
 // that give a native one, and NativeGrammar, whose own calls do. Their options are
@@ -15,7 +19,7 @@ func (g *Grammar) Parse(text string, opts ...Option) *scalar.SV {
 		return noMatch()
 	}
 	st := g.newState(in, o.limits)
-	defer g.done(st)
+	defer g.finish(st, &o, parse)
 	return st.result(g.runState(st, o.pos, true, &o))
 }
 
@@ -27,7 +31,7 @@ func (g *Grammar) Subparse(text string, opts ...Option) *scalar.SV {
 		return noMatch()
 	}
 	st := g.newState(in, o.limits)
-	defer g.done(st)
+	defer g.finish(st, &o, parse)
 	return st.result(g.runState(st, o.pos, false, &o))
 }
 
@@ -50,7 +54,7 @@ func (g *Grammar) find(text string, opts []Option) *scalar.SV {
 		return nil
 	}
 	st := g.newState(in, o.limits)
-	defer g.done(st)
+	defer g.finish(st, &o, findFirst)
 	if m := g.findIn(st, o); m != nil {
 		return st.result(m)
 	}
@@ -87,7 +91,7 @@ func (g *Grammar) findAll(text string, opts []Option) *scalar.AV {
 	}
 	all := scalar.Array()
 	st := g.newState(in, o.limits)
-	defer g.done(st)
+	defer g.finish(st, &o, findEvery)
 	g.findAllIn(st, o, func(m *mnode) { all.Push(st.result(m)) })
 	return all
 }
@@ -148,20 +152,15 @@ func (g *Grammar) Split(text string, opts ...Option) *scalar.AV {
 // each to an array by itself takes another allocation.
 func (g *Grammar) split(text string, opts []Option, found func(before, match string)) string {
 	o, in := g.prepare(opts), []rune(nfc(text))
-	sc := g.scanner(o.rule, in)
+	o.pos = min(o.pos, len(in))
+	o.overlap, o.outermost, o.exhaustive = false, false, false // pieces can't overlap
 	st := g.newState(in, o.limits)
-	defer g.done(st)
-	from := min(o.pos, len(in))
-	for at := sc.next(from); at <= sc.last; at = sc.next(at) {
-		m := g.runState(st, at, false, &o)
-		if m == nil {
-			at++
-			continue
-		}
+	defer g.finish(st, &o, findEvery)
+	from := o.pos
+	g.findAllIn(st, o, func(m *mnode) {
 		found(string(in[from:m.from]), string(in[m.from:m.to]))
 		from = m.to
-		at = max(m.to, at+1)
-	}
+	})
 	return string(in[from:])
 }
 
@@ -196,6 +195,60 @@ func (help) ranking(g *Grammar, n *alt, ci bool, gen uint64) *ranking {
 
 func (help) lookbehind(g *Grammar, n *look, ci bool) *lookInfo { return g.lookbehind(n, ci) }
 
+// again is how a call matches, for doing it again once it has given up; see sayWhere.
+type again int
+
+const (
+	parse again = iota // at one place, whether or not it has to reach the end: it gave up before it matched
+	findFirst
+	findEvery
+)
+
+// finish is done, for a call that panics if it gives up, as it says where first.
+func (g *Grammar) finish(st *state, o *options, how again) {
+	if st.stopped != nil {
+		g.sayWhere(st, *o, how)
+	}
+	g.done(st)
+}
+
+// sayWhere has the error that st gave up with say which rule was being matched,
+// and where. Keeping track of that costs every match a little, so the match is done
+// again, as how says, keeping track, unless it was traced and knows. It takes the
+// same steps, so it gives up at the same place. If it doesn't, as could happen if an
+// assertion's function doesn't always answer the same, the error is left as it is.
+//
+// It has a goroutine of its own for its stack. This can run in the middle of a panic, when
+// the stack the match gave up on is still in use, and two as deep as DepthLimit
+// allows could be too much for one, if a program has raised it.
+func (g *Grammar) sayWhere(st *state, o options, how again) {
+	where := st.stopped.where()
+	if *where.rule != "" {
+		return
+	}
+	o.trace = nil
+	second := g.newState(st.in, &limits{&st.limit, &st.maxDepth})
+	second.calls = new([]frame)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		defer func() { _ = recover() }() // the call is panicking already, with what matters
+		switch how {
+		case parse:
+			g.runState(second, o.pos, true, &o)
+		case findFirst:
+			g.findIn(second, o)
+		case findEvery:
+			g.findAllIn(second, o, func(*mnode) {})
+		}
+	}()
+	<-ended
+	if e := second.stopped; e != nil && reflect.TypeOf(e) == reflect.TypeOf(st.stopped) {
+		p := e.where()
+		*where.rule, *where.offset, *where.line, *where.column = *p.rule, *p.offset, *p.line, *p.column
+	}
+}
+
 // done is finished with st, a state from newState, and keeps it for the
 // grammar's next search. That way once's slots and runState's call are
 // made once for many searches rather than for each, as when searching a
@@ -218,6 +271,9 @@ func (g *Grammar) done(st *state) {
 func (g *Grammar) runState(st *state, from int, whole bool, o *options) *mnode {
 	if o.trace != nil && st.trace == nil {
 		st.trace = &tracer{w: o.trace}
+		if st.calls == nil {
+			st.calls = new([]frame)
+		}
 	}
 	st.act, st.vars = o.actions, o.vars
 	st.onNodes = o.onNodes
@@ -269,12 +325,11 @@ func (st *state) keep(m *mnode) bool {
 	st.steps += m.weight()
 	if st.limit > 0 && st.steps > st.limit {
 		e := &StepLimitError{Grammar: st.g.name, Limit: st.limit}
-		if st.tr != nil || st.trace != nil {
+		if st.calls != nil {
 			// No rule is being matched now: it's the whole match's.
-			e.Rule, e.Offset = m.rule, m.from
-			e.Line, e.Column = lineCol(st.in, m.from)
+			e.where().set(m.rule, st.in, m.from)
 		}
-		panic(e)
+		st.giveUp(e)
 	}
 	*st.ways = append(*st.ways, m)
 	return false
@@ -330,14 +385,16 @@ func (g *Grammar) parseErr(text string, whole bool, o options, found func(*state
 	}
 	// A traced parse is tracked from the start: it's written once, and shows
 	// every branch tried, where Parse skips those it can see won't match.
-	if trackLate && o.trace == nil && g.untracked(in, whole, o, found) {
-		return nil
+	if trackLate && o.trace == nil {
+		if matched, err := g.untracked(in, whole, o, found); matched || err != nil {
+			return err
+		}
 	}
-	// The text doesn't match, or reached a limit: this says why, or where.
+	// The text doesn't match, and this says why.
 	// It could match now, if an assertion's function doesn't always answer
 	// the same, and then that's the answer.
 	st := g.newState(in, o.limits)
-	st.tr = &tracker{}
+	st.track(0)
 	if m := g.runState(st, o.pos, whole, &o); m != nil {
 		found(st, m)
 		return nil
@@ -353,23 +410,22 @@ func (g *Grammar) parseErr(text string, whole bool, o options, found func(*state
 var trackLate = true
 
 // untracked gives found Parse's match, or Subparse's, of in, and reports
-// whether there is one: not if a limit was reached. Only matching's limits are
+// whether there is one, or the error if it gave up. Only matching's are
 // taken for that: a panic from an action is the caller's.
-func (g *Grammar) untracked(in []rune, whole bool, o options, found func(*state, *mnode)) bool {
+func (g *Grammar) untracked(in []rune, whole bool, o options, found func(*state, *mnode)) (matched bool, err error) {
 	st := g.newState(in, o.limits)
 	defer g.done(st)
-	m := func() (m *mnode) {
-		defer func() {
-			if limitErr(recover()) != nil {
-				m = nil
-			}
-		}()
+	m := func() *mnode {
+		defer func() { err = limitErr(recover()) }()
 		return g.runState(st, o.pos, whole, &o)
 	}()
+	if st.stopped != nil {
+		g.sayWhere(st, o, parse)
+	}
 	if m != nil {
 		found(st, m)
 	}
-	return m != nil
+	return m != nil, err
 }
 
 // FindErr is Find, but when nothing is found it also returns a *ParseError
@@ -379,7 +435,7 @@ func (g *Grammar) untracked(in []rune, whole bool, o options, found func(*state,
 // Raku has nothing like it. Working it out means searching the text again,
 // so it costs nothing when there's a match, and Find never does it.
 func (g *Grammar) FindErr(text string, opts ...Option) (match *scalar.SV, err error) {
-	err = g.findErr(text, opts, false, func() bool {
+	err = g.findErr(text, opts, func() bool {
 		match = g.find(text, opts)
 		return match != nil
 	})
@@ -392,7 +448,7 @@ func (g *Grammar) FindErr(text string, opts ...Option) (match *scalar.SV, err er
 // FindAllErr is FindAll, with FindErr's *ParseError when there are no
 // matches at all.
 func (g *Grammar) FindAllErr(text string, opts ...Option) (all *scalar.AV, err error) {
-	err = g.findErr(text, opts, true, func() bool {
+	err = g.findErr(text, opts, func() bool {
 		all = g.findAll(text, opts)
 		return all != nil && all.Length() > 0
 	})
@@ -402,69 +458,17 @@ func (g *Grammar) FindAllErr(text string, opts ...Option) (all *scalar.AV, err e
 	return all, err
 }
 
-// findErr runs search, and says why if it finds nothing or reaches a limit.
-// all is whether search looks for every match, or only the first.
-func (g *Grammar) findErr(text string, opts []Option, all bool, search func() bool) (err error) {
+// findErr runs search, and says why if it finds nothing or gives up.
+func (g *Grammar) findErr(text string, opts []Option, search func() bool) (err error) {
 	defer func() {
 		if e := limitErr(recover()); e != nil {
-			err = g.limitWhere(e, text, opts, all)
+			err = e
 		}
 	}()
 	if search() {
 		return nil
 	}
 	return g.whyNotFound(text, opts)
-}
-
-// limitWhere is e, an error for a limit that Find or FindAll reached, with
-// the rule and the place it was reached, as ParseErr's has. Find doesn't
-// know them, as knowing costs every match a little, so this searches again,
-// tracking them, unless e has them already, as when it was traced. It keeps
-// e if the second search reaches no limit, as it could if an assertion's
-// function doesn't always answer the same.
-func (g *Grammar) limitWhere(e error, text string, opts []Option, all bool) (where error) {
-	switch e := e.(type) {
-	case *StepLimitError:
-		if e.Rule != "" {
-			return e
-		}
-	case *DepthLimitError:
-		if e.Rule != "" {
-			return e
-		}
-	case *VariableError:
-		if e.Rule != "" {
-			return e
-		}
-	}
-	defer func() {
-		if again := limitErr(recover()); again != nil {
-			where = again
-		}
-	}()
-	o, in := g.prepare(opts), []rune(nfc(text))
-	o.trace = nil // the first search was traced already
-	sc := g.scanner(o.rule, in)
-	st := g.newState(in, o.limits)
-	st.tr = &tracker{}
-	if all && o.exhaustive { // the ways are tried again, not kept
-		st.ways = new([]*mnode)
-	}
-	for from := sc.next(o.pos); from <= sc.last; from = sc.next(from) {
-		if st.ways != nil {
-			*st.ways = (*st.ways)[:0]
-		}
-		m := g.runState(st, from, false, &o)
-		switch {
-		case m == nil || all && o.overlap:
-			from++
-		case all:
-			from = max(m.to, from+1)
-		default:
-			return e
-		}
-	}
-	return e
 }
 
 // whyNotFound searches text again, tracking failures from each position
@@ -488,7 +492,7 @@ func (g *Grammar) whyNotFound(text string, opts []Option) *ParseError {
 	st := g.newState(in, o.limits)
 	var best *ParseError
 	try := func(from int) {
-		st.tr = &tracker{far: from}
+		st.track(from)
 		g.runState(st, from, false, &o)
 		if best == nil || st.tr.far-from > best.Offset-best.From {
 			best = newParseError(g.name, in, st.tr.far, st.tr.exp).searched(in, from)
@@ -529,7 +533,7 @@ func (g *Grammar) parseNative(text string, whole bool, opts []Option) Match {
 		return Match{}
 	}
 	st := g.newState(in, o.limits)
-	defer g.done(st)
+	defer g.finish(st, &o, parse)
 	return st.native(g.runState(st, o.pos, whole, &o))
 }
 
@@ -541,7 +545,7 @@ func (g *Grammar) FindNative(text string, opts ...Option) Match {
 		return Match{}
 	}
 	st := g.newState(in, o.limits)
-	defer g.done(st)
+	defer g.finish(st, &o, findFirst)
 	return st.native(g.findIn(st, o))
 }
 
@@ -554,7 +558,7 @@ func (g *Grammar) FindAllNative(text string, opts ...Option) []Match {
 		return nil
 	}
 	st := g.newState(in, o.limits)
-	defer g.done(st)
+	defer g.finish(st, &o, findEvery)
 	var all []Match
 	g.findAllIn(st, o, func(m *mnode) { all = append(all, st.native(m)) })
 	return all
@@ -578,7 +582,7 @@ func (g *Grammar) parseErrNative(text string, whole bool, opts []Option) (match 
 
 // FindErrNative is FindErr, giving a Match, as ParseNative does.
 func (g *Grammar) FindErrNative(text string, opts ...Option) (match Match, err error) {
-	err = g.findErr(text, opts, false, func() bool {
+	err = g.findErr(text, opts, func() bool {
 		match = g.FindNative(text, opts...)
 		return match.Defined()
 	})
@@ -588,7 +592,7 @@ func (g *Grammar) FindErrNative(text string, opts ...Option) (match Match, err e
 // FindAllErrNative is FindAllErr, giving each match as a Match, as ParseNative
 // does. The matches are nil if there are none.
 func (g *Grammar) FindAllErrNative(text string, opts ...Option) (all []Match, err error) {
-	err = g.findErr(text, opts, true, func() bool {
+	err = g.findErr(text, opts, func() bool {
 		all = g.FindAllNative(text, opts...)
 		return len(all) > 0
 	})
