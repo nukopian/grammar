@@ -1,5 +1,5 @@
 ---
-last-id: 2027-0008
+last-id: 2027-0011
 ---
 
 # Roadmap
@@ -96,7 +96,92 @@ Its [record](2027-0001-passing-on-any-capture.md) has what's been decided. No qu
 
 ## Medium priority
 
-Nothing.
+### 2027-0009. Raku's other spellings
+
+**Added:** 2027-01-02
+
+**Serves:** Raku
+
+**Priority:** M (4)
+
+**Size:** M (3)
+
+Raku has several ways to write things that grammar can already match, and grammar takes only one of each. The
+rest are errors that say what to write instead, and are listed under
+[Raku syntax that isn't here](../REFERENCE.md#raku-syntax-that-isnt-here). Taking them would let more of the
+grammars that are written for Raku be pasted in as they are. They are:
+
+- **Text and characters:** the other quotes, such as `‘x’` and `｢x｣`; `< x y >` for any of some words; `\o101`, `\f`,
+  `\0` and `<[\b]>`; and `\c[65]`, a character by its number in decimal.
+- **Named rules:** `<blank>`, `<cntrl>`, `<graph>`, `<print>`, `<xdigit>`, `<ident>`, `<wb>`, `<ww>`, `<same>` and
+  `<at(3)>`, with `<|w>` and `<|c>`.
+- **Shorter forms:** `<?[…]>` and `<![…]>`, `<?.name>` and its kin, `x+:?` and `x+:!`, and `<~~>`.
+
+Characters by name, such as `\c[EM DASH]`, aren't among them, as every program would carry a large table of names.
+
+**Done when** each matches as it does in Rakudo, alone and beside every other piece of syntax in the sweep; what
+prints a grammar, as EBNF or a diagram, takes them; the list in the reference no longer has them; and no benchmark
+is slower than in the release before.
+
+One question, to settle before work starts:
+
+- **D1. Should all of them be taken, or only those that real grammars use?** Recommended: look through published Raku
+  grammars first, and count how many of these each one uses. Take those that are met, as each one taken has to be
+  tested and documented from then on.
+
+### 2027-0010. `<( … )>`, which says what part of a match to keep
+
+**Added:** 2027-01-02
+
+**Serves:** Raku
+
+**Priority:** M (4)
+
+**Size:** M (3)
+
+In Raku, `<(` and `)>` mark where a match begins and ends, and the rest of the rule is matched and left out. With
+`token amount { '£' <( \d+ )> 'k' }`, "£30k" is matched and the text of `amount` is "30". In grammar it's an error. What to
+write instead is a name for that part, or a lookbehind and a lookahead round it, and both are longer and harder to read.
+
+The hard part is that a match's text has always been everything it went past. Here they differ, so whatever reads
+where a match ended has to be told which it means: the rule that carries on after it, a search looking for the next
+match, and `Split`.
+
+**Done when** it matches as Rakudo does, in `TOP` and in a rule that's called, with either mark alone, and in
+a repeat; native matches and scalar ones agree; `Find`, `FindAll` and `Split` say in the reference what they do with it; and no
+benchmark is slower than in the release before.
+
+One question, to settle before work starts:
+
+- **D1. Where does a search carry on from, after a match that ends early?** Recommended: do as Raku's `:g` does, once
+  that has been checked.
+
+### 2027-0011. Ignoring accents, with `:m`
+
+**Added:** 2027-01-02
+
+**Serves:** Raku
+
+**Priority:** M (4)
+
+**Size:** M (3)
+
+`:m`, or `:ignoremark`, makes `resume` match "résumé", as `:i` makes it match "RESUME". Job postings write such
+words both ways. In grammar it's an error, and each letter has to be written with what it could be, as `<[eé]>`.
+
+It changes which characters a match can start with and what it needs, so each part that works those out ahead has to know of
+it, as it does of `:i`. A difference there would lose matches without a word.
+
+**Done when** it matches as Rakudo does, with `:i` and without, for literals, classes, variables and
+backreferences; a comparison with each speed-up turned off shows no difference; and no benchmark is slower than in
+the release before.
+
+Two questions, to settle before work starts:
+
+- **D1. Should word lists have an option for it too, beside `FoldCase`?** Recommended: yes, as that's where
+  it would be used most.
+- **D2. Which letters count as the same?** Recommended: those that Rakudo says are. It compares what's left once
+  the accents are taken off.
 
 ## Low priority
 
