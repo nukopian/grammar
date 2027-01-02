@@ -3,8 +3,10 @@ package grammar
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/nukopian/scalar"
@@ -131,6 +133,53 @@ type mixedActs struct{ value func() any }
 
 func (a mixedActs) Money(Match) any      { return a.value() }
 func (a mixedActs) TOP(m *scalar.SV) any { under(m); return "read" }
+
+// A list is changed while searches go on as the guide's "Changing a word list while a
+// program runs" does it: each search has one grammar or another, whole, and never a
+// mixture. Each list maps all its phrases to its own number, so a mixture would show.
+func TestListSwappedWhileSearching(t *testing.T) {
+	build := func(n int) *Grammar {
+		l := NewWordList("roles", FoldCase(), Plurals())
+		for i := range 20 + n%5 {
+			l.AddAs(fmt.Sprint(n), fmt.Sprintf("role %c", 'a'+i))
+		}
+		return MustCompile(`grammar G { token TOP { << @roles >> } }`, l)
+	}
+	var current atomic.Pointer[Grammar]
+	current.Store(build(0))
+	var wg sync.WaitGroup
+	done := make(chan struct{})
+	for range 4 {
+		wg.Go(func() {
+			last := 0
+			for {
+				var n []string
+				for _, m := range current.Load().FindAll("Role A, role b and ROLE T").All() {
+					n = append(n, m.At("made").Str())
+				}
+				now := -1
+				if len(n) == 3 && n[0] == n[1] && n[1] == n[2] {
+					now, _ = strconv.Atoi(n[0])
+				}
+				if now < last {
+					t.Errorf("a search found %q, after one that had list %d", n, last)
+					return
+				}
+				last = now
+				select {
+				case <-done:
+					return
+				default:
+				}
+			}
+		})
+	}
+	for n := range 200 {
+		current.Store(build(n + 1))
+	}
+	close(done)
+	wg.Wait()
+}
 
 // Goroutines can each read their own match throughout, listing its keys and
 // writing it out too, when an action returns one table to them all: copied,

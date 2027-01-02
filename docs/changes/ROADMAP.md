@@ -37,26 +37,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2027-0012. A recipe for changing a word list while a program runs
-
-**Added:** 2027-01-02
-
-**Serves:** learning
-
-**Priority:** H (3)
-
-**Size:** XS (1)
-
-A word list can't be changed while a search is using it. A service that runs for weeks, and takes in new synonyms as it goes,
-needs another way: build a new list and a new grammar, and swap them in for the old ones in one step. Go's
-`atomic.Pointer` does that, and grammar needs no change for it. The reference says so in its gaps, in a line, and the
-how-to has nothing.
-
-**Done when** the how-to has a recipe for it, whose program is run by a test, with the race detector on, while searches go on
-in other goroutines; and the reference links to it where it describes word lists, and its gaps no longer have the
-row.
-
-Its [record](2027-0012-changing-a-word-list-while-running.md) has the plan.
+Nothing.
 
 ## High priority
 

@@ -77,6 +77,7 @@ guide says a grammar prints something, it does.
   - [Job titles](#job-titles)
   - [A title, part by part](#a-title-part-by-part)
   - [Checking a word list](#checking-a-word-list)
+  - [Changing a word list while a program runs](#changing-a-word-list-while-a-program-runs)
   - [Headings that name something else](#headings-that-name-something-else)
   - [Rates from a synonym store](#rates-from-a-synonym-store)
   - [Working hours](#working-hours)
@@ -4345,6 +4346,130 @@ PM => Product Manager, Project Manager
 match of one has the first meaning as its made value. With `FoldCase`
 the phrases come back in lower case, as that's how the list compares
 them.
+
+### Changing a word list while a program runs
+
+Suppose your program runs for weeks, searching adverts as they arrive, and someone adds
+a synonym to the store. You can't just call `Add`: a list can't be changed while a
+search is using it. Instead, build a new list and a new grammar, and swap the
+grammar in for the old one. Go's `atomic.Pointer` makes the swap a single step,
+so every search gets all of the old grammar or all of the new one.
+
+<!-- recipe: ExampleNewWordList_changing -->
+```go
+var current atomic.Pointer[grammar.Grammar]
+
+// refresh takes in the rules as the synonym store has them now.
+refresh := func(rules string) error {
+	roles := grammar.NewWordList("roles", grammar.FoldCase())
+	if err := roles.AddRules(rules); err != nil {
+		return err
+	}
+	g, err := grammar.Compile(`
+grammar Advert {
+    token TOP  { << <role> >> }
+    token role { @roles }
+}`, roles)
+	if err != nil {
+		return err
+	}
+	current.Store(g)
+	return nil
+}
+// role is what any number of goroutines can call, at any time.
+role := func(text string) string {
+	return current.Load().Find(text).At("role.made").Str()
+}
+
+const advert = "We need an ETL developer in Leeds."
+for _, rules := range []string{
+	"Data Engineer, Data Developer",
+	"Data Engineer, Data Developer, ETL Developer",
+	"Data Engineer =>",
+} {
+	if err := refresh(rules); err != nil {
+		fmt.Println(err)
+	}
+	fmt.Printf("%q\n", role(advert))
+}
+```
+
+```
+""
+"Data Engineer"
+grammar: synonym rule "Data Engineer =>" has nothing after =>
+"Data Engineer"
+```
+
+<details>
+<summary>The whole program</summary>
+
+```go
+package main
+
+import (
+	"fmt"
+	"sync/atomic"
+
+	"github.com/nukopian/grammar"
+)
+
+// A list can't be added to while a search is using it. So a program that
+// learns new synonyms as it runs builds a new list and a new grammar, and
+// swaps the grammar in for the old one in a single step.
+func main() {
+	var current atomic.Pointer[grammar.Grammar]
+
+	// refresh takes in the rules as the synonym store has them now.
+	refresh := func(rules string) error {
+		roles := grammar.NewWordList("roles", grammar.FoldCase())
+		if err := roles.AddRules(rules); err != nil {
+			return err
+		}
+		g, err := grammar.Compile(`
+grammar Advert {
+    token TOP  { << <role> >> }
+    token role { @roles }
+}`, roles)
+		if err != nil {
+			return err
+		}
+		current.Store(g)
+		return nil
+	}
+	// role is what any number of goroutines can call, at any time.
+	role := func(text string) string {
+		return current.Load().Find(text).At("role.made").Str()
+	}
+
+	const advert = "We need an ETL developer in Leeds."
+	for _, rules := range []string{
+		"Data Engineer, Data Developer",
+		"Data Engineer, Data Developer, ETL Developer",
+		"Data Engineer =>",
+	} {
+		if err := refresh(rules); err != nil {
+			fmt.Println(err)
+		}
+		fmt.Printf("%q\n", role(advert))
+	}
+}
+```
+
+</details>
+
+A search that had already started carries on with the grammar it loaded,
+and the old one is freed when the last of them is done. So load the grammar once
+for each piece of work, as `role` does. If you load it again halfway through
+an advert, you could get two different lists.
+
+The third set of rules has a mistake in it. `refresh` returns the
+error before it gets as far as the swap, so searches carry on with the last
+list that worked.
+
+Building a grammar takes far longer than using one, so call
+`refresh` when the store changes, or every few minutes, and not for each
+advert.
 
 ### Headings that name something else
 

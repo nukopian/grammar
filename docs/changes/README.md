@@ -66,7 +66,7 @@ Newest first.
 - [A clean-up of how repeats are matched](2027-0016-how-repeats-are-matched.md) (roadmap 2027-0016), open
 - [Wash-up since v0.18.0](2027-0015-wash-up-since-v0.18.0.md), shipped in v0.18.1
 - [A limit's panic says where it was reached](2027-0013-a-limits-panic-says-where.md) (roadmap 2027-0013), shipped, unreleased
-- [A recipe for changing a word list while a program runs](2027-0012-changing-a-word-list-while-running.md) (roadmap 2027-0012), in progress
+- [A recipe for changing a word list while a program runs](2027-0012-changing-a-word-list-while-running.md) (roadmap 2027-0012), shipped, unreleased
 - [Ignoring accents, with `:m`](2027-0011-ignoring-accents.md) (roadmap 2027-0011), open
 - [`<( … )>`, which says what part of a match to keep](2027-0010-what-part-of-a-match-to-keep.md)
   (roadmap 2027-0010), open

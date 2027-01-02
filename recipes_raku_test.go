@@ -134,7 +134,8 @@ var recipeTexts = map[string]recipeRaku{
 	"ExampleNewWordList_regexSynonyms": {skip: "its word list folds case and makes canonical values, which Raku's arrays don't"},
 	"ExampleOverlap_regex": {texts: []string{"in this role you will need"},
 		lists: map[string][]string{"cues": {"in this role you will", "you will need"}}},
-	"ExampleTo_titleParts": {skip: "its word lists fold case, loosen spacing and make canonical values, which Raku's arrays don't"},
+	"ExampleTo_titleParts":        {skip: "its word lists fold case, loosen spacing and make canonical values, which Raku's arrays don't"},
+	"ExampleNewWordList_changing": {skip: "its word list folds case and makes canonical values, which Raku's arrays don't"},
 	"ExampleNewWordList_workplace": {skip: "its word list folds case and maps phrases to canonical values, " +
 		"which Raku's arrays don't; TestMatchesRaku checks word lists that Raku can"},
 	"ExampleForms_duties": {skip: "its word list makes other forms of its phrases, which Raku's arrays don't"},

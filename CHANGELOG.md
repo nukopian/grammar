@@ -43,6 +43,10 @@ each form run on every release from v0.6.1. Older releases have none.
   until a `{}` runs inside it. The reference says [when a capture is ready](docs/REFERENCE.md#rule-parameters) (roadmap 2027-0001;
   [record](docs/changes/2027-0001-passing-on-any-capture.md)).
 
+- **The guide shows how to change a word list while a program runs,** in [a recipe](docs/HOWTO.md#changing-a-word-list-while-a-program-runs). A list can't be added to while a
+  search is using it, so the recipe builds a new list and grammar, and swaps them in for the old ones in one step (roadmap 2027-0012;
+  [record](docs/changes/2027-0012-changing-a-word-list-while-running.md)).
+
 - **`FindErr` could end the program after a very deep match.** When a search reached the limit on depth, `FindErr` and `FindAllErr` searched again to say where, on a stack that was
   already deep. In a program that had raised `DepthLimit` far enough, the two together could pass Go's own limit, which nothing can recover from.
   The second search has a stack of its own now.

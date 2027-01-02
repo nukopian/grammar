@@ -21,6 +21,7 @@ TestEveryCharacterMatchesRaku
 TestExtensionsReadRulesAtOnce
 TestJoinedSpacingLongRuns
 TestKnownPathsBounded
+TestListSwappedWhileSearching
 TestLimitsAtOnce
 TestMadeDataShared
 TestMatchesReadAtOnce

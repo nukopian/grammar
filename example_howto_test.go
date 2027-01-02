@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/nukopian/grammar"
@@ -924,6 +925,52 @@ grammar Skills {
 	// Skills: Go, Raku and SQL
 	// Go SQL (no sixth)
 	// false
+}
+
+// A list can't be added to while a search is using it. So a program that
+// learns new synonyms as it runs builds a new list and a new grammar, and
+// swaps the grammar in for the old one in a single step.
+func ExampleNewWordList_changing() {
+	var current atomic.Pointer[grammar.Grammar]
+
+	// refresh takes in the rules as the synonym store has them now.
+	refresh := func(rules string) error {
+		roles := grammar.NewWordList("roles", grammar.FoldCase())
+		if err := roles.AddRules(rules); err != nil {
+			return err
+		}
+		g, err := grammar.Compile(`
+grammar Advert {
+    token TOP  { << <role> >> }
+    token role { @roles }
+}`, roles)
+		if err != nil {
+			return err
+		}
+		current.Store(g)
+		return nil
+	}
+	// role is what any number of goroutines can call, at any time.
+	role := func(text string) string {
+		return current.Load().Find(text).At("role.made").Str()
+	}
+
+	const advert = "We need an ETL developer in Leeds."
+	for _, rules := range []string{
+		"Data Engineer, Data Developer",
+		"Data Engineer, Data Developer, ETL Developer",
+		"Data Engineer =>",
+	} {
+		if err := refresh(rules); err != nil {
+			fmt.Println(err)
+		}
+		fmt.Printf("%q\n", role(advert))
+	}
+	// Output:
+	// ""
+	// "Data Engineer"
+	// grammar: synonym rule "Data Engineer =>" has nothing after =>
+	// "Data Engineer"
 }
 
 // WordLists makes a word list of each set of synonym rules, in the format

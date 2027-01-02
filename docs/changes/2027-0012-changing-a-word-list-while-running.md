@@ -1,6 +1,6 @@
 # 2027-0012. A recipe for changing a word list while a program runs
 
-**Status:** in progress
+**Status:** shipped, unreleased
 
 **Decisions:** None.
 
@@ -44,3 +44,28 @@ swapped out carries on working for a search that had already started with it.
 **Done when** the how-to has a recipe for it, whose program is run by a test, with the race detector on, while searches go on
 in other goroutines; and the reference links to it where it describes word lists, and its gaps no longer have the
 row.
+
+## What happened
+
+The guide has the recipe, "Changing a word list while a program runs", after "Checking a word list". Done when is met.
+
+- **The recipe** keeps the grammar in an `atomic.Pointer`. It builds a new list and grammar from the store's rules, and swaps the grammar in. Its third set of rules has a mistake in it, to show that
+  a list that can't be read never replaces one that works.
+- **The test,** `TestListSwappedWhileSearching`, has four goroutines searching without a stop while the grammar is swapped 200 times. Each list gives its own number to every phrase, so a search that
+  saw two lists would show it, as would one that went back to an older list. CI runs it with the race detector on every push.
+- **It notices the obvious mistake.** With the list added to in place instead, the race detector reports a data race.
+- **The reference** says under Word lists to finish a list before searching with it, and links to the recipe. The row in its gaps is gone.
+
+### Changes from the plan
+
+- The test does what the recipe does, with many goroutines, and isn't the recipe's own program. That one has a single goroutine, so that what it prints is always the same. It's run as an
+  example, as every recipe is.
+
+### What it did to the design
+
+Nothing: no code outside the tests changed. The test is in `owndata_test.go`, beside the one for matches that several goroutines read.
+
+## Taking it up
+
+Nothing to do. A program that adds to a word list while it's searching has a data race, in every version: look for `Add`, `AddAs`, `AddRule` or `AddRules` called after
+`Compile`, and use the recipe instead.
