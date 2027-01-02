@@ -28,9 +28,9 @@ and new code goes where it fits or changes the table.
 |---|---|---|
 | **Syntax** | Reading a grammar written in Raku's syntax, and making its nodes. | `syntax.go`, `readvars.go`, `uniprops.go` |
 | **Grammar** | A grammar and its rules, the calls that parse and search with one, and the errors they give. | `grammar.go`, `options.go`, `calls.go`, `errors.go` |
-| **Matcher** | The nodes, how each one matches, how its text is quoted, and what a match in progress knows. | `node.go`, `quant.go`, `call.go`, `re.go`, `params.go`, `vars.go`, `assert.go`, `lookbehind.go`, `prefix.go`, `nfc.go`, `lines.go`, `quote.go` |
+| **Matcher** | The nodes, how each one matches, how its text is quoted, and what a match in progress knows. | `node.go`, `quant.go`, `call.go`, `re.go`, `params.go`, `vars.go`, `assert.go`, `chars.go`, `nfc.go`, `lines.go`, `quote.go` |
 | **Lists** | Words and patterns that come from data. | `words.go`, `patterns.go` |
-| **Searching** | Ruling out a text, or a place in one, without matching. | `scan.go`, `starts.go`, `needs.go`, `phrases.go`, `chars.go` |
+| **Planning** | What's worked out from a grammar before it's matched: which texts and places can't hold a match, the order to try an alternation's branches in, and where a lookbehind could start. | `scan.go`, `starts.go`, `needs.go`, `phrases.go`, `prefix.go`, `lookbehind.go` |
 | **Results** | Turning a match into scalar data, with its actions, reading one, and making Go values from it. | `build.go`, `match.go`, `caps.go`, `values.go`, `into.go`, `checkpath.go` |
 | **EBNF** | A grammar to EBNF, and back, and drawn as diagrams. | `ebnf.go`, `raku.go`, `diagram.go`, `fromebnf.go` |
 | **Trace** | Showing a parse as it goes. | `trace.go` |
@@ -47,7 +47,7 @@ flowchart TD
   p1["Grammar"]
   p2["Matcher"]
   p3["Lists"]
-  p4["Searching"]
+  p4["Planning"]
   p5["Results"]
   p6["EBNF"]
   p7["Trace"]
@@ -61,10 +61,11 @@ flowchart TD
   p1 <--> p5
   p1 <--> p7
   p2 <--> p3
-  p2 <--> p4
   p2 <--> p5
   p2 <--> p7
+  p4 --> p2
   p4 --> p3
+  p4 --> p7
   p5 --> p3
   p6 --> p0
   p6 --> p1
@@ -317,7 +318,7 @@ flowchart TD
 
 ## The rules
 
-### No more files join the tangle
+### The tangle only gets smaller
 
 These files each depend on all the others in the group, directly or through
 another, so none can be moved without the rest:
@@ -328,14 +329,12 @@ another, so none can be moved without the rest:
 There are 92 links between them, where a link is one file using what another declares.
 <!-- /design:tangled -->
 
-A file may leave the group, and none may join it, but for the pieces of one that
-was in it and has been split, as the code is no more tangled than it was.
-The number of links between them may only fall. It says more than the list does:
-splitting a file makes the list longer and nothing worse, while a new link
-between two files already in the group leaves the list as it was, and is one more
-thing to know before changing either. `TestDesignRules` holds the list and the
-number. Some of it is as it should be: a rule calls a node, and a node calls a
-rule. The rule doesn't say that the tangle should go, only that it doesn't grow.
+The number of links between them may only fall, and `TestDesignRules` holds it. The
+list of files isn't a rule: splitting one makes it longer and nothing worse, while
+a new link between two that are there already leaves it as it was, and is one more
+thing to know before changing either. Some of it is as it should be: a rule calls a
+node, and a node calls a rule. The rule doesn't say that the tangle should go, only
+that it doesn't grow.
 
 ### Nothing that matches needs Raku's syntax
 
@@ -346,6 +345,18 @@ function that the Syntax part made for it, and calls it.) Lists uses it, as each
 pattern in a list is written in Raku's syntax, and so does EBNF, as `FromEBNF`
 reads the EBNF it's given with a grammar of its own, which is written in that
 syntax. `TestDesignRules` fails if any other part does.
+
+### Nothing that matches needs what makes it quick
+
+The Planning part works out, from a grammar, what saves a match from trying things,
+and it has to know every kind of node to do so. The code that matches names nothing
+in it, so that either can be read, or changed, without the other. Only the calls
+that parse and search use it: they pass over what it rules out, and hand the matcher
+a `helper`, which it asks about an alternation or a lookbehind the first time it
+meets one. The answers are types of the matcher's own, so that going through a text
+costs what it did when it named them. Matching does need one of the answers, the order
+of a `|`'s branches, which is Raku's and decides which one matches; the rest only save
+time. `TestDesignRules` fails if any other part uses this one.
 
 ### Every kind of node is considered everywhere
 
