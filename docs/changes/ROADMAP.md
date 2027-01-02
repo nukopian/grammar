@@ -1,5 +1,5 @@
 ---
-last-id: 2027-0007
+last-id: 2027-0008
 ---
 
 # Roadmap
@@ -49,7 +49,36 @@ Its [record](2027-0007-matching-without-the-speed-ups.md) has the plan, the deci
 
 ## High priority
 
-Nothing.
+### 2027-0008. Limits that belong to a call, not the whole program
+
+**Added:** 2027-01-02
+
+**Serves:** speed
+
+**Priority:** H (3)
+
+**Size:** M (3)
+
+`StepLimit` and `DepthLimit` stop a match that would run for too long, or recurse too deeply. Both are
+package variables, so there's one setting for the whole program. Any package can change it for all the
+others, a strict limit for text from strangers also applies to text you trust, and changing either while
+another goroutine is matching is a data race. The documentation can only say to set them at startup.
+
+Options would set them for one call, beside `Pos` and `Rule`. A call that doesn't give one would use the
+variable, so programs that set the variables today would carry on as they are.
+
+**Done when** two goroutines can match with different limits at once, with the race detector on; a limit
+given to a call gives the same result and the same error as the variable set to that number; no benchmark
+is slower than in the release before; and the reference and the how-to show the options first.
+
+Its questions, each to settle before work starts:
+
+- **D1. Should a limit be set for a call, a grammar or both?** Recommended: a call only. It's where the
+  other options are, and a limit on a grammar would need rules for what a grammar that extends it gets.
+- **D2. What should the options be called?** Recommended: `MaxSteps(n)` and `MaxDepth(n)`, as an option
+  can't share a variable's name in Go, and these say what they do.
+- **D3. What happens to the variables?** Recommended: keep them as the defaults, and don't deprecate them.
+  A program that wants one setting for everything still has a use for them.
 
 ## Medium priority
 
