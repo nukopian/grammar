@@ -181,7 +181,7 @@ func TestStartsTableChangesNothing(t *testing.T) {
 		grammars = append(grammars, g)
 		texts = append(texts, c.Inputs...)
 	}
-	same := func(name string, s *starts) {
+	same := func(name string, s *charSet) {
 		if !s.tabled {
 			t.Fatalf("%s: no table", name)
 		}
@@ -196,12 +196,12 @@ func TestStartsTableChangesNothing(t *testing.T) {
 	lookbehinds := 0
 	for _, g := range grammars {
 		s, _ := g.startsOf("TOP")
-		same(g.Name(), s)
+		same(g.Name(), &s.charSet)
 		for _, text := range texts {
 			g.FindAll(text) // works out its lookbehinds' starts
 		}
 		g.afters.Range(func(_, v any) bool {
-			same(g.Name()+" lookbehind", v.(*lookInfo).s)
+			same(g.Name()+" lookbehind", &v.(*lookInfo).s.charSet)
 			lookbehinds++
 			return true
 		})

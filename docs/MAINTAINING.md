@@ -275,6 +275,8 @@ what it depends on, see [Design](DESIGN.md#the-parts):
   comments in an EBNF and for a diagram.
 - **[words.go](../words.go)** has word lists: a trie for exact phrases and one
   for case-folded phrases.
+- **[chars.go](../chars.go)** has a set of characters, as a table for the ASCII
+  ones. What makes a search quick, below, is mostly asking one.
 - **[raku_test.go](../raku_test.go)** compares match trees with Raku's. Any
   change to how matching behaves should start with a case there, and Raku
   saying what's right.
@@ -292,7 +294,7 @@ only start at a `£`, so a search for pay in a 4 KB posting skips almost
 everything, and takes about 17.5 µs (`BenchmarkFindAll`); trying the grammar
 at every position took 1.6 ms. The characters are kept as a table of the
 ASCII ones as well, worked out once, so most positions are a lookup
-(`starts.table`; `TestStartsTableChangesNothing` checks the table says
+(`charSet.table`; `TestStartsTableChangesNothing` checks the table says
 what the starts do). A search goes from one start to the next in a single
 loop, the scan's `next`, with no call for each character, and where a match
 can start with only one character, it compares with that (roadmap 2026-0051;

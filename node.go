@@ -1542,3 +1542,24 @@ func isWordName(s string) bool {
 	}
 	return s != ""
 }
+
+// literalText is the text n is in Raku, if it's a literal: \- is one.
+func literalText(n Node) ([]rune, bool) {
+	switch n := n.(type) {
+	case lit:
+		return n.rs, true
+	case class:
+		if n.raku != nil && n.raku.lit != nil {
+			return n.raku.lit, true
+		}
+	}
+	return nil, false
+}
+
+// listed is where the longest phrase of a list at pos ends, kept from putting
+// branches in order for the match that follows, so it's only looked for once.
+type listed struct {
+	list     *WordList
+	pos, end int
+	ci       bool
+}

@@ -22,13 +22,13 @@ var skipNeeds = true
 // nothing, as for one while it's being worked out.
 type needFinder struct {
 	g     *Grammar
-	rules map[string]*starts
+	rules map[string]*charSet
 }
 
 // needsOf returns a set of characters every match of rule holds at least
 // one of, or nil if it can't tell. The set is tabled, and mustn't change.
-func (g *Grammar) needsOf(rule string) *starts {
-	f := &needFinder{g: g, rules: map[string]*starts{}}
+func (g *Grammar) needsOf(rule string) *charSet {
+	f := &needFinder{g: g, rules: map[string]*charSet{}}
 	s := f.need(&call{name: rule}, false)
 	if s != nil {
 		s.table()
@@ -39,28 +39,28 @@ func (g *Grammar) needsOf(rule string) *starts {
 // need returns a set of characters every match of n holds one of, or nil.
 // ci is whether n is under :i. A set it returns may be shared with others:
 // it's never changed after, so a set made from others is a new one.
-func (f *needFinder) need(n Node, ci bool) *starts {
+func (f *needFinder) need(n Node, ci bool) *charSet {
 	switch n := n.(type) {
 	case lit:
 		// Each of its characters is in every match: the rarest will do.
-		var best *starts
+		var best *charSet
 		for _, r := range n.rs {
-			s := &starts{runes: map[rune]bool{}}
+			s := newCharSet()
 			s.addRune(r, ci)
 			best = rarer(best, s)
 		}
 		return best
 	case class, words:
 		// A match starts with one of the characters it can start with.
-		s := &starts{runes: map[rune]bool{}}
+		s := newStarts()
 		(&startFinder{g: f.g}).add(n, ci, s)
-		return s
+		return &s.charSet
 	case *goal:
 		return f.need(n.seq(), ci)
 	case seq, conj:
 		// Every item matches, so any item's needs are the sequence's: the
 		// rarest will do. Every branch of a conjunction matches the same text.
-		var best *starts
+		var best *charSet
 		for _, c := range children(n) {
 			best = rarer(best, f.need(c, ci))
 		}
@@ -72,7 +72,7 @@ func (f *needFinder) need(n Node, ci bool) *starts {
 		if len(cs) == 0 {
 			return nil
 		}
-		u := &starts{runes: map[rune]bool{}}
+		u := newCharSet()
 		for _, c := range cs {
 			s := f.need(c, ci)
 			if s == nil {
@@ -105,12 +105,12 @@ func (f *needFinder) need(n Node, ci bool) *starts {
 
 // rule works out a rule's needs once. A rule reached again while it's being
 // worked out needs nothing, as far as this knows.
-func (f *needFinder) rule(name string) *starts {
+func (f *needFinder) rule(name string) *charSet {
 	if s, ok := f.rules[name]; ok {
 		return s
 	}
 	f.rules[name] = nil
-	var s *starts
+	var s *charSet
 	if rl := f.g.lookup(name); rl != nil {
 		s = f.need(rl.body, false) // :i doesn't reach into a call
 	}
@@ -121,7 +121,7 @@ func (f *needFinder) rule(name string) *starts {
 // rarer returns whichever of a and b holds fewer ASCII characters, as a
 // guess at which a text is less likely to hold, preferring a; nil, no
 // needs, loses to any set.
-func rarer(a, b *starts) *starts {
+func rarer(a, b *charSet) *charSet {
 	switch {
 	case a == nil:
 		return b
@@ -135,7 +135,7 @@ func rarer(a, b *starts) *starts {
 }
 
 // asciiIn counts the ASCII characters in s.
-func asciiIn(s *starts) int {
+func asciiIn(s *charSet) int {
 	n := 0
 	for r := rune(0); r < 128; r++ {
 		if s.has(r) {
@@ -147,7 +147,7 @@ func asciiIn(s *starts) int {
 
 // lastNeeded returns the last position in in holding a character in needs,
 // or -1 if none does. No match can start after it.
-func lastNeeded(needs *starts, in []rune) int {
+func lastNeeded(needs *charSet, in []rune) int {
 	for i := len(in) - 1; i >= 0; i-- {
 		// The table, looked up here, so that a line of ASCII prose is
 		// scanned without a call for each character.

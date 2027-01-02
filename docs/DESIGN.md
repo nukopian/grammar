@@ -30,7 +30,7 @@ and new code goes where it fits or changes the table.
 | **Grammar** | A grammar and its rules, the calls that parse and search with one, and the errors they give. | `grammar.go`, `options.go`, `calls.go`, `errors.go` |
 | **Matcher** | The nodes, how each one matches, how its text is quoted, and what a match in progress knows. | `node.go`, `quant.go`, `call.go`, `re.go`, `params.go`, `vars.go`, `assert.go`, `lookbehind.go`, `prefix.go`, `nfc.go`, `lines.go`, `quote.go` |
 | **Lists** | Words and patterns that come from data. | `words.go`, `patterns.go` |
-| **Searching** | Ruling out a text, or a place in one, without matching. | `starts.go`, `needs.go`, `phrases.go` |
+| **Searching** | Ruling out a text, or a place in one, without matching. | `starts.go`, `needs.go`, `phrases.go`, `chars.go` |
 | **Results** | Turning a match into scalar data, with its actions, reading one, and making Go values from it. | `build.go`, `match.go`, `caps.go`, `values.go`, `into.go`, `checkpath.go` |
 | **EBNF** | A grammar to EBNF, and back, and drawn as diagrams. | `ebnf.go`, `raku.go`, `diagram.go`, `fromebnf.go` |
 | **Trace** | Showing a parse as it goes. | `trace.go` |
@@ -85,6 +85,7 @@ The same, file by file:
 | `call.go` | `grammar.go`, `node.go`, `params.go`, `prefix.go`, `trace.go`, `vars.go`, `words.go` |
 | `calls.go` | `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `match.go`, `needs.go`, `nfc.go`, `node.go`, `options.go`, `starts.go`, `trace.go`, `words.go` |
 | `caps.go` | `build.go` |
+| `chars.go` | nothing |
 | `checkpath.go` | `build.go`, `call.go`, `grammar.go`, `node.go`, `options.go`, `patterns.go` |
 | `diagram.go` | `ebnf.go`, `grammar.go`, `quote.go` |
 | `ebnf.go` | `call.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `quote.go`, `raku.go`, `readvars.go`, `trace.go`, `words.go` |
@@ -93,28 +94,28 @@ The same, file by file:
 | `grammar.go` | `assert.go`, `build.go`, `call.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `re.go`, `starts.go`, `vars.go`, `words.go` |
 | `into.go` | `build.go`, `grammar.go`, `match.go`, `node.go`, `values.go`, `words.go` |
 | `lines.go` | nothing |
-| `lookbehind.go` | `assert.go`, `call.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `re.go`, `starts.go`, `vars.go`, `words.go` |
+| `lookbehind.go` | `assert.go`, `call.go`, `chars.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `re.go`, `starts.go`, `vars.go`, `words.go` |
 | `match.go` | `build.go`, `caps.go`, `grammar.go`, `node.go`, `words.go` |
-| `needs.go` | `call.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `starts.go`, `words.go` |
+| `needs.go` | `call.go`, `chars.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `starts.go`, `words.go` |
 | `nfc.go` | nothing |
-| `node.go` | `assert.go`, `build.go`, `call.go`, `errors.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `nfc.go`, `params.go`, `patterns.go`, `prefix.go`, `quant.go`, `quote.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
+| `node.go` | `assert.go`, `build.go`, `call.go`, `chars.go`, `errors.go`, `grammar.go`, `lines.go`, `lookbehind.go`, `match.go`, `nfc.go`, `params.go`, `patterns.go`, `prefix.go`, `quant.go`, `quote.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
 | `options.go` | `build.go`, `grammar.go`, `node.go`, `params.go`, `vars.go` |
 | `params.go` | `assert.go`, `call.go`, `grammar.go`, `nfc.go`, `node.go`, `patterns.go`, `quant.go`, `quote.go`, `trace.go`, `vars.go` |
 | `patterns.go` | `call.go`, `grammar.go`, `nfc.go`, `node.go`, `syntax.go`, `words.go` |
 | `phrases.go` | `call.go`, `grammar.go`, `node.go`, `patterns.go`, `quant.go`, `words.go` |
-| `prefix.go` | `assert.go`, `call.go`, `grammar.go`, `lookbehind.go`, `node.go`, `params.go`, `quant.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
+| `prefix.go` | `assert.go`, `call.go`, `chars.go`, `grammar.go`, `lookbehind.go`, `node.go`, `params.go`, `quant.go`, `re.go`, `starts.go`, `trace.go`, `vars.go`, `words.go` |
 | `quant.go` | `assert.go`, `call.go`, `grammar.go`, `node.go`, `params.go`, `patterns.go`, `vars.go` |
 | `quote.go` | nothing |
 | `raku.go` | `assert.go`, `call.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `quote.go`, `re.go`, `syntax.go`, `vars.go`, `words.go` |
 | `re.go` | `nfc.go`, `node.go` |
 | `readvars.go` | `nfc.go`, `node.go`, `params.go`, `syntax.go`, `vars.go` |
-| `starts.go` | `assert.go`, `call.go`, `grammar.go`, `needs.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `re.go`, `vars.go`, `words.go` |
-| `syntax.go` | `assert.go`, `call.go`, `grammar.go`, `lines.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `prefix.go`, `quant.go`, `quote.go`, `readvars.go`, `trace.go`, `uniprops.go`, `words.go` |
+| `starts.go` | `assert.go`, `call.go`, `chars.go`, `grammar.go`, `needs.go`, `node.go`, `patterns.go`, `phrases.go`, `quant.go`, `re.go`, `vars.go`, `words.go` |
+| `syntax.go` | `assert.go`, `call.go`, `grammar.go`, `lines.go`, `nfc.go`, `node.go`, `params.go`, `patterns.go`, `quant.go`, `quote.go`, `readvars.go`, `trace.go`, `uniprops.go`, `words.go` |
 | `trace.go` | `call.go`, `grammar.go`, `node.go`, `quote.go` |
 | `uniprops.go` | nothing |
 | `values.go` | `build.go` |
 | `vars.go` | `errors.go`, `grammar.go`, `node.go`, `params.go`, `quant.go` |
-| `words.go` | `assert.go`, `call.go`, `grammar.go`, `nfc.go`, `node.go`, `prefix.go`, `quant.go`, `vars.go` |
+| `words.go` | `assert.go`, `call.go`, `grammar.go`, `nfc.go`, `node.go`, `quant.go`, `vars.go` |
 <!-- /design:files -->
 
 Go lets the files of one package use each other freely, so nothing but this
@@ -321,9 +322,9 @@ These files each depend on all the others in the group, directly or through
 another, so none can be moved without the rest:
 
 <!-- design:tangled -->
-21 of the 35 files: `assert.go`, `build.go`, `call.go`, `caps.go`, `grammar.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `quant.go`, `re.go`, `readvars.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
+21 of the 36 files: `assert.go`, `build.go`, `call.go`, `caps.go`, `grammar.go`, `lookbehind.go`, `match.go`, `needs.go`, `node.go`, `params.go`, `patterns.go`, `phrases.go`, `prefix.go`, `quant.go`, `re.go`, `readvars.go`, `starts.go`, `syntax.go`, `trace.go`, `vars.go`, `words.go`.
 
-There are 146 links between them, where a link is one file using what another declares.
+There are 144 links between them, where a link is one file using what another declares.
 <!-- /design:tangled -->
 
 A file may leave the group, and none may join it, but for the pieces of one that

@@ -73,7 +73,7 @@ func (g *Grammar) lookbehind(n *look, ci bool) *lookInfo {
 	if v, ok := g.afters.Load(key); ok && v.(*lookInfo).gen == gen {
 		return v.(*lookInfo)
 	}
-	info := &lookInfo{gen: gen, s: &starts{runes: map[rune]bool{}}}
+	info := &lookInfo{gen: gen, s: newStarts()}
 	info.lo, info.hi = g.width(n.inner, map[string]bool{})
 	info.empty = (&startFinder{g: g, rules: map[string]*ruleStarts{}}).add(n.inner, ci, info.s)
 	info.s.table()

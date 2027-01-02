@@ -22,87 +22,18 @@ import (
 // turn it off to check that it changes no results.
 var skipStarts = true
 
-// starts are the characters a match can start with, or more: any, or a
-// character in runes, or one some pred accepts, or a position where one of
-// res matches.
+// starts are the characters a match can start with, or more, and the patterns of
+// the regex terminals it can start with, unanchored. A regex can start a match where
+// has says no: ask a scan.
 type starts struct {
-	any   bool
-	runes map[rune]bool
-	preds []func(rune) bool
-	res   []*regexp2.Regexp // regex terminals' patterns, unanchored
-
-	// ascii is what has says for each ASCII character, once tabled says
-	// it's been worked out; see table.
-	ascii  [2]uint64
-	tabled bool
-
-	// one is the only character a match can start with, if there is just one,
-	// or 0: comparing with it is quicker than the table.
-	one rune
+	charSet
+	res []*regexp2.Regexp
 }
 
-// has reports whether a match can start with r, as far as the characters
-// say. A regex in res can start a match where has says no: ask a scan.
-func (s *starts) has(r rune) bool {
-	if s.tabled && r >= 0 && r < 128 {
-		return s.ascii[r>>6]&(1<<(r&63)) != 0
-	}
-	return s.any || s.runes[r] || slices.ContainsFunc(s.preds, func(p func(rune) bool) bool { return p(r) })
-}
-
-// table works out has for every ASCII character once, so that a search,
-// which asks at every position, mostly looks it up instead of asking each
-// pred. s mustn't change after.
-func (s *starts) table() {
-	for r := rune(0); r < 128; r++ {
-		if s.has(r) {
-			s.ascii[r>>6] |= 1 << (r & 63)
-		}
-	}
-	s.tabled = true
-	if !s.any && len(s.preds) == 0 && len(s.runes) == 1 {
-		for r := range s.runes {
-			s.one = r
-		}
-	}
-}
-
-// addRune adds r, and with ci its other cases.
-func (s *starts) addRune(r rune, ci bool) {
-	s.runes[r] = true
-	if ci {
-		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
-			s.runes[f] = true
-		}
-	}
-}
-
-// addPred adds a class's test, and with ci, a test of the other cases too, as
-// a class under :i matches them.
-func (s *starts) addPred(in func(rune) bool, ci bool) {
-	if !ci {
-		s.preds = append(s.preds, in)
-		return
-	}
-	s.preds = append(s.preds, func(r rune) bool {
-		if in(r) {
-			return true
-		}
-		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
-			if in(f) {
-				return true
-			}
-		}
-		return false
-	})
-}
+func newStarts() *starts { return &starts{charSet: *newCharSet()} }
 
 func (s *starts) merge(o *starts) {
-	s.any = s.any || o.any
-	for r := range o.runes {
-		s.runes[r] = true
-	}
-	s.preds = append(s.preds, o.preds...)
+	s.charSet.merge(&o.charSet)
 	s.res = append(s.res, o.res...)
 }
 
@@ -119,7 +50,7 @@ type ruleStartsOf struct {
 	gen      uint64 // the generation it was worked out at
 	s        *starts
 	empty    bool
-	needs    *starts      // see needsOf; nil: none
+	needs    *charSet     // see needsOf; nil: none
 	phrases  *phraseNeeds // see phrasesOf; nil: none
 	anchored bool         // every match starts with ^; see anchorFinder
 }
@@ -154,7 +85,7 @@ func (g *Grammar) searchFor(rule string) ruleStartsOf {
 		}
 	}
 	f := &startFinder{g: g, rules: map[string]*ruleStarts{}}
-	s := &starts{runes: map[rune]bool{}}
+	s := newStarts()
 	empty := f.add(&call{name: rule}, false, s)
 	s.table()
 	r := ruleStartsOf{gen: gen, s: s, empty: empty, needs: g.needsOf(rule), phrases: g.phrasesOf(rule, had),
@@ -286,11 +217,11 @@ func (f *startFinder) add(n Node, ci bool, s *starts) bool {
 func (f *startFinder) rule(name string) *ruleStarts {
 	if r, ok := f.rules[name]; ok {
 		if !r.done {
-			return &ruleStarts{s: &starts{any: true}, empty: true}
+			return &ruleStarts{s: &starts{charSet: charSet{any: true}}, empty: true}
 		}
 		return r
 	}
-	r := &ruleStarts{s: &starts{runes: map[rune]bool{}}}
+	r := &ruleStarts{s: newStarts()}
 	f.rules[name] = r
 	if rl := f.g.lookup(name); rl != nil {
 		r.empty = f.add(rl.body, false, r.s) // :i doesn't reach into a call

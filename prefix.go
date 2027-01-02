@@ -57,7 +57,7 @@ type edge struct {
 	name string // eCall
 	rule *rule  // eCall: the rule, for a variant
 
-	starts *starts // eWords: what its phrases can start with
+	starts *charSet // eWords: what its phrases can start with
 }
 
 // has reports whether e, an eRune or an eClass, matches r.
@@ -157,10 +157,10 @@ func (p *prefixer) node(n Node, ci bool, from, to int) int {
 		return p.node(n.inner, ci, from, to)
 	case words:
 		// Any phrase of it is a literal.
-		s := &starts{runes: map[rune]bool{}}
+		s := newStarts()
 		(&startFinder{g: p.g}).add(n, ci, s)
 		s.table()
-		return p.add(from, to, edge{kind: eWords, node: n, ci: ci, starts: s, lit: !p.litEnd})
+		return p.add(from, to, edge{kind: eWords, node: n, ci: ci, starts: &s.charSet, lit: !p.litEnd})
 	case class:
 		if n.raku != nil && n.raku.lit != nil {
 			return p.literal(n.raku.lit, ci, from, to)
@@ -261,19 +261,6 @@ func (p *prefixer) concat(n seq, ci bool, from, to int) int {
 		return p.node(parts[last], ci, from, to)
 	}
 	return to
-}
-
-// literalText is the text n is in Raku, if it's a literal: \- is one.
-func literalText(n Node) ([]rune, bool) {
-	switch n := n.(type) {
-	case lit:
-		return n.rs, true
-	case class:
-		if n.raku != nil && n.raku.lit != nil {
-			return n.raku.lit, true
-		}
-	}
-	return nil, false
 }
 
 // alt adds n branches between the same two states, each with branch.
@@ -475,9 +462,9 @@ type ranker struct {
 	next *ranker
 
 	start  *point
-	first  []int32   // the state each branch starts at
-	starts []*starts // what each branch can start with, or nil: see mayStart
-	alone  []int32   // each branch: alone[f:f+1] is the order with only f to try
+	first  []int32    // the state each branch starts at
+	starts []*charSet // what each branch can start with, or nil: see mayStart
+	alone  []int32    // each branch: alone[f:f+1] is the order with only f to try
 
 	ways bool // a branch, or a rule it calls, has a regex or a word list in it; see order
 
@@ -644,14 +631,6 @@ type jump struct {
 	ends bool // the branch's prefix ends after it
 }
 
-// listed is where the longest phrase of a list at pos ends, kept from putting
-// branches in order for the match that follows, so it's only looked for once.
-type listed struct {
-	list     *WordList
-	pos, end int
-	ci       bool
-}
-
 // maxPoints is how many points a ranker keeps, of about a kilobyte each.
 // Those past it are worked out each time.
 const maxPoints = 1 << 11
@@ -682,15 +661,15 @@ func newRanker(g *Grammar, n *alt, ci bool, gen uint64) *ranker {
 	rk := &ranker{g: g, ci: ci, gen: gen, automaton: automaton{rules: map[*rule][][]edge{}}, points: map[string]*point{}}
 	rk.first = make([]int32, len(n.branches))
 	rk.alone = make([]int32, len(n.branches))
-	rk.starts = make([]*starts, len(n.branches))
+	rk.starts = make([]*charSet, len(n.branches))
 	finder := &startFinder{g: g, rules: map[string]*ruleStarts{}}
 	for i, b := range n.branches {
 		rk.alone[i] = int32(i)
 		rk.ways = rk.ways || g.hasWays(b, map[string]bool{})
-		s := &starts{runes: map[rune]bool{}}
+		s := newStarts()
 		if !finder.add(b, ci, s) && !s.any && len(s.res) == 0 {
 			s.table()
-			rk.starts[i] = s
+			rk.starts[i] = &s.charSet
 		}
 		rk.first[i] = rk.embed(prefixOf(g, b, ci), int32(i), -1, nil)
 	}
