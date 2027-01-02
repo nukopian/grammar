@@ -3,7 +3,7 @@
 **Status:** open
 
 **Decisions:** D1 settled: word lists have an option for it too. D2 settled: the letters that count as the same are those
-that Rakudo says are. D3 open: what's the word lists' option called?
+that Rakudo says are. D3 settled: the word lists' option is `FoldAccents`.
 
 **Origin:** roadmap 2027-0011
 
@@ -20,5 +20,5 @@ list is a set of phrases made in Go, with options such as `FoldCase`, which igno
 - [x] **D2.** Which letters count as the same? Those that Rakudo says are, on 2027-01-02, as recommended. It compares
   what's left once the accents are taken off. In Rakudo 2025.11, `:m resume` matches "résumé", `:m résumé` matches
   "resume", and `:m o` doesn't match "ø", which is a letter of its own.
-- [ ] **D3.** What's the word lists' option called? *Recommended:* `FoldAccents`, as it does for accents what `FoldCase`
-  does for case.
+- [x] **D3.** What's the word lists' option called? `FoldAccents`, on 2027-01-02, as recommended, as it does for accents what
+  `FoldCase` does for case.

@@ -63,6 +63,7 @@ several releases later. The CHANGELOG's Upgrading has the short form.
 
 Newest first.
 
+- [A limit's panic says where it was reached](2027-0013-a-limits-panic-says-where.md) (roadmap 2027-0013), open
 - [Ignoring accents, with `:m`](2027-0011-ignoring-accents.md) (roadmap 2027-0011), open
 - [`<( … )>`, which says what part of a match to keep](2027-0010-what-part-of-a-match-to-keep.md)
   (roadmap 2027-0010), open

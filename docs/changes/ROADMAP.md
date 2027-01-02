@@ -167,15 +167,14 @@ words both ways. In grammar it's an error, and each letter has to be written wit
 It changes which characters a match can start with and what it needs, so each part that works those out ahead has to know of
 it, as it does of `:i`. A difference there would lose matches without a word.
 
-Word lists are to have an option for it too, beside `FoldCase`.
+Word lists are to have an option for it too, `FoldAccents`, beside `FoldCase`.
 
 **Done when** it matches as Rakudo does, with `:i` and without, for literals, classes, variables and
 backreferences; a comparison with each speed-up turned off shows no difference; and no benchmark is slower than in
 the release before. The reference describes `:m` and the word lists' option, which goes under "Additions to Raku" too, and its list
 of Raku syntax that isn't here no longer has `:m`.
 
-Its [record](2027-0011-ignoring-accents.md) has what's been decided. One question is open, D3: what the word lists'
-option is called.
+Its [record](2027-0011-ignoring-accents.md) has what's been decided. No question is open.
 
 ## Low priority
 
@@ -220,11 +219,7 @@ calls that panic could do the same, so a match that reaches no limit would pay n
 that reaches no limit is slower than in the release before. The reference says that the panics give the place, and its gaps no longer
 have the row.
 
-One question, to settle before work starts:
-
-- **D1. Is it worth taking up to twice as long to give up?** A call that reaches the limit would do its work again, which is about
-  half a second more with the default limit, and would run its code assertions again. Recommended: measure it first, and
-  take it if it's no more than that, as a program that has reached a limit has already gone wrong.
+Its [record](2027-0013-a-limits-panic-says-where.md) has what's been decided. No question is open.
 
 ### 2027-0014. `:i` matches a few rare letters it misses
 
