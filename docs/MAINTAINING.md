@@ -688,6 +688,17 @@ patch (v0.1.2 to v0.1.3). Claude asks before tagging.
    git worktree remove "$dir/last"
    ```
 
+   The benchmarks against Participle are in modules of their own, so those
+   commands don't run them. Run them on both versions too, as they're the only
+   ones of a query language, and bring the figures in the README, the
+   how-to and the reference up to date if they've moved. Compare the medians:
+
+   ```
+   for p in participle query; do
+     (cd "testdata/howto/$p" && GOWORK=off go test -run '^$' -bench . -benchmem -count 8 -benchtime 0.5s . > "$TMPDIR/$p.txt"; benchstat "$TMPDIR/$p.txt")
+   done
+   ```
+
    Then rehearse the release, as the practice says, on each program that
    uses grammar, and compare its whole output before and after. For
    jdc-lab that's `pipeline compare`, as its own guide's

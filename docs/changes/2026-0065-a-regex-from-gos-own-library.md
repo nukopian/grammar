@@ -2,7 +2,7 @@
 
 **Status:** open
 
-**Decisions:** D1 open: build it now, or wait for a program that needs it? D2 settled:
+**Decisions:** D1 settled: it can be built before a program needs it. D2 settled:
 `GoRe`. D3 settled: the pattern as text. D4 settled: `\w`, `\d`, `\s` and `\b` are
 Go's. D5 settled: it finds any way in a lookbehind. D6 settled: in everything else it's
 like `Re`.
@@ -11,12 +11,10 @@ like `Re`.
 
 ## Decisions
 
-- [ ] **D1.** Build it now, or wait for a program that needs it? It's for patterns you
-  can't vouch for, and for regexes that a Go program already has, and no program that
-  uses grammar has asked for either. What has changed is v0.13.0: a `Re` that repeats a
-  repeat, beside something else in a lookbehind, can now run past `scalar.RegexTimeout`.
-  `(?>…)` mends that where it's met. *Recommended:* settle the rest, and leave it an
-  idea until a program needs it. It's M, and now has no hard part.
+- [x] **D1.** Build it now, or wait for a program that needs it? It can be built before anything needs it, Iain
+  decided on 2027-01-02. The recommendation was to wait, as no program that uses grammar has asked for it. What speaks for
+  it is v0.13.0: a `Re` that repeats a repeat, beside something else in a lookbehind, can now run past
+  `scalar.RegexTimeout`. `(?>…)` mends that where it's met. It's M, and has no hard part left.
 - [x] **D2.** What's it called? `GoRe`, on 2026-12-31, as recommended. `GoRe` says whose
   syntax it takes, and sits beside `Re`. `RE2` names the engine it comes from, which
   fewer people know, and `SafeRe` promises too much, as a search can still be slow (see

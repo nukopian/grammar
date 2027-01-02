@@ -2541,36 +2541,36 @@ None of the skipping changes what's found, only how soon. Tests compare
 the results with it and without.
 
 These are the benchmarks behind the figures, medians of eight runs on an
-Apple M2 with Go 1.26, on 2026-12-31, and `BenchmarkFindRe` on 2027-01-02:
+Apple M2 with Go 1.26, on 2027-01-02:
 
 | Benchmark | Does | Takes |
 |---|---|---|
-| `BenchmarkParse` | parses "£45,000 - £55,000 per annum" | 5.0 µs |
-| `BenchmarkFindAll` | finds the pay in a 4 KB posting | 17.5 µs |
+| `BenchmarkParse` | parses "£45,000 - £55,000 per annum" | 5.1 µs |
+| `BenchmarkFindAll` | finds the pay in a 4 KB posting | 17.9 µs |
 | `BenchmarkFindRe` | the same, with a grammar that's one `Re` | 17.6 µs |
-| `BenchmarkFindProse` | searches a posting's 120 lines for pay, `£` optional | 284 µs |
+| `BenchmarkFindProse` | searches a posting's 120 lines for pay, `£` optional | 286 µs |
 | `BenchmarkFindLines` | searches a posting's lines for pay, hours and patterns | 0.37 ms |
-| `BenchmarkFindPhrases` | searches 2,000 different lines for phrases, one in six holding any | 1.5 ms, 0.76 µs a line |
-| `BenchmarkLookbehind` | tries a lookbehind throughout a 4 KB text, with a limit and without | 0.16 ms, 2.4 ms |
-| `BenchmarkActions` | parses pay with actions that return text, a scalar hash, and hashes inside one | 5.4 µs, 5.9 µs, 6.9 µs |
-| | the same, with an action that returns a table of 1,000 keys, and one that's read-only, so shared | 40 µs, 5.2 µs |
+| `BenchmarkFindPhrases` | searches 2,000 different lines for phrases, one in six holding any | 1.5 ms, 0.75 µs a line |
+| `BenchmarkLookbehind` | tries a lookbehind throughout a 4 KB text, with a limit and without | 0.15 ms, 2.4 ms |
+| `BenchmarkActions` | parses pay with actions that return text, a scalar hash, and hashes inside one | 5.6 µs, 6.1 µs, 7.2 µs |
+| | the same, with an action that returns a table of 1,000 keys, and one that's read-only, so shared | 43 µs, 5.5 µs |
 
 **Against a parser generator:** which is quicker depends on the job, and on
-how each is used. On 2026-12-31, with Participle v2.1.4, parsing pay into a
+how each is used. On 2027-01-02, with Participle v2.1.4, parsing pay into a
 struct, and finding it at the end of a 4 KB posting, took:
 
 | | Parsing | Allocations | Finding | Allocations |
 |---|---|---|---|---|
-| Participle, its lexer made of regexes | 5.7 µs | 91 | 11.5 µs | 141 |
-| Participle, its lexer generated | 3.4 µs | 82 | 5.4 µs | 117 |
-| grammar, `Parse` and `To` | 8.6 µs | 142 | 22.2 µs | 281 |
-| grammar, `ParseNative` and `ToNative` | 2.4 µs | 30 | 12.2 µs | 44 |
+| Participle, its lexer made of regexes | 5.6 µs | 91 | 11.4 µs | 141 |
+| Participle, its lexer generated | 3.3 µs | 82 | 5.4 µs | 117 |
+| grammar, `Parse` and `To` | 8.5 µs | 142 | 22.0 µs | 281 |
+| grammar, `ParseNative` and `ToNative` | 2.3 µs | 30 | 12.2 µs | 44 |
 
 Most of grammar's time in the first parse goes on building the match as
 scalar data, and then reading that into the struct, which a [native
 match](#native-matches) doesn't do. In the finding, most of what's left is
 reading the posting. On a query language, the kind of text Participle is
-for, a native match takes 18.9 µs, against Participle's 29.7 µs, or 16.7 µs
+for, a native match takes 19.4 µs, against Participle's 29.8 µs, or 16.9 µs
 with its generated lexer. That lexer comes from an experimental command,
 and the guide says what it asks of you.
 The guide's [A grammar or a parser

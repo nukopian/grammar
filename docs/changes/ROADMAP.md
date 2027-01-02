@@ -1,5 +1,5 @@
 ---
-last-id: 2027-0014
+last-id: 2027-0016
 ---
 
 # Roadmap
@@ -37,20 +37,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2027-0007. A second clean-up: matching doesn't need the speed-ups
-
-**Added:** 2027-01-01
-
-**Serves:** design
-
-**Priority:** M (4)
-
-**Size:** L (5)
-
-22 of the 34 files depend on each other in a circle, so none of them can be read, tested or changed without the rest. Five of those
-are there to make grammar quicker, and the code that matches has come to know about them. This gives each file one job, so that
-it no longer has to. It mustn't make anything slower, which comes before the design, and nothing that a grammar matches changes.
-Its [record](2027-0007-matching-without-the-speed-ups.md) has the plan, the decisions and how it's going.
+Nothing.
 
 ## High priority
 
@@ -60,7 +47,7 @@ Its [record](2027-0007-matching-without-the-speed-ups.md) has the plan, the deci
 
 **Serves:** speed
 
-**Priority:** H (2)
+**Priority:** H (1)
 
 **Size:** M (3)
 
@@ -77,6 +64,30 @@ given to a call gives the same result and the same error as the variable set to 
 is slower than in the release before; and the reference and the how-to show the options first.
 
 Its [record](2027-0008-limits-that-belong-to-a-call.md) has what's been decided. No question is open.
+
+### 2027-0013. A limit's panic says where it was reached
+
+**Added:** 2027-01-02
+
+**Serves:** debugging
+
+**Priority:** H (2)
+
+**Size:** S (2)
+
+When `ParseErr` or `FindErr` reaches `StepLimit` or `DepthLimit`, its error names the rule that was being matched and the
+place in the text. When `Parse` or `Find` does, it panics, and the panic names only the grammar and the limit. Keeping track of the rule in every
+match was tried on 2026-10-26, and undone, as it made every match slower, a parse by 2.3 percent.
+
+`FindErr` has another way. It searches as usual, and only when something goes wrong does it search again, keeping track. The
+calls that panic could do the same, so a match that reaches no limit would pay nothing. It's easiest done after
+2027-0008, which changes how the limits are given.
+
+**Done when** every call that panics at a limit says where, as those that return an error do, and no benchmark of a match
+that reaches no limit is slower than in the release before. The reference says that the panics give the place, and its gaps no longer
+have the row.
+
+Its [record](2027-0013-a-limits-panic-says-where.md) has what's been decided. No question is open.
 
 ### 2027-0001. Passing on any capture
 
@@ -99,7 +110,100 @@ documents no longer say that they can't be; and no benchmark is slower than in t
 
 Its [record](2027-0001-passing-on-any-capture.md) has what's been decided. No question is open.
 
+### 2027-0012. A recipe for changing a word list while a program runs
+
+**Added:** 2027-01-02
+
+**Serves:** learning
+
+**Priority:** H (3)
+
+**Size:** XS (1)
+
+A word list can't be changed while a search is using it. A service that runs for weeks, and takes in new synonyms as it goes,
+needs another way: build a new list and a new grammar, and swap them in for the old ones in one step. Go's
+`atomic.Pointer` does that, and grammar needs no change for it. The reference says so in its gaps, in a line, and the
+how-to has nothing.
+
+**Done when** the how-to has a recipe for it, whose program is run by a test, with the race detector on, while searches go on
+in other goroutines; and the reference links to it where it describes word lists, and its gaps no longer have the
+row.
+
 ## Medium priority
+
+### 2027-0016. A clean-up of how repeats are matched
+
+**Added:** 2027-01-02
+
+**Serves:** design
+
+**Priority:** M (4)
+
+**Size:** L (5)
+
+Repeats, such as `x+` and `x ** 2..5`, have had serious faults in three releases' wash-ups, v0.11.0's, v0.15.0's and v0.17.0's, mostly
+where one meets a capture, a choice or another repeat. The code for them, `quant.go`, shows some of why:
+
+- **Two rules are each written out in several places:** where an optional item starts, for the errors that say why a match
+  failed, and that an item which matches no text can't repeat for ever.
+- **About a quarter of it isn't matching.** It works out which captures a grammar reads, and belongs with the code that
+  works ahead.
+- **There are five ways to match a repeat.** Each was added to be quicker, or to match as Raku does. Whether all five are needed hasn't
+  been looked at since.
+
+The [wash-up that suggested it](2027-0015-wash-up-since-v0.18.0.md) has the evidence, and what later ones find about repeats is added here.
+
+**Done when** each of those rules is written once; the working out of which captures are read is with the code that works ahead, and
+the files depend on each other no more than before; each way to match a repeat that's left says what it's for, with what it
+saves; the whole sweep matches Raku as before, in the same number of steps; and no benchmark, nor a program that uses grammar, is
+slower than in the release before.
+
+Its [record](2027-0016-how-repeats-are-matched.md) has what's been decided. No question is open.
+
+### 2027-0011. Ignoring accents, with `:m`
+
+**Added:** 2027-01-02
+
+**Serves:** Raku
+
+**Priority:** M (5)
+
+**Size:** M (3)
+
+`:m`, or `:ignoremark`, makes `resume` match "résumé", as `:i` makes it match "RESUME". Job postings write such
+words both ways. In grammar it's an error, and each letter has to be written with what it could be, as `<[eé]>`.
+
+It changes which characters a match can start with and what it needs, so each part that works those out ahead has to know of
+it, as it does of `:i`. A difference there would lose matches without a word.
+
+Word lists are to have an option for it too, `FoldAccents`, beside `FoldCase`.
+
+**Done when** it matches as Rakudo does, with `:i` and without, for literals, classes, variables and
+backreferences; a comparison with each speed-up turned off shows no difference; and no benchmark is slower than in
+the release before. The reference describes `:m` and the word lists' option, which goes under "Additions to Raku" too, and its list
+of Raku syntax that isn't here no longer has `:m`.
+
+Its [record](2027-0011-ignoring-accents.md) has what's been decided. No question is open.
+
+### 2027-0014. `:i` matches a few rare letters it misses
+
+**Added:** 2027-01-02
+
+**Serves:** Raku
+
+**Priority:** M (5)
+
+**Size:** XS (1)
+
+Under `:i`, a literal is compared a character at a time. A few letters are one character in one case and two in the
+other, such as `ẙ`, whose capital is a Y and then a ring. So `:i 'ẙ'` doesn't match `Y̊`. Word lists take such letters apart to compare
+them, and do match. No such letter is in English, or in most of Europe's languages.
+
+It's best done with 2027-0011, which has to take letters apart to ignore their accents.
+
+**Done when** a literal under `:i` matches these letters both ways round, as a word list does; and no benchmark is slower than in the
+release before. The reference no longer has this as something grammar gets wrong. Its row in "Differences from Raku" says instead that grammar
+matches them both ways round, and Rakudo 2025.11 only one.
 
 ### 2027-0009. Raku's other spellings
 
@@ -107,7 +211,7 @@ Its [record](2027-0001-passing-on-any-capture.md) has what's been decided. No qu
 
 **Serves:** Raku
 
-**Priority:** M (4)
+**Priority:** M (6)
 
 **Size:** M (3)
 
@@ -137,7 +241,7 @@ Its [record](2027-0009-rakus-other-spellings.md) has what's been decided. No que
 
 **Serves:** Raku
 
-**Priority:** M (4)
+**Priority:** M (6)
 
 **Size:** M (3)
 
@@ -156,95 +260,38 @@ longer has it.
 
 Its [record](2027-0010-what-part-of-a-match-to-keep.md) has what's been decided. No question is open.
 
-### 2027-0011. Ignoring accents, with `:m`
-
-**Added:** 2027-01-02
-
-**Serves:** Raku
-
-**Priority:** M (4)
-
-**Size:** M (3)
-
-`:m`, or `:ignoremark`, makes `resume` match "résumé", as `:i` makes it match "RESUME". Job postings write such
-words both ways. In grammar it's an error, and each letter has to be written with what it could be, as `<[eé]>`.
-
-It changes which characters a match can start with and what it needs, so each part that works those out ahead has to know of
-it, as it does of `:i`. A difference there would lose matches without a word.
-
-Word lists are to have an option for it too, `FoldAccents`, beside `FoldCase`.
-
-**Done when** it matches as Rakudo does, with `:i` and without, for literals, classes, variables and
-backreferences; a comparison with each speed-up turned off shows no difference; and no benchmark is slower than in
-the release before. The reference describes `:m` and the word lists' option, which goes under "Additions to Raku" too, and its list
-of Raku syntax that isn't here no longer has `:m`.
-
-Its [record](2027-0011-ignoring-accents.md) has what's been decided. No question is open.
-
 ## Low priority
 
-### 2027-0012. A recipe for changing a word list while a program runs
+### 2026-0065. `GoRe`, a regex from Go's own library
 
-**Added:** 2027-01-02
+**Added:** 2026-12-30
 
-**Serves:** learning
+**Serves:** speed
 
 **Priority:** L (7)
 
-**Size:** XS (1)
+**Size:** M (3)
 
-A word list can't be changed while a search is using it. A service that runs for weeks, and takes in new synonyms as it goes,
-needs another way: build a new list and a new grammar, and swap them in for the old ones in one step. Go's
-`atomic.Pointer` does that, and grammar needs no change for it. The reference says so in its gaps, in a line, and the
-how-to has nothing.
+A node beside `Re` for a pattern that Go's `regexp` matches: `Re` uses regexp2,
+which can do more, and can run away. In a first measurement, `(?:\w+\s?)+;` took
+regexp2 1.3 ms to fail on 22 characters, and Go's 1.1 µs. For ordinary patterns
+there was little in it, so it's for patterns you can't vouch for, and regexes a
+Go program already has. A grammar that doesn't use it wouldn't change.
 
-**Done when** the how-to has a recipe for it, whose program is run by a test, with the race detector on, while searches go on
-in other goroutines; and the reference links to it where it describes word lists, and its gaps no longer have the
-row.
+- **It has no lookarounds or backreferences,** and its `\w`, `\b`, `\d` and `\s`
+  are ASCII, so `\w+` stops at the "é" of "café", and `\s` misses a no-break
+  space. They'd stay as Go has them, and be documented.
+- **It would take the pattern as text,** not a `*regexp.Regexp`: grammar has to
+  compile forms of its own, and can't tell whether one was set to `Longest`.
+- **The text on either side looked like the hard part, and isn't.** Go's `regexp`
+  can't start partway through a text and see what came before, but its `\b` and `^`
+  look only one character back, so it can be started there.
 
-### 2027-0013. A limit's panic says where it was reached
+**Done when** a grammar with a `GoRe` in place of each `Re` that Go's `regexp` can read matches the same, but for the differences listed
+above; a pattern that makes `Re` run away fails soon with `GoRe`; the reference and the how-to say which to choose; and no benchmark is slower
+than in the release before.
 
-**Added:** 2027-01-02
-
-**Serves:** debugging
-
-**Priority:** L (8)
-
-**Size:** S (2)
-
-When `ParseErr` or `FindErr` reaches `StepLimit` or `DepthLimit`, its error names the rule that was being matched and the
-place in the text. When `Parse` or `Find` does, it panics, and the panic names only the grammar and the limit. Keeping track of the rule in every
-match was tried on 2026-10-26, and undone, as it made every match slower, a parse by 2.3 percent.
-
-`FindErr` has another way. It searches as usual, and only when something goes wrong does it search again, keeping track. The
-calls that panic could do the same, so a match that reaches no limit would pay nothing. It's easiest done after
-2027-0008, which changes how the limits are given.
-
-**Done when** every call that panics at a limit says where, as those that return an error do, and no benchmark of a match
-that reaches no limit is slower than in the release before. The reference says that the panics give the place, and its gaps no longer
-have the row.
-
-Its [record](2027-0013-a-limits-panic-says-where.md) has what's been decided. No question is open.
-
-### 2027-0014. `:i` matches a few rare letters it misses
-
-**Added:** 2027-01-02
-
-**Serves:** Raku
-
-**Priority:** L (9)
-
-**Size:** XS (1)
-
-Under `:i`, a literal is compared a character at a time. A few letters are one character in one case and two in the
-other, such as `ẙ`, whose capital is a Y and then a ring. So `:i 'ẙ'` doesn't match `Y̊`. Word lists take such letters apart to compare
-them, and do match. No such letter is in English, or in most of Europe's languages.
-
-It's best done with 2027-0011, which has to take letters apart to ignore their accents.
-
-**Done when** a literal under `:i` matches these letters both ways round, as a word list does; and no benchmark is slower than in the
-release before. The reference no longer has this as something grammar gets wrong. Its row in "Differences from Raku" says instead that grammar
-matches them both ways round, and Rakudo 2025.11 only one.
+Its [record](2026-0065-a-regex-from-gos-own-library.md) has what's been decided. No question is open.
 
 ## Ideas
 
@@ -274,32 +321,6 @@ The hard part is reaching the grammar. Most are strings in a Go program, with wo
 assertions that exist only in Go, so a command that reads grammar files would miss them. It could
 build a small program that imports the package and asks the grammar to draw itself, which is simple
 for an exported one and harder for others. Nothing has been tried yet, and that's what to try first.
-
-### 2026-0065. `GoRe`, a regex from Go's own library
-
-**Added:** 2026-12-30
-
-**Priority:** L (8)
-
-**Size:** M (3)
-
-A node beside `Re` for a pattern that Go's `regexp` matches: `Re` uses regexp2,
-which can do more, and can run away. In a first measurement, `(?:\w+\s?)+;` took
-regexp2 1.3 ms to fail on 22 characters, and Go's 1.1 µs. For ordinary patterns
-there was little in it, so it's for patterns you can't vouch for, and regexes a
-Go program already has. A grammar that doesn't use it wouldn't change.
-
-- **It has no lookarounds or backreferences,** and its `\w`, `\b`, `\d` and `\s`
-  are ASCII, so `\w+` stops at the "é" of "café", and `\s` misses a no-break
-  space. They'd stay as Go has them, and be documented.
-- **It would take the pattern as text,** not a `*regexp.Regexp`: grammar has to
-  compile forms of its own, and can't tell whether one was set to `Longest`.
-- **The text on either side looked like the hard part, and isn't.** Go's `regexp`
-  can't start partway through a text and see what came before, but its `\b` and `^`
-  look only one character back, so it can be started there.
-
-Its [record](2026-0065-a-regex-from-gos-own-library.md) has what's been decided. One
-question is open, D1: whether to build it before a program needs it.
 
 ### 2026-0052. A search looks for its start before making runes
 

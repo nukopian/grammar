@@ -1,6 +1,6 @@
 # 2027-0007. A second clean-up: matching doesn't need the speed-ups
 
-**Status:** in progress
+**Status:** shipped in v0.18.1
 
 **Decisions:** D1 settled: each way to ask for a shortcut is tried on `starts.go` and measured, before one is chosen.
 D2 settled: a link that can't be cut without slowing a match stays. D3 settled: the rest of the shortlist is decided on once
@@ -10,6 +10,8 @@ have one job.
 **Origin:** roadmap 2027-0007
 
 **Started:** 2027-01-02, from eb629bb
+
+**Finished:** 2027-01-02
 
 ## Decisions
 

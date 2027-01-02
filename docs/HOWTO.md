@@ -7874,15 +7874,15 @@ end of a 4 KB posting:
 
 | | Parsing | Allocations | Finding | Allocations |
 |---|---|---|---|---|
-| Participle, as above | 5.7 µs | 91 | 11.5 µs | 141 |
-| Participle, generated lexer | 3.4 µs | 82 | 5.4 µs | 117 |
-| grammar, as above | 8.6 µs | 142 | 22.2 µs | 281 |
-| grammar, native match | 2.4 µs | 30 | 12.2 µs | 44 |
+| Participle, as above | 5.6 µs | 91 | 11.4 µs | 141 |
+| Participle, generated lexer | 3.3 µs | 82 | 5.4 µs | 117 |
+| grammar, as above | 8.5 µs | 142 | 22.0 µs | 281 |
+| grammar, native match | 2.3 µs | 30 | 12.2 µs | 44 |
 
 Taking each at its quickest, grammar is about 1.4 times as fast at parsing
 pay, and Participle a little over twice as fast at finding it. These are
 medians of eight runs on an Apple M2, with Go 1.26, Participle v2.1.4 and
-grammar v0.13.0, on 2026-12-31, and the benchmarks are beside the program.
+grammar v0.18.1, on 2027-01-02, and the benchmarks are beside the program.
 
 ### A query language, parsed both ways
 
@@ -8152,16 +8152,16 @@ pay, with grammar's match native:
 
 | Query | Participle, as above | Participle, generated lexer | grammar |
 |---|---|---|---|
-| `FIND jobs` | 2.07 µs | 1.39 µs | 1.41 µs |
-| three tests, no brackets | 26.7 µs | 14.1 µs | 15.3 µs |
-| the one above | 29.7 µs | 16.7 µs | 18.9 µs |
-| 50 tests in brackets | 370 µs | 190 µs | 233 µs |
-| **Allocations,** the one above | 362 | 323 | 179 |
+| `FIND jobs` | 2.05 µs | 1.39 µs | 1.44 µs |
+| three tests, no brackets | 26.5 µs | 14.2 µs | 15.7 µs |
+| the one above | 29.8 µs | 16.9 µs | 19.4 µs |
+| 50 tests in brackets | 371 µs | 195 µs | 238 µs |
+| **Allocations,** the one above | 362 | 323 | 184 |
 
-As written above, Participle takes 1.5 to 1.7 times as long as grammar, and
+As written above, Participle takes 1.4 to 1.7 times as long as grammar, and
 over half of its time goes on trying a regex for each kind of token. With the
 generated lexer the two are level on the shortest query, and Participle is ahead
-on the rest: grammar takes about 9 percent longer on the second, and a little
+on the rest: grammar takes about 11 percent longer on the second, and a little
 over a fifth longer on the longest. It allocates about half as often as either.
 
 The generated lexer isn't free. Its command isn't in Participle's tagged
