@@ -25,8 +25,8 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-- **A search for a grammar that can only start with an `Re` is about 15 percent faster.** It no longer looks at each
-  character for another way to start. Finding the pay in a 4 KB posting with a grammar that's one `Re` took 20.7 µs in
+- **A search for a grammar that can only start with an `Re` is faster.** It no longer looks at each character for another
+  way to start. That saves most where the regex itself is quick, and little where it's slow or matches all through the text. Finding the pay in a 4 KB posting with a grammar that's one `Re` took 20.7 µs in
   v0.18.0, and takes 17.6 µs now (roadmap 2027-0007;
   [record](docs/changes/2027-0007-matching-without-the-speed-ups.md)).
 

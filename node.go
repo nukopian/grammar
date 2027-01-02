@@ -58,8 +58,8 @@ func ratchetIf(b bool) ratchet {
 	return ratchetOff
 }
 
-// helper works out what the matcher needs to know of an alternation or a lookbehind,
-// once for each, before it's first matched. The answers are types of the matcher's own,
+// helper gives what the matcher needs to know of an alternation or a lookbehind, which is
+// worked out once for each until a grammar changes. The answers are types of the matcher's own,
 // which it reads as it goes. So the matcher doesn't name what works them out, and can be
 // read without it. Asking at each place in a text instead made a lookbehind 24 percent
 // slower (roadmap 2027-0007).

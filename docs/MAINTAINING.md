@@ -239,8 +239,8 @@ what it depends on, see [Design](DESIGN.md#the-parts):
   those that give scalar data, those that give native matches, and `NativeGrammar`.
   It gives each match its `help`, through which the matcher asks for the order of a
   `|`'s branches, and for where a lookbehind could start, without naming `prefix.go`
-  or `lookbehind.go` (`helper`, in `node.go`). It's asked once for each, and not at each
-  place in a text, which made a lookbehind 24% slower
+  or `lookbehind.go` (`helper`, in `node.go`). What it gives is the
+  matcher's own to read, as asking at each place in a text made a lookbehind 24% slower
   ([roadmap 2027-0007's record](changes/2027-0007-matching-without-the-speed-ups.md)).
 - **[errors.go](../errors.go)** has the limits on a match's work, and the errors.
 - **[build.go](../build.go)** turns matches into scalar data (`build`), and has actions.

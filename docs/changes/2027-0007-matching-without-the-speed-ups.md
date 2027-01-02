@@ -94,8 +94,8 @@ about 96 links.
   that `calls.go` was in the circle.
 - **`chars.go`** has the set of characters, which was part of `starts.go` and used by four other files.
 - **`scan.go`** is a search going through a text. It was shared between `starts.go` and `needs.go`, each of which used the other for it.
-- **Matching asks a `helper`,** in `node.go`, for what's worked out about an alternation and a lookbehind. `calls.go` gives it one. It's
-  asked the first time a match meets each, and the answer is a type of the matcher's own, which it then reads as it goes.
+- **Matching asks a `helper`,** in `node.go`, for what's worked out about an alternation and a lookbehind. `calls.go` gives it one. That's
+  worked out once for each, until a grammar changes, and the answer is a type of the matcher's own, which it reads as it goes.
 - **`needs.go` and `phrases.go` share one walk over a grammar.** Each had its own, one to find the characters that every match needs and
   the other to find the phrases, and the two did the same for every kind of node. That's 80 lines fewer.
 - **What reads a pattern list is in `syntax.go`,** beside `Compile`, as both read Raku's syntax. So matching a list doesn't need the parser.
@@ -120,30 +120,45 @@ anything in it. The list of files that depend on each other is still drawn there
 - **An interface or a function?** Both made an alternation about 0.8 percent slower, as one call in it can no longer be made directly. The
   interface was kept, as it's the plainer.
 - **Paying that back.** Asking whether a character is in a set was slightly too big a function for Go to copy into the code that calls it, which
-  it does for small ones and which saves the call. Its table for the ASCII characters is now a true or false for each, where it was a bit for
-  each, and that made it small enough. Alternations are level with v0.18.0, and the lookbehind is about 2.5 percent faster. Two
-  loops that each had a copy of the look-up, to save the call, now just ask.
+  it does for small ones and which saves the call. It has a table of a bit for each ASCII character, and looking each character's bit up, rather than working it
+  out, made it just small enough. Alternations are level with v0.18.0, and the lookbehind is about 2 percent faster. Two of the three
+  loops that each had a copy of the look-up, to save the call, now just ask. The loop that goes through a text still has its own.
+- **A true or false for each character, rather than a bit,** was the first way tried of making that small enough. It was as fast, but the table
+  is then 128 bytes, where it was 16, and there's a table for each rule and each branch. So the first search after a grammar changes, which
+  makes them, took up to 2.3 percent longer, and up to 33 percent more memory. No benchmark showed it, and the independent review found it.
+  `BenchmarkFindFirst` was added to measure it. With bits, a first search takes the same time as in v0.18.0, and a little less memory.
 - **A search that starts with an `Re` became 3 percent slower,** in `BenchmarkFindRe`, which only the run of every benchmark showed. The
   benchmarks picked for that step didn't include it. The loop that goes through the text was looking at every character for one that can start a
   match, though for a grammar that's one `Re` there are none. It now goes straight to where the regex matches, and is 15 percent faster than
   in v0.18.0.
 - **No benchmark was mostly that loop,** so `BenchmarkFindDigits` was added. It took 13.3 µs in v0.18.0. How the loop is written
-  matters more than it looks: the same test on each character took 13.9 µs in a loop that counts through the text, and takes 12.6 µs in
-  one that ranges over it.
+  matters more than it looks: asking the set about each character took 13.9 µs, and looking in a local copy of its table takes 12.6 µs.
 - **A search of a short text became about 1 percent slower,** or 15 ns, in the three benchmarks of word lists. It looked like chance, and wasn't:
   it was still there with the program's functions put in eight different orders. Timing each step's commit found it in step 3, where
   what a search works out was kept in an `atomic.Value`, which checks its type each time that it's read. It's now an atomic pointer to
-  a map, and an entry is no longer copied each time. Those three are about 1 percent faster than in v0.18.0.
+  a map, and an entry is no longer copied each time. Those three are level with v0.18.0.
 
 ### Measurements
 
 Everything was compared with v0.18.0 on an Apple M2, in turn on the same machine.
 
-- **Every benchmark** is level with v0.18.0 or faster, by 0.7 percent on average. One looked slower: a lookbehind without a limit, by 1.4 percent.
+- **Every benchmark** is level with v0.18.0 or faster. One looked slower: a lookbehind without a limit, by 1.4 percent.
   Where the linker happens to put each function can account for that much, so both versions were built with their functions in
   12 different orders, the same 12 for each. Over those, it's level: 2.45 ms in both.
 - **The programs that use grammar** give the same output as on v0.18.0, and pass their tests. jdc-lab's pipeline takes 16.5 seconds on both.
 - **Raku:** every pair of pieces of its syntax, and the sets of three, match as they did.
+
+### The review
+
+A session that wrote none of this compared it with v0.18.0, in a copy of its own. It ran 80,000 random grammars, each on six texts, through every way
+of parsing and searching, and compared the results and the number of steps. All were the same. It found no race, and nothing out of date after
+a grammar changes. It planted nine faults for the design's tests to notice, and they noticed them all. It found three things, all mended:
+
+- The first search after a change was slower and took more memory, as above.
+- The CHANGELOG said that a search for an `Re` is 15 percent faster. That's so for the benchmark, but it was between 0 and 19 percent for
+  the five that it tried, as what's saved is the same for each character whatever the regex costs.
+- Three documents and a comment said that the matcher asks its helper once for each lookbehind. It asks again when it goes from one
+  lookbehind to another, as v0.18.0 did, and the answer is kept.
 
 ## Taking it up
 

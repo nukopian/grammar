@@ -136,9 +136,16 @@ func (c *scan) next(at int) int {
 		}
 		return end
 	}
+	// This is has, by hand: most of a search is spent here, and the table in a
+	// local is quicker than asking has for each character.
 	s := &c.s.charSet
+	tabled, ascii := s.tabled, s.ascii
 	for i, r := range in[min(at, len(in)):] {
-		if s.has(r) {
+		if uint32(r) < tabled {
+			if ascii[r>>6]&(1<<(r&63)) != 0 {
+				return at + i
+			}
+		} else if s.hasOther(r) {
 			return at + i
 		}
 	}

@@ -1,6 +1,7 @@
 package grammar
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -258,6 +259,32 @@ func BenchmarkFindDigits(b *testing.B) {
 		if g.FindAll(text).Length() != 1 {
 			b.Fatal("wrong count")
 		}
+	}
+}
+
+// BenchmarkFindFirst is a search after a grammar has changed, which works out again what
+// every search after it uses: for a pay grammar, and for a choice of 300 literals.
+func BenchmarkFindFirst(b *testing.B) {
+	var words []string
+	for i := range 300 {
+		words = append(words, fmt.Sprintf("'%c%cw%d'", 'a'+rune(i%26), 'a'+rune(i/26%26), i))
+	}
+	for name, src := range map[string]string{
+		"pay": `grammar P {
+			token TOP { <amount> [ \s* '-' \s* <amount> ]? \s* <period>? }
+			token amount { '£' \d+ [ ',' \d+ ]* }
+			token period { 'per annum' | 'per hour' | 'pa' }
+		}`,
+		"literals": "grammar L { token TOP { " + strings.Join(words, " | ") + " } }",
+	} {
+		g, other := MustCompile(src), New("Other")
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				other.Token("TOP", Lit("x"))
+				g.Find("pay is £45,000 - £55,000 per annum")
+			}
+		})
 	}
 }
 

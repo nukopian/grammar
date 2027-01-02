@@ -353,8 +353,8 @@ The Planning part works out, from a grammar, what saves a match from trying thin
 and it has to know every kind of node to do so. The code that matches names nothing
 in it, so that either can be read, or changed, without the other. Only the calls
 that parse and search use it: they pass over what it rules out, and hand the matcher
-a `helper`, which it asks about an alternation or a lookbehind the first time it
-meets one. The answers are types of the matcher's own, so that going through a text
+a `helper`, which it asks about an alternation or a lookbehind. What's asked is worked
+out once, until a grammar changes. The answers are types of the matcher's own, so that going through a text
 costs what it did when it named them. Matching does need one of the answers, the order
 of a `|`'s branches, which is Raku's and decides which one matches; the rest only save
 time. `TestDesignRules` fails if any other part uses this one.

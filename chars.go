@@ -14,9 +14,10 @@ type charSet struct {
 	runes map[rune]bool
 	preds []func(rune) bool
 
-	// ascii is what has says for each character below tabled, which is 128 once
-	// table has worked it out, and 0 before.
-	ascii  [128]bool
+	// ascii has a bit for each character below tabled that has accepts. tabled is
+	// 128 once table has worked them out, and 0 before. There's a set for each rule
+	// and each branch, so a bool for each character would take more memory.
+	ascii  [2]uint64
 	tabled uint32
 
 	// one is the only character in the set, if there is just one, as comparing
@@ -30,10 +31,19 @@ const none = -1
 
 func newCharSet() *charSet { return &charSet{runes: map[rune]bool{}} }
 
+// asciiBit is each ASCII character's bit in a charSet's ascii. Looked up, not worked out,
+// it leaves has just small enough for Go to inline.
+var asciiBit = func() (bits [128]uint64) {
+	for r := range bits {
+		bits[r] = 1 << (r % 64)
+	}
+	return bits
+}()
+
 // has reports whether r is in the set.
 func (s *charSet) has(r rune) bool {
 	if uint32(r) < s.tabled {
-		return s.ascii[r&127]
+		return s.ascii[r>>6]&asciiBit[r] != 0
 	}
 	return s.hasOther(r)
 }
@@ -52,7 +62,7 @@ func (s *charSet) hasOther(r rune) bool {
 func (s *charSet) table() {
 	for r := rune(0); r < 128; r++ {
 		if s.has(r) {
-			s.ascii[r] = true
+			s.ascii[r>>6] |= asciiBit[r]
 		}
 	}
 	s.tabled = 128
