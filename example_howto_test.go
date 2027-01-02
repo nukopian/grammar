@@ -1518,14 +1518,11 @@ func ExampleGrammar_Regex_syntaxInGo() {
 	// @langs                   true  ["Go" "Raku" "SQL"]
 }
 
-// A regex rule that can try a text in too many ways runs away. StepLimit
-// caps the steps one call may take, and DepthLimit how deep it may
-// recurse; past either, ParseErr returns an error that says where.
-func ExampleStepLimit_runaway() {
-	defer func(steps, depth int) { grammar.StepLimit, grammar.DepthLimit = steps, depth }(grammar.StepLimit, grammar.DepthLimit)
-	grammar.StepLimit = 100_000 // lowered so the example is quick: the default is about half a second's work
-	grammar.DepthLimit = 1_000
-
+// A regex rule that can try a text in too many ways runs away. MaxSteps
+// caps the steps one call may take, and MaxDepth how deep it may
+// recurse; past either, ParseErr returns an error that says where. StepLimit
+// and DepthLimit do the same for every call that isn't given one.
+func ExampleMaxSteps_runaway() {
 	// Each word can be split into smaller words in many ways, and with no
 	// "!" at the end, the regex tries them all.
 	runaway := grammar.MustCompile(`
@@ -1533,7 +1530,8 @@ grammar Shout {
     regex TOP  { <word>* '!' }
     regex word { \w+ \s? }
 }`)
-	_, err := runaway.ParseErr("we are looking for an experienced engineer")
+	const ad = "we are looking for an experienced engineer"
+	_, err := runaway.ParseErr(ad, grammar.MaxSteps(100_000)) // about 5 ms
 	var steps *grammar.StepLimitError
 	fmt.Println(errors.As(err, &steps), err)
 
@@ -1543,17 +1541,24 @@ grammar Shout {
     token TOP  { <word>* '!' }
     token word { \w+ \s? }
 }`)
-	_, err = calm.ParseErr("we are looking for an experienced engineer")
+	_, err = calm.ParseErr(ad)
 	fmt.Println(err)
 
 	deep := grammar.MustCompile(`grammar Dots { token TOP { '.'* } }`)
-	_, err = deep.ParseErr(strings.Repeat(".", 5_000))
+	_, err = deep.ParseErr(strings.Repeat(".", 5_000), grammar.MaxDepth(1_000))
 	var depth *grammar.DepthLimitError
 	fmt.Println(errors.As(err, &depth), err)
+
+	// For every call in a program, set these as it starts, before any match.
+	defer func(steps, depth int) { grammar.StepLimit, grammar.DepthLimit = steps, depth }(grammar.StepLimit, grammar.DepthLimit)
+	grammar.StepLimit, grammar.DepthLimit = 50_000, 10_000
+	_, err = runaway.ParseErr(ad)
+	fmt.Println(err)
 	// Output:
 	// true grammar Shout: match too long: gave up after 100000 steps, in word from line 1, column 43 (see StepLimit)
 	// grammar Shout: line 1, column 43: expected '!', found end of text
 	// true grammar Dots: match too deep: gave up after 1000 levels, in TOP from line 1, column 1 (see DepthLimit)
+	// grammar Shout: match too long: gave up after 50000 steps, in word from line 1, column 37 (see StepLimit)
 }
 
 // FindAll goes on from the end of each match, so matches that overlap

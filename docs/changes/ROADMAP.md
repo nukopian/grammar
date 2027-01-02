@@ -37,29 +37,7 @@ Each item says what it serves:
 
 ## Now
 
-### 2027-0008. Limits that belong to a call, not the whole program
-
-**Added:** 2027-01-02
-
-**Serves:** speed
-
-**Priority:** H (1)
-
-**Size:** M (3)
-
-`StepLimit` and `DepthLimit` stop a match that would run for too long, or recurse too deeply. Both are
-package variables, so there's one setting for the whole program. Any package can change it for all the
-others, a strict limit for text from strangers also applies to text you trust, and changing either while
-another goroutine is matching is a data race. The documentation can only say to set them at startup.
-
-Two options, `MaxSteps` and `MaxDepth`, would set them for one call, beside `Pos` and `Rule`. A call that doesn't give one would use the
-variable, so programs that set the variables today would carry on as they are.
-
-**Done when** two goroutines can match with different limits at once, with the race detector on; a limit
-given to a call gives the same result and the same error as the variable set to that number; no benchmark
-is slower than in the release before; and the reference and the how-to show the options first.
-
-Its [record](2027-0008-limits-that-belong-to-a-call.md) has what's been decided. No question is open.
+Nothing.
 
 ## High priority
 
@@ -78,8 +56,8 @@ place in the text. When `Parse` or `Find` does, it panics, and the panic names o
 match was tried on 2026-10-26, and undone, as it made every match slower, a parse by 2.3 percent.
 
 `FindErr` has another way. It searches as usual, and only when something goes wrong does it search again, keeping track. The
-calls that panic could do the same, so a match that reaches no limit would pay nothing. It's easiest done after
-2027-0008, which changes how the limits are given.
+calls that panic could do the same, so a match that reaches no limit would pay nothing. The limits
+can now be given to a call, by 2027-0008, and the second search needs the same ones.
 
 **Done when** every call that panics at a limit says where, as those that return an error do, and no benchmark of a match
 that reaches no limit is slower than in the release before. The reference says that the panics give the place, and its gaps no longer

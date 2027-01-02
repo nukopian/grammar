@@ -14,9 +14,9 @@ func (g *Grammar) Parse(text string, opts ...Option) *scalar.SV {
 	if o.pos > len(in) {
 		return noMatch()
 	}
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	defer g.done(st)
-	return st.result(g.runState(st, o.pos, true, o))
+	return st.result(g.runState(st, o.pos, true, &o))
 }
 
 // Subparse matches from the start of text, without needing to reach the
@@ -26,9 +26,9 @@ func (g *Grammar) Subparse(text string, opts ...Option) *scalar.SV {
 	if o.pos > len(in) {
 		return noMatch()
 	}
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	defer g.done(st)
-	return st.result(g.runState(st, o.pos, false, o))
+	return st.result(g.runState(st, o.pos, false, &o))
 }
 
 // Find returns the first match anywhere in text, or undef.
@@ -49,7 +49,7 @@ func (g *Grammar) find(text string, opts []Option) *scalar.SV {
 	if !ok {
 		return nil
 	}
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	defer g.done(st)
 	if m := g.findIn(st, o); m != nil {
 		return st.result(m)
@@ -61,7 +61,7 @@ func (g *Grammar) find(text string, opts []Option) *scalar.SV {
 func (g *Grammar) findIn(st *state, o options) *mnode {
 	sc := g.scanner(o.rule, st.in)
 	for from := sc.next(o.pos); from <= sc.last; from = sc.next(from + 1) {
-		if m := g.runState(st, from, false, o); m != nil {
+		if m := g.runState(st, from, false, &o); m != nil {
 			return m
 		}
 	}
@@ -86,7 +86,7 @@ func (g *Grammar) findAll(text string, opts []Option) *scalar.AV {
 		return nil
 	}
 	all := scalar.Array()
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	defer g.done(st)
 	g.findAllIn(st, o, func(m *mnode) { all.Push(st.result(m)) })
 	return all
@@ -103,7 +103,7 @@ func (g *Grammar) findAllIn(st *state, o options, found func(*mnode)) {
 		st.ways = &ways
 		for from := sc.next(o.pos); from <= sc.last; from = sc.next(from + 1) {
 			ways = ways[:0]
-			g.runState(st, from, false, o)
+			g.runState(st, from, false, &o)
 			for _, m := range ways {
 				found(m)
 			}
@@ -115,7 +115,7 @@ func (g *Grammar) findAllIn(st *state, o options, found func(*mnode)) {
 	// match is inside an earlier one exactly when it ends by then.
 	end := -1
 	for from := sc.next(o.pos); from <= sc.last; from = sc.next(from) {
-		m := g.runState(st, from, false, o)
+		m := g.runState(st, from, false, &o)
 		if m == nil {
 			from++
 			continue
@@ -149,11 +149,11 @@ func (g *Grammar) Split(text string, opts ...Option) *scalar.AV {
 func (g *Grammar) split(text string, opts []Option, found func(before, match string)) string {
 	o, in := g.prepare(opts), []rune(nfc(text))
 	sc := g.scanner(o.rule, in)
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	defer g.done(st)
 	from := min(o.pos, len(in))
 	for at := sc.next(from); at <= sc.last; at = sc.next(at) {
-		m := g.runState(st, at, false, o)
+		m := g.runState(st, at, false, &o)
 		if m == nil {
 			at++
 			continue
@@ -165,16 +165,25 @@ func (g *Grammar) split(text string, opts []Option, found func(before, match str
 	return string(in[from:])
 }
 
-// newState starts a match over in, with the step and depth limits in force
-// now.
-func (g *Grammar) newState(in []rune) *state {
+// newState starts a match over in, with the limits given, or those in force now
+// for one that isn't.
+func (g *Grammar) newState(in []rune, given *limits) *state {
+	steps, depth := StepLimit, DepthLimit
+	if given != nil {
+		if given.steps != nil {
+			steps = *given.steps
+		}
+		if given.depth != nil {
+			depth = *given.depth
+		}
+	}
 	if fastPaths {
 		if st, _ := g.states.Get().(*state); st != nil {
-			st.in, st.end, st.limit, st.maxDepth = in, len(in), StepLimit, DepthLimit
+			st.in, st.end, st.limit, st.maxDepth = in, len(in), steps, depth
 			return st
 		}
 	}
-	return &state{in: in, end: len(in), g: g, help: help{}, limit: StepLimit, maxDepth: DepthLimit}
+	return &state{in: in, end: len(in), g: g, help: help{}, limit: steps, maxDepth: depth}
 }
 
 // help works out what the matcher asks for; see helper. It's here as nothing that
@@ -206,7 +215,7 @@ func (g *Grammar) done(st *state) {
 
 // runState matches the rule asked for at one place in the text, and gives its
 // match, or nil if it doesn't match there.
-func (g *Grammar) runState(st *state, from int, whole bool, o options) *mnode {
+func (g *Grammar) runState(st *state, from int, whole bool, o *options) *mnode {
 	if o.trace != nil && st.trace == nil {
 		st.trace = &tracer{w: o.trace}
 	}
@@ -327,9 +336,9 @@ func (g *Grammar) parseErr(text string, whole bool, o options, found func(*state
 	// The text doesn't match, or reached a limit: this says why, or where.
 	// It could match now, if an assertion's function doesn't always answer
 	// the same, and then that's the answer.
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	st.tr = &tracker{}
-	if m := g.runState(st, o.pos, whole, o); m != nil {
+	if m := g.runState(st, o.pos, whole, &o); m != nil {
 		found(st, m)
 		return nil
 	}
@@ -347,7 +356,7 @@ var trackLate = true
 // whether there is one: not if a limit was reached. Only matching's limits are
 // taken for that: a panic from an action is the caller's.
 func (g *Grammar) untracked(in []rune, whole bool, o options, found func(*state, *mnode)) bool {
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	defer g.done(st)
 	m := func() (m *mnode) {
 		defer func() {
@@ -355,7 +364,7 @@ func (g *Grammar) untracked(in []rune, whole bool, o options, found func(*state,
 				m = nil
 			}
 		}()
-		return g.runState(st, o.pos, whole, o)
+		return g.runState(st, o.pos, whole, &o)
 	}()
 	if m != nil {
 		found(st, m)
@@ -436,7 +445,7 @@ func (g *Grammar) limitWhere(e error, text string, opts []Option, all bool) (whe
 	o, in := g.prepare(opts), []rune(nfc(text))
 	o.trace = nil // the first search was traced already
 	sc := g.scanner(o.rule, in)
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	st.tr = &tracker{}
 	if all && o.exhaustive { // the ways are tried again, not kept
 		st.ways = new([]*mnode)
@@ -445,7 +454,7 @@ func (g *Grammar) limitWhere(e error, text string, opts []Option, all bool) (whe
 		if st.ways != nil {
 			*st.ways = (*st.ways)[:0]
 		}
-		m := g.runState(st, from, false, o)
+		m := g.runState(st, from, false, &o)
 		switch {
 		case m == nil || all && o.overlap:
 			from++
@@ -476,11 +485,11 @@ func (g *Grammar) whyNotFound(text string, opts []Option) *ParseError {
 	}
 	sc := g.scanner(o.rule, in)
 	sc.last = len(in) // try past the needs, for the attempt that got furthest
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	var best *ParseError
 	try := func(from int) {
 		st.tr = &tracker{far: from}
-		g.runState(st, from, false, o)
+		g.runState(st, from, false, &o)
 		if best == nil || st.tr.far-from > best.Offset-best.From {
 			best = newParseError(g.name, in, st.tr.far, st.tr.exp).searched(in, from)
 		}
@@ -519,9 +528,9 @@ func (g *Grammar) parseNative(text string, whole bool, opts []Option) Match {
 	if o.pos > len(in) {
 		return Match{}
 	}
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	defer g.done(st)
-	return st.native(g.runState(st, o.pos, whole, o))
+	return st.native(g.runState(st, o.pos, whole, &o))
 }
 
 // FindNative is Find, giving a Match, as ParseNative does.
@@ -531,7 +540,7 @@ func (g *Grammar) FindNative(text string, opts ...Option) Match {
 	if !ok {
 		return Match{}
 	}
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	defer g.done(st)
 	return st.native(g.findIn(st, o))
 }
@@ -544,7 +553,7 @@ func (g *Grammar) FindAllNative(text string, opts ...Option) []Match {
 	if !ok {
 		return nil
 	}
-	st := g.newState(in)
+	st := g.newState(in, o.limits)
 	defer g.done(st)
 	var all []Match
 	g.findAllIn(st, o, func(m *mnode) { all = append(all, st.native(m)) })

@@ -220,7 +220,7 @@ The steps drawn, and the ones that the other calls take:
 | `Grammar.prepare` | `options.go` | applies opts, and panics if Check finds a problem, as a bad regex panics in scalar |
 | `nfc` | `nfc.go` | returns s in NFC, and s itself if it's valid UTF-8 in NFC already, which it checks without copying |
 | `Grammar.read` | `scan.go` | returns text in NFC, as runes, for a search for rule, or false if it can't hold a match, by the rule's needs |
-| `Grammar.newState` | `calls.go` | starts a match over in, with the step and depth limits in force now |
+| `Grammar.newState` | `calls.go` | starts a match over in, with the limits given, or those in force now for one that isn't |
 | `Grammar.scanner` | `scan.go` | starts a scan of in for a match of rule |
 | `Grammar.runState` | `calls.go` | matches the rule asked for at one place in the text, and gives its match, or nil if it doesn't match there |
 | `call.match` | `call.go` | finds the rule that n names, and matches it |

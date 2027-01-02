@@ -467,10 +467,11 @@ func BenchmarkLookbehind(b *testing.B) {
 		g := MustCompile(src)
 		b.Run(name, func(b *testing.B) {
 			var steps int
+			o := options{rule: "TOP"} // made once, as a search does
 			for b.Loop() {
-				st := g.newState([]rune(text))
+				st := g.newState([]rune(text), nil)
 				for from := 0; from <= len(st.in); from++ {
-					g.runState(st, from, false, options{rule: "TOP"})
+					g.runState(st, from, false, &o)
 				}
 				steps = st.steps
 			}

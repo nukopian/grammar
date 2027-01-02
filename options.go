@@ -21,8 +21,23 @@ type options struct {
 	exhaustive bool // Exhaustive
 	onNodes    bool // what's made is kept on the matches; see builder
 	trace      io.Writer
-	args       []val // Args
-	vars       *vars // With
+	args       []val   // Args
+	vars       *vars   // With
+	limits     *limits // MaxSteps and MaxDepth, or nil if given neither
+}
+
+// limits are those a call was given, each nil if it wasn't; see newState. They're
+// behind a pointer, as every call copies its options and few are given one.
+type limits struct{ steps, depth *int }
+
+// limit has set change the limits that a call was given.
+func limit(set func(*limits)) Option {
+	return func(o *options) {
+		if o.limits == nil {
+			o.limits = new(limits)
+		}
+		set(o.limits)
+	}
 }
 
 // Pos starts matching n characters into the text (of its NFC form, as
@@ -142,6 +157,20 @@ func With(name string, value any) Option {
 	}
 	return func(o *options) { o.vars = &vars{[]string{"*" + name}, []arg{v.arg}, o.vars} }
 }
+
+// MaxSteps caps the steps this call may take, in place of StepLimit, which
+// says what a step is: g.ParseErr(text, MaxSteps(100_000)) gives up after about
+// 5 ms on an Apple M2, where the default is half a second. Past n, the
+// call panics with a *StepLimitError, or returns it if it returns an error.
+// Zero or less means no limit. Several goroutines can each have their own, where
+// StepLimit is one setting for the whole program.
+func MaxSteps(n int) Option { return limit(func(l *limits) { l.steps = &n }) }
+
+// MaxDepth caps how deeply this call may recurse, in place of DepthLimit, as
+// MaxSteps does for its steps. Past n, the call panics with a *DepthLimitError, or
+// returns it. Zero or less means no limit, and then a long enough text
+// can run out of stack, which ends the program: see DepthLimit before raising it.
+func MaxDepth(n int) Option { return limit(func(l *limits) { l.depth = &n }) }
 
 // Trace writes a trace of the parse to w, in the style of Raku's
 // Grammar::Tracer: each rule's name as it's entered, indented by depth,

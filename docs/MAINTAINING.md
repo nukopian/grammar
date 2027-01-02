@@ -606,7 +606,7 @@ running grammars of different shapes until they ran out:
 Every node that recurses into another counts a level, so no shape can
 take much more than the largest of these, and 250,000 levels stay within
 about a quarter of the stack. A program that raises Go's limit with
-`debug.SetMaxStack` can raise `DepthLimit` in proportion. Counting levels
+`debug.SetMaxStack` can raise `DepthLimit`, or a call's `MaxDepth`, in proportion. Counting levels
 and steps costs nothing measurable (`BenchmarkFindAll`). The fuzzer found
 the need for both: `'' ** 2111111` ran out of stack, and a phrase with a
 few thousand tabs, in a list with `JoinedSpacing`, took seconds.

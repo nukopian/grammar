@@ -25,7 +25,15 @@ each form run on every release from v0.6.1. Older releases have none.
 
 ## Unreleased
 
-Nothing yet.
+- **`MaxSteps(n)` and `MaxDepth(n)` set the limits on a match for one call.** Until now the only way was `StepLimit` and `DepthLimit`, which
+  are for the whole program, and changing one while another goroutine was matching was a data race. Now text from
+  strangers can be held to a lower limit than text you trust, in the same program at the same time. The variables are still what a call
+  uses when it isn't given an option (roadmap 2027-0008;
+  [record](docs/changes/2027-0008-limits-that-belong-to-a-call.md)).
+
+### Upgrading
+
+Nothing to do.
 
 ## v0.18.1 (2027-01-02)
 

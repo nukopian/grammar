@@ -25,9 +25,9 @@ func results(g *Grammar, text string) []string {
 		}
 		return fmt.Sprint(err)
 	}
-	st := g.newState([]rune(nfc(text)))
+	st := g.newState([]rune(nfc(text)), nil)
 	for from := 0; from <= len(st.in); from++ {
-		g.runState(st, from, false, options{rule: "TOP"})
+		g.runState(st, from, false, &options{rule: "TOP"})
 	}
 	return []string{
 		"Parse " + show(g.Parse(text)),
@@ -157,7 +157,7 @@ func limitResults(g *Grammar, text string) []string {
 		return f()
 	}
 	steps := try(func() string {
-		st := g.newState([]rune(nfc(text)))
+		st := g.newState([]rune(nfc(text)), nil)
 		defer func() {
 			if r := recover(); r != nil {
 				// Not st.depth: unwinding a panic runs iter's deferred
@@ -167,7 +167,7 @@ func limitResults(g *Grammar, text string) []string {
 			}
 		}()
 		for from := 0; from <= len(st.in); from++ {
-			g.runState(st, from, false, options{rule: "TOP"})
+			g.runState(st, from, false, &options{rule: "TOP"})
 		}
 		return fmt.Sprint("steps ", st.steps)
 	})

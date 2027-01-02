@@ -16,8 +16,11 @@ import (
 // an item, an alternation, a rule call, a lookbehind trying a start, or a
 // word list's search for a joined spelling trying a place. Past
 // the limit, the call panics with a *StepLimitError; ParseErr, SubparseErr,
-// FindErr and FindAllErr return it instead. Zero or less means no limit. Set
-// it at startup, before matching.
+// FindErr and FindAllErr return it instead. Zero or less means no limit.
+//
+// It's for the whole program, so set it at startup, before matching: changing
+// it while another goroutine matches is a data race. MaxSteps sets the limit
+// for one call, and can be given at any time.
 //
 // A step takes 30 to 70ns on an Apple M2, so the default is about half a
 // second. The job-posting grammars here take at most a few hundred thousand
@@ -31,7 +34,8 @@ var StepLimit = 10_000_000
 // ends the program when that happens, with no chance to recover. Past the
 // limit, the call panics with a *DepthLimitError instead, as StepLimit's
 // does; ParseErr, SubparseErr, FindErr and FindAllErr return it. Zero or
-// less means no limit. Set it at startup, before matching.
+// less means no limit. Set it at startup, before matching, as StepLimit is,
+// or give MaxDepth to one call.
 //
 // Each level takes at most about 1 KB of stack, measured over a range of
 // grammars, so the default, 250,000 levels, stays within a quarter of Go's

@@ -2353,6 +2353,7 @@ An `Option` after the text changes how one call matches. The guide's
 | `Overlap()` | Has `FindAll` find matches that overlap. |
 | `Outermost()` | The same, less any match that's inside another. |
 | `Exhaustive()` | Has `FindAll` find every way of matching from each place. |
+| `MaxSteps(n)`, `MaxDepth(n)` | Give up sooner, or later, than the program's limits. See [Runaway matches](#runaway-matches). |
 | `Trace(w)` | Writes each rule to `w` as it's tried. See [Watching a parse](#watching-a-parse-trace). |
 
 **`Pos`** is Raku's `:pos`. `Parse` and `Subparse` match from there, and
@@ -2393,10 +2394,10 @@ matching](HOWTO.md#every-way-of-matching) uses it.
 - `Outermost` asks for the opposite, so giving both panics.
 
 There can be a great many ways: `[ a | a ]+` doubles them with each
-letter. Every match is kept, so each counts towards `StepLimit` by its
+letter. Every match is kept, so each counts towards the step limit by its
 size, ten steps or more, and a search that finds far too many stops there.
 On 6,000 letters, `.*` stopped at about 0.9 GB, on 2026-12-29. Keep the
-texts short, or raise the [limit](#runaway-matches) if you have the memory.
+texts short, or raise the [limit](#runaway-matches) with `MaxSteps` if you have the memory.
 
 Only `FindAll`, `FindAllErr` and their [native forms](#native-matches) take
 any notice of those three.
@@ -2860,10 +2861,10 @@ no chance to recover.
 So one odd posting can't hang or end your program, each call has two
 limits:
 
-| Limit | What it counts | Default |
-|---|---|---|
-| `grammar.StepLimit` | the matcher's steps, over the whole call | 10 million, about half a second's work on an Apple M2 |
-| `grammar.DepthLimit` | how deep the matching goes | 250,000, enough for `.*` to match about 125,000 characters |
+| For one call | For every other | What it counts | Default |
+|---|---|---|---|
+| `MaxSteps(n)` | `grammar.StepLimit` | the matcher's steps, over the whole call | 10 million, about half a second's work on an Apple M2 |
+| `MaxDepth(n)` | `grammar.DepthLimit` | how deep the matching goes | 250,000, enough for `.*` to match about 125,000 characters |
 
 `[ a+ ]+ $` reaches the first at 22 a's and a `b`. The guide's [Runaway
 matches](HOWTO.md#runaway-matches) reaches both, and has the usual cure:
@@ -2892,8 +2893,16 @@ call to a rule, a lookbehind trying a start, and a list with
 takes none (see [Speed](#speed)). Steps are counted rather than timed, so
 a text that reaches the limit reaches it every time, on any machine.
 
-**To change a limit,** set it as the program starts, before anything
-matches. Zero or less turns it off. Raise `DepthLimit` only if you raise
+**To change a limit for one call,** give it the option, as in
+`g.ParseErr(text, grammar.MaxSteps(100_000))`. Calls in different goroutines can
+each have their own, so text from strangers can be held to a lower limit than text
+you trust. A call given one of the two uses the variable for the other.
+
+**To change it for the whole program,** set the variable as the program
+starts, before anything matches: changing it while another goroutine is matching
+is a data race. Calls that are given an option don't use that variable's value.
+
+Either way, zero or less turns it off. Raise the depth only if you raise
 Go's own limit too, with `debug.SetMaxStack`:
 [MAINTAINING.md](MAINTAINING.md#the-depth-limit) has how much stack a
 level takes.
@@ -3305,7 +3314,7 @@ affected: it matches as it would without them.
 - **`ParseErr` and `SubparseErr`:** why a text didn't match, with the place and
   what was expected there, where Raku gives only `Nil`. See [When text doesn't
   match](#when-text-doesnt-match).
-- **`StepLimit` and `DepthLimit`:** a match that would run on for ever, or very
+- **`MaxSteps` and `MaxDepth`, `StepLimit` and `DepthLimit`:** a match that would run on for ever, or very
   deep, stops with an error that says so, or a panic from a call that returns no
   error. See [Runaway matches](#runaway-matches).
 - **`FindErr` and `FindAllErr`:** why a search found nothing. See [When a
