@@ -55,7 +55,7 @@ Its [record](2027-0007-matching-without-the-speed-ups.md) has the plan, the deci
 
 **Serves:** speed
 
-**Priority:** H (3)
+**Priority:** H (2)
 
 **Size:** M (3)
 
@@ -79,6 +79,31 @@ Its questions, each to settle before work starts:
   can't share a variable's name in Go, and these say what they do.
 - **D3. What happens to the variables?** Recommended: keep them as the defaults, and don't deprecate them.
   A program that wants one setting for everything still has a use for them.
+
+### 2027-0001. Passing on any capture
+
+**Added:** 2027-01-01
+
+**Serves:** Raku
+
+**Priority:** H (3)
+
+**Size:** S (2)
+
+A rule can be given a capture's text, as in `<close($<q>)>`, but not that of a capture made more than
+once, as in `<q>+`, nor of one from outside the `( … )` that it's used in. Each is an error when the grammar
+compiles, which says what to write. Raku joins the first's matches with spaces, and passes the second as it
+is. The sweep, [2027-0003](2027-0003-every-pair-of-raku-syntax.md), left this, as nobody is given a wrong answer, there are easy ways round, and
+taking them later would break nothing.
+
+**Done when** both are passed on as Raku does, with cases that run in both languages; the errors and the
+documents no longer say that they can't be; and no benchmark is slower than in the release before.
+
+One question, to settle before work starts:
+
+- **D1. Should a capture made more than once be joined with spaces, as Raku does?** Recommended: yes, as
+  Raku is what grammar follows. It can surprise, as "ab" matched by `<q>+` is passed on as "a b", so the
+  reference would say so.
 
 ## Medium priority
 
@@ -171,17 +196,5 @@ planned, and there it would save next to nothing:
 
 So it's for a program that searches long texts for something rare. Take it up when
 there is one, and profile that program first.
-
-### 2027-0001. Passing on any capture
-
-**Added:** 2027-01-01
-
-**Size:** S (2)
-
-A rule can be given a capture's text, as in `<close($<q>)>`, but not that of a capture made more than
-once, as in `<q>+`, nor of one from outside the `( … )` that it's used in. Each is an error when the grammar
-compiles, which says what to write. Raku joins the first's matches with spaces, and passes the second as it
-is. The sweep, [2027-0003](2027-0003-every-pair-of-raku-syntax.md), left this, as nobody is given a wrong answer, there are easy ways round, and
-taking them later would break nothing.
 
 [gaps]: ../REFERENCE.md#gaps-and-possible-additions
