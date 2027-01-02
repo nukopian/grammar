@@ -120,8 +120,8 @@ grammars that are written for Raku be pasted in as they are. They are:
 Characters by name, such as `\c[EM DASH]`, aren't among them, as every program would carry a large table of names.
 
 **Done when** each matches as it does in Rakudo, alone and beside every other piece of syntax in the sweep; what
-prints a grammar, as EBNF or a diagram, takes them; and no benchmark is slower than in the release before. The list in
-the reference no longer has them, and each form still in it says why it wasn't added, whether it could be, and what that
+prints a grammar, as EBNF or a diagram, takes them; and no benchmark is slower than in the release before. The reference
+describes each one, its list of Raku syntax that isn't here no longer has them, and each form still in it says why it wasn't added, whether it could be, and what that
 would take.
 
 Its [record](2027-0009-rakus-other-spellings.md) has what's been decided. No question is open.
@@ -146,7 +146,8 @@ match, and `Split`.
 
 **Done when** it matches as Rakudo does, in `TOP` and in a rule that's called, with either mark alone, and in
 a repeat; native matches and scalar ones agree; `Find`, `FindAll` and `Split` say in the reference what they do with it; and no
-benchmark is slower than in the release before.
+benchmark is slower than in the release before. The reference describes `<( … )>`, and its list of Raku syntax that isn't here no
+longer has it.
 
 Its [record](2027-0010-what-part-of-a-match-to-keep.md) has what's been decided. No question is open.
 
@@ -170,7 +171,8 @@ Word lists are to have an option for it too, beside `FoldCase`.
 
 **Done when** it matches as Rakudo does, with `:i` and without, for literals, classes, variables and
 backreferences; a comparison with each speed-up turned off shows no difference; and no benchmark is slower than in
-the release before.
+the release before. The reference describes `:m` and the word lists' option, which goes under "Additions to Raku" too, and its list
+of Raku syntax that isn't here no longer has `:m`.
 
 Its [record](2027-0011-ignoring-accents.md) has what's been decided. One question is open, D3: what the word lists'
 option is called.
@@ -193,7 +195,8 @@ needs another way: build a new list and a new grammar, and swap them in for the 
 how-to has nothing.
 
 **Done when** the how-to has a recipe for it, whose program is run by a test, with the race detector on, while searches go on
-in other goroutines; and the reference links to it, and no longer calls it a gap.
+in other goroutines; and the reference links to it where it describes word lists, and its gaps no longer have the
+row.
 
 ### 2027-0013. A limit's panic says where it was reached
 
@@ -214,7 +217,8 @@ calls that panic could do the same, so a match that reaches no limit would pay n
 2027-0008, which changes how the limits are given.
 
 **Done when** every call that panics at a limit says where, as those that return an error do, and no benchmark of a match
-that reaches no limit is slower than in the release before.
+that reaches no limit is slower than in the release before. The reference says that the panics give the place, and its gaps no longer
+have the row.
 
 One question, to settle before work starts:
 
@@ -238,9 +242,9 @@ them, and do match. No such letter is in English, or in most of Europe's languag
 
 It's best done with 2027-0011, which has to take letters apart to ignore their accents.
 
-**Done when** a literal under `:i` matches these letters both ways round, as a word list does; the reference's "Differences from
-Raku" says what each does, as Rakudo 2025.11 matches them only one way round; and no benchmark is slower than in the
-release before.
+**Done when** a literal under `:i` matches these letters both ways round, as a word list does; and no benchmark is slower than in the
+release before. The reference no longer has this as something grammar gets wrong. Its row in "Differences from Raku" says instead that grammar
+matches them both ways round, and Rakudo 2025.11 only one.
 
 ## Ideas
 
