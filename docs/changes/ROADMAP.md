@@ -99,11 +99,7 @@ taking them later would break nothing.
 **Done when** both are passed on as Raku does, with cases that run in both languages; the errors and the
 documents no longer say that they can't be; and no benchmark is slower than in the release before.
 
-One question, to settle before work starts:
-
-- **D1. Should a capture made more than once be joined with spaces, as Raku does?** Recommended: yes, as
-  Raku is what grammar follows. It can surprise, as "ab" matched by `<q>+` is passed on as "a b", so the
-  reference would say so.
+Its [record](2027-0001-passing-on-any-capture.md) has what's been decided. No question is open.
 
 ## Medium priority
 
