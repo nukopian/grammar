@@ -262,20 +262,54 @@ func BenchmarkFindDigits(b *testing.B) {
 	}
 }
 
-// BenchmarkFindFirst is a search after a grammar has changed, which works out again what
-// every search after it uses: for a pay grammar, and for a choice of 300 literals.
-func BenchmarkFindFirst(b *testing.B) {
+// BenchmarkFindNothing searches texts that can't hold a match, as they have no digit,
+// which is most of what a search of prose does.
+func BenchmarkFindNothing(b *testing.B) {
+	g := MustCompile(`grammar Share { token TOP { \d+ '%' } }`)
+	for name, text := range map[string]string{
+		"line":     "We offer a competitive package and flexible working.",
+		"posting":  strings.Repeat("We offer a competitive package and flexible working. ", 80),
+		"nonascii": strings.Repeat("Nous offrons une rémunération à négocier, où l'équipe est. ", 80),
+	} {
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				g.Find(text)
+			}
+		})
+	}
+}
+
+// BenchmarkFindLiterals searches prose for any of 300 literals, which between them can
+// start with any small letter, so that the choice is tried nearly everywhere.
+func BenchmarkFindLiterals(b *testing.B) {
+	g := MustCompile("grammar L { token TOP { " + manyLiterals() + " } }")
+	text := strings.Repeat("We offer a competitive package and flexible working. ", 80) + "bbw27"
+	for b.Loop() {
+		if g.FindAll(text).Length() != 1 {
+			b.Fatal("wrong count")
+		}
+	}
+}
+
+// manyLiterals is a choice of 300 literals.
+func manyLiterals() string {
 	var words []string
 	for i := range 300 {
 		words = append(words, fmt.Sprintf("'%c%cw%d'", 'a'+rune(i%26), 'a'+rune(i/26%26), i))
 	}
+	return strings.Join(words, " | ")
+}
+
+// BenchmarkFindFirst is a search after a grammar has changed, which works out again what
+// every search after it uses: for a pay grammar, and for a choice of 300 literals.
+func BenchmarkFindFirst(b *testing.B) {
 	for name, src := range map[string]string{
 		"pay": `grammar P {
 			token TOP { <amount> [ \s* '-' \s* <amount> ]? \s* <period>? }
 			token amount { '£' \d+ [ ',' \d+ ]* }
 			token period { 'per annum' | 'per hour' | 'pa' }
 		}`,
-		"literals": "grammar L { token TOP { " + strings.Join(words, " | ") + " } }",
+		"literals": "grammar L { token TOP { " + manyLiterals() + " } }",
 	} {
 		g, other := MustCompile(src), New("Other")
 		b.Run(name, func(b *testing.B) {

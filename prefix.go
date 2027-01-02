@@ -981,7 +981,13 @@ func (rk *ranker) byText(st *state, pos int) []int32 {
 		if r == '\r' && p.crlf {
 			return rk.follow(st, pos)
 		}
-		next := rk.reach(p, r)
+		var next *point
+		if uint32(r) < 128 {
+			next = p.ascii[r].Load() // as reach does: a call saved for most characters
+		}
+		if next == nil {
+			next = rk.reach(p, r)
+		}
 		if next == leap {
 			j, end, branches := p.jump(st, i)
 			if branches == 0 {

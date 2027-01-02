@@ -1,5 +1,7 @@
 package grammar
 
+import "math/bits"
+
 // Most texts a grammar is searched in hold no match, and many can't: a line
 // of prose with no digit can't hold a pay figure. So Find and the rest work
 // out, from the grammar, a set of characters every match holds at least one
@@ -166,22 +168,6 @@ func rarer(a, b *charSet) *charSet {
 
 // asciiIn counts the ASCII characters in s.
 func asciiIn(s *charSet) int {
-	n := 0
-	for r := rune(0); r < 128; r++ {
-		if s.has(r) {
-			n++
-		}
-	}
-	return n
-}
-
-// lastNeeded returns the last position in in holding a character in needs,
-// or -1 if none does. No match can start after it.
-func lastNeeded(needs *charSet, in []rune) int {
-	for i := len(in) - 1; i >= 0; i-- {
-		if needs.has(in[i]) {
-			return i
-		}
-	}
-	return -1
+	ascii := s.inTable()
+	return bits.OnesCount64(ascii[0]) + bits.OnesCount64(ascii[1])
 }

@@ -91,7 +91,7 @@ func TestNeedsChangeNothing(t *testing.T) {
 			if phrases != nil && phrases.rejects(text) != phrases.rejectsEach(text) {
 				t.Errorf("%s: whether its phrases reject %q isn't the same with a table", g.Name(), text)
 			}
-			if needs != nil && lastNeeded(needs, []rune(nfc(text))) < 0 {
+			if needs != nil && needs.last([]rune(nfc(text))) < 0 {
 				rejected++
 			}
 		}

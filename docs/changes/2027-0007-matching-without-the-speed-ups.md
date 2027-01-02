@@ -119,20 +119,27 @@ anything in it. The list of files that depend on each other is still drawn there
   an alternation was 5 to 6 percent slower. It was undone. Asking once, and keeping the answer, made the lookbehind level.
 - **An interface or a function?** Both made an alternation about 0.8 percent slower, as one call in it can no longer be made directly. The
   interface was kept, as it's the plainer.
-- **Paying that back.** Asking whether a character is in a set was slightly too big a function for Go to copy into the code that calls it, which
-  it does for small ones and which saves the call. It has a table of a bit for each ASCII character, and looking each character's bit up, rather than working it
-  out, made it just small enough. Alternations are level with v0.18.0, and the lookbehind is about 2 percent faster. Two of the three
-  loops that each had a copy of the look-up, to save the call, now just ask. The loop that goes through a text still has its own.
-- **A true or false for each character, rather than a bit,** was the first way tried of making that small enough. It was as fast, but the table
-  is then 128 bytes, where it was 16, and there's a table for each rule and each branch. So the first search after a grammar changes, which
-  makes them, took up to 2.3 percent longer, and up to 33 percent more memory. No benchmark showed it, and the independent review found it.
-  `BenchmarkFindFirst` was added to measure it. With bits, a first search takes the same time as in v0.18.0, and a little less memory.
+- **Paying that back.** A set of characters is asked whether it has one at every branch of a `|`. That question was slightly too big a function for
+  Go to copy into the code that calls it, which it does for small ones and which saves the call. Written to give the character's bit in the set's
+  table, rather than true or false, it's just small enough (`charSet.bit`). An alternation also reads its table of orders directly for each character,
+  where it made a call. Alternations are now about 1 percent faster than in v0.18.0.
+- **Two ways to make it small enough that cost more than they saved.** The first kept a true or false for each ASCII character rather than a bit, so each
+  table was 128 bytes, where it was 16. A grammar makes a set for each rule, each branch and each character of a literal, so the first search after
+  a change took up to 2.3 percent longer, and up to 33 percent more memory. The second looked each character's bit up in another table.
+  Turning away a text that can't hold a match then took up to 37 percent longer, as that's one more look-up for every character. No benchmark showed either, and
+  the independent review found both.
+- **What came of mending those.** The loops that go through a text are together in `chars.go`, beside the table that they read, and each
+  reads it directly. There were four, in two files, and two of them were written more plainly and were slower. Turning away a text is now 12 to
+  19 percent faster than in v0.18.0. And a set's table was made by asking about all 128 characters, even for a set of one. It's now made from the characters that the
+  set has, so a first search takes 15.7 µs for a small pay grammar, where it took 18.7 µs in v0.18.0, and 0.84 ms for a choice of 300
+  literals, where it took 2.4 ms.
 - **A search that starts with an `Re` became 3 percent slower,** in `BenchmarkFindRe`, which only the run of every benchmark showed. The
   benchmarks picked for that step didn't include it. The loop that goes through the text was looking at every character for one that can start a
   match, though for a grammar that's one `Re` there are none. It now goes straight to where the regex matches, and is 15 percent faster than
   in v0.18.0.
-- **No benchmark was mostly that loop,** so `BenchmarkFindDigits` was added. It took 13.3 µs in v0.18.0. How the loop is written
-  matters more than it looks: asking the set about each character took 13.9 µs, and looking in a local copy of its table takes 12.6 µs.
+- **Benchmarks were missing for what most searches do.** `BenchmarkFindDigits` goes past characters that can't start a match,
+  `BenchmarkFindNothing` turns texts away, `BenchmarkFindFirst` is a first search, and `BenchmarkFindLiterals` tries a large choice nearly everywhere. Each was
+  added after something that it would have shown was found another way.
 - **A search of a short text became about 1 percent slower,** or 15 ns, in the three benchmarks of word lists. It looked like chance, and wasn't:
   it was still there with the program's functions put in eight different orders. Timing each step's commit found it in step 3, where
   what a search works out was kept in an `atomic.Value`, which checks its type each time that it's read. It's now an atomic pointer to
@@ -142,21 +149,23 @@ anything in it. The list of files that depend on each other is still drawn there
 
 Everything was compared with v0.18.0 on an Apple M2, in turn on the same machine.
 
-- **Every benchmark** is level with v0.18.0 or faster. One looked slower: a lookbehind without a limit, by 1.4 percent.
+- **Every benchmark** is level with v0.18.0 or faster, by 4.6 percent on average. One looked slower: a lookbehind without a limit, by 1.4 percent.
   Where the linker happens to put each function can account for that much, so both versions were built with their functions in
   12 different orders, the same 12 for each. Over those, it's level: 2.45 ms in both.
-- **The programs that use grammar** give the same output as on v0.18.0, and pass their tests. jdc-lab's pipeline takes 16.5 seconds on both.
+- **The programs that use grammar** give the same output as on v0.18.0, and pass their tests. jdc-lab's pipeline takes 16.4 seconds on both.
 - **Raku:** every pair of pieces of its syntax, and the sets of three, match as they did.
 
 ### The review
 
 A session that wrote none of this compared it with v0.18.0, in a copy of its own. It ran 80,000 random grammars, each on six texts, through every way
 of parsing and searching, and compared the results and the number of steps. All were the same. It found no race, and nothing out of date after
-a grammar changes. It planted nine faults for the design's tests to notice, and they noticed them all. It found three things, all mended:
+a grammar changes. It planted nine faults for the design's tests to notice, and they noticed them all. It found three things, all mended, and then looked at
+what had changed and found two more, mended too:
 
 - The first search after a change was slower and took more memory, as above.
 - The CHANGELOG said that a search for an `Re` is 15 percent faster. That's so for the benchmark, but it was between 0 and 19 percent for
   the five that it tried, as what's saved is the same for each character whatever the regex costs.
+- Turning away a text that can't hold a match was slower, as above, and so was a search for any of 300 literals, by nearly 2 percent.
 - Three documents and a comment said that the matcher asks its helper once for each lookbehind. It asks again when it goes from one
   lookbehind to another, as v0.18.0 did, and the answer is kept.
 

@@ -1,9 +1,6 @@
 package grammar
 
-import (
-	"maps"
-	"unicode/utf8"
-)
+import "maps"
 
 // A search is Find, FindAll and the rest going through a text. It asks once, and keeps
 // for the next search, what starts.go, needs.go and phrases.go work out from the
@@ -86,7 +83,7 @@ func (g *Grammar) scanner(rule string, in []rune) scan {
 	s := r.s
 	c := scan{s: s, last: len(in), all: !skipStarts || r.empty || s.any, re: len(s.res) > 0, in: in}
 	if skipNeeds && r.needs != nil {
-		c.last = lastNeeded(r.needs, in)
+		c.last = r.needs.last(in)
 	}
 	if skipStarts && r.anchored {
 		c.last = min(c.last, 0) // only the start of the text can start a match
@@ -102,20 +99,19 @@ func (g *Grammar) scanner(rule string, in []rune) scan {
 
 // next returns the first position from at on where a match can start, as
 // far as the starts say, or one past last if there is none. Positions are
-// asked in order, as a search goes. A search spends much of its time
-// here, going past characters that can't start a match, so it goes through
-// them without a call for each, as far as the first place a regex matches.
+// asked in order, as a search goes. It goes past characters that can't start
+// a match without a call for each, as far as the first place a regex matches.
 func (c *scan) next(at int) int {
 	if at > c.last || c.all {
 		return at
 	}
+	// The character here first: it's often the one, and a regex searches the rest of
+	// the text, and may run to its timeout, so it's asked only when it has to be.
+	if at < len(c.in) && c.s.bit(c.in[at]) != 0 {
+		return at
+	}
 	end := c.last + 1
 	if c.re {
-		// The character first: a regex searches the rest of the text, and
-		// may run to its timeout, so it's asked only when it has to be.
-		if at < len(c.in) && c.s.has(c.in[at]) {
-			return at
-		}
 		for i := range c.s.res {
 			hit := c.nextRe(i, at)
 			if hit == at {
@@ -125,29 +121,8 @@ func (c *scan) next(at int) int {
 		}
 	}
 	in := c.in[:min(end, len(c.in))]
-	if one := c.s.one; one != 0 {
-		if one == none {
-			return end // only a regex can start a match
-		}
-		for ; at < len(in); at++ {
-			if in[at] == one {
-				return at
-			}
-		}
-		return end
-	}
-	// This is has, by hand: most of a search is spent here, and the table in a
-	// local is quicker than asking has for each character.
-	s := &c.s.charSet
-	tabled, ascii := s.tabled, s.ascii
-	for i, r := range in[min(at, len(in)):] {
-		if uint32(r) < tabled {
-			if ascii[r>>6]&(1<<(r&63)) != 0 {
-				return at + i
-			}
-		} else if s.hasOther(r) {
-			return at + i
-		}
+	if at = c.s.next(in, at); at < len(in) {
+		return at
 	}
 	return end
 }
@@ -181,7 +156,7 @@ func (c *scan) nextRe(i, at int) int {
 // can't hold a match, by the rule's needs. That's worked out before the
 // runes are made, as most lines searched are prose with nothing to find, and
 // making them costs more than the search would. It reads from the end, as
-// lastNeeded does, so that where the text holds a needed character, the two
+// scanner does, so that where the text holds a needed character, the two
 // stop at the same place.
 //
 // ASCII text is read as it is, as NFC leaves it alone. NFC can compose a
@@ -195,22 +170,10 @@ func (g *Grammar) read(rule, text string) ([]rune, bool) {
 	}
 	r := g.searchFor(rule)
 	if needs := r.needs; needs != nil {
-		found, ascii := false, true
-		for i := len(text) - 1; i >= 0 && !found && ascii; i-- {
-			b := text[i]
-			if b >= 128 {
-				ascii = false
-				break
-			}
-			found = needs.has(rune(b))
-		}
+		found, ascii := needs.inASCII(text)
 		if !ascii {
 			text = nfc(text)
-			for i := len(text); i > 0 && !found; {
-				c, size := utf8.DecodeLastRuneInString(text[:i])
-				i -= size
-				found = needs.has(c)
-			}
+			found = needs.inText(text)
 		}
 		if !found {
 			return nil, false

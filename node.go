@@ -879,7 +879,7 @@ func (st *state) ranks(n *alt, ci bool) *ranking {
 // every order. Trace shows it tried, as Raku would.
 func (rk *ranking) mayStart(st *state, i int32, pos int) bool {
 	s := rk.starts[i]
-	return s == nil || !prefixTables || st.trace != nil || pos < st.end && s.has(st.in[pos])
+	return s == nil || !prefixTables || st.trace != nil || pos < st.end && s.bit(st.in[pos]) != 0
 }
 
 // Alt is Raku's |. The branches are tried in the order of their declarative
@@ -1408,7 +1408,7 @@ func (st *state) lookbehindStarts(info *lookInfo) []int {
 	}
 	var starts []int
 	for i, r := range st.in {
-		if info.s.has(r) {
+		if info.s.bit(r) != 0 {
 			starts = append(starts, i)
 		}
 	}
